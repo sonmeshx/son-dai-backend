@@ -25,6 +25,8 @@ class User(BaseModel):
     name: str
     organization_id: str
     roles: List[str]
+    org_units: List[str]  # List of organizational unit IDs the user belongs to
+    # Add more attributes as needed
 
 # System
 class Connector(BaseModel):
@@ -45,15 +47,18 @@ class DataSource(BaseModel):
     system_id: str
     connector_id: str
 
-class DataObjectSchemaField(BaseModel):
+class SchemaField(BaseModel):
     field_name: str
     field_type: str
+
+class DataSchema(BaseModel):
+    fields: List[SchemaField]
 
 class DataObject(BaseModel):
     _id: str
     name: str
     data_source_id: str
-    schema: List[DataObjectSchemaField]
+    data_schema: DataSchema
 
 class Transformation(BaseModel):
     type: str
@@ -65,7 +70,7 @@ class Product(BaseModel):
     type: str
     zone_id: str
     source_id: str
-    schema: List[DataObjectSchemaField]
+    data_schema: List[SchemaField]
     transformations: List[Transformation] = []
     derived_from: List[str] = []
 
