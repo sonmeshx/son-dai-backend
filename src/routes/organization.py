@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from odmantic import AIOEngine
-from models.schemas import Organization, OrgUnit, Domain, OrganizationCreate
+from models.organization import Organization, OrgUnit, Domain, OrganizationCreate
 from typing import List
 from bson import ObjectId
 from async_mongo_client import engine
