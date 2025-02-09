@@ -1,20 +1,23 @@
-from fastapi import FastAPI
-from src.routes.organization import router as organization_router
-from src.routes.user import router as user_router
-from src.routes.system import router as system_router
-from src.routes.product import router as product_router
-from src.routes.application import router as application_router
-from src.routes.zone import router as zone_router
+import sys 
+sys.dont_write_bytecode = True
 
-app = FastAPI()
+from fastapi import FastAPI
+from routes.organization import router as organization_router
+from routes.domain import router as domain_router
+from contextlib import asynccontextmanager
+
+
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+
+app = FastAPI(root_path="", title="Foundation API", version="2.0", lifespan=lifespan)
 
 # Include the routers
 app.include_router(organization_router)
-app.include_router(user_router)
-app.include_router(system_router)
-app.include_router(product_router)
-app.include_router(application_router)
-app.include_router(zone_router)
+app.include_router(domain_router)
 
 @app.get("/")
 async def read_root():

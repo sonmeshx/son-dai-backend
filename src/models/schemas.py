@@ -1,81 +1,26 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
+from enum import Enum
+from bson import ObjectId
+from uuid import uuid4, UUID
+from odmantic import Model, Field, Index
 
-# Organization
-class OrgUnit(BaseModel):
-    _id: str
+class OrgUnit(Model):
     name: str
     parent_unit_id: Optional[str] = None
+    default_domain_id: str
 
-class Zone(BaseModel):
-    _id: str
-    name: str
-
-class Organization(BaseModel):
-    _id: str
+class Organization(Model):
     name: str
     org_units: List[OrgUnit]
-    zones: List[Zone]
+    default_domain_id: str
 
-# User
-class User(BaseModel):
-    _id: str
-    keycloak_id: str
-    email: str
+class Domain(Model):
     name: str
     organization_id: str
-    roles: List[str]
-    org_units: List[str]  # List of organizational unit IDs the user belongs to
-    # Add more attributes as needed
+    org_unit_id: Optional[str] = None
 
-# System
-class Connector(BaseModel):
-    _id: str
+class OrganizationCreate(BaseModel):
     name: str
-    interface: str
-    version: str
+    org_units: List[OrgUnit] = []
 
-class System(BaseModel):
-    _id: str
-    name: str
-    type: str
-    connectors: List[Connector]
-
-class DataSource(BaseModel):
-    _id: str
-    name: str
-    system_id: str
-    connector_id: str
-
-class SchemaField(BaseModel):
-    field_name: str
-    field_type: str
-
-class DataSchema(BaseModel):
-    fields: List[SchemaField]
-
-class DataObject(BaseModel):
-    _id: str
-    name: str
-    data_source_id: str
-    data_schema: DataSchema
-
-class Transformation(BaseModel):
-    type: str
-    condition: Optional[str] = None
-
-class Product(BaseModel):
-    _id: str
-    name: str
-    type: str
-    zone_id: str
-    source_id: str
-    data_schema: List[SchemaField]
-    transformations: List[Transformation] = []
-    derived_from: List[str] = []
-
-# Application
-class Application(BaseModel):
-    _id: str
-    name: str
-    products: List[str] 
