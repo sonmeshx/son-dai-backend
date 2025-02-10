@@ -2,7 +2,7 @@ import pytest
 from httpx import AsyncClient
 from odmantic import AIOEngine
 from src.main import app
-from src.models.schemas import Organization, Domain
+from src.models.data import Organization, Domain
 
 @pytest.mark.anyio
 async def test_create_organization(engine: AIOEngine):

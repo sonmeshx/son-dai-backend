@@ -2,12 +2,27 @@ import os
 import streamlit as st
 from openai import OpenAI
 import json
+import networkx as nx
+import matplotlib.pyplot as plt
+from writer import apply_sync
+from async_mongo_client import engine
 
+def apply(data):
+    apply_sync(data, engine)
 
 def build_graph(draft):
     G = nx.DiGraph()
-    for domain in draft["domains"]:
-        G.add_node(domain["id"], label=domain["name"])
+    domain = draft["domain"]
+    s = 1
+    ds = 0
+    for system in domain["systems"]:
+        G.add_node("system_" + str(s), label=system["name"])
+        for datasource in system["datasources"]:
+            fields = [field["name"] + ": " + field["data_type"] for field in datasource["schema"]]
+            G.add_node("ds_" + str(ds), label=datasource["name"], fields=fields)
+            G.add_edge("system_" + str(s), "ds_" + str(ds))
+            ds += 1
+        s += 1
     return G
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "<YOUR_API_KEY>"))
@@ -23,7 +38,7 @@ st.set_page_config(page_title="Bubble Chat with LLM", layout="centered")
 if "messages" not in st.session_state:
     st.session_state["messages"] = []
 
-st.title("Arcade")
+st.title("メッシュXアーケード (Arcade)")
 
 # Display existing messages in chat bubbles
 for message in st.session_state["messages"]:
@@ -59,10 +74,8 @@ If you are unsure or need more information, politely ask clarifying questions.
 Always ensure any JSON output is valid JSON, without extra commentary or markdown.
 2. JSON Output Format
 Wrap your entire JSON in a single top-level object.
-The JSON must have a root object with a field actions that is an array. Each array element must have:
-action_type: A string describing the operation. For example: create, update, delete
-entity_type: A string describing the type of entity to create, update, or delete. For example: system, product, domain, etc.
-payload: A JSON object containing the entity field values.
+The JSON must have a root object of a type "domain".
+under domain, there should be a list of "systems" with "datasources".
 3. Here is the schema for the entities:
 {model_definitions}
 4. When asked to generate relationships, add id columns to the entities in case of one-to-one or one-to-many relationships. For many-to-many, create join entities.
@@ -73,39 +86,30 @@ Make sure parent/child relationships are properly handled using primary/foreign 
 5. Example
 If the user says, “We have a new system called ‘SAP’, please add it,” you might respond with:
 {
-  "actions": [
-    {
-      "action_type": "create",
-      "entity_type": "system",
-      "payload": {
-        "id": "system_1",
+  "domain": {
+    "systems": [
+      {
         "name": "SAP",
-        "type": "ERP"
-      }
-    },
-    {
-      "action_type": "create",
-      "entity_type": "datasource",
-      "payload": {
-        "system_id": "system_1",
-        "id": "datasource_1",
-        "name": "users",
-        "table_name": "users",
-        "schema": [
-          {
-            "name": "id",
-            "data_type": "integer"
-          },
-          {
-            "name": "name",
-            "data_type": "string"
-          },
-          {
-            "name": "email",
-            "data_type": "string"
-          }
-        ]
-      }
+        "type": "ERP",
+        "datasources": [
+        {
+            "name": "users",
+            "table_name": "users",
+            "schema": [
+            {
+                "name": "id",
+                "data_type": "integer"
+            },
+            {
+                "name": "name",
+                "data_type": "string"
+            },
+            {
+                "name": "email",
+                "data_type": "string"
+            }      ]
+         }
+         ]
     }
   ]
 }
@@ -130,22 +134,54 @@ End of system prompt."""}
         # This is a naive check for demonstration:
         if llm_reply.strip().startswith("{"):
             data = json.loads(llm_reply)
-            if "actions" in data:
-                G = build_graph(new_draft)
-                fig, ax = plt.subplots(figsize=(8,6))
-                pos = nx.spring_layout(G, seed=42)
-                nx.draw_networkx_nodes(
-                    G, pos,
-                    node_size=1200, ax=ax
-                )
-                nx.draw_networkx_edges(G, pos, arrowstyle="->", arrowsize=15, ax=ax)
-                labels = {n: G.nodes[n].get("label", n) for n in G.nodes}
-                nx.draw_networkx_labels(G, pos, labels=labels, ax=ax, font_color="black")
-                edge_labels = {(u, v): G[u][v].get("relationship", "") for (u, v) in G.edges}
-                nx.draw_networkx_edge_labels(G, pos, edge_labels=edge_labels, ax=ax)
-                ax.set_title("Draft Domain (green = new)")
-                ax.axis("off")
-                st.pyplot(fig)
+            G = build_graph(data)
+            fig, ax = plt.subplots(figsize=(8,6))
+            pos = nx.spring_layout(G, seed=42)
+            nx.draw_networkx_nodes(
+                G, pos,
+                node_size=1200, ax=ax
+            )
+            
+            nx.draw_networkx_edges(G, pos, arrowstyle="->", arrowsize=15, ax=ax)
+            labels = {n: G.nodes[n].get("label", n) for n in G.nodes}
+            nx.draw_networkx_labels(G, pos, labels=labels, ax=ax, font_color="black")
+            edge_labels = {(u, v): G[u][v].get("relationship", "") for (u, v) in G.edges}
+            nx.draw_networkx_edge_labels(G, pos, edge_labels=edge_labels, ax=ax)
+
+            for node in G.nodes:
+                fields_list = G.nodes[node].get("fields", [])
+                if fields_list:
+                    # Convert list of fields to a multiline string
+                    fields_text = "\n".join(fields_list)
+                    
+                    # Grab the x,y position of this node
+                    x, y = pos[node]
+                    
+                    # Place text slightly below the main label
+                    # e.g., offset by -0.06 in the y-direction
+                    plt.text(
+                        x, 
+                        y - 0.06, 
+                        fields_text, 
+                        ha="center", 
+                        va="top",
+                        fontsize=7,    # smaller font
+                        color="darkgray"
+                    )
+
+            ax.set_title("Draft Domain")
+            ax.axis("off")
+            st.pyplot(fig)
+
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("Confirm These Changes", on_click=apply(data)):
+                    st.session_state["data"] = llm_reply 
+                    st.success("Changes confirmed!")
+            with col2:
+                if st.button("Discard These Changes"):
+                    st.info("Discarded. No changes applied.")
+            llm_reply = "[LLM did some great stuff]"
     except Exception as e:
         pass
 
@@ -157,3 +193,6 @@ End of system prompt."""}
     with st.chat_message("assistant"):
         st.write(llm_reply)
 
+    if "data" in st.session_state:
+        async_to_sync(apply_changes(st.session_state["data"], engine))
+        del st.session_state["data"]

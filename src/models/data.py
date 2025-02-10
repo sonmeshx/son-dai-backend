@@ -1,7 +1,7 @@
 from typing import List, Optional
 from odmantic import Model
 from typing import List
-
+from pydantic import BaseModel
 from enum import Enum
 
 class DataType(str, Enum):
@@ -15,7 +15,7 @@ class System(Model):
     name: str
     type: str
 
-class SchemaField(Model):
+class SchemaField(BaseModel):
     name: str
     data_type: DataType
     classification: str 
@@ -25,7 +25,7 @@ class DataSource(Model):
     system_id: str
     connector_id: str
     table_name: str
-    schema: List[SchemaField]
+    data_schema: List[SchemaField]
 
 class Transformation(Model):
     type: str
@@ -35,7 +35,7 @@ class Product(Model):
     name: str
     type: str
     domain_id: str  
-    schema: List[SchemaField]
+    data_schema: List[SchemaField]
     transformations: List[Transformation]
     derived_from: List[str]
     version: int
