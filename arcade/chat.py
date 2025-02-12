@@ -4,11 +4,16 @@ from openai import OpenAI
 import json
 import networkx as nx
 import matplotlib.pyplot as plt
-from writer import apply_sync
+from writer import apply_sync, apply_changes
 from async_mongo_client import engine
+import asyncio
+import nest_asyncio
 
-def apply(data):
-    apply_sync(data, engine)
+parsed_data = {}
+nest_asyncio.apply()
+
+def apply():
+    asyncio.run(apply_changes(parsed_data, engine))
 
 def build_graph(draft):
     G = nx.DiGraph()
@@ -173,17 +178,19 @@ End of system prompt."""}
             ax.axis("off")
             st.pyplot(fig)
 
+            parsed_data = data
+
             col1, col2 = st.columns(2)
             with col1:
-                if st.button("Confirm These Changes", on_click=apply(data)):
-                    st.session_state["data"] = llm_reply 
+                if st.button("Confirm These Changes", on_click=apply):
+                    st.session_state["data"] = data 
                     st.success("Changes confirmed!")
             with col2:
                 if st.button("Discard These Changes"):
                     st.info("Discarded. No changes applied.")
             llm_reply = "[LLM did some great stuff]"
     except Exception as e:
-        pass
+        raise e
 
     # 5. Add assistant message to conversation
     assistant_msg = {"role": "assistant", "content": llm_reply}
@@ -192,7 +199,3 @@ End of system prompt."""}
     # 6. Display assistant reply bubble
     with st.chat_message("assistant"):
         st.write(llm_reply)
-
-    if "data" in st.session_state:
-        async_to_sync(apply_changes(st.session_state["data"], engine))
-        del st.session_state["data"]

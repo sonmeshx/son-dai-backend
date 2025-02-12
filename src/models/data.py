@@ -44,3 +44,9 @@ class Product(Model):
     tags: List[str]
     contract: dict
     access_policies: List[dict] 
+
+class Application(Model):
+    name: str
+    derived_from: List[str]
+    version: int
+    visualization: List[str]
