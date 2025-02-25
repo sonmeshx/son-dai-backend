@@ -110,14 +110,4 @@ The architecture consists of multiple components responsible for **data ingestio
 | API Gateway          | Traefik / Nginx           |
 | Authentication       | Keycloak / OIDC           |
 
----
-
-## **6️⃣ Next Steps**
-- [ ] Validate architectural decisions.
-- [ ] Define API contracts for data interaction.
-- [ ] Implement prototype with rapid iteration.
-
----
-
-Let me know if this matches your vision! 🚀
 

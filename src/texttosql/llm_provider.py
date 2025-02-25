@@ -1,0 +1,184 @@
+import requests
+import json
+import os
+import logging
+from abc import ABC, abstractmethod
+from typing import List, Dict, Any, Optional
+from config import config
+
+# Set up logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+class LLMProvider(ABC):
+    """Abstract base class for LLM providers"""
+    
+    @abstractmethod
+    def generate_response(self, messages: List[Dict[str, str]]) -> str:
+        """
+        Generate a response from the LLM based on the provided messages
+        
+        Args:
+            messages: List of message dictionaries with 'role' and 'content' keys
+            
+        Returns:
+            The generated response text
+        """
+        pass
+    
+    @abstractmethod
+    def reset(self):
+        """Reset any stateful information in the provider"""
+        pass
+
+
+class OllamaProvider(LLMProvider):
+    """Ollama LLM provider implementation"""
+    
+    def __init__(self, model_name: str = None, api_url: str = None):
+        """
+        Initialize the Ollama provider
+        
+        Args:
+            model_name: Name of the Ollama model to use (default: from config)
+            api_url: URL of the Ollama API (default: from config)
+        """
+        self.model_name = model_name or config.ollama_model_name
+        self.api_url = api_url or config.ollama_api_url
+        logger.info(f"Initializing OllamaProvider with model: {self.model_name}")
+        logger.info(f"API URL: {self.api_url}")
+    
+    def generate_response(self, messages: List[Dict[str, str]]) -> str:
+        """
+        Generate a response from Ollama based on the provided messages
+        
+        Args:
+            messages: List of message dictionaries with 'role' and 'content' keys
+            
+        Returns:
+            The generated response text
+        """
+        logger.info(f"Generating response from Ollama with {len(messages)} messages")
+        
+        payload = {
+            "model": self.model_name,
+            "messages": messages,
+            "stream": False,
+            "temperature": 0.1,
+        }
+        
+        try:
+            logger.info(f"Sending request to Ollama API: {self.api_url}/chat")
+            response = requests.post(f"{self.api_url}/chat", json=payload)
+            response.raise_for_status()
+            logger.info("Received response from Ollama API")
+            return response.json().get('message', {}).get('content', '')
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error calling Ollama API: {e}")
+            return f"Error: {e}"
+    
+    def reset(self):
+        """Reset any stateful information in the provider"""
+        # Ollama doesn't maintain state between requests, so nothing to reset
+        logger.info("Resetting Ollama provider (no-op)")
+        pass
+
+
+class AnthropicProvider(LLMProvider):
+    """Anthropic Claude LLM provider implementation"""
+    
+    def __init__(self, api_key: str = None, model_name: str = None):
+        """
+        Initialize the Anthropic provider
+        
+        Args:
+            api_key: Anthropic API key (default: from environment variable)
+            model_name: Name of the Anthropic model to use (default: claude-3-sonnet-20240229)
+        """
+        self.api_key = api_key or config.anthropic_api_key
+        if not self.api_key:
+            raise ValueError("Anthropic API key is required. Set ANTHROPIC_API_KEY environment variable.")
+        
+        self.model_name = model_name or config.anthropic_model_name
+        self.api_url = "https://api.anthropic.com/v1/messages"
+        logger.info(f"Initializing AnthropicProvider with model: {self.model_name}")
+    
+    def generate_response(self, messages: List[Dict[str, str]]) -> str:
+        """
+        Generate a response from Anthropic Claude based on the provided messages
+        
+        Args:
+            messages: List of message dictionaries with 'role' and 'content' keys
+            
+        Returns:
+            The generated response text
+        """
+        logger.info(f"Generating response from Anthropic with {len(messages)} messages")
+        
+        # Convert messages to Anthropic format
+        anthropic_messages = []
+        system_prompt = None
+        
+        for message in messages:
+            role = message["role"]
+            content = message["content"]
+            
+            if role == "system":
+                system_prompt = content
+            elif role == "user":
+                anthropic_messages.append({"role": "user", "content": content})
+            elif role == "assistant":
+                anthropic_messages.append({"role": "assistant", "content": content})
+        
+        payload = {
+            "model": self.model_name,
+            "messages": anthropic_messages,
+            "temperature": 0.1,
+            "max_tokens": 4000
+        }
+        
+        if system_prompt:
+            payload["system"] = system_prompt
+        
+        headers = {
+            "Content-Type": "application/json",
+            "x-api-key": self.api_key,
+            "anthropic-version": "2023-06-01"
+        }
+        
+        try:
+            logger.info("Sending request to Anthropic API")
+            response = requests.post(self.api_url, headers=headers, json=payload)
+            response.raise_for_status()
+            logger.info("Received response from Anthropic API")
+            return response.json().get("content", [{"text": ""}])[0]["text"]
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error calling Anthropic API: {e}")
+            return f"Error: {e}"
+    
+    def reset(self):
+        """Reset any stateful information in the provider"""
+        # Anthropic doesn't maintain state between requests, so nothing to reset
+        logger.info("Resetting Anthropic provider (no-op)")
+        pass
+
+
+# Factory function to create the appropriate LLM provider
+def create_llm_provider(provider_type: str = "ollama") -> LLMProvider:
+    """
+    Create an LLM provider based on the specified type
+    
+    Args:
+        provider_type: Type of LLM provider ('ollama' or 'anthropic')
+        
+    Returns:
+        An instance of the specified LLM provider
+    """
+    logger.info(f"Creating LLM provider of type: {provider_type}")
+    
+    if provider_type.lower() == "ollama":
+        return OllamaProvider()
+    elif provider_type.lower() == "anthropic":
+        return AnthropicProvider()
+    else:
+        raise ValueError(f"Unsupported LLM provider type: {provider_type}") 

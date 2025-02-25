@@ -3,13 +3,18 @@ from odmantic import Model
 from typing import List
 from pydantic import BaseModel
 from enum import Enum
+from uuid import UUID
 
 class DataType(str, Enum):
-    INTEGER = "integer"
-    STRING = "string"
-    FLOAT = "float"
-    DATE = "date"
-    BOOLEAN = "boolean"
+    binary = "BINARY"
+    boolean = "BOOLEAN"
+    bytes = "BYTES"
+    date = "DATE"
+    number = "NUMBER"
+    string = "STRING"
+    struct = "STRUCT"
+    time = "TIME"
+
     
 class System(Model):
     name: str
@@ -18,7 +23,12 @@ class System(Model):
 class SchemaField(BaseModel):
     name: str
     data_type: DataType
-    classification: str 
+    classification: Optional[int] = None
+    description: Optional[str] = None
+    primary: bool
+    optional: bool
+    meta: str
+    sensitivity: Optional[int] = None
 
 class DataSource(Model):
     name: str

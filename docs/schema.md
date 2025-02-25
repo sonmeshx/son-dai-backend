@@ -4,7 +4,7 @@
 
 ### **Description**
 
-An organization supports a **hierarchical org-unit structure**. Each organization has **multiple domains of responsibility** (previously called zones) with one default. Domains (or domains_zones) can belong to either the **organization** or a specific **org unit**.
+An organization supports a **hierarchical org-unit structure**. Each organization has **multiple domains of responsibility** (also called zones) with one default. Zones can belong to either the **organization** or a specific **org unit**.
 
 ### **Schema Example** (MongoDB)
 
@@ -27,22 +27,6 @@ An organization supports a **hierarchical org-unit structure**. Each organizatio
   "default_domain_id": "domain_1"
 }
 ```
-
-#### **Domains Collection** (Previously Zones)
-
-```json
-{
-  "id": "domain_1",
-  "name": "Default Domain",
-  "organization_id": "org_123",
-  "org_unit_id": null
-}
-```
-
-- A domain can be associated with either an **organization** (`organization_id`) or an **org unit** (`org_unit_id`).
-- If `org_unit_id` is `null`, the domain is tied directly to the organization.
-
----
 
 ## 2️⃣ Users & Authentication
 

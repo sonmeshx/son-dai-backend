@@ -43,7 +43,7 @@ st.set_page_config(page_title="Bubble Chat with LLM", layout="centered")
 if "messages" not in st.session_state:
     st.session_state["messages"] = []
 
-st.title("メッシュXアーケード (Arcade)")
+st.title("メッシュXゲームセンター (Arcade)")
 
 # Display existing messages in chat bubbles
 for message in st.session_state["messages"]:
