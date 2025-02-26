@@ -8,7 +8,6 @@ from routes.product import router as product_router
 from routes.system import router as system_router
 from routes.datasource import router as datasource_router
 from routes.application import router as application_router
-from routes.carrot import router as carrot_router
 from contextlib import asynccontextmanager  
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt
@@ -59,7 +58,7 @@ app.include_router(product_router )
 app.include_router(system_router)
 app.include_router(datasource_router)
 app.include_router(application_router)
-app.include_router(carrot_router)
+
 # Protect your routes
 @app.get("/protected")
 async def protected_route(token: str = Depends(oauth2_scheme)):

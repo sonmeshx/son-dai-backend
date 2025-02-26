@@ -6,8 +6,9 @@ from postgres.product import get_all_products_by_mesh_id
 import asyncpg
 from dotenv import load_dotenv
 from config import config
-from texttosql.llm_provider import LLMProvider, create_llm_provider
-from texttosql.trino_runner import TrinoRunner
+from text2sql.llm_provider import LLMProvider, create_llm_provider
+from text2sql.trino_runner import TrinoRunner
+from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -46,45 +47,38 @@ class TextToSQL:
             schema_desc += f"Product name: {product.name}, table name: {product.table_name}, Columns: "
             
             for field in product.data_schema:
-                schema_desc += f" * {field.name}: {field.data_type}"
+                schema_desc += f" * {field.name}: {field.data_type.value}"
             
             schema_desc += "\n\n"
             
         return schema_desc
     
     def _initialize_chat_history(self):
-        """Initialize the chat history with a system message containing schema information"""
-        system_prompt = f"""You are an expert SQL query generator. Given a database schema and a natural language query, 
-your task is to generate the correct SQL query and provide a brief explanation of what the SQL does.
-
-### Database Schema:
-{self.schema_descriptions}
-
-## Instructions:
-- Generate a valid SQL query that answers the natural language query.
-- Use Trino/Iceberg SQL syntax for the query.
-- Use table name to generate query
-- DO NOT include semicolons (;) at the end of SQL queries as they cause the Trino client to fail.
-- if asked for a time-ranged aggregations like "per week", try to find appropriate datetime columns in the table (they are unlikely to have any data type other than date, time or timestamp), fall back to updated_at or created_at as these will describe when the record was added
-- If query involves "how many", assume sum aggregation is required.
-- table name will likely be provided with catalog and schema, be sure to not quote those.
-- Provide a concise explanation of what the SQL query does.
-- When generating query, pay close attention to data types provided.
-- When asked for "some value", assume that the query should return NOT NULL for the column.
-- When building query with string filter, query the distinct values of the column first to see what options are available, choose the most semantically close value.
-
-- Format your response like this:
-```sql
-<YOUR SQL QUERY HERE>
-```
-
-Explanation:
-<YOUR EXPLANATION HERE>
-
-Remember to use only the tables and columns specified in the schema. If the query is ambiguous, make only very reasonable assumptions and note them in your explanation. If you are unsure, ask user for more information."""
-        
+        """Initialize the chat history with a model-specific system message"""
+        system_prompt = self._create_model_specific_prompt()
         self.chat_history = [{"role": "system", "content": system_prompt}]
     
+    def _create_model_specific_prompt(self) -> str:
+        """Create a model-specific system prompt based on the LLM provider and model"""
+        
+        # Get the provider type and model name
+        provider_type = type(self.llm_provider).__name__
+        model_name = getattr(self.llm_provider, 'model_name', '').lower()
+        
+        logger.info(f"Creating prompt for provider: {provider_type}, model: {model_name}")
+        
+        # SQLCoder-specific prompt
+        if 'sqlcoder' in model_name:
+            return sqlcoder_prompt.create_prompt(self.schema_descriptions)
+        
+        # Claude-specific prompt
+        elif 'claude' in model_name:
+            return claude_prompt.create_prompt(self.schema_descriptions)
+        
+        # Default prompt for other models
+        else:
+            return default_prompt.create_prompt(self.schema_descriptions)
+
     def _clean_sql_query(self, sql: str) -> str:
         """Clean up the SQL query to prevent common issues with Trino execution"""
         logger.info(f"Cleaning SQL query: {sql}")
@@ -101,24 +95,56 @@ Remember to use only the tables and columns specified in the schema. If the quer
         logger.info(f"Cleaned SQL query: {sql}")
         return sql
     
-    def generate_sql(self, query: str) -> Dict:
+    def generate_sql(self, query: str, reset_chat: bool = False) -> Dict:
         """
         Generate SQL from a natural language query
         
         Args:
             query: Natural language query
+            reset_chat: Whether to reset the chat history before generating SQL
             
         Returns:
             Dictionary containing the SQL query and explanation
         """
+        if reset_chat:
+            logger.info("Resetting chat history")
+            self._initialize_chat_history()
+        
         logger.info(f"Generating SQL for query: {query}")
         
-        # Add user query to chat history
-        self.chat_history.append({"role": "user", "content": query})
+        # Use a temporary chat history for this specific query
+        temp_chat_history = [self.chat_history[0]]  # Keep only the system message
+        temp_chat_history.append({"role": "user", "content": query})
         
-        # Call LLM provider
-        response = self.llm_provider.generate_response(self.chat_history)
+        # Get response from LLM
+        response = self.llm_provider.generate_response(temp_chat_history)
         logger.info(f"Raw response from LLM: {response[:200]}...")
+        
+        # Check if distinct values are needed
+        distinct_values_match = re.search(r'DISTINCT_VALUES_NEEDED: (\S+)\.(\S+)', response)
+        
+        if distinct_values_match:
+            table_name = distinct_values_match.group(1)
+            column_name = distinct_values_match.group(2)
+            logger.info(f"Distinct values needed for {table_name}.{column_name}")
+            
+            # Get distinct values
+            values = self.get_distinct_values(table_name, column_name)
+            
+            if values:
+                # Add distinct values to temporary chat history
+                distinct_values_prompt = f"""Here are the distinct values for {table_name}.{column_name}:
+{', '.join(values[:100])}
+
+Please use these values to select the most appropriate filter condition for your SQL query based on the user's request."""
+                
+                # Add the distinct values as a user message
+                temp_chat_history.append({"role": "assistant", "content": response})
+                temp_chat_history.append({"role": "user", "content": distinct_values_prompt})
+                
+                # Get a new response with the distinct values information
+                response = self.llm_provider.generate_response(temp_chat_history)
+                logger.info(f"Response with distinct values: {response[:200]}...")
         
         # Parse the response to extract SQL and explanation
         result = self._parse_response(response)
@@ -127,8 +153,10 @@ Remember to use only the tables and columns specified in the schema. If the quer
         result["sql"] = self._clean_sql_query(result["sql"])
         logger.info(f"Parsed SQL: {result['sql']}")
         
-        # Add assistant response to chat history
-        self.chat_history.append({"role": "assistant", "content": response})
+        # Update the main chat history only if we want to maintain context
+        if not reset_chat:
+            self.chat_history.append({"role": "user", "content": query})
+            self.chat_history.append({"role": "assistant", "content": response})
         
         return result
     
@@ -227,15 +255,18 @@ Remember to use only the tables and columns specified in the schema. If the quer
         finally:
             runner.close()
 
-    def _add_error_feedback(self, sql: str, error_message: str):
+    def _create_error_feedback(self, sql: str, error_message: str) -> str:
         """
-        Add error feedback to the chat history to help the model learn from mistakes
+        Create error feedback message for the LLM
         
         Args:
             sql: The SQL query that caused the error
             error_message: The error message from Trino
+            
+        Returns:
+            Formatted error feedback message
         """
-        feedback = f"""The SQL query you generated resulted in an error when executed:
+        return f"""The SQL query resulted in an error when executed:
 
 ```sql
 {sql}
@@ -252,8 +283,18 @@ Please correct the SQL query to fix this error. Common issues include:
 5. Unsupported functions or operators
 6. Semicolons at the end of queries (DO NOT include semicolons)
 
-Please provide a corrected query that addresses this error. Make sure your response does not include a semicolon at the end of the SQL query."""
+Please provide a corrected query that addresses this error."""
 
+    def _add_error_feedback(self, sql: str, error_message: str):
+        """
+        Add error feedback to the chat history to help the model learn from mistakes
+        
+        Args:
+            sql: The SQL query that caused the error
+            error_message: The error message from Trino
+        """
+        feedback = self._create_error_feedback(sql, error_message)
+        
         # Add the feedback as a user message in the chat history
         self.chat_history.append({"role": "user", "content": feedback})
 
@@ -271,11 +312,15 @@ Please provide a corrected query that addresses this error. Make sure your respo
         logger.info(f"Attempting to fix SQL query: {sql}")
         logger.info(f"Error message: {error_message}")
         
-        # Add error feedback to chat history
-        self._add_error_feedback(sql, error_message)
+        # Create a temporary chat history for this fix request
+        temp_chat_history = [self.chat_history[0]]  # Keep only the system message
+        
+        # Add error feedback
+        feedback = self._create_error_feedback(sql, error_message)
+        temp_chat_history.append({"role": "user", "content": feedback})
         
         # Get the model's response
-        response = self.llm_provider.generate_response(self.chat_history)
+        response = self.llm_provider.generate_response(temp_chat_history)
         logger.info(f"Raw fix response from LLM: {response[:200]}...")
         
         # Parse the response to extract the fixed SQL and explanation
@@ -284,9 +329,6 @@ Please provide a corrected query that addresses this error. Make sure your respo
         
         # Clean the SQL query
         result["sql"] = self._clean_sql_query(result["sql"])
-        
-        # Add assistant response to chat history
-        self.chat_history.append({"role": "assistant", "content": response})
         
         return result
 
@@ -349,6 +391,38 @@ Please provide a corrected query that addresses this error. Make sure your respo
             "execution_result": execution_result,
             "retries": retries
         }
+
+    def get_distinct_values(self, table_name: str, column_name: str, limit: int = 100) -> List[str]:
+        """
+        Get distinct values for a specific column in a table
+        
+        Args:
+            table_name: The name of the table
+            column_name: The name of the column
+            limit: Maximum number of distinct values to return (default: 100)
+            
+        Returns:
+            List of distinct values as strings
+        """
+        logger.info(f"Getting distinct values for {table_name}.{column_name} (limit: {limit})")
+        
+        # Build and execute the query
+        query = f"SELECT DISTINCT {column_name} FROM {table_name} WHERE {column_name} IS NOT NULL ORDER BY {column_name} LIMIT {limit}"
+        
+        runner = TrinoRunner()
+        try:
+            results = runner.get_multiple_rows(query)
+            
+            # Extract values from the result rows
+            values = [str(row[column_name]) for row in results if row[column_name] is not None]
+            
+            logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name}")
+            return values
+        except Exception as e:
+            logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
+            return []
+        finally:
+            runner.close()
 
 # Example usage with FastAPI
 from fastapi import FastAPI, HTTPException

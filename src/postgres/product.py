@@ -145,7 +145,7 @@ async def get_all_products_by_mesh_id(conn: asyncpg.Connection, mesh_id: int) ->
            pt.full_table_name as table_name, pt.engine
     FROM public.product p
     LEFT JOIN public.product_table pt ON p.id = pt.product_id
-    WHERE p.host_mesh_id = $1;
+    WHERE p.host_mesh_id = $1 and pt.full_table_name is not null;
     """
     
     # Execute the query to fetch products

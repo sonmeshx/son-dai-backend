@@ -6,7 +6,7 @@ from typing import Dict, Any
 import logging
 from config import config
 from postgres.product import get_all_products_by_mesh_id
-from texttosql.text_to_sql import TextToSQL
+from text2sql.text2sql import TextToSQL
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
