@@ -9,6 +9,7 @@ from config import config
 from text2sql.llm_provider import LLMProvider, create_llm_provider, LLMRequestError
 from text2sql.trino_runner import TrinoRunner
 from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
+from datetime import datetime
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -95,16 +96,17 @@ class TextToSQL:
         logger.info(f"Cleaned SQL query: {sql}")
         return sql
     
-    def generate_sql(self, query: str, reset_chat: bool = False) -> Dict:
+    def generate_sql(self, query: str, reset_chat: bool = False, query_building_steps: list = None) -> Dict:
         """
         Generate SQL from a natural language query
         
         Args:
             query: Natural language query
             reset_chat: Whether to reset the chat history before generating SQL
+            query_building_steps: Optional list to store query building steps for UI
             
         Returns:
-            Dictionary containing the SQL query and explanation
+            Dictionary containing the SQL query, explanation, and token usage
         """
         if reset_chat:
             logger.info("Resetting chat history")
@@ -118,7 +120,7 @@ class TextToSQL:
         
         try:
             # Get initial response from LLM
-            response = self.llm_provider.generate_response(temp_chat_history)
+            response, tokens = self.llm_provider.generate_response(temp_chat_history)
             logger.info(f"Raw response from LLM: {response[:200]}...")
             
             # Handle multiple distinct value requests iteratively
@@ -136,6 +138,16 @@ class TextToSQL:
                 values = self.get_distinct_values(table_name, column_name)
                 
                 if values:
+                    # Add to query building steps if provided
+                    if query_building_steps is not None:
+                        query_building_steps.append({
+                            'type': 'distinct_values',
+                            'table': table_name,
+                            'column': column_name,
+                            'values': values,
+                            'timestamp': datetime.now()
+                        })
+                    
                     # Add distinct values to temporary chat history
                     distinct_values_prompt = f"""Here are the distinct values for {table_name}.{column_name}:
 {', '.join(values[:100])}
@@ -147,7 +159,8 @@ Please use these values to select the most appropriate filter condition for your
                     temp_chat_history.append({"role": "user", "content": distinct_values_prompt})
                     
                     # Get a new response with the distinct values information
-                    response = self.llm_provider.generate_response(temp_chat_history)
+                    response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
+                    tokens += new_tokens
                     logger.info(f"Response with distinct values: {response[:200]}...")
                 else:
                     # If no values found, break the loop to avoid infinite iterations
@@ -161,6 +174,9 @@ Please use these values to select the most appropriate filter condition for your
             result["sql"] = self._clean_sql_query(result["sql"])
             logger.info(f"Parsed SQL: {result['sql']}")
             
+            # Add token usage to the result
+            result["tokens_used"] = tokens
+            
             # Update the main chat history only if we want to maintain context
             if not reset_chat:
                 self.chat_history.append({"role": "user", "content": query})
@@ -172,7 +188,8 @@ Please use these values to select the most appropriate filter condition for your
             return {
                 "sql": "Failed to generate SQL",
                 "explanation": f"Error: {e}",
-                "full_response": f"Error: {e}"
+                "full_response": f"Error: {e}",
+                "tokens_used": 0
             }
     
     def _parse_response(self, response: str) -> Dict:
@@ -322,7 +339,7 @@ Please provide a corrected query that addresses this error."""
             error_message: The error message from Trino
             
         Returns:
-            Dictionary containing the fixed SQL query and explanation
+            Dictionary containing the fixed SQL query, explanation, and token usage
         """
         logger.info(f"Attempting to fix SQL query: {sql}")
         logger.info(f"Error message: {error_message}")
@@ -336,7 +353,7 @@ Please provide a corrected query that addresses this error."""
         
         try:
             # Get the model's response
-            response = self.llm_provider.generate_response(temp_chat_history)
+            response, tokens = self.llm_provider.generate_response(temp_chat_history)
             logger.info(f"Raw fix response from LLM: {response[:200]}...")
             
             # Parse the response to extract the fixed SQL and explanation
@@ -346,6 +363,9 @@ Please provide a corrected query that addresses this error."""
             # Clean the SQL query
             result["sql"] = self._clean_sql_query(result["sql"])
             
+            # Add token usage to the result
+            result["tokens_used"] = tokens
+            
             return result
         except LLMRequestError as e:
             logger.error(f"LLM request failed during SQL fix: {e}")
@@ -354,10 +374,11 @@ Please provide a corrected query that addresses this error."""
                 "explanation": f"Error connecting to the language model: {e}",
                 "full_response": f"Error: {e}",
                 "retry_suggested": True,
-                "connection_error": True
+                "connection_error": True,
+                "tokens_used": 0
             }
 
-    def generate_and_execute_with_retry(self, query: str, max_retries: int = 2, reset_chat: bool = True) -> Dict:
+    def generate_and_execute_with_retry(self, query: str, max_retries: int = 2, reset_chat: bool = True, query_building_steps: list = None) -> Dict:
         """
         Generate SQL from natural language, execute it, and retry with feedback if it fails
         
@@ -365,17 +386,19 @@ Please provide a corrected query that addresses this error."""
             query: Natural language query
             max_retries: Maximum number of retry attempts (default: 2)
             reset_chat: Whether to reset the chat history before generating SQL
+            query_building_steps: Optional list to store query building steps for UI
             
         Returns:
-            Dictionary containing the SQL, explanation, and query results
+            Dictionary containing the SQL, explanation, query results, and token usage
         """
         logger.info(f"Generating and executing SQL with retry for query: {query}")
         logger.info(f"Max retries: {max_retries}")
         
         # Generate initial SQL
-        result = self.generate_sql(query, reset_chat=reset_chat)
+        result = self.generate_sql(query, reset_chat=reset_chat, query_building_steps=query_building_steps)
         sql = result.get("sql", "")
         explanation = result.get("explanation", "")
+        total_tokens = result.get("tokens_used", 0)
         
         # Check if SQL generation failed
         if sql == "Failed to generate SQL" or not sql or "Error:" in explanation:
@@ -389,7 +412,8 @@ Please provide a corrected query that addresses this error."""
                     "success": False,
                     "retry_suggested": True
                 },
-                "retries": 0
+                "retries": 0,
+                "tokens_used": total_tokens
             }
         
         logger.info(f"Initial SQL: {sql}")
@@ -412,6 +436,7 @@ Please provide a corrected query that addresses this error."""
             # Update SQL and explanation
             sql = fixed_result.get("sql", "")
             explanation = fixed_result.get("explanation", "")
+            total_tokens += fixed_result.get("tokens_used", 0)
             
             # Check if SQL fix failed
             if sql == "Failed to generate SQL" or not sql or "Error:" in explanation:
@@ -425,7 +450,8 @@ Please provide a corrected query that addresses this error."""
                         "success": False,
                         "retry_suggested": True
                     },
-                    "retries": retries
+                    "retries": retries,
+                    "tokens_used": total_tokens
                 }
             
             logger.info(f"Fixed SQL (attempt {retries}): {sql}")
@@ -443,12 +469,13 @@ Please provide a corrected query that addresses this error."""
             execution_result["retry_suggested"] = True
             execution_result["error"] = f"{execution_result.get('error', '')}. Please try again or rephrase your question."
         
-        # Return the final result
+        # Return the final result with total token usage
         return {
             "sql": sql,
             "explanation": explanation,
             "execution_result": execution_result,
-            "retries": retries
+            "retries": retries,
+            "tokens_used": total_tokens
         }
 
     def get_distinct_values(self, table_name: str, column_name: str, limit: int = 100) -> List[str]:
@@ -498,6 +525,9 @@ class TextToSQLRequest(BaseModel):
 class TextToSQLResponse(BaseModel):
     sql: str
     explanation: str
+    execution_result: dict
+    retries: int
+    tokens_used: int
     
 
 # Global converter instance
@@ -505,18 +535,18 @@ converter = None
 
 async def initialize_converter():
     """Initialize the converter with products from the database"""
-    global converter
-    
     # Connect to PostgreSQL
     conn = await asyncpg.connect(config.postgres_dsn)
     
-    # Get products
-    products = await get_all_products_by_mesh_id(conn, 1)
-    
-    # Create converter
-    converter = TextToSQL(products=products)
-    
-    await conn.close()
+    try:
+        # Get products
+        products = await get_all_products_by_mesh_id(conn, 1)
+        
+        # Create and return converter
+        converter = TextToSQL(products=products)
+        return converter
+    finally:
+        await conn.close()
 
 
 async def generate_sql_api(request: TextToSQLRequest):
@@ -538,7 +568,8 @@ async def generate_sql_api(request: TextToSQLRequest):
             "sql": result["sql"],
             "explanation": result["explanation"],
             "execution_result": result["execution_result"],
-            "retries": result["retries"]
+            "retries": result["retries"],
+            "tokens_used": result["tokens_used"]
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

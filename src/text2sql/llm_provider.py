@@ -144,7 +144,7 @@ class AnthropicProvider(LLMProvider):
         self.api_url = "https://api.anthropic.com/v1/messages"
         logger.info(f"Initializing AnthropicProvider with model: {self.model_name}")
     
-    def generate_response(self, messages: List[Dict[str, str]]) -> str:
+    def generate_response(self, messages: List[Dict[str, str]]) -> tuple[str, int]:
         """
         Generate a response from Anthropic Claude based on the provided messages
         
@@ -152,7 +152,9 @@ class AnthropicProvider(LLMProvider):
             messages: List of message dictionaries with 'role' and 'content' keys
             
         Returns:
-            The generated response text
+            Tuple containing:
+                - The generated response text
+                - Total token usage (input + output tokens)
             
         Raises:
             LLMRequestError: If the request to Anthropic fails
@@ -205,10 +207,22 @@ class AnthropicProvider(LLMProvider):
             response.raise_for_status()
             
             logger.info("Received response from Anthropic API")
+            
+            # Extract response content and token usage
             content = response.json().get("content", [{"text": ""}])[0]["text"]
             if not content:
                 raise LLMRequestError("Empty response from Anthropic API", response_body=response_body)
-            return content
+            
+            # Get token usage from response
+            usage = response.json().get("usage", {})
+            input_tokens = usage.get("input_tokens", 0)
+            output_tokens = usage.get("output_tokens", 0)
+            total_tokens = input_tokens + output_tokens
+            
+            logger.info(f"Token usage - Input: {input_tokens}, Output: {output_tokens}, Total: {total_tokens}")
+            
+            return content, total_tokens
+            
         except requests.exceptions.RequestException as e:
             # Get response body if available
             response_body = None
