@@ -6,7 +6,7 @@ from postgres.product import get_all_products_by_mesh_id
 import asyncpg
 from dotenv import load_dotenv
 from config import config
-from text2sql.llm_provider import LLMProvider, create_llm_provider
+from text2sql.llm_provider import LLMProvider, create_llm_provider, LLMRequestError
 from text2sql.trino_runner import TrinoRunner
 from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
 
@@ -116,49 +116,64 @@ class TextToSQL:
         temp_chat_history = [self.chat_history[0]]  # Keep only the system message
         temp_chat_history.append({"role": "user", "content": query})
         
-        # Get response from LLM
-        response = self.llm_provider.generate_response(temp_chat_history)
-        logger.info(f"Raw response from LLM: {response[:200]}...")
-        
-        # Check if distinct values are needed
-        distinct_values_match = re.search(r'DISTINCT_VALUES_NEEDED: (\S+)\.(\S+)', response)
-        
-        if distinct_values_match:
-            table_name = distinct_values_match.group(1)
-            column_name = distinct_values_match.group(2)
-            logger.info(f"Distinct values needed for {table_name}.{column_name}")
+        try:
+            # Get initial response from LLM
+            response = self.llm_provider.generate_response(temp_chat_history)
+            logger.info(f"Raw response from LLM: {response[:200]}...")
             
-            # Get distinct values
-            values = self.get_distinct_values(table_name, column_name)
-            
-            if values:
-                # Add distinct values to temporary chat history
-                distinct_values_prompt = f"""Here are the distinct values for {table_name}.{column_name}:
+            # Handle multiple distinct value requests iteratively
+            while True:
+                distinct_values_match = re.search(r'DISTINCT_VALUES_NEEDED: (\S+)\.(\S+)', response)
+                
+                if not distinct_values_match:
+                    break
+                    
+                table_name = distinct_values_match.group(1)
+                column_name = distinct_values_match.group(2)
+                logger.info(f"Distinct values needed for {table_name}.{column_name}")
+                
+                # Get distinct values
+                values = self.get_distinct_values(table_name, column_name)
+                
+                if values:
+                    # Add distinct values to temporary chat history
+                    distinct_values_prompt = f"""Here are the distinct values for {table_name}.{column_name}:
 {', '.join(values[:100])}
 
 Please use these values to select the most appropriate filter condition for your SQL query based on the user's request."""
-                
-                # Add the distinct values as a user message
-                temp_chat_history.append({"role": "assistant", "content": response})
-                temp_chat_history.append({"role": "user", "content": distinct_values_prompt})
-                
-                # Get a new response with the distinct values information
-                response = self.llm_provider.generate_response(temp_chat_history)
-                logger.info(f"Response with distinct values: {response[:200]}...")
-        
-        # Parse the response to extract SQL and explanation
-        result = self._parse_response(response)
-        
-        # Clean the SQL query
-        result["sql"] = self._clean_sql_query(result["sql"])
-        logger.info(f"Parsed SQL: {result['sql']}")
-        
-        # Update the main chat history only if we want to maintain context
-        if not reset_chat:
-            self.chat_history.append({"role": "user", "content": query})
-            self.chat_history.append({"role": "assistant", "content": response})
-        
-        return result
+                    
+                    # Add the distinct values as a user message
+                    temp_chat_history.append({"role": "assistant", "content": response})
+                    temp_chat_history.append({"role": "user", "content": distinct_values_prompt})
+                    
+                    # Get a new response with the distinct values information
+                    response = self.llm_provider.generate_response(temp_chat_history)
+                    logger.info(f"Response with distinct values: {response[:200]}...")
+                else:
+                    # If no values found, break the loop to avoid infinite iterations
+                    logger.warning(f"No distinct values found for {table_name}.{column_name}")
+                    break
+            
+            # Parse the response to extract SQL and explanation
+            result = self._parse_response(response)
+            
+            # Clean the SQL query
+            result["sql"] = self._clean_sql_query(result["sql"])
+            logger.info(f"Parsed SQL: {result['sql']}")
+            
+            # Update the main chat history only if we want to maintain context
+            if not reset_chat:
+                self.chat_history.append({"role": "user", "content": query})
+                self.chat_history.append({"role": "assistant", "content": response})
+            
+            return result
+        except LLMRequestError as e:
+            logger.error(f"LLM request failed: {e}")
+            return {
+                "sql": "Failed to generate SQL",
+                "explanation": f"Error: {e}",
+                "full_response": f"Error: {e}"
+            }
     
     def _parse_response(self, response: str) -> Dict:
         """Parse the LLM response to extract SQL and explanation"""
@@ -319,26 +334,37 @@ Please provide a corrected query that addresses this error."""
         feedback = self._create_error_feedback(sql, error_message)
         temp_chat_history.append({"role": "user", "content": feedback})
         
-        # Get the model's response
-        response = self.llm_provider.generate_response(temp_chat_history)
-        logger.info(f"Raw fix response from LLM: {response[:200]}...")
-        
-        # Parse the response to extract the fixed SQL and explanation
-        result = self._parse_response(response)
-        logger.info(f"Parsed fixed SQL: {result['sql']}")
-        
-        # Clean the SQL query
-        result["sql"] = self._clean_sql_query(result["sql"])
-        
-        return result
+        try:
+            # Get the model's response
+            response = self.llm_provider.generate_response(temp_chat_history)
+            logger.info(f"Raw fix response from LLM: {response[:200]}...")
+            
+            # Parse the response to extract the fixed SQL and explanation
+            result = self._parse_response(response)
+            logger.info(f"Parsed fixed SQL: {result['sql']}")
+            
+            # Clean the SQL query
+            result["sql"] = self._clean_sql_query(result["sql"])
+            
+            return result
+        except LLMRequestError as e:
+            logger.error(f"LLM request failed during SQL fix: {e}")
+            return {
+                "sql": "Failed to generate SQL",
+                "explanation": f"Error connecting to the language model: {e}",
+                "full_response": f"Error: {e}",
+                "retry_suggested": True,
+                "connection_error": True
+            }
 
-    def generate_and_execute_with_retry(self, query: str, max_retries: int = 2) -> Dict:
+    def generate_and_execute_with_retry(self, query: str, max_retries: int = 2, reset_chat: bool = True) -> Dict:
         """
         Generate SQL from natural language, execute it, and retry with feedback if it fails
         
         Args:
             query: Natural language query
             max_retries: Maximum number of retry attempts (default: 2)
+            reset_chat: Whether to reset the chat history before generating SQL
             
         Returns:
             Dictionary containing the SQL, explanation, and query results
@@ -347,9 +373,24 @@ Please provide a corrected query that addresses this error."""
         logger.info(f"Max retries: {max_retries}")
         
         # Generate initial SQL
-        result = self.generate_sql(query)
-        sql = result["sql"]
-        explanation = result["explanation"]
+        result = self.generate_sql(query, reset_chat=reset_chat)
+        sql = result.get("sql", "")
+        explanation = result.get("explanation", "")
+        
+        # Check if SQL generation failed
+        if sql == "Failed to generate SQL" or not sql or "Error:" in explanation:
+            logger.error("SQL generation failed")
+            return {
+                "sql": sql,
+                "explanation": explanation,
+                "execution_result": {
+                    "result_type": "error",
+                    "error": "Failed to generate valid SQL query. Please try again or rephrase your question.",
+                    "success": False,
+                    "retry_suggested": True
+                },
+                "retries": 0
+            }
         
         logger.info(f"Initial SQL: {sql}")
         
@@ -369,8 +410,23 @@ Please provide a corrected query that addresses this error."""
             fixed_result = self.fix_sql_error(sql, error_message)
             
             # Update SQL and explanation
-            sql = fixed_result["sql"]
-            explanation = fixed_result["explanation"]
+            sql = fixed_result.get("sql", "")
+            explanation = fixed_result.get("explanation", "")
+            
+            # Check if SQL fix failed
+            if sql == "Failed to generate SQL" or not sql or "Error:" in explanation:
+                logger.error("SQL fix failed")
+                return {
+                    "sql": sql,
+                    "explanation": explanation,
+                    "execution_result": {
+                        "result_type": "error",
+                        "error": "Failed to fix SQL query. Please try again or rephrase your question.",
+                        "success": False,
+                        "retry_suggested": True
+                    },
+                    "retries": retries
+                }
             
             logger.info(f"Fixed SQL (attempt {retries}): {sql}")
             
@@ -383,6 +439,9 @@ Please provide a corrected query that addresses this error."""
                 logger.info(f"Fixed after {retries} retries")
         else:
             logger.error("SQL execution failed after all retry attempts")
+            # Add retry suggestion for failed execution after all attempts
+            execution_result["retry_suggested"] = True
+            execution_result["error"] = f"{execution_result.get('error', '')}. Please try again or rephrase your question."
         
         # Return the final result
         return {

@@ -10,6 +10,19 @@ from config import config
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+class LLMRequestError(Exception):
+    """Exception raised when an LLM request fails"""
+    
+    def __init__(self, message, response_body=None):
+        self.message = message
+        self.response_body = response_body
+        super().__init__(self.message)
+    
+    def __str__(self):
+        if self.response_body:
+            return f"{self.message} - Response: {self.response_body}"
+        return self.message
+
 class LLMProvider(ABC):
     """Abstract base class for LLM providers"""
     
@@ -23,6 +36,9 @@ class LLMProvider(ABC):
             
         Returns:
             The generated response text
+            
+        Raises:
+            LLMRequestError: If the request to the LLM fails
         """
         pass
     
@@ -57,6 +73,9 @@ class OllamaProvider(LLMProvider):
             
         Returns:
             The generated response text
+            
+        Raises:
+            LLMRequestError: If the request to Ollama fails
         """
         logger.info(f"Generating response from Ollama with {len(messages)} messages")
         
@@ -70,12 +89,34 @@ class OllamaProvider(LLMProvider):
         try:
             logger.info(f"Sending request to Ollama API: {self.api_url}/chat")
             response = requests.post(f"{self.api_url}/chat", json=payload)
+            
+            # Try to get response body even if status code indicates failure
+            response_body = None
+            try:
+                response_body = response.json()
+            except:
+                response_body = response.text[:500] if response.text else None
+                
+            # Raise for status after capturing the response body
             response.raise_for_status()
+            
             logger.info("Received response from Ollama API")
-            return response.json().get('message', {}).get('content', '')
+            content = response.json().get('message', {}).get('content', '')
+            if not content:
+                raise LLMRequestError("Empty response from Ollama API", response_body=response_body)
+            return content
         except requests.exceptions.RequestException as e:
-            logger.error(f"Error calling Ollama API: {e}")
-            return f"Error: {e}"
+            # Get response body if available
+            response_body = None
+            if hasattr(e, 'response') and e.response:
+                try:
+                    response_body = e.response.json()
+                except:
+                    response_body = e.response.text[:500] if e.response.text else None
+            
+            error_msg = f"Error calling Ollama API: {e}"
+            logger.error(f"{error_msg}, Response body: {response_body}")
+            raise LLMRequestError(error_msg, response_body=response_body)
     
     def reset(self):
         """Reset any stateful information in the provider"""
@@ -112,6 +153,9 @@ class AnthropicProvider(LLMProvider):
             
         Returns:
             The generated response text
+            
+        Raises:
+            LLMRequestError: If the request to Anthropic fails
         """
         logger.info(f"Generating response from Anthropic with {len(messages)} messages")
         
@@ -149,12 +193,34 @@ class AnthropicProvider(LLMProvider):
         try:
             logger.info("Sending request to Anthropic API")
             response = requests.post(self.api_url, headers=headers, json=payload)
+            
+            # Try to get response body even if status code indicates failure
+            response_body = None
+            try:
+                response_body = response.json()
+            except:
+                response_body = response.text[:500] if response.text else None
+                
+            # Raise for status after capturing the response body
             response.raise_for_status()
+            
             logger.info("Received response from Anthropic API")
-            return response.json().get("content", [{"text": ""}])[0]["text"]
+            content = response.json().get("content", [{"text": ""}])[0]["text"]
+            if not content:
+                raise LLMRequestError("Empty response from Anthropic API", response_body=response_body)
+            return content
         except requests.exceptions.RequestException as e:
-            logger.error(f"Error calling Anthropic API: {e}")
-            return f"Error: {e}"
+            # Get response body if available
+            response_body = None
+            if hasattr(e, 'response') and e.response:
+                try:
+                    response_body = e.response.json()
+                except:
+                    response_body = e.response.text[:500] if e.response.text else None
+            
+            error_msg = f"Error calling Anthropic API: {e}"
+            logger.error(f"{error_msg}, Response body: {response_body}")
+            raise LLMRequestError(error_msg, response_body=response_body)
     
     def reset(self):
         """Reset any stateful information in the provider"""
