@@ -4,27 +4,28 @@ from models.organization import Organization, OrgUnit, Domain, OrganizationCreat
 from typing import List
 from bson import ObjectId
 from async_mongo_client import engine
-from src.base import DatabaseBase
 
 router = APIRouter()
 
-class OrganizationRouter(DatabaseBase):
-    @router.post("/organizations/", response_model=Organization)
-    async def create_organization(org_data: OrganizationCreate):
-        org = Organization(name=org_data.name, org_units=org_data.org_units, default_domain_id="")
-        await engine.save(org)
+@router.post("/organizations/", response_model=Organization)
+async def create_organization(org_data: OrganizationCreate):
+    # Create organization with empty default domain
+    org = Organization(name=org_data.name, org_units=org_data.org_units, default_domain_id="")
+    await engine.save(org)
 
-        default_domain = Domain(
-            name="Default Domain",
-            organization_id=str(org.id),
-            org_unit_id=None
-        )
-        await engine.save(default_domain)
+    # Create default domain
+    default_domain = Domain(
+        name="Default Domain",
+        organization_id=str(org.id),
+        org_unit_id=None
+    )
+    await engine.save(default_domain)
 
-        org.default_domain_id = str(default_domain.id)
-        await engine.save(org)
+    # Update organization with default domain ID
+    org.default_domain_id = str(default_domain.id)
+    await engine.save(org)
 
-        return org
+    return org
 
 @router.get("/organizations/", response_model=List[Organization])
 async def list_organizations():
