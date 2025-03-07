@@ -8,6 +8,7 @@ from routes.product import router as product_router
 from routes.system import router as system_router
 from routes.datasource import router as datasource_router
 from routes.application import router as application_router
+from routes.dashboard import router as dashboard_router
 from contextlib import asynccontextmanager  
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt
@@ -19,51 +20,52 @@ from fastapi.responses import RedirectResponse
 async def lifespan(app: FastAPI):
     yield
 
-app = FastAPI(root_path="", title="Foundation API", version="2.0", lifespan=lifespan)
+app = FastAPI(root_path="", title="Mini-Foundation API", version="2.0", lifespan=lifespan)
 
-# Keycloak configuration
-KEYCLOAK_SERVER_URL = "http://localhost:8080"
-REALM_NAME = "foundation"
-CLIENT_ID = "FastAPI-keycloak"
-CLIENT_SECRET = "kAEsOOwmURDQFmsLzMLlkj8sk6ipLE3R"
-REDIRECT_URI = "http://localhost:8000/callback"
+# # Keycloak configuration
+# KEYCLOAK_SERVER_URL = "http://localhost:8080"
+# REALM_NAME = "foundation"
+# CLIENT_ID = "FastAPI-keycloak"
+# CLIENT_SECRET = "kAEsOOwmURDQFmsLzMLlkj8sk6ipLE3R"
+# REDIRECT_URI = "http://localhost:8000/callback"
 
-# OAuth2 configuration
-oauth2_scheme = OAuth2AuthorizationCodeBearer(
-    authorizationUrl=f"{KEYCLOAK_SERVER_URL}/realms/{REALM_NAME}/protocol/openid-connect/auth",
-    tokenUrl=f"{KEYCLOAK_SERVER_URL}/realms/{REALM_NAME}/protocol/openid-connect/token"
-)
+# # OAuth2 configuration
+# oauth2_scheme = OAuth2AuthorizationCodeBearer(
+#     authorizationUrl=f"{KEYCLOAK_SERVER_URL}/realms/{REALM_NAME}/protocol/openid-connect/auth",
+#     tokenUrl=f"{KEYCLOAK_SERVER_URL}/realms/{REALM_NAME}/protocol/openid-connect/token"
+# )
 
-# Function to verify the token
-def verify_token(token: str):
-    try:
-        # Fetch the public key from Keycloak
-        response = requests.get(f"{KEYCLOAK_SERVER_URL}/realms/{REALM_NAME}/protocol/openid-connect/certs")
-        jwks = response.json()
-        # Decode the token
-        decoded_token = jwt.decode(token, jwks, algorithms=["RS256"], audience="realm-management")
-        return decoded_token
-    except JWTError as e:
-        print(e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+# # Function to verify the token
+# def verify_token(token: str):
+#     try:
+#         # Fetch the public key from Keycloak
+#         response = requests.get(f"{KEYCLOAK_SERVER_URL}/realms/{REALM_NAME}/protocol/openid-connect/certs")
+#         jwks = response.json()
+#         # Decode the token
+#         decoded_token = jwt.decode(token, jwks, algorithms=["RS256"], audience="realm-management")
+#         return decoded_token
+#     except JWTError as e:
+#         print(e)
+#         raise HTTPException(
+#             status_code=status.HTTP_401_UNAUTHORIZED,
+#             detail="Could not validate credentials",
+#             headers={"WWW-Authenticate": "Bearer"},
+#         )
 
 # Include the routers
-app.include_router(organization_router )
-app.include_router(domain_router )
-app.include_router(product_router )
-app.include_router(system_router)
-app.include_router(datasource_router)
-app.include_router(application_router)
+# app.include_router(organization_router )
+# app.include_router(domain_router )
+# app.include_router(product_router )
+# app.include_router(system_router)
+# app.include_router(datasource_router)
+# app.include_router(application_router)
+app.include_router(dashboard_router)
 
 # Protect your routes
-@app.get("/protected")
-async def protected_route(token: str = Depends(oauth2_scheme)):
-    user = verify_token(token)
-    return {"message": f"Hello, {user['preferred_username']}"}
+# @app.get("/protected")
+# async def protected_route(token: str = Depends(oauth2_scheme)):
+#     user = verify_token(token)
+#     return {"message": f"Hello, {user['preferred_username']}"}
 
 @app.get("/")
 async def read_root():

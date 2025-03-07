@@ -1,12 +1,9 @@
 from motor.motor_asyncio import AsyncIOMotorClient
-import os
-from dotenv import load_dotenv
 from odmantic import AIOEngine
+from config import config
 
-load_dotenv()
-
-mongo_uri = os.getenv("MONGO_URI")
+mongo_uri = config.mongo_uri
 
 client = AsyncIOMotorClient(mongo_uri)
 
-engine = AIOEngine(client=client, database="db2")
+engine = AIOEngine(client=client, database=config.mongo_database)

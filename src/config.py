@@ -36,14 +36,15 @@ class Config(pydantic_settings.BaseSettings):
 
     # -- MONGO --
 
-    mongo_uri: str
+    mongo_uri: str = pydantic.Field(default="")
+    mongo_database: str = pydantic.Field(default="")
 
     # -- DATABASE --
 
-    postgres_host: str
-    postgres_user: str
-    postgres_database: str
-    postgres_password: str
+    postgres_host: str = pydantic.Field(default="")
+    postgres_user: str = pydantic.Field(default="")
+    postgres_database: str = pydantic.Field(default="")
+    postgres_password: str = pydantic.Field(default="")
     postgres_port: int = pydantic.Field(default=5432)
 
     @property

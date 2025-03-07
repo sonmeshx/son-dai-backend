@@ -213,7 +213,7 @@ Please use these values to select the most appropriate filter condition for your
         self._initialize_chat_history()
         self.llm_provider.reset()
 
-    def execute_sql(self, sql: str) -> Dict:
+    async def execute_sql(self, sql: str) -> Dict:
         """Execute the generated SQL query using TrinoRunner"""
         logger.info(f"Executing SQL query: {sql}")
         
@@ -233,15 +233,20 @@ Please use these values to select the most appropriate filter condition for your
             ) and "group by" not in sql_lower:
                 logger.info("Query appears to return a single value")
                 try:
-                    result = runner.get_single_value(sql)
-                    logger.info(f"Single value result: {result}")
-                    return {
-                        "result_type": "single_value",
-                        "value": result,
-                        "success": True
-                    }
-                except ValueError as e:
-                    logger.warning(f"Failed to get single value: {e}, falling back to multiple rows")
+                    success, result = await runner.get_single_value(sql)
+                    if success:
+                        logger.info(f"Single value result: {result}")
+                        return {
+                            "result_type": "single_value",
+                            "value": result,
+                            "success": True
+                        }
+                    else:
+                        logger.warning(f"Failed to get single value: {result}, falling back to multiple rows")
+                        # If it fails, fall back to multiple rows
+                        pass
+                except Exception as e:
+                    logger.warning(f"Error getting single value: {e}, falling back to multiple rows")
                     # If it fails, fall back to multiple rows
                     pass
             
@@ -249,28 +254,47 @@ Please use these values to select the most appropriate filter condition for your
             if "limit 1" in sql_lower or "where" in sql_lower and "=" in sql_lower:
                 logger.info("Query appears to return a single row")
                 try:
-                    result = runner.get_single_row(sql)
-                    logger.info(f"Single row result: {result}")
-                    return {
-                        "result_type": "single_row",
-                        "row": result,
-                        "success": True
-                    }
-                except ValueError as e:
-                    logger.warning(f"Failed to get single row: {e}, falling back to multiple rows")
+                    success, result = await runner.get_single_row(sql)
+                    if success:
+                        logger.info(f"Single row result: {result}")
+                        return {
+                            "result_type": "single_row",
+                            "row": result,
+                            "success": True
+                        }
+                    else:
+                        logger.warning(f"Failed to get single row: {result}, falling back to multiple rows")
+                        # If it fails, fall back to multiple rows
+                        pass
+                except Exception as e:
+                    logger.warning(f"Error getting single row: {e}, falling back to multiple rows")
                     # If it fails, fall back to multiple rows
                     pass
             
             # Default: assume multiple rows
             logger.info("Executing query for multiple rows")
-            results = runner.get_multiple_rows(sql)
-            logger.info(f"Multiple rows result: {len(results)} rows returned")
-            return {
-                "result_type": "multiple_rows",
-                "rows": results,
-                "row_count": len(results),
-                "success": True
-            }
+            success, results = await runner.get_multiple_rows(sql)
+            
+            if success:
+                logger.info(f"Multiple rows result: {len(results)} rows returned")
+                return {
+                    "result_type": "multiple_rows",
+                    "rows": results,
+                    "row_count": len(results),
+                    "success": True
+                }
+            else:
+                # If we got an error, return it
+                logger.error(f"Error executing query: {results}")
+                
+                # Add error feedback to chat history
+                self._add_error_feedback(sql, results)
+                
+                return {
+                    "result_type": "error",
+                    "error": results,
+                    "success": False
+                }
             
         except Exception as e:
             error_message = str(e)
@@ -378,7 +402,7 @@ Please provide a corrected query that addresses this error."""
                 "tokens_used": 0
             }
 
-    def generate_and_execute_with_retry(self, query: str, max_retries: int = 2, reset_chat: bool = True, query_building_steps: list = None) -> Dict:
+    async def generate_and_execute_with_retry(self, query: str, max_retries: int = 2, reset_chat: bool = True, query_building_steps: list = None) -> Dict:
         """
         Generate SQL from natural language, execute it, and retry with feedback if it fails
         
@@ -419,7 +443,7 @@ Please provide a corrected query that addresses this error."""
         logger.info(f"Initial SQL: {sql}")
         
         # Try to execute the SQL
-        execution_result = self.execute_sql(sql)
+        execution_result = await self.execute_sql(sql)
         
         # If execution failed and retries are allowed, try to fix the SQL
         retries = 0
@@ -457,7 +481,7 @@ Please provide a corrected query that addresses this error."""
             logger.info(f"Fixed SQL (attempt {retries}): {sql}")
             
             # Try to execute the fixed SQL
-            execution_result = self.execute_sql(sql)
+            execution_result = await self.execute_sql(sql)
         
         if execution_result["success"]:
             logger.info("SQL execution successful")
@@ -478,7 +502,7 @@ Please provide a corrected query that addresses this error."""
             "tokens_used": total_tokens
         }
 
-    def get_distinct_values(self, table_name: str, column_name: str, limit: int = 100) -> List[str]:
+    async def get_distinct_values(self, table_name: str, column_name: str, limit: int = 100) -> List[str]:
         """
         Get distinct values for a specific column in a table
         
@@ -497,7 +521,7 @@ Please provide a corrected query that addresses this error."""
         
         runner = TrinoRunner()
         try:
-            results = runner.get_multiple_rows(query)
+            results = await runner.get_multiple_rows(query)
             
             # Extract values from the result rows
             values = [str(row[column_name]) for row in results if row[column_name] is not None]
@@ -508,7 +532,7 @@ Please provide a corrected query that addresses this error."""
             logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
             return []
         finally:
-            runner.close()
+            await runner.close()
 
 # Example usage with FastAPI
 from fastapi import FastAPI, HTTPException
@@ -549,6 +573,7 @@ async def initialize_converter():
         await conn.close()
 
 
+@app.post("/generate-sql", response_model=TextToSQLResponse)
 async def generate_sql_api(request: TextToSQLRequest):
     """Generate SQL from natural language query"""
     global converter
@@ -563,7 +588,7 @@ async def generate_sql_api(request: TextToSQLRequest):
     
     # Generate SQL with auto-retry
     try:
-        result = converter.generate_and_execute_with_retry(request.query)
+        result = await converter.generate_and_execute_with_retry(request.query)
         return {
             "sql": result["sql"],
             "explanation": result["explanation"],
@@ -574,7 +599,8 @@ async def generate_sql_api(request: TextToSQLRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-async def execute_sql(request: dict):
+@app.post("/execute-sql")
+async def execute_sql_api(request: dict):
     """Execute SQL query"""
     global converter
     
@@ -584,7 +610,7 @@ async def execute_sql(request: dict):
     
     # Execute SQL
     try:
-        result = converter.execute_sql(request["sql"])
+        result = await converter.execute_sql(request["sql"])
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
