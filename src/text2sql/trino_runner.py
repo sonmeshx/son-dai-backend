@@ -23,10 +23,10 @@ class TrinoRunner:
         )
         return self._conn
     
-    def close(self):
+    async def close(self):
         """Close the Trino connection if it exists."""
         if self._conn:
-            self._conn.close()
+            await self._conn.close()
             self._conn = None
     
     async def execute_query(self, query: str) -> Tuple[bool, Union[List[Dict[str, Any]], str]]:

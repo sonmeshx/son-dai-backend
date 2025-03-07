@@ -17,6 +17,12 @@ class TimeResolution(str, Enum):
     WEEK = "week"
     MONTH = "month"
 
+
+class LayoutType(str, Enum):
+    """Supported layout types for dashboards"""
+    LINEAR = "LINEAR"
+    GRID = "GRID"    
+
 class IcebergTableConfig(Model):
     """Base configuration for Iceberg table tiles"""
     table_name: str
@@ -58,6 +64,7 @@ class Dashboard(Model):
     description: Optional[str] = None
     tile_ids: List[str] = []  # List of tile IDs in order
     is_public: bool = False  # Whether the dashboard is publicly visible
+    layout_type: LayoutType = LayoutType.LINEAR
 
     created_by: Optional[str] = None  # user ID
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
@@ -92,4 +99,26 @@ class PopulatedDashboard(Dashboard):
     last_refresh: datetime = Field(default_factory=lambda: datetime.now(UTC))
     time_period: TimePeriod = TimePeriod.DAY
     start_date: datetime
-    error: Optional[str] = None 
+    error: Optional[str] = None
+
+
+class DashboardWithTiles(BaseModel):
+    """Dashboard with full tile details included"""
+    id: str
+    name: str
+    description: Optional[str] = None
+    layout_type: LayoutType = LayoutType.LINEAR
+    tiles: List[Tile] = []
+    
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "name": "Sales Dashboard",
+                    "description": "Overview of sales metrics",
+                    "layout_type": "LINEAR",
+                    "tiles": []
+                }
+            ]
+        }
+    } 
