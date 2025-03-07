@@ -1,11 +1,11 @@
 from fastapi import APIRouter, HTTPException, Depends
-from models.dashboard import Dashboard, Tile, PopulatedDashboard, TimeResolution, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles
-from typing import List
+from models.dashboard import Dashboard, Tile, DashboardTile, PopulatedDashboard, TimeResolution, MetricConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles
+from typing import List, Dict, Optional, Any
 from bson import ObjectId
 from datetime import datetime
 from odmantic import AIOEngine
 from async_mongo_client import engine
-from service.dashboard import DashboardService
+from services.dashboard import DashboardService
 from text2sql.trino_runner import TrinoRunner
 from bson.errors import InvalidId
 import logging
@@ -44,38 +44,6 @@ async def get_dashboard(dashboard_id: str):
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
 
-@router.put("/dashboards/{dashboard_id}", response_model=Dashboard)
-async def update_dashboard(dashboard_id: str, dashboard_data: Dashboard):
-    try:
-        existing = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
-        if not existing:
-            raise HTTPException(status_code=404, detail="Dashboard not found")
-        
-        # Update fields
-        existing.name = dashboard_data.name
-        existing.description = dashboard_data.description
-        existing.tile_ids = dashboard_data.tile_ids
-        existing.is_public = dashboard_data.is_public
-        existing.layout_type = dashboard_data.layout_type
-        existing.updated_at = datetime.now()
-        
-        # Save
-        return await engine.save(existing)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
-
-@router.delete("/dashboards/{dashboard_id}", response_model=Dashboard)
-async def delete_dashboard(dashboard_id: str):
-    try:
-        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
-        if not dashboard:
-            raise HTTPException(status_code=404, detail="Dashboard not found")
-        
-        await engine.delete(dashboard)
-        return dashboard
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
-
 @router.get("/dashboards/{dashboard_id}/landscape", response_model=DashboardWithTiles)
 async def get_dashboard_landscape(dashboard_id: str):
     """
@@ -110,6 +78,92 @@ async def get_dashboard_landscape(dashboard_id: str):
     except Exception as e:
         logger.error(f"Error getting dashboard landscape: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.put("/dashboards/{dashboard_id}", response_model=Dashboard)
+async def update_dashboard(dashboard_id: str, dashboard_data: Dashboard):
+    try:
+        existing = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        if not existing:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+        
+        # Update fields
+        existing.name = dashboard_data.name
+        existing.description = dashboard_data.description
+        existing.tile_ids = dashboard_data.tile_ids
+        existing.is_public = dashboard_data.is_public
+        existing.layout_type = dashboard_data.layout_type
+        existing.updated_at = datetime.now()
+        
+        # Save
+        return await engine.save(existing)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
+
+@router.delete("/dashboards/{dashboard_id}", response_model=Dashboard)
+async def delete_dashboard(dashboard_id: str):
+    try:
+        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+        
+        await engine.delete(dashboard)
+        return dashboard
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
+
+# Cache management endpoints
+@router.post("/dashboards/cache/populate", response_model=List[Dict[str, Any]])
+async def populate_all_dashboards_cache(
+    dashboard_service: DashboardService = Depends(get_dashboard_service)
+):
+    """Pre-populate cache for all dashboards to improve performance"""
+    return await dashboard_service.pre_populate_all_dashboards()
+
+@router.post("/dashboards/{dashboard_id}/cache/populate", response_model=Dict[str, Any])
+async def populate_dashboard_cache(
+    dashboard_id: str,
+    date: Optional[datetime] = None,
+    dashboard_service: DashboardService = Depends(get_dashboard_service)
+):
+    """Pre-populate cache for a specific dashboard to improve performance"""
+    try:
+        # Get the dashboard
+        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+        
+        # Get all tiles in this dashboard
+        tiles = []
+        for tile_id in dashboard.tile_ids:
+            tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+            if tile:
+                tiles.append(tile)
+        
+        # Use provided date or current date
+        if date is None:
+            date = datetime.now()
+        
+        # Pre-populate cache
+        return await dashboard_service.pre_populate_dashboard(dashboard, tiles, date)
+    except (InvalidId, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
+    except Exception as e:
+        logger.error(f"Error populating cache: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/dashboards/cache/clear")
+async def clear_all_cache():
+    """Clear the entire cache for all dashboards"""
+    from services.cache import metric_cache
+    await metric_cache.clear()
+    return {"message": "Cache cleared successfully"}
+
+@router.post("/dashboards/cache/clear-expired")
+async def clear_expired_cache():
+    """Clear only expired cache entries"""
+    from services.cache import metric_cache
+    removed = await metric_cache.clear_expired()
+    return {"message": f"Cleared {removed} expired cache entries"}
 
 # Tile endpoints
 @router.post("/tiles/", response_model=Tile)
@@ -166,11 +220,20 @@ async def populate_dashboard(
     dashboard_id: str,
     time_resolution: TimeResolution,
     start_date: datetime,
+    use_cache: bool = True,
+    refresh_cache: bool = False,
     dashboard_service: DashboardService = Depends(get_dashboard_service)
 ):
     """
     Get dashboard data for the specified time period and resolution.
     This endpoint populates the dashboard with data from the configured data sources.
+    
+    Args:
+        dashboard_id: The ID of the dashboard to populate
+        time_resolution: The time resolution to use (day, week, month)
+        start_date: The start date for the data
+        use_cache: Whether to use cached values (default: True)
+        refresh_cache: Whether to force refresh of cached values (default: False)
     """
     try:
         # Find the dashboard
@@ -212,8 +275,21 @@ async def populate_dashboard(
                 historical_date = start_date.replace(month=start_date.month - 1)
                 
             # Get current and historical values
-            current_value = await dashboard_service.get_aggregated_value(tile.config, start_date)
-            historical_value = await dashboard_service.get_aggregated_value(tile.config, historical_date) if historical_date else None
+            current_value = await dashboard_service.get_aggregated_value(
+                tile.config, 
+                start_date, 
+                use_cache=use_cache, 
+                refresh_cache=refresh_cache
+            )
+            
+            historical_value = None
+            if historical_date:
+                historical_value = await dashboard_service.get_aggregated_value(
+                    tile.config, 
+                    historical_date, 
+                    use_cache=use_cache, 
+                    refresh_cache=refresh_cache
+                )
             
             # Calculate change percentage
             change_percentage = None
@@ -228,7 +304,8 @@ async def populate_dashboard(
                 metadata={
                     "time_resolution": time_resolution,
                     "start_date": start_date.isoformat(),
-                    "historical_date": historical_date.isoformat() if historical_date else None
+                    "historical_date": historical_date.isoformat() if historical_date else None,
+                    "cached": use_cache and not refresh_cache
                 }
             )
             
@@ -238,6 +315,7 @@ async def populate_dashboard(
             ))
         
         populated.tiles = tiles
+        populated.last_refresh = datetime.now()
         return populated
         
     except ValueError:

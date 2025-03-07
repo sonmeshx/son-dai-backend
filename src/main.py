@@ -14,13 +14,43 @@ from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt
 import requests
 from fastapi.responses import RedirectResponse
+import logging
+from routes import dashboard, organization, domain
+from tasks.dashboard_cache import start_cache_tasks
+from fastapi.middleware.cors import CORSMiddleware
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+)
+logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Application lifespan setup and teardown"""
+    logger.info("Starting application...")
+    
+    # Start cache tasks
+    await start_cache_tasks()
+    logger.info("Cache tasks started")
+    
+    # Application is now running
     yield
+    
+    # Cleanup on shutdown
+    logger.info("Shutting down application...")
 
 app = FastAPI(root_path="", title="Mini-Foundation API", version="2.0", lifespan=lifespan)
+
+# CORS middleware  
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Update this for production
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # # Keycloak configuration
 # KEYCLOAK_SERVER_URL = "http://localhost:8080"
@@ -59,7 +89,8 @@ app = FastAPI(root_path="", title="Mini-Foundation API", version="2.0", lifespan
 # app.include_router(system_router)
 # app.include_router(datasource_router)
 # app.include_router(application_router)
-app.include_router(dashboard_router)
+app.include_router(dashboard.router, tags=["Dashboards"])
+
 
 # Protect your routes
 # @app.get("/protected")
