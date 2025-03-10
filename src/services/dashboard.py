@@ -14,9 +14,9 @@ class DashboardService:
     def __init__(self, trino_runner: TrinoRunner):
         self.trino_runner = trino_runner
 
-    async def get_aggregated_value(self, config: MetricConfig, date: datetime, use_cache: bool = True, refresh_cache: bool = False) -> Optional[float]:
+    async def get_aggregated_value(self, config: MetricConfig, date: datetime, use_cache: bool = True, refresh_cache: bool = False) -> tuple[Optional[float], Optional[float]]:
         """
-        Get aggregated value for a tile configuration at a specific date
+        Get aggregated value and quality score for a tile configuration at a specific date
         
         Args:
             config: The metric configuration to use
@@ -25,7 +25,7 @@ class DashboardService:
             refresh_cache: Whether to force a refresh of the cache (default: False)
         
         Returns:
-            The aggregated value or None if not available
+            Tuple of (value, quality_score) where both can be None if not available
         """
         # Try to get from cache first (unless refresh is forced)
         if use_cache and not refresh_cache:
@@ -36,25 +36,25 @@ class DashboardService:
         
         # If not in cache or refresh forced, query from Trino
         logger.debug(f"Querying value for {config.table_config.table_name} on {date}")
-        value = await self._query_aggregated_value(config, date)
+        value, quality_score = await self._query_aggregated_value(config, date)
         
         # Cache the result if needed
         if value is not None and use_cache:
             # Use refresh_interval from config if available, otherwise use 1 hour default
             ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
-            await metric_cache.set(config, date, value, ttl_seconds)
+            await metric_cache.set(config, date, (value, quality_score), ttl_seconds)
             
-        return value
+        return value, quality_score
 
-    async def _query_aggregated_value(self, config: MetricConfig, date: datetime) -> Optional[float]:
-        """Query aggregated value from Trino without using cache"""
+    async def _query_aggregated_value(self, config: MetricConfig, date: datetime) -> tuple[Optional[float], Optional[float]]:
+        """Query aggregated value and quality score from Trino without using cache"""
         # Build the SQL query based on time resolution
         date_filter = self._get_date_filter(config.time_resolution, date, config.table_config.date_column)
         
         # Build the aggregation query
         query = f"""
         SELECT {config.table_config.aggregation.value}({config.table_config.value_column}) as value
-        FROM {config.table_config.table_name}
+        FROM {config.table_config.catalog}.{config.table_config.schema}.{config.table_config.table_name}
         WHERE {date_filter}
         """
         
@@ -65,20 +65,39 @@ class DashboardService:
                 filter_conditions.append(f"{key} = '{value}'")
             query += " AND " + " AND ".join(filter_conditions)
         
-        # Execute query
+        # Build quality query
+        quality_table = f"{config.table_config.catalog}.{config.table_config.schema}._{config.table_config.table_name}{config.table_config.quality_table_suffix}"
+        quality_query = f"""
+        SELECT success_percent as quality_score
+        FROM {quality_table}
+        WHERE created_at = (
+            SELECT MAX(created_at)
+            FROM {quality_table}
+        )
+        """
+        
+        # Execute queries
         try:
+            # Get value
             success, result = await self.trino_runner.execute_query(query)
             if not success:
-                logger.error(f"Error executing query: {result}")
-                return None
+                logger.error(f"Error executing value query: {result}")
+                return None, None
                 
-            if not result or not result[0]:
-                return None
+            value = float(result[0]['value']) if result and result[0] else None
+            
+            # Get quality score
+            success, quality_result = await self.trino_runner.execute_query(quality_query)
+            if not success:
+                logger.error(f"Error executing quality query: {quality_result}")
+                return value, None
                 
-            return float(result[0]['value'])
+            quality_score = float(quality_result[0]['quality_score']) if quality_result and quality_result[0] else None
+            
+            return value, quality_score
         except Exception as e:
-            logger.error(f"Error executing query: {e}")
-            return None
+            logger.error(f"Error executing queries: {e}")
+            return None, None
 
     def _get_date_filter(self, time_resolution: TimeResolution, date: datetime, date_column: str) -> str:
         """Generate date filter based on time resolution"""
@@ -117,7 +136,7 @@ class DashboardService:
         for tile in tiles:
             try:
                 # Force refresh of the cache for this tile
-                value = await self.get_aggregated_value(
+                value, quality_score = await self.get_aggregated_value(
                     tile.config, 
                     date, 
                     use_cache=True, 

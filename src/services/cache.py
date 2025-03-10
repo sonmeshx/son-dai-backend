@@ -10,7 +10,7 @@ class MetricCache:
     """Cache for storing aggregated metric values"""
     
     def __init__(self):
-        self._cache: Dict[str, Tuple[float, datetime]] = {}
+        self._cache: Dict[str, Tuple[Tuple[float, Optional[float]], datetime]] = {}
         self._lock = asyncio.Lock()
     
     def _get_cache_key(self, config: MetricConfig, date: datetime) -> str:
@@ -25,15 +25,15 @@ class MetricCache:
             f"{date_str}:{filters}"
         )
     
-    async def get(self, config: MetricConfig, date: datetime) -> Optional[float]:
-        """Get a value from the cache, return None if not found or expired"""
+    async def get(self, config: MetricConfig, date: datetime) -> Optional[Tuple[float, Optional[float]]]:
+        """Get a value and quality score from the cache, return None if not found or expired"""
         cache_key = self._get_cache_key(config, date)
         
         async with self._lock:
             if cache_key not in self._cache:
                 return None
             
-            value, expiry = self._cache[cache_key]
+            value_tuple, expiry = self._cache[cache_key]
             
             # Check if value is expired
             if expiry < datetime.now():
@@ -42,16 +42,16 @@ class MetricCache:
                 return None
             
             logger.debug(f"Cache hit for key: {cache_key}")
-            return value
+            return value_tuple
     
-    async def set(self, config: MetricConfig, date: datetime, value: float, ttl_seconds: int = 3600) -> None:
-        """Store a value in the cache with an expiration time"""
+    async def set(self, config: MetricConfig, date: datetime, value_tuple: Tuple[float, Optional[float]], ttl_seconds: int = 3600):
+        """Set a value and quality score in the cache with expiry"""
         cache_key = self._get_cache_key(config, date)
         expiry = datetime.now() + timedelta(seconds=ttl_seconds)
         
         async with self._lock:
-            self._cache[cache_key] = (value, expiry)
-            logger.debug(f"Cached value for key: {cache_key}, expires in {ttl_seconds}s")
+            self._cache[cache_key] = (value_tuple, expiry)
+            logger.debug(f"Cache set for key: {cache_key}, expires in {ttl_seconds} seconds")
     
     async def clear(self) -> None:
         """Clear all cached values"""

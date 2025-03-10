@@ -280,8 +280,8 @@ async def populate_dashboard(
                 elif time_resolution == TimeResolution.MONTH:
                     historical_date = start_date.replace(month=start_date.month - 1)
                     
-                # Get current and historical values
-                current_value = await dashboard_service.get_aggregated_value(
+                # Get current and historical values with quality scores
+                current_value, current_quality = await dashboard_service.get_aggregated_value(
                     tile.config, 
                     start_date, 
                     use_cache=use_cache, 
@@ -289,8 +289,9 @@ async def populate_dashboard(
                 )
                 
                 historical_value = None
+                historical_quality = None
                 if historical_date:
-                    historical_value = await dashboard_service.get_aggregated_value(
+                    historical_value, historical_quality = await dashboard_service.get_aggregated_value(
                         tile.config, 
                         historical_date, 
                         use_cache=use_cache, 
@@ -307,11 +308,13 @@ async def populate_dashboard(
                     current_value=current_value or 0.0,
                     historical_value=historical_value,
                     change_percentage=change_percentage,
+                    quality_score=current_quality,
                     metadata={
                         "time_resolution": time_resolution,
                         "start_date": start_date.isoformat(),
                         "historical_date": historical_date.isoformat() if historical_date else None,
-                        "cached": use_cache and not refresh_cache
+                        "cached": use_cache and not refresh_cache,
+                        "historical_quality_score": historical_quality
                     }
                 )
                 

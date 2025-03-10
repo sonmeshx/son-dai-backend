@@ -26,9 +26,11 @@ class LayoutType(str, Enum):
 class IcebergTableConfig(Model):
     """Base configuration for Iceberg table tiles"""
     table_name: str
+    catalog: str = "iceberg"  # Trino catalog name
+    schema: str = "foundation"   # Schema name in the catalog
     date_column: str
     value_column: str
-    quality_column: Optional[str] = None
+    quality_table_suffix: str = "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
     aggregation: AggregationType
     filters: Dict[str, Any] = Field(default_factory=dict)  # Additional filters for the query
 
@@ -78,6 +80,7 @@ class PopulatedTileData(Model):
     current_value: float
     historical_value: Optional[float] = None
     change_percentage: Optional[float] = None  # Percentage change from historical to current
+    quality_score: Optional[float] = None  # Quality score from validation table
     metadata: Dict[str, Any] = Field(default_factory=dict)
     error: Optional[str] = None
     last_refresh: datetime = Field(default_factory=lambda: datetime.now(UTC))
