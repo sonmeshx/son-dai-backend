@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 from models.dashboard import MetricConfig, TimeResolution, Tile, Dashboard
-from src.services.trino_runner import TrinoRunner
+from services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
 from services.cache import metric_cache
 from async_mongo_client import engine

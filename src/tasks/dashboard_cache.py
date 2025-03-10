@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Optional
 from services.dashboard import DashboardService
 from services.cache import metric_cache
-from src.services.trino_runner import TrinoRunner
+from services.trino_runner import TrinoRunner
 from async_mongo_client import engine
 from models.dashboard import Dashboard, Tile
 from bson import ObjectId

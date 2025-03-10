@@ -6,7 +6,7 @@ from datetime import datetime
 from odmantic import AIOEngine
 from async_mongo_client import engine
 from services.dashboard import DashboardService
-from src.services.trino_runner import TrinoRunner
+from services.trino_runner import TrinoRunner
 from bson.errors import InvalidId
 import logging
 

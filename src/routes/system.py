@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from odmantic import AIOEngine
-from src.models.data import System
+from models.data import System
 from typing import List
 from async_mongo_client import engine  # Assuming this is your engine setup
 
