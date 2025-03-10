@@ -39,8 +39,5 @@ RUN uv cache clean && \
       /var/cache/apk/* \
       .netrc .ssh .github .git .aws .azure
 
-COPY entrypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/entrypoint.sh
-
 USER app
 
