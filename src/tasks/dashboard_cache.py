@@ -5,9 +5,10 @@ from datetime import datetime
 from typing import Optional
 from services.dashboard import DashboardService
 from services.cache import metric_cache
-from text2sql.trino_runner import TrinoRunner
+from src.services.trino_runner import TrinoRunner
 from async_mongo_client import engine
 from models.dashboard import Dashboard, Tile
+from bson import ObjectId
 
 logger = logging.getLogger(__name__)
 
@@ -31,21 +32,27 @@ async def refresh_dashboard_cache(dashboard_id: Optional[str] = None):
             
             # If specific dashboard, refresh just that one
             if dashboard_id:
-                dashboard = await engine.find_one(Dashboard, Dashboard.id == dashboard_id)
-                if not dashboard:
-                    logger.error(f"Dashboard not found with ID: {dashboard_id}")
-                    return
-                
-                # Get tiles
-                tiles = []
-                for tile_id in dashboard.tile_ids:
-                    tile = await engine.find_one(Tile, Tile.id == tile_id)
-                    if tile:
-                        tiles.append(tile)
-                
-                # Refresh dashboard
-                result = await dashboard_service.pre_populate_dashboard(dashboard, tiles, datetime.now())
-                logger.info(f"Refreshed cache for dashboard {dashboard.name}: {result['populated_tiles']}/{result['total_tiles']} tiles populated")
+                try:
+                    dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+                    if not dashboard:
+                        logger.error(f"Dashboard not found with ID: {dashboard_id}")
+                        return
+                    
+                    # Get tiles
+                    tiles = []
+                    for tile_id in dashboard.tile_ids:
+                        try:
+                            tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                            if tile:
+                                tiles.append(tile)
+                        except Exception as e:
+                            logger.error(f"Error finding tile {tile_id}: {e}")
+                    
+                    # Refresh dashboard
+                    result = await dashboard_service.pre_populate_dashboard(dashboard, tiles, datetime.now())
+                    logger.info(f"Refreshed cache for dashboard {dashboard.name}: {result['populated_tiles']}/{result['total_tiles']} tiles populated")
+                except Exception as e:
+                    logger.error(f"Error processing dashboard {dashboard_id}: {e}")
             
             # Otherwise refresh all dashboards
             else:
@@ -83,5 +90,6 @@ async def start_periodic_cache_refresh(interval_seconds: int = 3600):
 async def start_cache_tasks():
     """Start all cache-related background tasks"""
     # Start in background
-    asyncio.create_task(start_periodic_cache_refresh())
-    logger.info("Dashboard cache tasks started") 
+    # TODO enable this
+    # asyncio.create_task(start_periodic_cache_refresh())
+    # logger.info("Dashboard cache tasks started") 

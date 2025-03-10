@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 from models.dashboard import MetricConfig, TimeResolution, Tile, Dashboard
-from text2sql.trino_runner import TrinoRunner
+from src.services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
 from services.cache import metric_cache
 from async_mongo_client import engine
+from bson import ObjectId
 import logging
 
 logger = logging.getLogger(__name__)
@@ -173,9 +174,12 @@ class DashboardService:
             # Get all tiles for this dashboard
             tiles = []
             for tile_id in dashboard.tile_ids:
-                tile = await engine.find_one(Tile, Tile.id == tile_id)
-                if tile:
-                    tiles.append(tile)
+                try:
+                    tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                    if tile:
+                        tiles.append(tile)
+                except Exception as e:
+                    logger.error(f"Error finding tile {tile_id}: {e}")
             
             # Pre-populate the dashboard
             stats = await self.pre_populate_dashboard(dashboard, tiles, today)

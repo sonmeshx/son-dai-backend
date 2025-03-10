@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from models.dashboard import MetricConfig, TimeResolution
-from text2sql.trino_runner import TrinoRunner
+from src.services.trino_runner import TrinoRunner
 
 class DashboardService:
     def __init__(self, trino_runner: TrinoRunner):

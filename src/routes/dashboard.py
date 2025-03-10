@@ -6,7 +6,7 @@ from datetime import datetime
 from odmantic import AIOEngine
 from async_mongo_client import engine
 from services.dashboard import DashboardService
-from text2sql.trino_runner import TrinoRunner
+from src.services.trino_runner import TrinoRunner
 from bson.errors import InvalidId
 import logging
 
@@ -135,9 +135,14 @@ async def populate_dashboard_cache(
         # Get all tiles in this dashboard
         tiles = []
         for tile_id in dashboard.tile_ids:
-            tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
-            if tile:
-                tiles.append(tile)
+            try:
+                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                if tile:
+                    tiles.append(tile)
+            except (ValueError, InvalidId) as e:
+                logger.warning(f"Invalid tile ID format: {tile_id} - {e}")
+            except Exception as e:
+                logger.error(f"Error finding tile {tile_id}: {e}")
         
         # Use provided date or current date
         if date is None:
@@ -261,62 +266,71 @@ async def populate_dashboard(
         # Populate tiles
         tiles = []
         for tile_id in dashboard.tile_ids:
-            tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
-            if not tile:
-                continue
-                
-            # Calculate historical date based on time resolution
-            historical_date = None
-            if time_resolution == TimeResolution.DAY:
-                historical_date = start_date.replace(day=start_date.day - 1)
-            elif time_resolution == TimeResolution.WEEK:
-                historical_date = start_date.replace(day=start_date.day - 7)
-            elif time_resolution == TimeResolution.MONTH:
-                historical_date = start_date.replace(month=start_date.month - 1)
-                
-            # Get current and historical values
-            current_value = await dashboard_service.get_aggregated_value(
-                tile.config, 
-                start_date, 
-                use_cache=use_cache, 
-                refresh_cache=refresh_cache
-            )
-            
-            historical_value = None
-            if historical_date:
-                historical_value = await dashboard_service.get_aggregated_value(
+            try:
+                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                if not tile:
+                    continue
+                    
+                # Calculate historical date based on time resolution
+                historical_date = None
+                if time_resolution == TimeResolution.DAY:
+                    historical_date = start_date.replace(day=start_date.day - 1)
+                elif time_resolution == TimeResolution.WEEK:
+                    historical_date = start_date.replace(day=start_date.day - 7)
+                elif time_resolution == TimeResolution.MONTH:
+                    historical_date = start_date.replace(month=start_date.month - 1)
+                    
+                # Get current and historical values
+                current_value = await dashboard_service.get_aggregated_value(
                     tile.config, 
-                    historical_date, 
+                    start_date, 
                     use_cache=use_cache, 
                     refresh_cache=refresh_cache
                 )
-            
-            # Calculate change percentage
-            change_percentage = None
-            if historical_value is not None and historical_value != 0:
-                change_percentage = ((current_value - historical_value) / historical_value) * 100
                 
-            # Create populated tile data
-            tile_data = PopulatedTileData(
-                current_value=current_value or 0.0,
-                historical_value=historical_value,
-                change_percentage=change_percentage,
-                metadata={
-                    "time_resolution": time_resolution,
-                    "start_date": start_date.isoformat(),
-                    "historical_date": historical_date.isoformat() if historical_date else None,
-                    "cached": use_cache and not refresh_cache
-                }
-            )
-            
-            tiles.append(PopulatedDashboardTile(
-                tile_id=tile_id,
-                data=tile_data
-            ))
+                historical_value = None
+                if historical_date:
+                    historical_value = await dashboard_service.get_aggregated_value(
+                        tile.config, 
+                        historical_date, 
+                        use_cache=use_cache, 
+                        refresh_cache=refresh_cache
+                    )
+                
+                # Calculate change percentage
+                change_percentage = None
+                if historical_value is not None and historical_value != 0:
+                    change_percentage = ((current_value - historical_value) / historical_value) * 100
+                    
+                # Create populated tile data
+                tile_data = PopulatedTileData(
+                    current_value=current_value or 0.0,
+                    historical_value=historical_value,
+                    change_percentage=change_percentage,
+                    metadata={
+                        "time_resolution": time_resolution,
+                        "start_date": start_date.isoformat(),
+                        "historical_date": historical_date.isoformat() if historical_date else None,
+                        "cached": use_cache and not refresh_cache
+                    }
+                )
+                
+                tiles.append(PopulatedDashboardTile(
+                    tile_id=tile_id,
+                    data=tile_data
+                ))
+            except (ValueError, InvalidId) as e:
+                logger.warning(f"Invalid tile ID format: {tile_id} - {e}")
+            except Exception as e:
+                logger.error(f"Error processing tile {tile_id}: {e}")
         
         populated.tiles = tiles
         populated.last_refresh = datetime.now()
         return populated
         
-    except ValueError:
+    except (InvalidId, ValueError) as e:
+        logger.error(f"Invalid dashboard ID format: {dashboard_id} - {e}")
         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
+    except Exception as e:
+        logger.error(f"Error populating dashboard: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))

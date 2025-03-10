@@ -7,7 +7,7 @@ import asyncpg
 from dotenv import load_dotenv
 from config import config
 from text2sql.llm_provider import LLMProvider, create_llm_provider, LLMRequestError
-from text2sql.trino_runner import TrinoRunner
+from src.services.trino_runner import TrinoRunner
 from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
 from datetime import datetime
 
