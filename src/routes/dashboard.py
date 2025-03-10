@@ -12,18 +12,50 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
-
 # Service dependencies
-async def get_trino_runner():
-    trino_runner = TrinoRunner()
-    try:
-        yield trino_runner
-    finally:
-        await trino_runner.close()
+_trino_runner: Optional[TrinoRunner] = None
+_dashboard_service: Optional[DashboardService] = None
 
-async def get_dashboard_service(trino_runner: TrinoRunner = Depends(get_trino_runner)):
-    return DashboardService(trino_runner)
+def get_dashboard_service() -> DashboardService:
+    """Get or create the dashboard service with shared Trino runner"""
+    global _trino_runner, _dashboard_service
+    if _dashboard_service is None:
+        _trino_runner = TrinoRunner()
+        _dashboard_service = DashboardService(_trino_runner)
+    return _dashboard_service
+
+async def get_trino_runner():
+    """FastAPI dependency that provides access to the shared Trino runner"""
+    # Get or create the shared service
+    service = get_dashboard_service()
+    try:
+        yield service.trino_runner
+    except Exception as e:
+        logger.error(f"Error in Trino runner dependency: {e}")
+        raise
+    # Note: We don't close the runner here since it's shared
+
+async def get_dashboard_service_dep():
+    """FastAPI dependency that provides access to the shared dashboard service"""
+    # Get or create the shared service
+    service = get_dashboard_service()
+    try:
+        yield service
+    except Exception as e:
+        logger.error(f"Error in dashboard service dependency: {e}")
+        raise
+    # Note: We don't close resources here since they're shared
+
+async def cleanup_dashboard_service():
+    """Cleanup the dashboard service resources"""
+    global _trino_runner, _dashboard_service
+    if _trino_runner is not None:
+        await _trino_runner.close()
+        _trino_runner = None
+        _dashboard_service = None
+        logger.info("Cleaned up dashboard service resources")
+
+router = APIRouter()
 
 # Dashboard endpoints
 @router.post("/dashboards/", response_model=Dashboard)
@@ -114,7 +146,7 @@ async def delete_dashboard(dashboard_id: str):
 # Cache management endpoints
 @router.post("/dashboards/cache/populate", response_model=List[Dict[str, Any]])
 async def populate_all_dashboards_cache(
-    dashboard_service: DashboardService = Depends(get_dashboard_service)
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
 ):
     """Pre-populate cache for all dashboards to improve performance"""
     return await dashboard_service.pre_populate_all_dashboards()
@@ -123,7 +155,7 @@ async def populate_all_dashboards_cache(
 async def populate_dashboard_cache(
     dashboard_id: str,
     date: Optional[datetime] = None,
-    dashboard_service: DashboardService = Depends(get_dashboard_service)
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
 ):
     """Pre-populate cache for a specific dashboard to improve performance"""
     try:
@@ -227,7 +259,7 @@ async def populate_dashboard(
     start_date: datetime,
     use_cache: bool = True,
     refresh_cache: bool = False,
-    dashboard_service: DashboardService = Depends(get_dashboard_service)
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
 ):
     """
     Get dashboard data for the specified time period and resolution.

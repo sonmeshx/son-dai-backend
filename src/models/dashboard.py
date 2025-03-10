@@ -27,7 +27,7 @@ class IcebergTableConfig(Model):
     """Base configuration for Iceberg table tiles"""
     table_name: str
     catalog: str = "iceberg"  # Trino catalog name
-    schema: str = "foundation"   # Schema name in the catalog
+    db_schema: str = "foundation"   # Schema name in the catalog
     date_column: str
     value_column: str
     quality_table_suffix: str = "_validations"  # Suffix for quality table (e.g. _global_weather_validations)

@@ -21,4 +21,3 @@ trino==0.333.0
 pandas==2.2.3
 pydantic-settings==2.8.0
 boto3==1.37.5
-aiotrino==0.2.3

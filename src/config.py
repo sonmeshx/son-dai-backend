@@ -108,6 +108,10 @@ class Config(pydantic_settings.BaseSettings):
     s3_secret_access_key: str = pydantic.Field(default=None)
     s3_upload_bucket: str | None = pydantic.Field(default=None)
 
+    # -- CACHE --
+    enable_cache_prepopulation: bool = pydantic.Field(default=False)
+    cache_prepopulation_interval: int = pydantic.Field(default=300)  # 5 minutes in seconds
+
     @classmethod
     def load(cls: "type[Config]") -> "Config":
         env = dotenv.find_dotenv(usecwd=True)

@@ -53,8 +53,8 @@ class DashboardService:
         
         # Build the aggregation query
         query = f"""
-        SELECT {config.table_config.aggregation.value}({config.table_config.value_column}) as value
-        FROM {config.table_config.catalog}.{config.table_config.schema}.{config.table_config.table_name}
+        SELECT CAST({config.table_config.aggregation.value}({config.table_config.value_column}) AS DOUBLE) as value
+        FROM {config.table_config.catalog}.{config.table_config.db_schema}.{config.table_config.table_name}
         WHERE {date_filter}
         """
         
@@ -66,9 +66,9 @@ class DashboardService:
             query += " AND " + " AND ".join(filter_conditions)
         
         # Build quality query
-        quality_table = f"{config.table_config.catalog}.{config.table_config.schema}._{config.table_config.table_name}{config.table_config.quality_table_suffix}"
+        quality_table = f"{config.table_config.catalog}.{config.table_config.db_schema}._{config.table_config.table_name}{config.table_config.quality_table_suffix}"
         quality_query = f"""
-        SELECT success_percent as quality_score
+        SELECT CAST(success_percent AS DOUBLE) as quality_score
         FROM {quality_table}
         WHERE created_at = (
             SELECT MAX(created_at)
@@ -84,7 +84,21 @@ class DashboardService:
                 logger.error(f"Error executing value query: {result}")
                 return None, None
                 
-            value = float(result[0]['value']) if result and result[0] else None
+            # Handle empty result set or NULL value
+            if not result or len(result) == 0:
+                logger.debug(f"No data found for {config.table_config.table_name} on {date}")
+                return None, None
+                
+            value = result[0].get('value')
+            if value is None:
+                logger.debug(f"NULL value returned for {config.table_config.table_name} on {date}")
+                return None, None
+                
+            try:
+                value = float(value)
+            except (TypeError, ValueError) as e:
+                logger.error(f"Could not convert value to float: {value} - {e}")
+                return None, None
             
             # Get quality score
             success, quality_result = await self.trino_runner.execute_query(quality_query)
@@ -92,7 +106,21 @@ class DashboardService:
                 logger.error(f"Error executing quality query: {quality_result}")
                 return value, None
                 
-            quality_score = float(quality_result[0]['quality_score']) if quality_result and quality_result[0] else None
+            # Handle empty quality result set or NULL quality score
+            if not quality_result or len(quality_result) == 0:
+                logger.debug(f"No quality data found for {config.table_config.table_name}")
+                return value, None
+                
+            quality_score = quality_result[0].get('quality_score')
+            if quality_score is None:
+                logger.debug(f"NULL quality score returned for {config.table_config.table_name}")
+                return value, None
+                
+            try:
+                quality_score = float(quality_score)
+            except (TypeError, ValueError) as e:
+                logger.error(f"Could not convert quality score to float: {quality_score} - {e}")
+                return value, None
             
             return value, quality_score
         except Exception as e:
@@ -127,6 +155,7 @@ class DashboardService:
         stats = {
             "total_tiles": len(tiles),
             "populated_tiles": 0,
+            "missing_data": 0,  # Counter for tiles with no data (not an error)
             "errors": 0,
             "dashboard_id": str(dashboard.id),
             "dashboard_name": dashboard.name,
@@ -143,15 +172,27 @@ class DashboardService:
                     refresh_cache=True
                 )
                 
+                # Count as populated if we got a value
+                if value is not None:
+                    stats["populated_tiles"] += 1
+                else:
+                    # This is not an error, just missing data
+                    stats["missing_data"] += 1
+                    logger.info(f"No data available for tile {tile.name} ({tile.id}) on {date}")
+                
                 # Also pre-compute historical value if date allows
                 if date.day > 1:
                     historical_date = None
                     if tile.config.time_resolution == TimeResolution.DAY:
-                        historical_date = date.replace(day=date.day - 1)
+                        historical_date = date - timedelta(days=1)
                     elif tile.config.time_resolution == TimeResolution.WEEK:
-                        historical_date = date.replace(day=date.day - 7)
+                        historical_date = date - timedelta(days=7)
                     elif tile.config.time_resolution == TimeResolution.MONTH:
-                        historical_date = date.replace(month=date.month - 1)
+                        # Use the first day of the previous month
+                        if date.month == 1:
+                            historical_date = date.replace(year=date.year-1, month=12, day=1)
+                        else:
+                            historical_date = date.replace(month=date.month-1, day=1)
                     
                     if historical_date:
                         await self.get_aggregated_value(
@@ -161,17 +202,11 @@ class DashboardService:
                             refresh_cache=True
                         )
                 
-                # Count as populated if we got a value
-                if value is not None:
-                    stats["populated_tiles"] += 1
-                else:
-                    stats["errors"] += 1
-                    
             except Exception as e:
                 logger.error(f"Error pre-populating tile {tile.name} ({tile.id}): {e}")
                 stats["errors"] += 1
         
-        logger.info(f"Pre-population complete: {stats['populated_tiles']}/{stats['total_tiles']} tiles populated")
+        logger.info(f"Pre-population complete: {stats['populated_tiles']}/{stats['total_tiles']} tiles populated, {stats['missing_data']} missing data, {stats['errors']} errors")
         return stats
     
     async def pre_populate_all_dashboards(self) -> List[Dict[str, Any]]:
