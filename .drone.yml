@@ -77,7 +77,7 @@ steps:
   settings:
     registry: 676206939231.dkr.ecr.me-central-1.amazonaws.com
     region: me-central-1
-    repo: foundation/playground.latest
+    repo: dai/backend.latest
     tags:
       - latest
     secret: id=netrc,src=/drone/src/.netrc
@@ -88,9 +88,9 @@ steps:
   commands:
     - /usr/local/bin/dockerd-entrypoint.sh /bin/drone-ecr
     - aws ecr get-login-password --region me-central-1 | docker login --username AWS --password-stdin 676206939231.dkr.ecr.me-central-1.amazonaws.com
-    - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/foundation/playground.latest"
-    - slim build --http-probe=false --include-bin="/bin/ls" --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/app/migrations" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/foundation/playground.latest:slim" "676206939231.dkr.ecr.me-central-1.amazonaws.com/foundation/playground.latest"
-    - docker push "676206939231.dkr.ecr.me-central-1.amazonaws.com/foundation/playground.latest:slim"
+    - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest"
+    - slim build --http-probe=false --include-bin="/bin/ls" --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/app/migrations" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest:slim" "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest"
+    - docker push "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest:slim"
 
 
 trigger:
@@ -125,7 +125,7 @@ steps:
     secret: id=netrc,src=/drone/src/.netrc
     registry: 676206939231.dkr.ecr.me-central-1.amazonaws.com
     region: me-central-1
-    repo: foundation/playground
+    repo: dai/backend
     tags:
       - ${DRONE_TAG}
     dockerfile: Dockerfile
@@ -136,8 +136,8 @@ steps:
   commands:
     - /usr/local/bin/dockerd-entrypoint.sh /bin/drone-ecr
     - aws ecr get-login-password --region me-central-1 | docker login --username AWS --password-stdin 676206939231.dkr.ecr.me-central-1.amazonaws.com
-    - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/foundation/playground:${DRONE_TAG}"
-    - slim build --http-probe=false --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/foundation/playground:${DRONE_TAG}" "676206939231.dkr.ecr.me-central-1.amazonaws.com/foundation/playground:${DRONE_TAG}"
+    - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_TAG}"
+    - slim build --http-probe=false --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_TAG}" "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_TAG}"
 
 trigger:
   event:
