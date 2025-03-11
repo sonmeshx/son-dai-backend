@@ -27,6 +27,10 @@ class DashboardService:
         Returns:
             Tuple of (value, quality_score) where both can be None if not available
         """
+        # Check if this is a derived tile query
+        if config.table_config.secondary_dimension and config.table_config.derived_values:
+            return await self.get_derived_values(config, date, use_cache, refresh_cache)
+        
         # Try to get from cache first (unless refresh is forced)
         if use_cache and not refresh_cache:
             cached_value = await metric_cache.get(config, date)
@@ -48,6 +52,13 @@ class DashboardService:
 
     async def _query_aggregated_value(self, config: MetricConfig, date: datetime) -> tuple[Optional[float], Optional[float]]:
         """Query aggregated value and quality score from Trino without using cache"""
+        # Check if this is a tile with secondary dimensions for derived tiles
+        if config.table_config.secondary_dimension and config.table_config.derived_values:
+            # Use the multi-dimensional query instead
+            results = await self._query_derived_values(config, date)
+            # Return the "main" aggregation (no filter on secondary dimension)
+            return results.get("__main__", (None, None))
+        
         # Build the SQL query based on time resolution
         date_filter = self._get_date_filter(config.time_resolution, date, config.table_config.date_column)
         
@@ -126,6 +137,124 @@ class DashboardService:
         except Exception as e:
             logger.error(f"Error executing queries: {e}")
             return None, None
+
+    async def _query_derived_values(self, config: MetricConfig, date: datetime) -> Dict[str, tuple[Optional[float], Optional[float]]]:
+        """
+        Query aggregated values for multiple derived tiles in a single operation
+        
+        Args:
+            config: The metric configuration with secondary dimension
+            date: The date to get data for
+            
+        Returns:
+            Dictionary of {dimension_value: (value, quality_score)} for each derived value
+            including a special "__main__" key for the main aggregation without dimensional filter
+        """
+        logger.info(f"Querying derived values for {config.table_config.table_name} using dimension {config.table_config.secondary_dimension}")
+        
+        # Build the SQL query based on time resolution
+        date_filter = self._get_date_filter(config.time_resolution, date, config.table_config.date_column)
+        
+        # Build the aggregation query with GROUP BY
+        secondary_dim = config.table_config.secondary_dimension
+        query = f"""
+        SELECT 
+            {secondary_dim},
+            CAST({config.table_config.aggregation.value}({config.table_config.value_column}) AS DOUBLE) as value
+        FROM {config.table_config.catalog}.{config.table_config.db_schema}.{config.table_config.table_name}
+        WHERE {date_filter}
+        """
+        
+        # Add additional filters if any
+        if config.table_config.filters:
+            filter_conditions = []
+            for key, value in config.table_config.filters.items():
+                filter_conditions.append(f"{key} = '{value}'")
+            query += " AND " + " AND ".join(filter_conditions)
+        
+        # Add GROUP BY
+        query += f"\nGROUP BY {secondary_dim}"
+        
+        # Also get the main aggregation (without grouping by secondary dimension)
+        main_query = f"""
+        SELECT 
+            CAST({config.table_config.aggregation.value}({config.table_config.value_column}) AS DOUBLE) as value
+        FROM {config.table_config.catalog}.{config.table_config.db_schema}.{config.table_config.table_name}
+        WHERE {date_filter}
+        """
+        
+        # Add additional filters if any 
+        if config.table_config.filters:
+            main_query += " AND " + " AND ".join(filter_conditions)
+        
+        # Quality query remains the same
+        quality_table = f"{config.table_config.catalog}.{config.table_config.db_schema}._{config.table_config.table_name}{config.table_config.quality_table_suffix}"
+        quality_query = f"""
+        SELECT CAST(success_percent AS DOUBLE) as quality_score
+        FROM {quality_table}
+        WHERE created_at = (
+            SELECT MAX(created_at)
+            FROM {quality_table}
+        )
+        """
+        
+        # Execute queries and process results
+        try:
+            # First get the quality score (shared by all derived tiles)
+            quality_score = None
+            success, quality_result = await self.trino_runner.execute_query(quality_query)
+            if success and quality_result and len(quality_result) > 0:
+                try:
+                    quality_score_val = quality_result[0].get('quality_score')
+                    if quality_score_val is not None:
+                        quality_score = float(quality_score_val)
+                except (TypeError, ValueError) as e:
+                    logger.error(f"Could not convert quality score to float: {quality_score_val} - {e}")
+            
+            # Get main value (without dimensional filter)
+            main_value = None
+            success, main_result = await self.trino_runner.execute_query(main_query)
+            if success and main_result and len(main_result) > 0:
+                try:
+                    main_value_val = main_result[0].get('value')
+                    if main_value_val is not None:
+                        main_value = float(main_value_val)
+                except (TypeError, ValueError) as e:
+                    logger.error(f"Could not convert main value to float: {main_value_val} - {e}")
+            
+            # Initialize results with the main value
+            results = {"__main__": (main_value, quality_score)}
+            
+            # Get dimensional values
+            success, dim_results = await self.trino_runner.execute_query(query)
+            if not success:
+                logger.error(f"Error executing dimensional query: {dim_results}")
+                return results
+                
+            if not dim_results or len(dim_results) == 0:
+                logger.debug(f"No data found for {config.table_config.table_name} on {date}")
+                return results
+            
+            # Process each dimension value
+            for row in dim_results:
+                dim_value = row.get(secondary_dim)
+                if dim_value is None:
+                    continue
+                    
+                value = row.get('value')
+                if value is None:
+                    continue
+                    
+                try:
+                    float_value = float(value)
+                    results[str(dim_value)] = (float_value, quality_score)
+                except (TypeError, ValueError) as e:
+                    logger.error(f"Could not convert value to float for dimension {dim_value}: {value} - {e}")
+            
+            return results
+        except Exception as e:
+            logger.error(f"Error executing derived value queries: {e}")
+            return {"__main__": (None, None)}
 
     def _get_date_filter(self, time_resolution: TimeResolution, date: datetime, date_column: str) -> str:
         """Generate date filter based on time resolution"""
@@ -239,4 +368,84 @@ class DashboardService:
             stats = await self.pre_populate_dashboard(dashboard, tiles, today)
             results.append(stats)
         
-        return results 
+        return results
+
+    async def get_derived_values(self, config: MetricConfig, date: datetime, use_cache: bool = True, refresh_cache: bool = False) -> tuple[Optional[float], Optional[float]]:
+        """
+        Get aggregated values for a tile with derived values
+        
+        For derived tiles, we cache the entire result set with all dimension values
+        and return just the main value for the base tile.
+        
+        Args:
+            config: The metric configuration to use
+            date: The date to get data for
+            use_cache: Whether to use the cache (default: True)
+            refresh_cache: Whether to force a refresh of the cache (default: False)
+            
+        Returns:
+            Tuple of (value, quality_score) for the main aggregation (no dimension filter)
+        """
+        # Define a cache key for the derived values
+        cache_key = f"derived_{config.id}_{date.isoformat()}"
+        
+        # Try to get from cache first (unless refresh is forced)
+        if use_cache and not refresh_cache:
+            cached_values = await metric_cache.get_raw(cache_key)
+            if cached_values is not None:
+                logger.debug(f"Using cached derived values for {config.table_config.table_name} on {date}")
+                # Return the main value (without dimension filter)
+                return cached_values.get("__main__", (None, None))
+        
+        # If not in cache or refresh forced, query from Trino
+        logger.info(f"Querying derived values for {config.table_config.table_name} on {date}")
+        derived_values = await self._query_derived_values(config, date)
+        
+        # Cache the entire result set if needed
+        if derived_values and "__main__" in derived_values and derived_values["__main__"][0] is not None and use_cache:
+            # Use refresh_interval from config if available, otherwise use 1 hour default
+            ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
+            await metric_cache.set_raw(cache_key, derived_values, ttl_seconds)
+        
+        # Return the main value
+        return derived_values.get("__main__", (None, None))
+
+    async def get_derived_tile_value(self, config: MetricConfig, date: datetime, dimension_value: str, use_cache: bool = True, refresh_cache: bool = False) -> tuple[Optional[float], Optional[float]]:
+        """
+        Get value for a specific derived tile based on the dimension value
+        
+        Args:
+            config: The metric configuration to use
+            date: The date to get data for
+            dimension_value: The specific value of the secondary dimension to filter by
+            use_cache: Whether to use the cache (default: True)
+            refresh_cache: Whether to force a refresh of the cache (default: False)
+            
+        Returns:
+            Tuple of (value, quality_score) for the specific dimension value
+        """
+        # Get all derived values (this will use cache if available)
+        cache_key = f"derived_{config.id}_{date.isoformat()}"
+        derived_values = None
+        
+        # Try to get from cache first if not forcing refresh
+        if use_cache and not refresh_cache:
+            derived_values = await metric_cache.get_raw(cache_key)
+        
+        # If not in cache or refresh forced, query from Trino
+        if derived_values is None or refresh_cache:
+            derived_values = await self._query_derived_values(config, date)
+            
+            # Cache the results if we got data
+            if derived_values and "__main__" in derived_values and derived_values["__main__"][0] is not None and use_cache:
+                # Use refresh_interval from config if available, otherwise use 1 hour default
+                ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
+                await metric_cache.set_raw(cache_key, derived_values, ttl_seconds)
+        
+        # Return the value for the specific dimension
+        if dimension_value in derived_values:
+            return derived_values[dimension_value]
+        
+        # If specific dimension value not found, return None values
+        logger.warning(f"No data found for dimension value '{dimension_value}' in {config.table_config.table_name}")
+        return None, None 

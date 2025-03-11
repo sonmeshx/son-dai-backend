@@ -10,7 +10,7 @@ class MetricCache:
     """Cache for storing aggregated metric values"""
     
     def __init__(self):
-        self._cache: Dict[str, Tuple[Tuple[float, Optional[float]], datetime]] = {}
+        self._cache: Dict[str, Tuple[Any, datetime]] = {}
         self._lock = asyncio.Lock()
     
     def _get_cache_key(self, config: MetricConfig, date: datetime) -> str:
@@ -52,6 +52,31 @@ class MetricCache:
         async with self._lock:
             self._cache[cache_key] = (value_tuple, expiry)
             logger.debug(f"Cache set for key: {cache_key}, expires in {ttl_seconds} seconds")
+    
+    async def get_raw(self, key: str) -> Optional[Any]:
+        """Get a raw value from the cache using an explicit key"""
+        async with self._lock:
+            if key not in self._cache:
+                return None
+            
+            value, expiry = self._cache[key]
+            
+            # Check if value is expired
+            if expiry < datetime.now():
+                logger.debug(f"Cache expired for raw key: {key}")
+                del self._cache[key]
+                return None
+            
+            logger.debug(f"Cache hit for raw key: {key}")
+            return value
+    
+    async def set_raw(self, key: str, value: Any, ttl_seconds: int = 3600):
+        """Set a raw value in the cache with expiry using an explicit key"""
+        expiry = datetime.now() + timedelta(seconds=ttl_seconds)
+        
+        async with self._lock:
+            self._cache[key] = (value, expiry)
+            logger.debug(f"Cache set for raw key: {key}, expires in {ttl_seconds} seconds")
     
     async def clear(self) -> None:
         """Clear all cached values"""

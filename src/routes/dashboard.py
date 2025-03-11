@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Depends
-from models.dashboard import Dashboard, Tile, DashboardTile, PopulatedDashboard, TimeResolution, MetricConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles
+from models.dashboard import Dashboard, Tile, PopulatedDashboard, TimeResolution, MetricConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod
 from typing import List, Dict, Optional, Any
 from bson import ObjectId
-from datetime import datetime
+from datetime import datetime, timedelta
 from odmantic import AIOEngine
 from async_mongo_client import engine
 from services.dashboard import DashboardService
@@ -100,7 +100,6 @@ async def get_dashboard_landscape(dashboard_id: str):
             id=str(dashboard.id),
             name=dashboard.name,
             description=dashboard.description,
-            layout_type=dashboard.layout_type,
             tiles=tiles
         )
         
@@ -252,6 +251,99 @@ async def delete_tile(tile_id: str):
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
 
+@router.get("/tiles/{tile_id}/derived/{dimension_value}", response_model=PopulatedTileData)
+async def get_derived_tile_data(
+    tile_id: str,
+    dimension_value: str,
+    time_resolution: TimeResolution,
+    start_date: datetime,
+    use_cache: bool = True,
+    refresh_cache: bool = False,
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
+):
+    """
+    Get data for a derived tile based on a specific dimension value
+    
+    Args:
+        tile_id: ID of the base tile
+        dimension_value: Value of the secondary dimension to filter by
+        time_resolution: Time resolution to use
+        start_date: Date to get data for
+        use_cache: Whether to use the cache
+        refresh_cache: Whether to force a refresh of the cache
+    """
+    try:
+        # Get the tile
+        tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+            
+        # Check if this tile has secondary dimension config
+        if not tile.config.table_config.secondary_dimension:
+            raise HTTPException(status_code=400, detail="This tile does not support derived data")
+            
+        # Generate historical date based on time resolution
+        historical_date = None
+        if time_resolution == TimeResolution.DAY:
+            historical_date = start_date - timedelta(days=1)
+        elif time_resolution == TimeResolution.WEEK:
+            historical_date = start_date - timedelta(days=7)
+        elif time_resolution == TimeResolution.MONTH:
+            # Use the first day of the previous month
+            if start_date.month == 1:
+                historical_date = start_date.replace(year=start_date.year-1, month=12, day=1)
+            else:
+                historical_date = start_date.replace(month=start_date.month-1, day=1)
+                
+        # Get current value
+        current_value, current_quality = await dashboard_service.get_derived_tile_value(
+            tile.config, 
+            start_date, 
+            dimension_value,
+            use_cache, 
+            refresh_cache
+        )
+        
+        # Get historical value if applicable
+        historical_value = None
+        historical_quality = None
+        if historical_date:
+            historical_value, historical_quality = await dashboard_service.get_derived_tile_value(
+                tile.config, 
+                historical_date, 
+                dimension_value,
+                use_cache, 
+                refresh_cache
+            )
+        
+        # Calculate change percentage if we have both values
+        change_percentage = None
+        if historical_value is not None and current_value is not None and historical_value != 0:
+            change_percentage = ((current_value - historical_value) / abs(historical_value)) * 100
+            
+        # Create populated tile data
+        return PopulatedTileData(
+            current_value=current_value,  # Return null if no data available
+            historical_value=historical_value,
+            change_percentage=change_percentage,
+            quality_score=current_quality,
+            metadata={
+                "time_resolution": time_resolution,
+                "start_date": start_date.isoformat(),
+                "historical_date": historical_date.isoformat() if historical_date else None,
+                "cached": use_cache and not refresh_cache,
+                "historical_quality_score": historical_quality,
+                "dimension": tile.config.table_config.secondary_dimension,
+                "dimension_value": dimension_value
+            }
+        )
+    except (InvalidId, ValueError) as e:
+        logger.error(f"Invalid tile ID format: {tile_id} - {e}")
+        raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    except Exception as e:
+        logger.error(f"Error getting derived tile data: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @router.get("/dashboards/{dashboard_id}/data", response_model=PopulatedDashboard)
 async def populate_dashboard(
     dashboard_id: str,
@@ -262,82 +354,113 @@ async def populate_dashboard(
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
 ):
     """
-    Get dashboard data for the specified time period and resolution.
-    This endpoint populates the dashboard with data from the configured data sources.
+    Get populated dashboard data with values for all tiles
     
     Args:
-        dashboard_id: The ID of the dashboard to populate
-        time_resolution: The time resolution to use (day, week, month)
-        start_date: The start date for the data
-        use_cache: Whether to use cached values (default: True)
-        refresh_cache: Whether to force refresh of cached values (default: False)
+        dashboard_id: ID of the dashboard to populate
+        time_resolution: Time resolution to use
+        start_date: Date to get data for
+        use_cache: Whether to use the cache
+        refresh_cache: Whether to force a refresh of the cache
     """
     try:
-        # Find the dashboard
+        # Get the dashboard
         dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
         if not dashboard:
             raise HTTPException(status_code=404, detail="Dashboard not found")
         
-        # Create populated dashboard
+        # Create populated dashboard (copy attributes from the original)
         populated = PopulatedDashboard(
             id=dashboard.id,
             name=dashboard.name,
             description=dashboard.description,
             tile_ids=dashboard.tile_ids,
             is_public=dashboard.is_public,
+            time_period=TimePeriod(time_resolution.value),
+            start_date=start_date,
             created_by=dashboard.created_by,
             created_at=dashboard.created_at,
             updated_at=dashboard.updated_at,
             organization_id=dashboard.organization_id,
-            tags=dashboard.tags,
-            tiles=[],
-            time_period=time_resolution.value,
-            start_date=start_date
+            tags=dashboard.tags
         )
         
-        # Populate tiles
+        # Generate historical date based on time resolution
+        historical_date = None
+        if time_resolution == TimeResolution.DAY:
+            historical_date = start_date - timedelta(days=1)
+        elif time_resolution == TimeResolution.WEEK:
+            historical_date = start_date - timedelta(days=7)
+        elif time_resolution == TimeResolution.MONTH:
+            # Use the first day of the previous month
+            if start_date.month == 1:
+                historical_date = start_date.replace(year=start_date.year-1, month=12, day=1)
+            else:
+                historical_date = start_date.replace(month=start_date.month-1, day=1)
+        
+        # Populate data for each tile
         tiles = []
         for tile_id in dashboard.tile_ids:
             try:
+                # Get the tile
                 tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
                 if not tile:
+                    logger.warning(f"Tile not found: {tile_id}")
                     continue
-                    
-                # Calculate historical date based on time resolution
-                historical_date = None
-                if time_resolution == TimeResolution.DAY:
-                    historical_date = start_date.replace(day=start_date.day - 1)
-                elif time_resolution == TimeResolution.WEEK:
-                    historical_date = start_date.replace(day=start_date.day - 7)
-                elif time_resolution == TimeResolution.MONTH:
-                    historical_date = start_date.replace(month=start_date.month - 1)
-                    
-                # Get current and historical values with quality scores
-                current_value, current_quality = await dashboard_service.get_aggregated_value(
-                    tile.config, 
-                    start_date, 
-                    use_cache=use_cache, 
-                    refresh_cache=refresh_cache
-                )
                 
+                # Get current value based on tile type (regular or derived)
+                current_value = None
+                current_quality = None
+                
+                if tile.is_derived and tile.parent_tile_id and tile.dimension_value:
+                    # For derived tiles, get the value for the specific dimension
+                    parent_tile = await engine.find_one(Tile, Tile.id == ObjectId(tile.parent_tile_id))
+                    if parent_tile and parent_tile.config.table_config.secondary_dimension:
+                        # Use the regular tile value as it already has the dimension filter
+                        current_value, current_quality = await dashboard_service.get_aggregated_value(
+                            tile.config, 
+                            start_date, 
+                            use_cache, 
+                            refresh_cache
+                        )
+                else:
+                    # For regular tiles, use the regular method
+                    current_value, current_quality = await dashboard_service.get_aggregated_value(
+                        tile.config, 
+                        start_date, 
+                        use_cache, 
+                        refresh_cache
+                    )
+                
+                # Get historical value if applicable
                 historical_value = None
                 historical_quality = None
                 if historical_date:
-                    historical_value, historical_quality = await dashboard_service.get_aggregated_value(
-                        tile.config, 
-                        historical_date, 
-                        use_cache=use_cache, 
-                        refresh_cache=refresh_cache
-                    )
+                    if tile.is_derived and tile.parent_tile_id and tile.dimension_value:
+                        # For derived tiles, get the historical value for the specific dimension
+                        historical_value, historical_quality = await dashboard_service.get_aggregated_value(
+                            tile.config, 
+                            historical_date, 
+                            use_cache, 
+                            refresh_cache
+                        )
+                    else:
+                        # For regular tiles, use the regular method
+                        historical_value, historical_quality = await dashboard_service.get_aggregated_value(
+                            tile.config, 
+                            historical_date, 
+                            use_cache, 
+                            refresh_cache
+                        )
                 
-                # Calculate change percentage
+                # Calculate change percentage if we have both values
                 change_percentage = None
-                if historical_value is not None and historical_value != 0:
-                    change_percentage = ((current_value - historical_value) / historical_value) * 100
-                    
+                if historical_value is not None and current_value is not None and historical_value != 0:
+                    change_percentage = ((current_value - historical_value) / abs(historical_value)) * 100
+                
                 # Create populated tile data
                 tile_data = PopulatedTileData(
-                    current_value=current_value or 0.0,
+                    current_value=current_value,  # Return null if no data available
                     historical_value=historical_value,
                     change_percentage=change_percentage,
                     quality_score=current_quality,
@@ -346,7 +469,9 @@ async def populate_dashboard(
                         "start_date": start_date.isoformat(),
                         "historical_date": historical_date.isoformat() if historical_date else None,
                         "cached": use_cache and not refresh_cache,
-                        "historical_quality_score": historical_quality
+                        "historical_quality_score": historical_quality,
+                        "is_derived": tile.is_derived,
+                        "dimension_value": tile.dimension_value if tile.is_derived else None
                     }
                 )
                 
@@ -362,10 +487,237 @@ async def populate_dashboard(
         populated.tiles = tiles
         populated.last_refresh = datetime.now()
         return populated
-        
     except (InvalidId, ValueError) as e:
         logger.error(f"Invalid dashboard ID format: {dashboard_id} - {e}")
         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
     except Exception as e:
         logger.error(f"Error populating dashboard: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/tiles/{tile_id}/dimensions", response_model=Dict[str, List[str]])
+async def get_tile_dimensions(
+    tile_id: str,
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
+):
+    """
+    Get available dimension values for a tile with secondary dimension
+    
+    Args:
+        tile_id: ID of the tile
+    """
+    try:
+        # Get the tile
+        tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+            
+        # Check if this tile has secondary dimension config
+        if not tile.config.table_config.secondary_dimension:
+            raise HTTPException(status_code=400, detail="This tile does not have secondary dimensions")
+            
+        # Get the dimension values using a Trino query
+        dimension = tile.config.table_config.secondary_dimension
+        table_name = f"{tile.config.table_config.catalog}.{tile.config.table_config.db_schema}.{tile.config.table_config.table_name}"
+        
+        # Query for distinct values
+        query = f"""
+        SELECT DISTINCT {dimension}
+        FROM {table_name}
+        WHERE {dimension} IS NOT NULL
+        ORDER BY {dimension}
+        LIMIT 100
+        """
+        
+        success, result = await dashboard_service.trino_runner.execute_query(query)
+        
+        if not success:
+            logger.error(f"Error querying dimension values: {result}")
+            raise HTTPException(status_code=500, detail="Failed to query dimension values")
+            
+        # Extract dimension values
+        values = [str(row[dimension]) for row in result if row[dimension] is not None]
+        
+        return {
+            "dimension": dimension,
+            "values": values
+        }
+        
+    except (InvalidId, ValueError) as e:
+        logger.error(f"Invalid tile ID format: {tile_id} - {e}")
+        raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    except Exception as e:
+        logger.error(f"Error getting tile dimensions: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/tiles/{tile_id}/derived", response_model=Tile)
+async def create_derived_tile(
+    tile_id: str,
+    dimension_value: str,
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
+):
+    """
+    Create a derived tile from a base tile for a specific dimension value
+    
+    Args:
+        tile_id: ID of the base tile
+        dimension_value: Value of the secondary dimension for this derived tile
+    """
+    try:
+        # Get the parent tile
+        parent_tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        if not parent_tile:
+            raise HTTPException(status_code=404, detail="Parent tile not found")
+            
+        # Check if parent tile has secondary dimension
+        if not parent_tile.config.table_config.secondary_dimension:
+            raise HTTPException(status_code=400, detail="Parent tile does not have a secondary dimension")
+            
+        # Check if a derived tile with this dimension value already exists
+        existing_tile = await engine.find_one(
+            Tile, 
+            (Tile.parent_tile_id == str(parent_tile.id)) & 
+            (Tile.dimension_value == dimension_value)
+        )
+        if existing_tile:
+            raise HTTPException(status_code=400, detail=f"A derived tile for value '{dimension_value}' already exists")
+            
+        # Create a copy of the parent tile's config
+        parent_config_dict = parent_tile.config.dict()
+        
+        # Create a new metric config for the derived tile
+        new_config = MetricConfig(**parent_config_dict)
+        await engine.save(new_config)
+        
+        # Update filters to include the dimension filter
+        dimension_name = parent_tile.config.table_config.secondary_dimension
+        new_config.table_config.filters[dimension_name] = dimension_value
+        await engine.save(new_config.table_config)
+        
+        # Create the derived tile
+        derived_tile = Tile(
+            name=f"{parent_tile.name} - {dimension_value}",
+            description=f"Derived from {parent_tile.name} for {dimension_name}={dimension_value}",
+            config=new_config,
+            refresh_interval=parent_tile.refresh_interval,
+            is_derived=True,
+            parent_tile_id=str(parent_tile.id),
+            dimension_value=dimension_value,
+            created_by=parent_tile.created_by,
+            organization_id=parent_tile.organization_id,
+            tags=parent_tile.tags.copy() if parent_tile.tags else []
+        )
+        
+        # Save to database
+        await engine.save(derived_tile)
+        
+        return derived_tile
+        
+    except (InvalidId, ValueError) as e:
+        logger.error(f"Invalid tile ID format: {tile_id} - {e}")
+        raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    except Exception as e:
+        logger.error(f"Error creating derived tile: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/tiles/{tile_id}/derived", response_model=List[Tile])
+async def get_derived_tiles(
+    tile_id: str
+):
+    """
+    Get all derived tiles for a parent tile
+    
+    Args:
+        tile_id: ID of the parent tile
+    """
+    try:
+        # Verify the parent tile exists
+        parent_tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        if not parent_tile:
+            raise HTTPException(status_code=404, detail="Parent tile not found")
+        
+        # Get all derived tiles
+        derived_tiles = await engine.find(Tile, Tile.parent_tile_id == str(parent_tile.id))
+        
+        return derived_tiles
+    except (InvalidId, ValueError) as e:
+        logger.error(f"Invalid tile ID format: {tile_id} - {e}")
+        raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    except Exception as e:
+        logger.error(f"Error fetching derived tiles: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/tiles/{tile_id}/derived/bulk", response_model=List[Tile])
+async def create_derived_tiles_bulk(
+    tile_id: str,
+    dimension_values: List[str],
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
+):
+    """
+    Create multiple derived tiles from a base tile in a single operation
+    
+    Args:
+        tile_id: ID of the base tile
+        dimension_values: List of dimension values to create derived tiles for
+    """
+    try:
+        # Get the parent tile
+        parent_tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        if not parent_tile:
+            raise HTTPException(status_code=404, detail="Parent tile not found")
+            
+        # Check if parent tile has secondary dimension
+        if not parent_tile.config.table_config.secondary_dimension:
+            raise HTTPException(status_code=400, detail="Parent tile does not have a secondary dimension")
+        
+        # Get existing derived tiles to avoid duplicates
+        existing_tiles = await engine.find(Tile, Tile.parent_tile_id == str(parent_tile.id))
+        existing_values = {tile.dimension_value for tile in existing_tiles}
+        
+        # Filter out values that already have derived tiles
+        new_values = [value for value in dimension_values if value not in existing_values]
+        
+        if not new_values:
+            return []
+            
+        # Create derived tiles for each new value
+        created_tiles = []
+        dimension_name = parent_tile.config.table_config.secondary_dimension
+        
+        for value in new_values:
+            # Create a copy of the parent tile's config
+            parent_config_dict = parent_tile.config.dict()
+            
+            # Create a new metric config for the derived tile
+            new_config = MetricConfig(**parent_config_dict)
+            await engine.save(new_config)
+            
+            # Update filters to include the dimension filter
+            new_config.table_config.filters[dimension_name] = value
+            await engine.save(new_config.table_config)
+            
+            # Create the derived tile
+            derived_tile = Tile(
+                name=f"{parent_tile.name} - {value}",
+                description=f"Derived from {parent_tile.name} for {dimension_name}={value}",
+                config=new_config,
+                refresh_interval=parent_tile.refresh_interval,
+                is_derived=True,
+                parent_tile_id=str(parent_tile.id),
+                dimension_value=value,
+                created_by=parent_tile.created_by,
+                organization_id=parent_tile.organization_id,
+                tags=parent_tile.tags.copy() if parent_tile.tags else []
+            )
+            
+            # Save to database
+            await engine.save(derived_tile)
+            created_tiles.append(derived_tile)
+        
+        return created_tiles
+        
+    except (InvalidId, ValueError) as e:
+        logger.error(f"Invalid tile ID format: {tile_id} - {e}")
+        raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    except Exception as e:
+        logger.error(f"Error creating derived tiles: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
