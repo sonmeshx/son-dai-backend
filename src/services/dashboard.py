@@ -448,4 +448,200 @@ class DashboardService:
         
         # If specific dimension value not found, return None values
         logger.warning(f"No data found for dimension value '{dimension_value}' in {config.table_config.table_name}")
-        return None, None 
+        return None, None
+
+    async def get_aggregated_values_with_history(self, config: MetricConfig, current_date: datetime, historical_date: Optional[datetime] = None, use_cache: bool = True, refresh_cache: bool = False) -> tuple[tuple[Optional[float], Optional[float]], tuple[Optional[float], Optional[float]]]:
+        """
+        Get both current and historical aggregated values in a single operation
+        
+        Args:
+            config: The metric configuration to use
+            current_date: The current date to get data for
+            historical_date: The historical date to get data for (optional)
+            use_cache: Whether to use the cache (default: True)
+            refresh_cache: Whether to force a refresh of the cache (default: False)
+            
+        Returns:
+            Tuple containing:
+            - Tuple of (current_value, current_quality_score)
+            - Tuple of (historical_value, historical_quality_score)
+        """
+        # Check if we can use cached values
+        current_result = None
+        historical_result = None
+        
+        # Try to get current value from cache if allowed
+        if use_cache and not refresh_cache:
+            current_result = await metric_cache.get(config, current_date)
+            
+            # Try to get historical value from cache if available
+            if historical_date:
+                historical_result = await metric_cache.get(config, historical_date)
+        
+        # If both values are in cache, return them
+        if current_result is not None and (historical_result is not None or historical_date is None):
+            return current_result, historical_result or (None, None)
+            
+        # Check if this is a derived tile
+        if config.table_config.secondary_dimension and config.table_config.derived_values:
+            # For derived tiles, we need special handling
+            if refresh_cache or current_result is None:
+                current_derived_values = await self._query_derived_values(config, current_date)
+                current_result = current_derived_values.get("__main__", (None, None))
+                
+                # Cache the current values if needed
+                if use_cache and current_result[0] is not None:
+                    ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
+                    cache_key = f"derived_{config.id}_{current_date.isoformat()}"
+                    await metric_cache.set_raw(cache_key, current_derived_values, ttl_seconds)
+            
+            if historical_date and (refresh_cache or historical_result is None):
+                historical_derived_values = await self._query_derived_values(config, historical_date)
+                historical_result = historical_derived_values.get("__main__", (None, None))
+                
+                # Cache the historical values if needed
+                if use_cache and historical_result[0] is not None:
+                    ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
+                    cache_key = f"derived_{config.id}_{historical_date.isoformat()}"
+                    await metric_cache.set_raw(cache_key, historical_derived_values, ttl_seconds)
+            
+            return current_result, historical_result or (None, None)
+            
+        # For regular tiles, we can query both values at once
+        if (refresh_cache or current_result is None or (historical_date and historical_result is None)):
+            # Query both values in a single operation
+            results = await self._query_aggregated_values_with_history(config, current_date, historical_date)
+            
+            # Extract current and historical values from results
+            current_value, current_quality = results.get("current", (None, None))
+            historical_value, historical_quality = results.get("historical", (None, None))
+            
+            # Cache the values if needed
+            if use_cache and current_value is not None:
+                ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
+                await metric_cache.set(config, current_date, (current_value, current_quality), ttl_seconds)
+                
+            if use_cache and historical_date and historical_value is not None:
+                ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
+                await metric_cache.set(config, historical_date, (historical_value, historical_quality), ttl_seconds)
+                
+            # Update our results
+            if current_result is None:
+                current_result = (current_value, current_quality)
+            if historical_result is None and historical_date:
+                historical_result = (historical_value, historical_quality)
+        
+        return current_result, historical_result or (None, None)
+            
+    async def _query_aggregated_values_with_history(self, config: MetricConfig, current_date: datetime, historical_date: Optional[datetime] = None) -> Dict[str, tuple[Optional[float], Optional[float]]]:
+        """
+        Query current and historical values in a single Trino query
+        
+        Args:
+            config: The metric configuration to use
+            current_date: The current date to get data for
+            historical_date: The historical date to get data for (optional)
+            
+        Returns:
+            Dictionary containing:
+            - 'current': (current_value, current_quality_score)
+            - 'historical': (historical_value, historical_quality_score)
+        """
+        # Build the current date filter
+        current_date_filter = self._get_date_filter(config.time_resolution, current_date, config.table_config.date_column)
+        
+        # Prepare query parts
+        base_select = f"CAST({config.table_config.aggregation.value}({config.table_config.value_column}) AS DOUBLE) as value"
+        from_clause = f"FROM {config.table_config.catalog}.{config.table_config.db_schema}.{config.table_config.table_name}"
+        filter_conditions = []
+        
+        if config.table_config.filters:
+            for key, value in config.table_config.filters.items():
+                filter_conditions.append(f"{key} = '{value}'")
+        
+        filter_clause = " AND ".join(filter_conditions) if filter_conditions else ""
+        
+        # Build the combined query for current value
+        current_query = f"SELECT {base_select}, 'current' as period {from_clause} WHERE {current_date_filter}"
+        if filter_clause:
+            current_query += f" AND {filter_clause}"
+            
+        # If historical date is provided, add it to the query
+        if historical_date:
+            historical_date_filter = self._get_date_filter(config.time_resolution, historical_date, config.table_config.date_column)
+            historical_query = f"SELECT {base_select}, 'historical' as period {from_clause} WHERE {historical_date_filter}"
+            if filter_clause:
+                historical_query += f" AND {filter_clause}"
+                
+            # Combine current and historical queries with UNION ALL
+            query = f"{current_query} UNION ALL {historical_query}"
+        else:
+            # Just use the current query
+            query = current_query
+        
+        # Build quality query
+        quality_table = f"{config.table_config.catalog}.{config.table_config.db_schema}._{config.table_config.table_name}{config.table_config.quality_table_suffix}"
+        quality_query = f"""
+        SELECT CAST(success_percent AS DOUBLE) as quality_score
+        FROM {quality_table}
+        WHERE created_at = (
+            SELECT MAX(created_at)
+            FROM {quality_table}
+        )
+        """
+        
+        # Initialize results
+        results = {
+            "current": (None, None),
+            "historical": (None, None)
+        }
+        
+        try:
+            # Execute data queries
+            success, data_results = await self.trino_runner.execute_query(query)
+            
+            if not success:
+                logger.error(f"Error executing combined query: {data_results}")
+                return results
+                
+            # Process data results
+            for row in data_results:
+                if "period" not in row or "value" not in row:
+                    continue
+                    
+                period = row["period"]
+                value = row["value"]
+                
+                if value is None:
+                    continue
+                    
+                try:
+                    value = float(value)
+                    if period == "current":
+                        results["current"] = (value, None)  # Set quality score later
+                    elif period == "historical":
+                        results["historical"] = (value, None)  # Set quality score later
+                except (TypeError, ValueError) as e:
+                    logger.error(f"Could not convert value to float for {period}: {value} - {e}")
+            
+            # Get quality score (shared by both current and historical)
+            success, quality_result = await self.trino_runner.execute_query(quality_query)
+            if success and quality_result and len(quality_result) > 0:
+                try:
+                    quality_score = quality_result[0].get("quality_score")
+                    if quality_score is not None:
+                        quality_score = float(quality_score)
+                        
+                        # Update quality scores in results
+                        if results["current"][0] is not None:
+                            results["current"] = (results["current"][0], quality_score)
+                        if results["historical"][0] is not None:
+                            results["historical"] = (results["historical"][0], quality_score)
+                except (TypeError, ValueError) as e:
+                    logger.error(f"Could not convert quality score to float: {quality_score} - {e}")
+            
+            return results
+            
+        except Exception as e:
+            logger.error(f"Error executing combined queries: {e}")
+            return results 

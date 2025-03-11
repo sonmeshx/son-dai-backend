@@ -294,27 +294,26 @@ async def get_derived_tile_data(
                 historical_date = start_date.replace(year=start_date.year-1, month=12, day=1)
             else:
                 historical_date = start_date.replace(month=start_date.month-1, day=1)
-                
-        # Get current value
-        current_value, current_quality = await dashboard_service.get_derived_tile_value(
-            tile.config, 
-            start_date, 
-            dimension_value,
-            use_cache, 
+        
+        # Clone the config and add dimension filter
+        config_dict = tile.config.dict()
+        modified_config = MetricConfig(**config_dict)
+        
+        # Add the dimension filter if not already present
+        if dimension_value not in modified_config.table_config.filters.get(tile.config.table_config.secondary_dimension, ""):
+            modified_config.table_config.filters[tile.config.table_config.secondary_dimension] = dimension_value
+        
+        # Get current and historical values in a single query
+        current_result, historical_result = await dashboard_service.get_aggregated_values_with_history(
+            modified_config,
+            start_date,
+            historical_date,
+            use_cache,
             refresh_cache
         )
         
-        # Get historical value if applicable
-        historical_value = None
-        historical_quality = None
-        if historical_date:
-            historical_value, historical_quality = await dashboard_service.get_derived_tile_value(
-                tile.config, 
-                historical_date, 
-                dimension_value,
-                use_cache, 
-                refresh_cache
-            )
+        current_value, current_quality = current_result
+        historical_value, historical_quality = historical_result
         
         # Calculate change percentage if we have both values
         change_percentage = None
@@ -408,50 +407,17 @@ async def populate_dashboard(
                     logger.warning(f"Tile not found: {tile_id}")
                     continue
                 
-                # Get current value based on tile type (regular or derived)
-                current_value = None
-                current_quality = None
+                # Get both current and historical values in a single query
+                current_result, historical_result = await dashboard_service.get_aggregated_values_with_history(
+                    tile.config,
+                    start_date,
+                    historical_date,
+                    use_cache,
+                    refresh_cache
+                )
                 
-                if tile.is_derived and tile.parent_tile_id and tile.dimension_value:
-                    # For derived tiles, get the value for the specific dimension
-                    parent_tile = await engine.find_one(Tile, Tile.id == ObjectId(tile.parent_tile_id))
-                    if parent_tile and parent_tile.config.table_config.secondary_dimension:
-                        # Use the regular tile value as it already has the dimension filter
-                        current_value, current_quality = await dashboard_service.get_aggregated_value(
-                            tile.config, 
-                            start_date, 
-                            use_cache, 
-                            refresh_cache
-                        )
-                else:
-                    # For regular tiles, use the regular method
-                    current_value, current_quality = await dashboard_service.get_aggregated_value(
-                        tile.config, 
-                        start_date, 
-                        use_cache, 
-                        refresh_cache
-                    )
-                
-                # Get historical value if applicable
-                historical_value = None
-                historical_quality = None
-                if historical_date:
-                    if tile.is_derived and tile.parent_tile_id and tile.dimension_value:
-                        # For derived tiles, get the historical value for the specific dimension
-                        historical_value, historical_quality = await dashboard_service.get_aggregated_value(
-                            tile.config, 
-                            historical_date, 
-                            use_cache, 
-                            refresh_cache
-                        )
-                    else:
-                        # For regular tiles, use the regular method
-                        historical_value, historical_quality = await dashboard_service.get_aggregated_value(
-                            tile.config, 
-                            historical_date, 
-                            use_cache, 
-                            refresh_cache
-                        )
+                current_value, current_quality = current_result
+                historical_value, historical_quality = historical_result
                 
                 # Calculate change percentage if we have both values
                 change_percentage = None
