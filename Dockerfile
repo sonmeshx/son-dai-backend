@@ -28,7 +28,7 @@ RUN pip install --no-cache-dir --upgrade \
     "setuptools>=65.5.1"
 
 RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
-    poetry install --sync
+    poetry update && poetry sync
 
 RUN uv cache clean && \
     pip uninstall uv -y && \
