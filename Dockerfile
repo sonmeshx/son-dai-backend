@@ -23,7 +23,7 @@ COPY src/ pyproject.toml poetry.lock README.md $PROJECT_LOCATION/
 RUN ls /app/migrations
 
 RUN pip install --no-cache-dir --upgrade \
-    invoke uv \
+    invoke uv uvicorn \
     "wheel>=0.38.0" \
     "setuptools>=65.5.1"
 
