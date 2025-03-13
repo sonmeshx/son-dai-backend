@@ -23,12 +23,12 @@ COPY src/ pyproject.toml poetry.lock README.md $PROJECT_LOCATION/
 RUN ls /app/migrations
 
 RUN pip install --no-cache-dir --upgrade \
-    invoke uv \
+    invoke uv poetry \
     "wheel>=0.38.0" \
     "setuptools>=65.5.1"
 
 RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
-    uv sync --frozen
+    poetry install --sync
 
 RUN uv cache clean && \
     pip uninstall uv -y && \
