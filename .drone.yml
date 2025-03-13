@@ -199,7 +199,7 @@ steps:
   pull: if-not-exists
   image: meshxdev/drone-helm3
   commands:
-    - cat ./flux/clusters/foundation-demo-me/dai/backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+    - cat ./flux/clusters/foundation-demo-me/dai/dai-backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
     - git fetch --prune --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
     - make demo
 
