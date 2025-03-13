@@ -309,7 +309,7 @@ Please use these values to select the most appropriate filter condition for your
                 "success": False
             }
         finally:
-            runner.close()
+            await runner.close()
 
     def _create_error_feedback(self, sql: str, error_message: str) -> str:
         """

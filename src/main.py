@@ -39,6 +39,10 @@ async def lifespan(app: FastAPI):
     yield
     
     # Cleanup on shutdown
+    from tasks.dashboard_cache import cleanup_cache_tasks
+    from routes.dashboard import cleanup_dashboard_service
+    await cleanup_cache_tasks()
+    await cleanup_dashboard_service()
     logger.info("Shutting down application...")
 
 app = FastAPI(root_path="", title="Mini-Foundation API", version="2.0", lifespan=lifespan)

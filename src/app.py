@@ -3,7 +3,7 @@ import asyncio
 import pandas as pd
 import argparse
 from text2sql.text2sql import TextToSQL, initialize_converter
-from src.text2sql.query_service import QueryService
+from text2sql.query_service import QueryService
 import logging
 from datetime import datetime
 

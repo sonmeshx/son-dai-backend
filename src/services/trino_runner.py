@@ -1,4 +1,4 @@
-from aiotrino.dbapi import connect
+from trino.dbapi import connect
 from typing import List, Dict, Any, Union, Optional, Tuple
 import pandas as pd
 import logging
@@ -13,20 +13,20 @@ class TrinoRunner:
     
     def _get_connection(self) -> Any:
         """Get or create a Trino connection."""
-        # if self._conn is None:
-        self._conn = connect(
-            host=config.trino_host,
-            port=config.trino_port,
-            user=config.trino_user,
-            catalog='iceberg',
-            schema='default'
-        )
+        if self._conn is None:
+            self._conn = connect(
+                host=config.trino_host,
+                port=config.trino_port,
+                user=config.trino_user,
+                catalog='iceberg',
+                schema='default'
+            )
         return self._conn
     
     async def close(self):
         """Close the Trino connection if it exists."""
         if self._conn:
-            await self._conn.close()
+            self._conn.close()
             self._conn = None
     
     async def execute_query(self, query: str) -> Tuple[bool, Union[List[Dict[str, Any]], str]]:
@@ -59,7 +59,7 @@ class TrinoRunner:
             
             # Get cursor
             try:
-                cursor = await conn.cursor()
+                cursor = conn.cursor()
             except Exception as e:
                 error_msg = f"Failed to create cursor: {str(e)}"
                 logger.error(error_msg)
@@ -68,7 +68,7 @@ class TrinoRunner:
             
             # Execute query
             try:
-                await cursor.execute(query)
+                cursor.execute(query)
             except Exception as e:
                 error_msg = f"Query execution failed: {str(e)}"
                 logger.error(error_msg)
@@ -77,14 +77,14 @@ class TrinoRunner:
                         
             # Fetch all rows
             try:
-                rows = await cursor.fetchall()
+                rows = cursor.fetchall()
             except Exception as e:
                 error_msg = f"Failed to fetch query results: {str(e)}"
                 logger.error(error_msg)
                 logger.error(traceback.format_exc())
                 return False, error_msg
             
-                        # Get column names
+            # Get column names
             try:
                 if cursor.description:
                     columns = [desc[0] for desc in cursor.description]
@@ -110,7 +110,7 @@ class TrinoRunner:
         finally:
             if cursor:
                 try:
-                    await cursor.close()
+                    cursor.close()
                 except Exception as close_error:
                     logger.error(f"Error closing cursor: {str(close_error)}")
     
