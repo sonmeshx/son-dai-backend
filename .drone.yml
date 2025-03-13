@@ -165,7 +165,7 @@ steps:
     kubernetes_token:
       from_secret: k8s_token
   commands:
-  - kubectl rollout restart -n dai deployment/backend
+  - kubectl rollout restart -n dai deployment/dai-backend
 
 
 trigger:
