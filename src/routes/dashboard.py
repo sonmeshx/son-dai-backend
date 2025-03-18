@@ -204,7 +204,25 @@ async def clear_expired_cache():
 
 # Tile endpoints
 @router.post("/tiles/", response_model=Tile)
-async def create_tile(tile: Tile):
+async def create_tile(tile_data: dict):
+    # Create a completely clean dictionary without any Pydantic/ODMantic metadata
+    clean_data = {
+        "name": tile_data.get("name"),
+        "description": tile_data.get("description"),
+        "config": tile_data.get("config", {}),  # Just use the raw dict
+        "refresh_interval": tile_data.get("refresh_interval"),
+        "is_derived": tile_data.get("is_derived", False),
+        "parent_tile_id": tile_data.get("parent_tile_id"),
+        "dimension_value": tile_data.get("dimension_value"),
+        "created_by": tile_data.get("created_by"),
+        "organization_id": tile_data.get("organization_id"),
+        "tags": tile_data.get("tags", []),
+        "created_at": datetime.now(UTC),
+        "updated_at": datetime.now(UTC)
+    }
+    
+    # Create and save the Tile directly from the clean dictionary
+    tile = Tile(**clean_data)
     return await engine.save(tile)
 
 @router.get("/tiles/", response_model=List[Tile])
@@ -222,18 +240,29 @@ async def get_tile(tile_id: str):
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
 
 @router.put("/tiles/{tile_id}", response_model=Tile)
-async def update_tile(tile_id: str, tile_data: Tile):
+async def update_tile(tile_id: str, tile_data: dict):
     try:
         existing = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
         if not existing:
             raise HTTPException(status_code=404, detail="Tile not found")
         
-        # Update fields
-        existing.name = tile_data.name
-        existing.description = tile_data.description
-        existing.config = tile_data.config
-        existing.refresh_interval = tile_data.refresh_interval
-        existing.updated_at = datetime.now()
+        # Handle config properly
+        if "config" in tile_data:
+            config_data = tile_data.get("config", {})
+            # Validate config format with TileConfig
+            config = TileConfig(**config_data)
+            # Convert to dict for storage
+            existing.config = config.model_dump()
+        
+        # Update other fields
+        if "name" in tile_data:
+            existing.name = tile_data["name"]
+        if "description" in tile_data:
+            existing.description = tile_data["description"]
+        if "refresh_interval" in tile_data:
+            existing.refresh_interval = tile_data["refresh_interval"]
+        
+        existing.updated_at = datetime.now(UTC)
         
         # Save
         return await engine.save(existing)
@@ -280,7 +309,8 @@ async def get_derived_tile_data(
             raise HTTPException(status_code=404, detail="Tile not found")
             
         # Check if this tile has secondary dimension config
-        if not tile.config.secondary_dimension:
+        secondary_dimension = tile.config.get("secondary_dimension")
+        if not secondary_dimension:
             raise HTTPException(status_code=400, detail="This tile does not support derived data")
             
         # Generate historical date based on time resolution
@@ -297,12 +327,13 @@ async def get_derived_tile_data(
                 historical_date = start_date.replace(month=start_date.month-1, day=1)
         
         # Clone the config and add dimension filter
-        config_dict = tile.config.dict()
-        modified_config = TileConfig(**config_dict)
+        modified_config = tile.config.copy()
         
         # Add the dimension filter if not already present
-        if dimension_value not in modified_config.filters.get(tile.config.secondary_dimension, ""):
-            modified_config.filters[tile.config.secondary_dimension] = dimension_value
+        if "filters" not in modified_config:
+            modified_config["filters"] = {}
+        if dimension_value not in modified_config["filters"].get(secondary_dimension, ""):
+            modified_config["filters"][secondary_dimension] = dimension_value
         
         # Get current and historical values in a single query
         current_result, historical_result = await dashboard_service.get_aggregated_values_with_history(
@@ -333,7 +364,7 @@ async def get_derived_tile_data(
                 "historical_date": historical_date.isoformat() if historical_date else None,
                 "cached": use_cache and not refresh_cache,
                 "historical_quality_score": historical_quality,
-                "dimension": tile.config.secondary_dimension,
+                "dimension": secondary_dimension,
                 "dimension_value": dimension_value
             },
             last_refresh=datetime.now(UTC)
@@ -496,12 +527,15 @@ async def get_tile_dimensions(
             raise HTTPException(status_code=404, detail="Tile not found")
             
         # Check if this tile has secondary dimension config
-        if not tile.config.secondary_dimension:
+        secondary_dimension = tile.config.get("secondary_dimension")
+        if not secondary_dimension:
             raise HTTPException(status_code=400, detail="This tile does not have secondary dimensions")
             
         # Get the dimension values using a Trino query
-        dimension = tile.config.secondary_dimension
-        table_name = f"{tile.config.catalog}.{tile.config.db_schema}.{tile.config.table_name}"
+        dimension = secondary_dimension
+        catalog = tile.config.get("catalog", "iceberg")
+        db_schema = tile.config.get("db_schema", "foundation")
+        table_name = f"{catalog}.{db_schema}.{tile.config.get('table_name')}"
         
         # Query for distinct values
         query = f"""
@@ -553,7 +587,8 @@ async def create_derived_tile(
             raise HTTPException(status_code=404, detail="Parent tile not found")
             
         # Check if parent tile has secondary dimension
-        if not parent_tile.config.secondary_dimension:
+        secondary_dimension = parent_tile.config.get("secondary_dimension")
+        if not secondary_dimension:
             raise HTTPException(status_code=400, detail="Parent tile does not have a secondary dimension")
             
         # Check if a derived tile with this dimension value already exists
@@ -566,20 +601,19 @@ async def create_derived_tile(
             raise HTTPException(status_code=400, detail=f"A derived tile for value '{dimension_value}' already exists")
             
         # Create a copy of the parent tile's config
-        parent_config_dict = parent_tile.config.dict()
+        parent_config_dict = parent_tile.config.copy()
         
         # Update the filters to include the dimension filter
-        dimension_name = parent_tile.config.secondary_dimension
+        dimension_name = secondary_dimension
+        if "filters" not in parent_config_dict:
+            parent_config_dict["filters"] = {}
         parent_config_dict["filters"][dimension_name] = dimension_value
-        
-        # Create the new config with modified filters
-        new_config = TileConfig(**parent_config_dict)
         
         # Create the derived tile with the embedded config
         derived_tile = Tile(
             name=f"{parent_tile.name} - {dimension_value}",
             description=f"Derived from {parent_tile.name} for {dimension_name}={dimension_value}",
-            config=new_config,
+            config=parent_config_dict,
             refresh_interval=parent_tile.refresh_interval,
             is_derived=True,
             parent_tile_id=str(parent_tile.id),
@@ -648,7 +682,8 @@ async def create_derived_tiles_bulk(
             raise HTTPException(status_code=404, detail="Parent tile not found")
             
         # Check if parent tile has secondary dimension
-        if not parent_tile.config.secondary_dimension:
+        secondary_dimension = parent_tile.config.get("secondary_dimension")
+        if not secondary_dimension:
             raise HTTPException(status_code=400, detail="Parent tile does not have a secondary dimension")
         
         # Get existing derived tiles to avoid duplicates
@@ -663,23 +698,22 @@ async def create_derived_tiles_bulk(
             
         # Create derived tiles for each new value
         created_tiles = []
-        dimension_name = parent_tile.config.secondary_dimension
+        dimension_name = secondary_dimension
         
         for value in new_values:
             # Create a copy of the parent tile's config
-            parent_config_dict = parent_tile.config.dict()
+            parent_config_dict = parent_tile.config.copy()
             
             # Update the filters to include the dimension filter 
+            if "filters" not in parent_config_dict:
+                parent_config_dict["filters"] = {}
             parent_config_dict["filters"][dimension_name] = value
-            
-            # Create the new config with modified filters
-            new_config = TileConfig(**parent_config_dict)
             
             # Create the derived tile with the embedded config
             derived_tile = Tile(
                 name=f"{parent_tile.name} - {value}",
                 description=f"Derived from {parent_tile.name} for {dimension_name}={value}",
-                config=new_config,
+                config=parent_config_dict,
                 refresh_interval=parent_tile.refresh_interval,
                 is_derived=True,
                 parent_tile_id=str(parent_tile.id),

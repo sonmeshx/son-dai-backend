@@ -44,13 +44,19 @@ class TileConfig(BaseModel):
     unit: str = ""
     options: Optional[Dict[str, Any]] = Field(default_factory=dict)
     
-    model_config = {"populate_by_name": True}
+    model_config = {
+        "populate_by_name": True,
+        "extra": "ignore",
+        "json_encoders": {
+            datetime: lambda dt: dt.isoformat()
+        }
+    }
 
 class Tile(Model):
     """A reusable tile that can be placed on multiple dashboards"""
     name: str
     description: Optional[str] = None
-    config: TileConfig  # Direct embedding of the merged configuration
+    config: Dict[str, Any]  # Store as Dict to avoid ODMFieldInfo serialization issues
     refresh_interval: Optional[int] = None  # Global refresh interval in seconds
 
     # Fields for derived tiles
@@ -61,24 +67,32 @@ class Tile(Model):
     created_by: Optional[str] = None  # user ID
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
-    organization_id: Optional[str]  # Organization this belongs to
+    organization_id: Optional[str] = None  # Organization this belongs to
     tags: Optional[List[str]] = Field(default_factory=list)  # Optional tags for categorization
     
-    model_config = {"parse_doc_with_default_factories": True}
+    model_config = {
+        "parse_doc_with_default_factories": True,
+        "arbitrary_types_allowed": True
+    }
 
 class Dashboard(Model):
     """A dashboard containing multiple tiles in a linear layout"""
     name: str
     description: Optional[str] = None
-    tile_ids: List[str] = []  # List of tile IDs in order
+    tile_ids: List[str] = Field(default_factory=list)  # List of tile IDs in order
     is_public: bool = False  # Whether the dashboard is publicly visible
     imageUrl: Optional[str] = None  # URL to a background image for the dashboard
 
     created_by: Optional[str] = None  # user ID
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
-    organization_id: Optional[str]  # Organization this belongs to
+    organization_id: Optional[str] = None  # Organization this belongs to
     tags: Optional[List[str]] = Field(default_factory=list)  # Optional tags for categorization
+    
+    model_config = {
+        "parse_doc_with_default_factories": True,
+        "arbitrary_types_allowed": True
+    }
 
 class PopulatedTileData(BaseModel):
     """Data populated for a tile when rendering"""
