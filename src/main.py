@@ -15,9 +15,10 @@ from jose import JWTError, jwt
 import requests
 from fastapi.responses import RedirectResponse
 import logging
-from routes import dashboard, organization, domain
+from routes import dashboard
 from tasks.dashboard_cache import start_cache_tasks
 from fastapi.middleware.cors import CORSMiddleware
+from services.migration import MigrationService
 
 # Configure logging
 logging.basicConfig(
@@ -30,6 +31,11 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan setup and teardown"""
     logger.info("Starting application...")
+    
+    # Run migrations
+    migration_service = MigrationService()
+    await migration_service.run_migrations()
+    logger.info("Migrations completed")
     
     # Start cache tasks
     await start_cache_tasks()
@@ -94,7 +100,6 @@ app.add_middleware(
 # app.include_router(datasource_router)
 # app.include_router(application_router)
 app.include_router(dashboard.router, tags=["Dashboards"])
-
 
 # Protect your routes
 # @app.get("/protected")
