@@ -18,7 +18,7 @@ RUN apk add --no-cache --virtual .build-deps gcc musl-dev postgresql-dev git
 
 COPY migrations/ /app/migrations/
 
-COPY src/ pyproject.toml poetry.lock README.md uv.lock $PROJECT_LOCATION/
+COPY src/ pyproject.toml README.md uv.lock $PROJECT_LOCATION/
 
 RUN ls /app/migrations
 
