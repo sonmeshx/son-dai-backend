@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Union
 from models.dashboard import TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, PopulatedTileData, PopulatedDashboardTile
 from services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
@@ -14,133 +14,153 @@ class DashboardService:
     def __init__(self, trino_runner: TrinoRunner):
         self.trino_runner = trino_runner
 
-    async def get_aggregated_value(self, config: TileConfig, date: datetime, use_cache: bool = True, refresh_cache: bool = False) -> tuple[Optional[float], Optional[float], Optional[str]]:
+    async def get_aggregated_value(self, config: Dict[str, Any], date: datetime, use_cache: bool = True, refresh_cache: bool = False) -> tuple[Optional[float], Optional[float], Optional[str]]:
         """
-        Get aggregated value and quality score for a tile configuration at a specific date
+        Get a single aggregated value for a metric
         
         Args:
-            config: The metric configuration to use
+            config: The metric configuration to use (as a dictionary)
             date: The date to get data for
             use_cache: Whether to use the cache (default: True)
             refresh_cache: Whether to force a refresh of the cache (default: False)
-        
-        Returns:
-            Tuple of (value, quality_score, error) where value and quality_score can be None if not available,
-            and error is a string message if there was an error
-        """
-        # Check if this is a derived tile query
-        if config.secondary_dimension and config.derived_values:
-            return await self.get_derived_values(config, date, use_cache, refresh_cache)
-        
-        # Try to get from cache first (unless refresh is forced)
-        if use_cache and not refresh_cache:
-            cached_value = await metric_cache.get(config, date)
-            if cached_value is not None:
-                logger.debug(f"Using cached value for {config.table_name} on {date}")
-                return cached_value + (None,)  # Add None for error
-        
-        # If not in cache or refresh forced, query from Trino
-        logger.debug(f"Querying value for {config.table_name} on {date}")
-        value, quality_score, error = await self._query_aggregated_value(config, date)
-        
-        # Cache the result if needed
-        if value is not None and use_cache and error is None:
-            # Use refresh_interval from config if available, otherwise use 1 hour default
-            ttl_seconds = config.options.get("refresh_interval", 3600) if config.options else 3600
-            await metric_cache.set(config, date, (value, quality_score), ttl_seconds)
             
-        return value, quality_score, error
-
-    async def _query_aggregated_value(self, config: TileConfig, date: datetime) -> tuple[Optional[float], Optional[float], Optional[str]]:
-        """Query aggregated value and quality score from Trino without using cache"""
-        # Check if this is a tile with secondary dimensions for derived tiles
-        if config.secondary_dimension and config.derived_values:
-            # Use the multi-dimensional query instead
-            results = await self._query_derived_values(config, date)
-            # Return the "main" aggregation (no filter on secondary dimension)
-            return results.get("__main__", (None, None, None))
-        
-        # Build the SQL query based on time resolution
-        date_filter = self._get_date_filter(config.time_resolution, date, config.date_column)
-        
-        # Build the aggregation query
-        query = f"""
-        SELECT CAST({config.aggregation.value}({config.value_column}) AS DOUBLE) as value
-        FROM {config.catalog}.{config.db_schema}.{config.table_name}
-        WHERE {date_filter}
+        Returns:
+            Tuple containing:
+            - The aggregated value (float or None if error)
+            - The quality score (float or None if not available)
+            - An error message (string or None if no error)
         """
         
-        # Add additional filters if any
-        if config.filters:
-            filter_conditions = []
-            for key, value in config.filters.items():
-                filter_conditions.append(f"{key} = '{value}'")
-            query += " AND " + " AND ".join(filter_conditions)
+        logger.debug(f"Getting aggregated value for {config.get('table_name')} on {date}")
         
-        # Build quality query
-        quality_table = f"{config.catalog}.{config.db_schema}._{config.table_name}{config.quality_table_suffix}"
-        quality_query = f"""
-        SELECT CAST(success_percent AS DOUBLE) as quality_score
-        FROM {quality_table}
-        WHERE created_at = (
-            SELECT MAX(created_at)
-            FROM {quality_table}
-        )
-        """
+        # If we can use cached values and not forcing a refresh, check cache
+        if use_cache and not refresh_cache:
+            # Generate a cache ID for this config
+            cache_id = self._get_config_cache_id(config)
+            cached_result = await metric_cache.get_raw(f"{cache_id}_{date.isoformat()}")
+            if cached_result:
+                # Return cached value with no error
+                value, quality_score = cached_result
+                return value, quality_score, None
         
-        # Execute queries
+        # Check if this is a derived tile
+        secondary_dimension = config.get("secondary_dimension")
+        derived_values = config.get("derived_values", [])
+        
+        if secondary_dimension and derived_values:
+            # For derived tiles, get all values and return the main one
+            derived_values = await self._query_derived_values(config, date)
+            main_result = derived_values.get("__main__", (None, None, None))
+            
+            # Cache if needed
+            if use_cache and main_result[0] is not None:
+                # Generate a cache ID for this config
+                cache_id = self._get_config_cache_id(config)
+                cache_key = f"{cache_id}_{date.isoformat()}"
+                options = config.get("options", {})
+                ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
+                await metric_cache.set_raw(cache_key, (main_result[0], main_result[1]), ttl_seconds)
+                
+            return main_result
+        
         try:
-            # Get value
-            success, result = await self.trino_runner.execute_query(query)
+            # Build the SQL query based on time resolution
+            time_resolution = config.get("time_resolution", "day")
+            date_column = config.get("date_column", "")
+            date_filter = self._get_date_filter(time_resolution, date, date_column)
+            
+            # Build the aggregation query
+            table_name = config.get("table_name", "")
+            catalog = config.get("catalog", "iceberg")
+            db_schema = config.get("db_schema", "foundation")
+            value_column = config.get("value_column", "")
+            aggregation = config.get("aggregation", "sum")
+            
+            query = f"""
+            SELECT CAST({aggregation}({value_column}) AS DOUBLE) as value
+            FROM {catalog}.{db_schema}.{table_name}
+            WHERE {date_filter}
+            """
+            
+            # Add additional filters if any
+            filters = config.get("filters", {})
+            if filters:
+                filter_conditions = []
+                for key, value in filters.items():
+                    filter_conditions.append(f"{key} = '{value}'")
+                query += " AND " + " AND ".join(filter_conditions)
+            
+            # Build quality query
+            quality_table_suffix = config.get("quality_table_suffix", "_validations")
+            quality_table = f"{catalog}.{db_schema}._{table_name}{quality_table_suffix}"
+            quality_query = f"""
+            SELECT CAST(success_percent AS DOUBLE) as quality_score
+            FROM {quality_table}
+            WHERE created_at = (
+                SELECT MAX(created_at)
+                FROM {quality_table}
+            )
+            """
+            
+            # Execute queries
+            success, value_result = await self.trino_runner.execute_query(query)
             if not success:
-                error_msg = f"Error executing value query: {result}"
+                error_msg = f"Error executing query: {value_result}"
                 logger.error(error_msg)
-                return None, None, f"Error querying data for {config.table_name}"
-                
-            # Handle empty result set or NULL value
-            if not result or len(result) == 0:
-                logger.debug(f"No data found for {config.table_name} on {date}")
-                return None, None, None
-                
-            value = result[0].get('value')
-            if value is None:
-                logger.debug(f"NULL value returned for {config.table_name} on {date}")
-                return None, None, None
-                
-            try:
-                value = float(value)
-            except (TypeError, ValueError) as e:
-                error_msg = f"Could not convert value to float: {value} - {e}"
-                logger.error(error_msg)
-                return None, None, "Invalid data format in query result"
+                return None, None, f"Error querying data for {table_name}"
+            
+            # Process value result
+            value = None
+            if value_result and len(value_result) > 0:
+                try:
+                    value_val = value_result[0].get('value')
+                    if value_val is not None:
+                        value = float(value_val)
+                except (TypeError, ValueError) as e:
+                    error_msg = f"Could not convert value to float: {value_val} - {e}"
+                    logger.error(error_msg)
+                    return None, None, "Invalid data format in query result"
             
             # Get quality score
+            quality_score = None
             success, quality_result = await self.trino_runner.execute_query(quality_query)
+            
             if not success:
-                error_msg = f"Error executing quality query: {quality_result}"
-                logger.error(error_msg)
-                return value, None, "Error retrieving data quality information"
+                logger.warning(f"Error getting quality score: {quality_result}")
+                # Still return the main value
                 
-            # Handle empty quality result set or NULL quality score
-            if not quality_result or len(quality_result) == 0:
-                logger.debug(f"No quality data found for {config.table_name}")
-                return value, None, None
-                
-            quality_score = quality_result[0].get('quality_score')
-            if quality_score is None:
-                logger.debug(f"NULL quality score returned for {config.table_name}")
-                return value, None, None
-                
-            try:
-                quality_score = float(quality_score)
-            except (TypeError, ValueError) as e:
-                error_msg = f"Could not convert quality score to float: {quality_score} - {e}"
-                logger.error(error_msg)
-                return value, None, "Invalid quality score format"
+                # Cache the value if requested
+                if use_cache and value is not None:
+                    # Generate a cache ID for this config
+                    cache_id = self._get_config_cache_id(config)
+                    options = config.get("options", {})
+                    ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
+                    await metric_cache.set_raw(f"{cache_id}_{date.isoformat()}", (value, quality_score), ttl_seconds)
+                    
+                return value, quality_score, None
+            
+            # Process quality result
+            if quality_result and len(quality_result) > 0:
+                try:
+                    quality_val = quality_result[0].get('quality_score')
+                    if quality_val is not None:
+                        quality_score = float(quality_val)
+                except (TypeError, ValueError) as e:
+                    logger.warning(f"Could not convert quality score to float: {quality_val} - {e}")
+                    # Just log warning, don't affect main return value
+            
+            # Cache the value if requested
+            if use_cache and value is not None:
+                # Generate a cache ID for this config
+                cache_id = self._get_config_cache_id(config)
+                options = config.get("options", {})
+                ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
+                await metric_cache.set_raw(f"{cache_id}_{date.isoformat()}", (value, quality_score), ttl_seconds)
             
             return value, quality_score, None
+            
         except Exception as e:
-            error_msg = f"Error executing queries: {e}"
+            error_msg = f"Error executing aggregated value query: {e}"
             logger.error(error_msg)
             return None, None, "Database error occurred while retrieving metrics"
 
@@ -290,13 +310,18 @@ class DashboardService:
                 results[value] = (None, None, "Database error occurred while retrieving metrics")
             return results
 
-    def _get_date_filter(self, time_resolution: TimeResolution, date: datetime, date_column: str) -> str:
+    def _get_date_filter(self, time_resolution: Union[str, TimeResolution], date: datetime, date_column: str) -> str:
         """Generate date filter based on time resolution"""
-        if time_resolution == TimeResolution.DAY:
+        # Handle string or enum input for time_resolution
+        resolution_value = time_resolution
+        if isinstance(time_resolution, TimeResolution):
+            resolution_value = time_resolution.value
+        
+        if resolution_value == "day":
             return f"DATE({date_column}) = DATE '{date.date()}'"
-        elif time_resolution == TimeResolution.WEEK:
+        elif resolution_value == "week":
             return f"DATE_TRUNC('week', {date_column}) = DATE_TRUNC('week', DATE '{date.date()}')"
-        elif time_resolution == TimeResolution.MONTH:
+        elif resolution_value == "month":
             return f"DATE_TRUNC('month', {date_column}) = DATE_TRUNC('month', DATE '{date.date()}')"
         else:
             raise ValueError(f"Unsupported time resolution: {time_resolution}")
@@ -346,11 +371,14 @@ class DashboardService:
                 # Also pre-compute historical value if date allows
                 if date.day > 1:
                     historical_date = None
-                    if tile.config.time_resolution == TimeResolution.DAY:
+                    # Get time_resolution from config as dictionary value
+                    time_resolution = tile.config.get("time_resolution", "day")
+                    
+                    if time_resolution == "day" or time_resolution == TimeResolution.DAY:
                         historical_date = date - timedelta(days=1)
-                    elif tile.config.time_resolution == TimeResolution.WEEK:
+                    elif time_resolution == "week" or time_resolution == TimeResolution.WEEK:
                         historical_date = date - timedelta(days=7)
-                    elif tile.config.time_resolution == TimeResolution.MONTH:
+                    elif time_resolution == "month" or time_resolution == TimeResolution.MONTH:
                         # Use the first day of the previous month
                         if date.month == 1:
                             historical_date = date.replace(year=date.year-1, month=12, day=1)
