@@ -99,15 +99,6 @@ class Config(pydantic_settings.BaseSettings):
     anthropic_api_key: str = pydantic.Field(default=None)
     anthropic_model_name: str = pydantic.Field(default=None)
 
-    # Storage settings
-    storage_bucket_name: str = pydantic.Field(default="foundation-uploads")
-    storage_region: str = pydantic.Field(default="us-east-1")
-    
-    # S3 credentials
-    s3_access_key_id: str = pydantic.Field(default=None)
-    s3_secret_access_key: str = pydantic.Field(default=None)
-    s3_upload_bucket: str | None = pydantic.Field(default=None)
-
     # -- CACHE --
     enable_cache_prepopulation: bool = pydantic.Field(default=False)
     cache_prepopulation_interval: int = pydantic.Field(default=300)  # 5 minutes in seconds

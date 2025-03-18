@@ -2,7 +2,7 @@ from typing import Dict, Any, Optional, Tuple
 from datetime import datetime, timedelta
 import asyncio
 import logging
-from models.dashboard import MetricConfig
+from models.dashboard import TileConfig
 
 logger = logging.getLogger(__name__)
 
@@ -13,19 +13,20 @@ class MetricCache:
         self._cache: Dict[str, Tuple[Any, datetime]] = {}
         self._lock = asyncio.Lock()
     
-    def _get_cache_key(self, config: MetricConfig, date: datetime) -> str:
+    def _get_cache_key(self, config: TileConfig, date: datetime) -> str:
         """Generate a unique cache key for the metric configuration and date"""
         date_str = date.strftime("%Y-%m-%d")
-        table_name = config.table_config.table_name
-        filters = "&".join([f"{k}={v}" for k, v in config.table_config.filters.items()]) if config.table_config.filters else ""
+        table_name = config.table_name
+        product_name = config.product_name or ""
+        filters = "&".join([f"{k}={v}" for k, v in config.filters.items()]) if config.filters else ""
         
         return (
-            f"{table_name}:{config.table_config.value_column}:"
-            f"{config.table_config.aggregation.value}:{config.time_resolution.value}:"
+            f"{table_name}:{product_name}:{config.value_column}:"
+            f"{config.aggregation.value}:{config.time_resolution.value}:"
             f"{date_str}:{filters}"
         )
     
-    async def get(self, config: MetricConfig, date: datetime) -> Optional[Tuple[float, Optional[float]]]:
+    async def get(self, config: TileConfig, date: datetime) -> Optional[Tuple[float, Optional[float]]]:
         """Get a value and quality score from the cache, return None if not found or expired"""
         cache_key = self._get_cache_key(config, date)
         
@@ -44,7 +45,7 @@ class MetricCache:
             logger.debug(f"Cache hit for key: {cache_key}")
             return value_tuple
     
-    async def set(self, config: MetricConfig, date: datetime, value_tuple: Tuple[float, Optional[float]], ttl_seconds: int = 3600):
+    async def set(self, config: TileConfig, date: datetime, value_tuple: Tuple[float, Optional[float]], ttl_seconds: int = 3600):
         """Set a value and quality score in the cache with expiry"""
         cache_key = self._get_cache_key(config, date)
         expiry = datetime.now() + timedelta(seconds=ttl_seconds)

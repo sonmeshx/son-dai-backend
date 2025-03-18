@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List, Dict, Any, Optional
-from odmantic import Model
+from odmantic import Model, Field
 from models.data import SchemaField
 from enum import Enum
 
@@ -26,5 +26,8 @@ class CSVUpload(Model):
     updated_at: datetime = datetime.utcnow()
     processed_at: Optional[datetime] = None
 
-    class Meta:
-        collection = "uploads" 
+    # Define using model_config instead of inner Meta class
+    model_config = {
+        "collection": "uploads",
+        "parse_doc_with_default_factories": True
+    } 
