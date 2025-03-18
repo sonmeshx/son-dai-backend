@@ -20,7 +20,7 @@ COPY migrations/ /app/migrations/
 
 COPY src/ pyproject.toml README.md uv.lock $PROJECT_LOCATION/
 
-RUN ls /app/migrations
+# RUN ls /app/migrations
 
 RUN pip install --no-cache-dir --upgrade \
     invoke uv uvicorn \
