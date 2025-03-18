@@ -360,8 +360,13 @@ class DashboardService:
                     refresh_cache=True
                 )
                 
-                # Count as populated if we got a value
-                if value is not None:
+                # Check if there was an error from Trino
+                if error is not None:
+                    # Count as an error
+                    stats["errors"] += 1
+                    logger.error(f"Error in tile {tile.name} ({tile.id}): {error}")
+                # Count as populated if we got a value without error
+                elif value is not None:
                     stats["populated_tiles"] += 1
                 else:
                     # This is not an error, just missing data
@@ -386,12 +391,16 @@ class DashboardService:
                             historical_date = date.replace(month=date.month-1, day=1)
                     
                     if historical_date:
-                        await self.get_aggregated_value(
+                        hist_value, hist_quality, hist_error = await self.get_aggregated_value(
                             tile.config, 
                             historical_date, 
                             use_cache=True, 
                             refresh_cache=True
                         )
+                        
+                        # Log any errors from historical data retrieval, but don't count in stats
+                        if hist_error is not None:
+                            logger.warning(f"Error retrieving historical data for tile {tile.name} ({tile.id}): {hist_error}")
                 
             except Exception as e:
                 logger.error(f"Error pre-populating tile {tile.name} ({tile.id}): {e}")
