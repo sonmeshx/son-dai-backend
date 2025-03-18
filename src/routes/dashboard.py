@@ -93,6 +93,14 @@ async def get_dashboard_landscape(dashboard_id: str):
         for tile_id in dashboard.tile_ids:
             tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
             if tile:
+                # Fix table_name in tile config if concatenated
+                if tile.config and "table_name" in tile.config:
+                    table_name = tile.config["table_name"]
+                    if "." in table_name:
+                        parts = table_name.split(".")
+                        if len(parts) == 3:  # catalog.schema.table pattern
+                            tile.config["table_name"] = parts[2]
+                
                 tiles.append(tile)
         
         # Create response
@@ -211,6 +219,7 @@ async def create_tile(tile_data: dict):
         "description": tile_data.get("description"),
         "config": tile_data.get("config", {}),  # Just use the raw dict
         "refresh_interval": tile_data.get("refresh_interval"),
+        "product_name": tile_data.get("product_name"),  # Get product_name directly from request
         "is_derived": tile_data.get("is_derived", False),
         "parent_tile_id": tile_data.get("parent_tile_id"),
         "dimension_value": tile_data.get("dimension_value"),
@@ -227,7 +236,21 @@ async def create_tile(tile_data: dict):
 
 @router.get("/tiles/", response_model=List[Tile])
 async def list_tiles():
-    return await engine.find(Tile)
+    # Get all tiles from database
+    tiles = await engine.find(Tile)
+    
+    # Fix table_name in each tile's config
+    for tile in tiles:
+        if tile.config and "table_name" in tile.config:
+            # Check if table_name contains catalog and schema
+            table_name = tile.config["table_name"]
+            if "." in table_name:
+                # Split by dots and use the last part as the actual table name
+                parts = table_name.split(".")
+                if len(parts) == 3:  # catalog.schema.table pattern
+                    tile.config["table_name"] = parts[2]
+    
+    return tiles
 
 @router.get("/tiles/{tile_id}", response_model=Tile)
 async def get_tile(tile_id: str):
@@ -235,6 +258,15 @@ async def get_tile(tile_id: str):
         tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
         if not tile:
             raise HTTPException(status_code=404, detail="Tile not found")
+        
+        # Fix table_name in tile config if concatenated
+        if tile.config and "table_name" in tile.config:
+            table_name = tile.config["table_name"]
+            if "." in table_name:
+                parts = table_name.split(".")
+                if len(parts) == 3:  # catalog.schema.table pattern
+                    tile.config["table_name"] = parts[2]
+        
         return tile
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
@@ -261,6 +293,8 @@ async def update_tile(tile_id: str, tile_data: dict):
             existing.description = tile_data["description"]
         if "refresh_interval" in tile_data:
             existing.refresh_interval = tile_data["refresh_interval"]
+        if "product_name" in tile_data:
+            existing.product_name = tile_data["product_name"]
         
         existing.updated_at = datetime.now(UTC)
         
@@ -432,19 +466,20 @@ async def populate_dashboard(
             else:
                 historical_date = start_date.replace(month=start_date.month-1, day=1)
         
-        # Populate data for each tile
+        # Process each tile
         tiles = []
         dashboard_error = None
+        
         for tile_id in dashboard.tile_ids:
             try:
-                # Get the tile
+                # Get the tile to access its attributes
                 tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
                 if not tile:
                     logger.warning(f"Tile not found: {tile_id}")
                     continue
                 
-                # Get both current and historical values in a single query
-                current_result, historical_result = await dashboard_service.get_aggregated_values_with_history(
+                # Query current and historical values in a single operation
+                result = await dashboard_service.get_aggregated_values_with_history(
                     tile.config,
                     start_date,
                     historical_date,
@@ -452,13 +487,15 @@ async def populate_dashboard(
                     refresh_cache
                 )
                 
-                current_value, current_quality, current_error = current_result
-                historical_value, historical_quality, historical_error = historical_result
+                current_result, historical_result = result
+                current_value, current_quality, error = current_result
                 
-                # If either query had an error, use that as the tile's error
-                error = current_error or historical_error
+                if historical_result:
+                    historical_value, historical_quality, _ = historical_result
+                else:
+                    historical_value, historical_quality = None, None
                 
-                # Calculate change percentage if we have both values and no errors
+                # Calculate change percentage if we have both values
                 change_percentage = None
                 if not error and historical_value is not None and current_value is not None and historical_value != 0:
                     change_percentage = ((current_value - historical_value) / abs(historical_value)) * 100
@@ -482,10 +519,23 @@ async def populate_dashboard(
                     last_refresh=datetime.now(UTC)
                 )
                 
-                tiles.append(PopulatedDashboardTile(
+                # Use product_name directly from the tile model if available,
+                # otherwise try to get it from config
+                product_name = tile.product_name
+                if not product_name:
+                    product_name = tile.config.get("product_name")
+                    
+                unit = tile.config.get("unit", "")
+                
+                # Create the populated tile with the name from the tile entity
+                populated_tile = PopulatedDashboardTile(
                     tile_id=tile_id,
+                    name=tile.name,  # Use name from the tile entity
+                    product_name=product_name,
+                    unit=unit,
                     data=tile_data
-                ))
+                )
+                tiles.append(populated_tile)
                 
                 # If this tile had an error, set the dashboard error
                 if error and not dashboard_error:
@@ -501,7 +551,9 @@ async def populate_dashboard(
         
         populated.tiles = tiles
         populated.error = dashboard_error
+        
         return populated
+        
     except (InvalidId, ValueError) as e:
         logger.error(f"Invalid dashboard ID format: {dashboard_id} - {e}")
         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
@@ -615,6 +667,7 @@ async def create_derived_tile(
             description=f"Derived from {parent_tile.name} for {dimension_name}={dimension_value}",
             config=parent_config_dict,
             refresh_interval=parent_tile.refresh_interval,
+            product_name=parent_tile.product_name,  # Copy product_name from parent
             is_derived=True,
             parent_tile_id=str(parent_tile.id),
             dimension_value=dimension_value,
@@ -715,6 +768,7 @@ async def create_derived_tiles_bulk(
                 description=f"Derived from {parent_tile.name} for {dimension_name}={value}",
                 config=parent_config_dict,
                 refresh_interval=parent_tile.refresh_interval,
+                product_name=parent_tile.product_name,  # Copy product_name from parent
                 is_derived=True,
                 parent_tile_id=str(parent_tile.id),
                 dimension_value=value,

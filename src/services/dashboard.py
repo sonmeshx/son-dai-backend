@@ -790,26 +790,30 @@ class DashboardService:
                     error=error
                 )
 
+                # Get product name and unit from config dictionary
+                product_name = tile.config.get("product_name")
+                unit = tile.config.get("unit", "")
+
                 # Create populated tile with additional metadata
                 populated_tile = PopulatedDashboardTile(
-                    tile_id=tile.tile_id,
-                    name=tile.name if hasattr(tile, 'name') and tile.name else f"Tile {tile.tile_id}",
-                    product_name=tile.config.product_name,
-                    unit=tile.config.unit or "",
+                    tile_id=str(tile.id),  # Ensure ID is a string
+                    name=tile.name,  # Use the name directly from the tile entity
+                    product_name=product_name,
+                    unit=unit,
                     data=populated_data
                 )
                 populated_tiles.append(populated_tile)
 
             except Exception as e:
-                error_msg = f"Error populating tile {tile.tile_id}: {str(e)}"
+                error_msg = f"Error populating tile {tile.id}: {str(e)}"
                 logger.error(error_msg)
                 errors.append(error_msg)
 
         return PopulatedDashboard(
-            dashboard_id=dashboard.dashboard_id,
-            organization_id=dashboard.organization_id,
+            id=str(dashboard.id),
             name=dashboard.name,
             description=dashboard.description,
             tiles=populated_tiles,
-            errors=errors
+            error=errors[0] if errors else None,
+            organization_id=dashboard.organization_id
         ) 

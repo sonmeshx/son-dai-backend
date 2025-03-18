@@ -58,6 +58,7 @@ class Tile(Model):
     description: Optional[str] = None
     config: Dict[str, Any]  # Store as Dict to avoid ODMFieldInfo serialization issues
     refresh_interval: Optional[int] = None  # Global refresh interval in seconds
+    product_name: Optional[str] = None  # Associated product name for reference and filtering
 
     # Fields for derived tiles
     is_derived: bool = False  # Whether this tile is derived from another tile
