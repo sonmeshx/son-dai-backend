@@ -22,7 +22,7 @@ dependencies = [
     "pymongo==4.10.1",
     "pytest==7.4.3",
     "python-dotenv==1.0.0",
-    "streamlit==1.42.0",
+    "streamlit==1.43.0",
     "trino==0.333.0",
     "trio==0.28.0",
     "typer==0.15.1",
