@@ -6,6 +6,7 @@ from text2sql.text2sql import TextToSQL, initialize_converter
 from text2sql.query_service import QueryService
 import logging
 from datetime import datetime
+import sys
 
 # Configure logging
 logging.basicConfig(
@@ -187,6 +188,8 @@ def run_streamlit():
         st.session_state.query_service = None
     if 'converter' not in st.session_state:
         st.session_state.converter = None
+    if 'query_history' not in st.session_state:
+        st.session_state.query_history = []
 
     # Page config
     st.set_page_config(
@@ -237,12 +240,12 @@ def run_streamlit():
         st.info("Initializing connection to database...")
         try:
             loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            st.session_state.converter = loop.run_until_complete(initialize_converter())
+            converter = loop.run_until_complete(initialize_converter())
             loop.close()
             
-            if st.session_state.converter is not None:
-                st.session_state.query_service = QueryService(st.session_state.converter)
+            if converter is not None:
+                st.session_state.converter = converter
+                st.session_state.query_service = QueryService(converter)
                 st.success("Successfully connected to the database!")
             else:
                 st.error("Failed to initialize the database connection. Please refresh the page to try again.")
@@ -267,7 +270,11 @@ def run_streamlit():
             
             if submit and query:
                 try:
-                    result = st.session_state.query_service.process_query(query)
+                    # Run the async function using asyncio
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+                    result = loop.run_until_complete(st.session_state.query_service.process_query(query))
+                    loop.close()
                     
                     # Display query building process
                     for step in st.session_state.query_service.get_query_history():
@@ -333,6 +340,7 @@ def main():
     if args.cli:
         run_cli()
     else:
+        sys.argv.extend(["--server.port", "8501"])  # Default or your preferred port
         run_streamlit()
 
 if __name__ == "__main__":

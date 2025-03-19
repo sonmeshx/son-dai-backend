@@ -14,11 +14,11 @@ class QueryService:
         self.query_history: List[Dict[str, Any]] = []
         self.total_tokens = 0
     
-    def process_query(self, query: str) -> Dict[str, Any]:
+    async def process_query(self, query: str) -> Dict[str, Any]:
         """Process a natural language query and return results"""
         try:
             # Generate SQL with the converter
-            result = self.converter.generate_and_execute_with_retry(
+            result = await self.converter.generate_and_execute_with_retry(
                 query,
                 query_building_steps=self.query_history
             )

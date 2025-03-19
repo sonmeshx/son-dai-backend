@@ -66,7 +66,7 @@ async def generate_sql_api(request: TextToSQLRequest):
     
     # Generate SQL with auto-retry
     try:
-        result = converter.generate_and_execute_with_retry(
+        result = await converter.generate_and_execute_with_retry(
             request.query, 
             max_retries=request.max_retries,
             reset_chat=request.reset_chat
@@ -118,7 +118,7 @@ async def execute_sql_api(request: Dict[str, str]):
         if not sql:
             raise HTTPException(status_code=400, detail="SQL query is required")
             
-        result = converter.execute_sql(sql)
+        result = await converter.execute_sql(sql)
         return result
     except Exception as e:
         logger.error(f"Error in execute_sql_api: {e}")
