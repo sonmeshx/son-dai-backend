@@ -145,11 +145,11 @@ async def get_all_products_by_mesh_id(conn: asyncpg.Connection, mesh_id: int) ->
            pt.full_table_name as table_name, pt.engine
     FROM public.product p
     LEFT JOIN public.product_table pt ON p.id = pt.product_id
-    WHERE p.host_mesh_id = $1 and pt.full_table_name is not null;
+    WHERE pt.full_table_name is not null;
     """
     
     # Execute the query to fetch products
-    products_records = await conn.fetch(products_query, mesh_id)
+    products_records = await conn.fetch(products_query)
     
     products = []
     for product_record in products_records:

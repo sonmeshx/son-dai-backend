@@ -340,7 +340,6 @@ def main():
     if args.cli:
         run_cli()
     else:
-        sys.argv.extend(["--server.port", "8501"])  # Default or your preferred port
         run_streamlit()
 
 if __name__ == "__main__":
