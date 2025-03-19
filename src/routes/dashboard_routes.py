@@ -65,18 +65,13 @@ async def create_dashboard(dashboard: Dashboard):
     
     You can specify reference metrics in the reference_metrics list.
     Each reference metric type will be applied only to tiles that support it.
-    For example, if a dashboard has a 'moving_average' reference metric, 
-    it will only be applied to tiles that include 'moving_average' in their supported_reference_metrics.
+    Note: Target values should be set directly on tiles using the target_value field,
+    rather than using dashboard-level reference metrics.
     """
     # Validate reference metrics if present
     if dashboard.reference_metrics:
         for i, ref_metric in enumerate(dashboard.reference_metrics):
-            # Ensure target type has a value
-            if ref_metric.type == ReferenceMetricType.TARGET and ref_metric.value is None:
-                raise HTTPException(
-                    status_code=400, 
-                    detail=f"Reference metric of type 'target' at index {i} must have a value"
-                )
+            # Remove target value validation as we'll use tile's target_value instead
             
             # Ensure moving average has window_size
             if ref_metric.type == ReferenceMetricType.MOVING_AVERAGE and "window_size" not in ref_metric.params:
@@ -99,7 +94,7 @@ async def list_dashboards(organization_id: Optional[str] = None):
             dashboards = await engine.find(Dashboard)
         
         # Convert all ODMantic models to dicts for proper serialization
-        return [serialize_odmantic_model(dashboard) for dashboard in dashboards]
+        return dashboards
     except Exception as e:
         logger.error(f"Error listing dashboards: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
@@ -173,6 +168,8 @@ async def update_dashboard(dashboard_id: str, dashboard_update: Dashboard):
     
     You can update the reference metrics in the reference_metrics list.
     Each reference metric will only be applied to tiles that support that metric type.
+    Note: Target values should be set directly on tiles using the target_value field,
+    rather than using dashboard-level reference metrics.
     """
     try:
         obj_id = ObjectId(dashboard_id)
@@ -187,12 +184,7 @@ async def update_dashboard(dashboard_id: str, dashboard_update: Dashboard):
     # Validate reference metrics if present
     if dashboard_update.reference_metrics:
         for i, ref_metric in enumerate(dashboard_update.reference_metrics):
-            # Ensure target type has a value
-            if ref_metric.type == ReferenceMetricType.TARGET and ref_metric.value is None:
-                raise HTTPException(
-                    status_code=400, 
-                    detail=f"Reference metric of type 'target' at index {i} must have a value"
-                )
+            # Remove target value validation as we'll use tile's target_value instead
             
             # Ensure moving average has window_size
             if ref_metric.type == ReferenceMetricType.MOVING_AVERAGE and "window_size" not in ref_metric.params:
@@ -291,7 +283,12 @@ async def create_tile(tile: Tile):
     
     You can specify which reference metric types this tile supports in the supported_reference_metrics field.
     The actual reference metric configurations will be defined at the dashboard level.
+    You can also set a direct target_value on the tile for simpler setup.
     """
+    # If target_value is provided, automatically add TARGET to supported reference metrics
+    if tile.target_value is not None and ReferenceMetricType.TARGET not in tile.supported_reference_metrics:
+        tile.supported_reference_metrics.append(ReferenceMetricType.TARGET)
+    
     # Validate that supported_reference_metrics only contains valid types
     for metric_type in tile.supported_reference_metrics:
         if not isinstance(metric_type, ReferenceMetricType):
@@ -335,7 +332,7 @@ async def get_tile(tile_id: str):
         raise HTTPException(status_code=404, detail="Tile not found")
     
     # Tile is an ODMantic model, serialize it properly
-    return serialize_odmantic_model(tile)
+    return tile
 
 @router.put("/tiles/{tile_id}", response_model=Tile)
 async def update_tile(tile_id: str, tile_update: Tile):
@@ -343,11 +340,16 @@ async def update_tile(tile_id: str, tile_update: Tile):
     Update an existing dashboard tile
     
     You can update which reference metric types this tile supports in the supported_reference_metrics field.
+    You can also set a direct target_value on the tile for simpler setup.
     """
     try:
         obj_id = ObjectId(tile_id)
     except InvalidId:
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    
+    # If target_value is provided, automatically add TARGET to supported reference metrics
+    if tile_update.target_value is not None and ReferenceMetricType.TARGET not in tile_update.supported_reference_metrics:
+        tile_update.supported_reference_metrics.append(ReferenceMetricType.TARGET)
         
     # Validate that supported_reference_metrics only contains valid types
     for metric_type in tile_update.supported_reference_metrics:
@@ -450,7 +452,7 @@ async def get_derived_tile_data(
         )
         
         current_value, current_quality, error = current_result
-        historical_value, historical_quality, _ = historical_result if historical_result else (None, None, None)
+        historical_value, _, _ = historical_result if historical_result else (None, None, None)
         
         # Create reference_values dictionary
         reference_values = {}
@@ -466,62 +468,64 @@ async def get_derived_tile_data(
             if time_resolution == TimeResolution.DAY:
                 reference_values[ReferenceMetricType.PREVIOUS_DAY.value] = ReferenceValue(
                     value=historical_value,
-                    change_percentage=change_percentage,
-                    quality_score=historical_quality
+                    change_percentage=change_percentage
                 )
             elif time_resolution == TimeResolution.WEEK:
                 reference_values[ReferenceMetricType.PREVIOUS_WEEK.value] = ReferenceValue(
                     value=historical_value,
-                    change_percentage=change_percentage, 
-                    quality_score=historical_quality
+                    change_percentage=change_percentage
                 )
             elif time_resolution == TimeResolution.MONTH:
                 reference_values[ReferenceMetricType.PREVIOUS_MONTH.value] = ReferenceValue(
                     value=historical_value,
-                    change_percentage=change_percentage,
-                    quality_score=historical_quality
+                    change_percentage=change_percentage
                 )
         
         # Create a lookup map for reference metrics defined directly on the tile
         tile_metrics_by_type = {metric.type.value: metric for metric in tile.reference_metrics}
         
-        # Apply all supported reference metrics from the tile
+        # Add other reference metrics (like targets)
         for metric_type in tile.supported_reference_metrics:
             metric_type_value = metric_type.value
             # Skip the ones we've already added (previous day/week/month)
             if metric_type_value in reference_values:
                 continue
             
-            # First check if the tile has this reference metric
+            # For target metrics, only use the tile's target_value
+            if metric_type == ReferenceMetricType.TARGET:
+                # Only use tile's target_value 
+                if tile.target_value is not None:
+                    target_value = tile.target_value
+                    
+                    # Calculate target reference value using helper
+                    target_ref_value = calculate_reference_value(
+                        metric_type=ReferenceMetricType.TARGET,
+                        current_value=current_value,
+                        reference_value=target_value,
+                        has_error=error
+                    )
+                    if target_ref_value:
+                        reference_values[metric_type_value] = target_ref_value
+                # Skip dashboard-level TARGET reference metrics
+                continue
+            
+            # First check if the tile has this reference metric (for non-target metrics)
             ref_metric = None
             if metric_type_value in tile_metrics_by_type:
                 ref_metric = tile_metrics_by_type[metric_type_value]
+            # Otherwise check if the dashboard has it
+            elif metric_type_value in dashboard_metrics_by_type:
+                ref_metric = dashboard_metrics_by_type[metric_type_value]
             
             # If we found a reference metric, apply it
             if ref_metric:
-                # Handle specific reference metric types
-                if metric_type == ReferenceMetricType.TARGET and ref_metric.value is not None:
-                    # Target reference metric
-                    target_value = ref_metric.value
-                    
-                    # Calculate change percentage (current vs target)
-                    change_percentage = None
-                    if not error and current_value is not None and target_value != 0:
-                        change_percentage = ((current_value - target_value) / abs(target_value)) * 100
-                    
-                    reference_values[metric_type_value] = ReferenceValue(
-                        value=target_value,
-                        change_percentage=change_percentage,
-                        quality_score=None
-                    )
-                    
-                elif metric_type == ReferenceMetricType.MOVING_AVERAGE:
+                # Handle specific reference metric types (not TARGET since we already handled that)
+                if metric_type == ReferenceMetricType.MOVING_AVERAGE:
                     # Get window size from params (default to 7 days if not specified)
                     window_size = ref_metric.params.get("window_size", 7)
                     
                     # Calculate the moving average
                     moving_avg_value = None
-                    moving_avg_quality = None
                     
                     try:
                         # Fetch data for the moving average window
@@ -530,7 +534,6 @@ async def get_derived_tile_data(
                         
                         # Get all values for the window period
                         window_values = []
-                        window_qualities = []
                         
                         # Loop through each day in the window
                         for days_back in range(window_size):
@@ -541,24 +544,19 @@ async def get_derived_tile_data(
                                 tile.config,
                                 window_date,
                                 use_cache=True,  # Always use cache for historical window values
-                                refresh_cache=False
+                                refresh_cache=False,
+                                skip_quality=True  # Skip quality check for historical window values
                             )
                             
-                            window_value, window_quality, window_error = window_result
+                            window_value, _, window_error = window_result  # Ignore quality for historical values
                             
                             # Only include valid values in the average
                             if window_value is not None and not window_error:
                                 window_values.append(window_value)
-                                if window_quality is not None:
-                                    window_qualities.append(window_quality)
                         
                         # Calculate the average if we have values
                         if window_values:
                             moving_avg_value = sum(window_values) / len(window_values)
-                            
-                            # Calculate average quality if available
-                            if window_qualities:
-                                moving_avg_quality = sum(window_qualities) / len(window_qualities)
                             
                             # Calculate change percentage
                             change_percentage = None
@@ -568,8 +566,7 @@ async def get_derived_tile_data(
                             # Add to reference values
                             reference_values[metric_type_value] = ReferenceValue(
                                 value=moving_avg_value,
-                                change_percentage=change_percentage,
-                                quality_score=moving_avg_quality
+                                change_percentage=change_percentage
                             )
                     except Exception as e:
                         logger.error(f"Error calculating moving average: {e}")
@@ -692,9 +689,10 @@ async def populate_dashboard(
                         tile.config,
                         day_historical_date,
                         use_cache,
-                        refresh_cache
+                        refresh_cache,
+                        skip_quality=True  # Skip quality check for historical values
                     )
-                    day_value, day_quality, _ = day_result
+                    day_value, _, day_error = day_result 
                     
                     # Add previous day reference value
                     if day_value is not None:
@@ -704,8 +702,7 @@ async def populate_dashboard(
                         
                         reference_values[ReferenceMetricType.PREVIOUS_DAY.value] = ReferenceValue(
                             value=day_value,
-                            change_percentage=change_percentage,
-                            quality_score=day_quality
+                            change_percentage=change_percentage
                         )
                 
                 # Fetch historical week value if supported
@@ -714,9 +711,10 @@ async def populate_dashboard(
                         tile.config,
                         week_historical_date,
                         use_cache,
-                        refresh_cache
+                        refresh_cache,
+                        skip_quality=True  # Skip quality check for historical values
                     )
-                    week_value, week_quality, _ = week_result
+                    week_value, _, week_error = week_result
                     
                     # Add previous week reference value
                     if week_value is not None:
@@ -726,8 +724,7 @@ async def populate_dashboard(
                         
                         reference_values[ReferenceMetricType.PREVIOUS_WEEK.value] = ReferenceValue(
                             value=week_value,
-                            change_percentage=change_percentage,
-                            quality_score=week_quality
+                            change_percentage=change_percentage
                         )
                 
                 # Fetch historical month value if supported
@@ -736,9 +733,10 @@ async def populate_dashboard(
                         tile.config,
                         month_historical_date,
                         use_cache,
-                        refresh_cache
+                        refresh_cache,
+                        skip_quality=True  # Skip quality check for historical values
                     )
-                    month_value, month_quality, _ = month_result
+                    month_value, _, month_error = month_result
                     
                     # Add previous month reference value
                     if month_value is not None:
@@ -748,8 +746,7 @@ async def populate_dashboard(
                         
                         reference_values[ReferenceMetricType.PREVIOUS_MONTH.value] = ReferenceValue(
                             value=month_value,
-                            change_percentage=change_percentage,
-                            quality_score=month_quality
+                            change_percentage=change_percentage
                         )
                 
                 # Create a lookup map for tile reference metrics by type
@@ -762,7 +759,25 @@ async def populate_dashboard(
                     if metric_type_value in reference_values:
                         continue
                     
-                    # First check if the tile has this reference metric
+                    # For target metrics, only use the tile's target_value
+                    if metric_type == ReferenceMetricType.TARGET:
+                        # Only use tile's target_value 
+                        if tile.target_value is not None:
+                            target_value = tile.target_value
+                            
+                            # Calculate target reference value using helper
+                            target_ref_value = calculate_reference_value(
+                                metric_type=ReferenceMetricType.TARGET,
+                                current_value=current_value,
+                                reference_value=target_value,
+                                has_error=error
+                            )
+                            if target_ref_value:
+                                reference_values[metric_type_value] = target_ref_value
+                        # Skip dashboard-level TARGET reference metrics
+                        continue
+                    
+                    # First check if the tile has this reference metric (for non-target metrics)
                     ref_metric = None
                     if metric_type_value in tile_metrics_by_type:
                         ref_metric = tile_metrics_by_type[metric_type_value]
@@ -772,29 +787,13 @@ async def populate_dashboard(
                     
                     # If we found a reference metric, apply it
                     if ref_metric:
-                        # Handle specific reference metric types
-                        if metric_type == ReferenceMetricType.TARGET and ref_metric.value is not None:
-                            # Target reference metric
-                            target_value = ref_metric.value
-                            
-                            # Calculate change percentage (current vs target)
-                            change_percentage = None
-                            if not error and current_value is not None and target_value != 0:
-                                change_percentage = ((current_value - target_value) / abs(target_value)) * 100
-                            
-                            reference_values[metric_type_value] = ReferenceValue(
-                                value=target_value,
-                                change_percentage=change_percentage,
-                                quality_score=None
-                            )
-                            
-                        elif metric_type == ReferenceMetricType.MOVING_AVERAGE:
+                        # Handle specific reference metric types (not TARGET since we already handled that)
+                        if metric_type == ReferenceMetricType.MOVING_AVERAGE:
                             # Get window size from params (default to 7 days if not specified)
                             window_size = ref_metric.params.get("window_size", 7)
                             
                             # Calculate the moving average
                             moving_avg_value = None
-                            moving_avg_quality = None
                             
                             try:
                                 # Fetch data for the moving average window
@@ -803,7 +802,6 @@ async def populate_dashboard(
                                 
                                 # Get all values for the window period
                                 window_values = []
-                                window_qualities = []
                                 
                                 # Loop through each day in the window
                                 for days_back in range(window_size):
@@ -814,24 +812,19 @@ async def populate_dashboard(
                                         tile.config,
                                         window_date,
                                         use_cache=True,  # Always use cache for historical window values
-                                        refresh_cache=False
+                                        refresh_cache=False,
+                                        skip_quality=True  # Skip quality check for historical window values
                                     )
                                     
-                                    window_value, window_quality, window_error = window_result
+                                    window_value, _, window_error = window_result  # Ignore quality for historical values
                                     
                                     # Only include valid values in the average
                                     if window_value is not None and not window_error:
                                         window_values.append(window_value)
-                                        if window_quality is not None:
-                                            window_qualities.append(window_quality)
                                 
                                 # Calculate the average if we have values
                                 if window_values:
                                     moving_avg_value = sum(window_values) / len(window_values)
-                                    
-                                    # Calculate average quality if available
-                                    if window_qualities:
-                                        moving_avg_quality = sum(window_qualities) / len(window_qualities)
                                     
                                     # Calculate change percentage
                                     change_percentage = None
@@ -841,8 +834,7 @@ async def populate_dashboard(
                                     # Add to reference values
                                     reference_values[metric_type_value] = ReferenceValue(
                                         value=moving_avg_value,
-                                        change_percentage=change_percentage,
-                                        quality_score=moving_avg_quality
+                                        change_percentage=change_percentage
                                     )
                             except Exception as e:
                                 logger.error(f"Error calculating moving average: {e}")
@@ -871,14 +863,15 @@ async def populate_dashboard(
                 unit = tile.config.get("unit", "")
                 
                 # Create the populated tile with the name from the tile entity
-                # Also populate the supported_reference_metrics from the tile
+                # Also populate the supported_reference_metrics and target_value from the tile
                 populated_tile = PopulatedDashboardTile(
                     tile_id=tile_id,
                     name=tile.name,
                     product_name=product_name,
                     unit=unit,
                     data=tile_data,
-                    supported_reference_metrics=tile.supported_reference_metrics
+                    supported_reference_metrics=tile.supported_reference_metrics,
+                    target_value=tile.target_value
                 )
                 tiles.append(populated_tile)
                 
@@ -1171,13 +1164,10 @@ async def get_reference_tile_example():
                 type=ReferenceMetricType.MOVING_AVERAGE,
                 name="7-day Average",
                 params={"window_size": 7}
-            ),
-            ReferenceMetric(
-                type=ReferenceMetricType.TARGET,
-                name="Target",
-                value=90.0
             )
         ],
+        # Set target directly on the tile instead of in reference_metrics
+        target_value=90.0,
         tags=["example", "reference"]
     )
     
@@ -1231,6 +1221,8 @@ async def get_dashboard_with_references_example():
             ReferenceMetricType.PREVIOUS_WEEK,
             ReferenceMetricType.TARGET
         ],
+        # Set target directly on the tile
+        target_value=95.0,
         tags=["example"]
     )
     
@@ -1260,12 +1252,8 @@ async def get_dashboard_with_references_example():
                 type=ReferenceMetricType.PREVIOUS_WEEK,
                 name="Last Week",
                 params={}
-            ),
-            ReferenceMetric(
-                type=ReferenceMetricType.TARGET,
-                name="Target",
-                value=95.0
             )
+            # Target values are set directly on tiles, not in dashboard reference_metrics
         ],
         is_public=True,
         tags=["example", "reference"]
@@ -1273,3 +1261,24 @@ async def get_dashboard_with_references_example():
     
     dashboard = await engine.save(sample_dashboard)
     return dashboard
+
+def calculate_reference_value(
+    metric_type: ReferenceMetricType,
+    current_value: Optional[float],
+    reference_value: Optional[float],
+    has_error: bool = False
+) -> Optional[ReferenceValue]:
+    """Helper function to calculate reference values and change percentages consistently"""
+    if reference_value is None or (has_error and metric_type != ReferenceMetricType.TARGET):
+        return None
+    
+    # Calculate change percentage between current and reference values
+    change_percentage = None
+    if not has_error and current_value is not None and reference_value != 0:
+        change_percentage = ((current_value - reference_value) / abs(reference_value)) * 100
+    
+    # Create and return the reference value object
+    return ReferenceValue(
+        value=reference_value,
+        change_percentage=change_percentage
+    )

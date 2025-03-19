@@ -15,301 +15,237 @@ class DashboardService:
     def __init__(self, trino_runner: TrinoRunner):
         self.trino_runner = trino_runner
 
-    async def get_aggregated_value(self, config: Dict[str, Any], date: datetime, use_cache: bool = True, refresh_cache: bool = False) -> tuple[Optional[float], Optional[float], Optional[str]]:
+    async def get_aggregated_value(
+        self, 
+        config: Dict[str, Any], 
+        date: datetime, 
+        use_cache: bool = True, 
+        refresh_cache: bool = False,
+        skip_quality: bool = False
+    ) -> Tuple[Optional[float], Optional[float], Optional[str]]:
         """
-        Get a single aggregated value for a metric
+        Get an aggregated value for a specific date based on the tile configuration
         
         Args:
-            config: The metric configuration to use (as a dictionary)
-            date: The date to get data for
-            use_cache: Whether to use the cache (default: True)
-            refresh_cache: Whether to force a refresh of the cache (default: False)
+            config: Tile configuration (table, columns, filters, etc.)
+            date: The date to get the value for
+            use_cache: Whether to use the cache
+            refresh_cache: Whether to force a refresh of the cache
+            skip_quality: Whether to skip querying for quality score (for historical values)
             
         Returns:
-            Tuple containing:
-            - The aggregated value (float or None if error)
-            - The quality score (float or None if not available)
-            - An error message (string or None if no error)
+            Tuple of (value, quality_score, error)
         """
-        
-        logger.debug(f"Getting aggregated value for {config.get('table_name')} on {date}")
-        
-        # If we can use cached values and not forcing a refresh, check cache
-        if use_cache and not refresh_cache:
-            # Generate a cache ID for this config
-            cache_id = self._get_config_cache_id(config)
-            cached_result = await metric_cache.get_raw(f"{cache_id}_{date.isoformat()}")
-            if cached_result:
-                # Return cached value with no error
-                value, quality_score = cached_result
-                return value, quality_score, None
-        
-        # Check if this is a derived tile
-        secondary_dimension = config.get("secondary_dimension")
-        derived_values = config.get("derived_values", [])
-        
-        if secondary_dimension and derived_values:
-            # For derived tiles, get all values and return the main one
-            derived_values = await self._query_derived_values(config, date)
-            main_result = derived_values.get("__main__", (None, None, None))
-            
-            # Cache if needed
-            if use_cache and main_result[0] is not None:
-                # Generate a cache ID for this config
-                cache_id = self._get_config_cache_id(config)
-                cache_key = f"{cache_id}_{date.isoformat()}"
-                options = config.get("options", {})
-                ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
-                await metric_cache.set_raw(cache_key, (main_result[0], main_result[1]), ttl_seconds)
-                
-            return main_result
-        
         try:
-            # Build the SQL query based on time resolution
-            time_resolution = config.get("time_resolution", "day")
-            date_column = config.get("date_column", "")
-            date_filter = self._get_date_filter(time_resolution, date, date_column)
+            # Convert config dict to TileConfig object for cache methods
+            if use_cache and not refresh_cache:
+                # Try to get from cache if enabled
+                if isinstance(config, dict):
+                    from models.dashboard_models import TileConfig
+                    # Convert required fields to the expected format
+                    time_resolution = config.get("time_resolution", "day")
+                    aggregation = config.get("aggregation", "sum")
+                    
+                    # Create a minimal TileConfig for caching
+                    tile_config = TileConfig(
+                        table_name=config.get("table_name", ""),
+                        value_column=config.get("value_column", ""),
+                        date_column=config.get("date_column", ""),
+                        aggregation=aggregation,
+                        time_resolution=time_resolution,
+                        filters=config.get("filters", {}),
+                        product_name=config.get("product_name", ""),
+                    )
+                    
+                    # Get from cache
+                    cached_result = await metric_cache.get(tile_config, date)
+                    if cached_result:
+                        logger.debug(f"Cache hit for {tile_config.table_name} on {date}")
+                        # Convert from (value, quality) to (value, quality, error)
+                        value, quality = cached_result
+                        return (value, quality, None)
             
-            # Build the aggregation query
-            table_name = config.get("table_name", "")
+            # Extract parameters from config
+            table_name = config.get("table_name")
             catalog = config.get("catalog", "iceberg")
             db_schema = config.get("db_schema", "foundation")
-            value_column = config.get("value_column", "")
+            date_column = config.get("date_column")
+            value_column = config.get("value_column")
             aggregation = config.get("aggregation", "sum")
-            
-            query = f"""
-            SELECT CAST({aggregation}({value_column}) AS DOUBLE) as value
-            FROM {catalog}.{db_schema}.{table_name}
-            WHERE {date_filter}
-            """
-            
-            # Add additional filters if any
             filters = config.get("filters", {})
-            if filters:
-                filter_conditions = []
-                for key, value in filters.items():
-                    filter_conditions.append(f"{key} = '{value}'")
-                query += " AND " + " AND ".join(filter_conditions)
             
-            # Build quality query
-            quality_table_suffix = config.get("quality_table_suffix", "_validations")
-            quality_table = f"{catalog}.{db_schema}._{table_name}{quality_table_suffix}"
-            quality_query = f"""
-            SELECT CAST(success_percent AS DOUBLE) as quality_score
-            FROM {quality_table}
-            WHERE created_at = (
-                SELECT MAX(created_at)
-                FROM {quality_table}
-            )
-            """
-            
-            # Execute queries
-            success, value_result = await self.trino_runner.execute_query(query)
-            if not success:
-                error_msg = f"Error executing query: {value_result}"
-                logger.error(error_msg)
-                return None, None, f"Error querying data for {table_name}"
-            
-            # Process value result
-            value = None
-            if value_result and len(value_result) > 0:
-                try:
-                    value_val = value_result[0].get('value')
-                    if value_val is not None:
-                        value = float(value_val)
-                except (TypeError, ValueError) as e:
-                    error_msg = f"Could not convert value to float: {value_val} - {e}"
-                    logger.error(error_msg)
-                    return None, None, "Invalid data format in query result"
-            
-            # Get quality score
-            quality_score = None
-            success, quality_result = await self.trino_runner.execute_query(quality_query)
-            
-            if not success:
-                logger.warning(f"Error getting quality score: {quality_result}")
-                # Still return the main value
+            # Get the date filter based on time_resolution
+            time_resolution = config.get("time_resolution", "day")
+            if isinstance(time_resolution, str):
+                # Convert string to enum if needed
+                time_resolution = TimeResolution(time_resolution)
                 
-                # Cache the value if requested
-                if use_cache and value is not None:
-                    # Generate a cache ID for this config
-                    cache_id = self._get_config_cache_id(config)
-                    options = config.get("options", {})
-                    ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
-                    await metric_cache.set_raw(f"{cache_id}_{date.isoformat()}", (value, quality_score), ttl_seconds)
-                    
-                return value, quality_score, None
+            date_filter = self._get_date_filter(time_resolution, date, date_column)
             
-            # Process quality result
-            if quality_result and len(quality_result) > 0:
-                try:
-                    quality_val = quality_result[0].get('quality_score')
-                    if quality_val is not None:
-                        quality_score = float(quality_val)
-                except (TypeError, ValueError) as e:
-                    logger.warning(f"Could not convert quality score to float: {quality_val} - {e}")
-                    # Just log warning, don't affect main return value
+            # Build and execute the query
+            result = await self._execute_value_query(
+                catalog, 
+                db_schema, 
+                table_name, 
+                date_filter, 
+                value_column, 
+                aggregation, 
+                filters
+            )
             
-            # Cache the value if requested
+            # Extract the value from the result
+            value = None
+            if result and len(result) > 0 and "value" in result[0]:
+                value = result[0]["value"]
+                if value is not None:
+                    try:
+                        value = float(value)
+                    except (TypeError, ValueError):
+                        logger.error(f"Could not convert value to float: {value}")
+                        value = None
+                        
+            quality_score = None
+            
+            # Only get quality if not skipped
+            if not skip_quality and value is not None:
+                # Get quality score if available
+                quality_table_suffix = config.get("quality_table_suffix", "_validations")
+                quality_table = f"_{table_name}{quality_table_suffix}"
+                quality_score = await self._get_quality_score(
+                    catalog, 
+                    db_schema, 
+                    quality_table, 
+                    date_filter
+                )
+            
+            # Cache the result
             if use_cache and value is not None:
-                # Generate a cache ID for this config
-                cache_id = self._get_config_cache_id(config)
-                options = config.get("options", {})
-                ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
-                await metric_cache.set_raw(f"{cache_id}_{date.isoformat()}", (value, quality_score), ttl_seconds)
-            
-            return value, quality_score, None
+                # Create a TileConfig for caching
+                if isinstance(config, dict):
+                    from models.dashboard_models import TileConfig
+                    # Create minimal TileConfig
+                    tile_config = TileConfig(
+                        table_name=table_name,
+                        value_column=value_column,
+                        date_column=date_column,
+                        aggregation=aggregation,
+                        time_resolution=time_resolution,
+                        filters=filters,
+                        product_name=config.get("product_name", ""),
+                    )
+                    
+                    # Store in cache - metric_cache.set expects a tuple of (value, quality)
+                    await metric_cache.set(tile_config, date, (value, quality_score))
+                
+            return (value, quality_score, None)
             
         except Exception as e:
-            error_msg = f"Error executing aggregated value query: {e}"
-            logger.error(error_msg)
-            return None, None, "Database error occurred while retrieving metrics"
+            logger.error(f"Error getting aggregated value: {str(e)}")
+            return (None, None, str(e))
 
-    async def _query_derived_values(self, config: Dict[str, Any], date: datetime) -> Dict[str, tuple[Optional[float], Optional[float], Optional[str]]]:
+    async def _execute_value_query(
+        self,
+        catalog: str,
+        db_schema: str,
+        table_name: str,
+        date_filter: str,
+        value_column: str,
+        aggregation: str,
+        filters: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
         """
-        Query values for a derived tile (with multiple dimensions)
+        Execute a query to get an aggregated value
         
         Args:
-            config: The tile configuration to use (as a dictionary)
-            date: The date to query for
+            catalog: The catalog name (e.g., 'iceberg')
+            db_schema: The database schema name
+            table_name: The table name
+            date_filter: The date filter condition
+            value_column: The column to aggregate
+            aggregation: The aggregation function (e.g., 'sum', 'avg')
+            filters: Additional filters to apply
             
         Returns:
-            Dictionary with dimension values as keys and (value, quality_score, error) tuples as values
+            List of query results
         """
-        # Get configuration values with defaults
-        time_resolution = config.get("time_resolution", "day")
-        date_column = config.get("date_column", "")
-        value_column = config.get("value_column", "")
-        aggregation = config.get("aggregation", "sum")
-        catalog = config.get("catalog", "iceberg")
-        db_schema = config.get("db_schema", "foundation")
-        table_name = config.get("table_name", "")
-        quality_table_suffix = config.get("quality_table_suffix", "_validations")
-        filters = config.get("filters", {}).copy()
-        secondary_dimension = config.get("secondary_dimension", "")
-        derived_values = config.get("derived_values", [])
+        # Build filter conditions
+        filter_conditions = [date_filter]
         
-        if not secondary_dimension or not derived_values:
-            return {"__main__": (None, None, "Tile configuration missing derived dimensions")}
-        
-        # Build the date filter
-        date_filter = self._get_date_filter(time_resolution, date, date_column)
-        
-        # Prepare the base query parts
-        from_clause = f"FROM {catalog}.{db_schema}.{table_name}"
-        
-        # Create filter conditions
-        filter_conditions = [date_filter]  # Start with date filter
-        
+        # Add additional filters
         for key, value in filters.items():
-            # Skip the secondary dimension, we'll handle it differently
-            if key != secondary_dimension:
-                filter_conditions.append(f"{key} = '{value}'")
+            filter_conditions.append(f"{key} = '{value}'")
         
-        filter_clause = " AND ".join(filter_conditions)
+        # Combine all filters
+        where_clause = " AND ".join(filter_conditions)
         
-        # Build a query that gets the aggregation for each value of the dimension
+        # Build the query
         query = f"""
-        SELECT 
-            {secondary_dimension},
-            CAST({aggregation}({value_column}) AS DOUBLE) as value
-        {from_clause}
-        WHERE {filter_clause}
-        GROUP BY {secondary_dimension}
+        SELECT CAST({aggregation}({value_column}) AS DOUBLE) as value
+        FROM {catalog}.{db_schema}.{table_name}
+        WHERE {where_clause}
         """
         
-        # Initialize results with all derived values
-        results = {"__main__": (None, None, None)}  # For the overall total
-        for value in derived_values:
-            results[value] = (None, None, None)
+        # Execute the query
+        success, results = await self.trino_runner.execute_query(query)
         
+        if not success:
+            logger.error(f"Error executing value query: {results}")
+            return []
+            
+        return results
+
+    async def _get_quality_score(
+        self,
+        catalog: str,
+        db_schema: str,
+        quality_table: str,
+        date_filter: str
+    ) -> Optional[float]:
+        """
+        Get the quality score for a table
+        
+        Args:
+            catalog: The catalog name (e.g., 'iceberg')
+            db_schema: The database schema name
+            quality_table: The quality table name
+            date_filter: The date filter condition (not used - we always get the latest)
+            
+        Returns:
+            The quality score as a float between 0 and 100, or None if not available
+        """
         try:
-            # Execute the query
-            success, query_results = await self.trino_runner.execute_query(query)
-            
-            if not success:
-                error_msg = f"Error executing derived query: {query_results}"
-                logger.error(error_msg)
-                # Set error for all values
-                for value in results:
-                    results[value] = (None, None, f"Error querying derived data for {table_name}")
-                return results
-            
-            # Process results
-            # First get a total (for __main__)
-            total_value = 0.0
-            count = 0
-            
-            for row in query_results:
-                if secondary_dimension not in row or "value" not in row:
-                    continue
-                    
-                dim_value = str(row[secondary_dimension])
-                value = row["value"]
-                
-                if value is None:
-                    continue
-                    
-                try:
-                    value = float(value)
-                    # Add to total
-                    total_value += value
-                    count += 1
-                    
-                    # Store individual value if it's in our derived values
-                    if dim_value in results:
-                        results[dim_value] = (value, None, None)  # Set quality score later
-                except (TypeError, ValueError) as e:
-                    error_msg = f"Could not convert value to float for {dim_value}: {value} - {e}"
-                    logger.error(error_msg)
-                    if dim_value in results:
-                        results[dim_value] = (None, None, "Invalid data format in query result")
-            
-            # Set the main total if we have any values
-            if count > 0:
-                results["__main__"] = (total_value, None, None)  # Set quality score later
-            
-            # Get quality score (shared by all)
-            quality_table = f"{catalog}.{db_schema}._{table_name}{quality_table_suffix}"
-            quality_query = f"""
+            # Build the quality query - only use the latest regardless of date
+            # This avoids running the quality query for every date we're querying
+            query = f"""
             SELECT CAST(success_percent AS DOUBLE) as quality_score
-            FROM {quality_table}
+            FROM {catalog}.{db_schema}.{quality_table}
             WHERE created_at = (
                 SELECT MAX(created_at)
-                FROM {quality_table}
+                FROM {catalog}.{db_schema}.{quality_table}
             )
             """
             
-            success, quality_result = await self.trino_runner.execute_query(quality_query)
+            # Execute the query
+            success, results = await self.trino_runner.execute_query(query)
             
-            if success and quality_result and len(quality_result) > 0:
-                try:
-                    quality_score = quality_result[0].get("quality_score")
-                    if quality_score is not None:
-                        quality_score = float(quality_score)
-                        
-                        # Update quality scores for values we have
-                        for key, (value, _, error) in results.items():
-                            if value is not None:
-                                results[key] = (value, quality_score, error)
-                except (TypeError, ValueError) as e:
-                    error_msg = f"Could not convert quality score to float: {quality_score} - {e}"
-                    logger.error(error_msg)
-                    
-                    # Note the quality score error, but keep the values
-                    for key, (value, _, error) in results.items():
-                        if value is not None and not error:
-                            results[key] = (value, None, "Invalid quality score format")
-            
-            return results
-            
+            if not success or not results:
+                logger.warning(f"No quality score found for {quality_table}")
+                return None
+                
+            # Get the quality score from the first result
+            quality_score = results[0].get("quality_score")
+            if quality_score is None:
+                return None
+                
+            try:
+                return float(quality_score)
+            except (TypeError, ValueError) as e:
+                logger.error(f"Could not convert quality score to float: {quality_score} - {e}")
+                return None
+                
         except Exception as e:
-            error_msg = f"Error executing derived queries: {e}"
-            logger.error(error_msg)
-            # Set error for all values
-            for value in results:
-                results[value] = (None, None, "Database error occurred while retrieving metrics")
-            return results
+            logger.error(f"Error getting quality score for {quality_table}: {e}")
+            return None
 
     def _get_date_filter(self, time_resolution: Union[str, TimeResolution], date: datetime, date_column: str) -> str:
         """Generate date filter based on time resolution"""
@@ -525,124 +461,50 @@ class DashboardService:
         logger.warning(error_msg)
         return None, None, error_msg
 
-    async def get_aggregated_values_with_history(self, config: Dict[str, Any], current_date: datetime, historical_date: Optional[datetime] = None, use_cache: bool = True, refresh_cache: bool = False) -> tuple[tuple[Optional[float], Optional[float], Optional[str]], tuple[Optional[float], Optional[float], Optional[str]]]:
+    async def get_aggregated_values_with_history(
+        self, 
+        config: Dict[str, Any], 
+        current_date: datetime, 
+        historical_date: datetime = None, 
+        use_cache: bool = True, 
+        refresh_cache: bool = False,
+        skip_historical_quality: bool = False
+    ) -> Tuple[Tuple[Optional[float], Optional[float], Optional[str]], Optional[Tuple[Optional[float], Optional[float], Optional[str]]]]:
         """
-        Get both current and historical aggregated values in a single operation
+        Get two aggregated values: one for current date and one for historical date
         
         Args:
-            config: The metric configuration to use (as a dictionary)
-            current_date: The current date to get data for
-            historical_date: The historical date to get data for (optional)
-            use_cache: Whether to use the cache (default: True)
-            refresh_cache: Whether to force a refresh of the cache (default: False)
+            config: Tile configuration dictionary
+            current_date: Current date to query
+            historical_date: Historical date to query (e.g., previous day/week/month)
+            use_cache: Whether to use cache
+            refresh_cache: Whether to force refresh cache
+            skip_historical_quality: Whether to skip quality check for historical values
             
         Returns:
-            Tuple containing:
-            - Tuple of (current_value, current_quality_score, current_error)
-            - Tuple of (historical_value, historical_quality_score, historical_error)
+            Tuple of (current_result, historical_result)
+            Where each result is (value, quality_score, error)
         """
-        # Check if we can use cached values
-        current_result = None
+        # Get current value
+        current_result = await self.get_aggregated_value(
+            config, 
+            current_date, 
+            use_cache, 
+            refresh_cache
+        )
+        
+        # Get historical value if a date is provided
         historical_result = None
+        if historical_date:
+            historical_result = await self.get_aggregated_value(
+                config,
+                historical_date,
+                use_cache=True,  # Always use cache for historical values
+                refresh_cache=False,  # Never force refresh for historical values
+                skip_quality=skip_historical_quality  # Optionally skip quality check
+            )
         
-        # Create a cache-friendly ID for this config
-        cache_id = self._get_config_cache_id(config)
-        
-        # Try to get current value from cache if allowed
-        if use_cache and not refresh_cache:
-            current_result = await metric_cache.get_raw(f"{cache_id}_{current_date.isoformat()}")
-            if current_result is not None:
-                current_result = current_result + (None,)  # Add None error to cached result
-            
-            # Try to get historical value from cache if available
-            if historical_date:
-                historical_result = await metric_cache.get_raw(f"{cache_id}_{historical_date.isoformat()}")
-                if historical_result is not None:
-                    historical_result = historical_result + (None,)  # Add None error to cached result
-        
-        # If both values are in cache, return them
-        if current_result is not None and (historical_result is not None or historical_date is None):
-            return current_result, historical_result or (None, None, None)
-            
-        # Check if this is a derived tile
-        secondary_dimension = config.get("secondary_dimension")
-        derived_values = config.get("derived_values", [])
-        
-        if secondary_dimension and derived_values:
-            # For derived tiles, we need special handling
-            if refresh_cache or current_result is None:
-                current_derived_values = await self._query_derived_values(config, current_date)
-                current_value, current_quality, current_error = current_derived_values.get("__main__", (None, None, None))
-                current_result = (current_value, current_quality, current_error)
-                
-                # Cache the current values if needed
-                if use_cache and current_value is not None:
-                    options = config.get("options", {})
-                    ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
-                    cache_key = f"derived_{cache_id}_{current_date.isoformat()}"
-                    await metric_cache.set_raw(cache_key, current_derived_values, ttl_seconds)
-            
-            if historical_date and (refresh_cache or historical_result is None):
-                historical_derived_values = await self._query_derived_values(config, historical_date)
-                historical_value, historical_quality, historical_error = historical_derived_values.get("__main__", (None, None, None))
-                historical_result = (historical_value, historical_quality, historical_error)
-                
-                # Cache the historical values if needed
-                if use_cache and historical_value is not None:
-                    options = config.get("options", {})
-                    ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
-                    cache_key = f"derived_{cache_id}_{historical_date.isoformat()}"
-                    await metric_cache.set_raw(cache_key, historical_derived_values, ttl_seconds)
-            
-            return current_result, historical_result
-            
-        # For regular tiles, we can query both values at once
-        if (refresh_cache or current_result is None or (historical_date and historical_result is None)):
-            # Query both values in a single operation
-            results = await self._query_aggregated_values_with_history(config, current_date, historical_date)
-            
-            # Extract current and historical values from results
-            current_value, current_quality, current_error = results.get("current", (None, None, None))
-            historical_value, historical_quality, historical_error = results.get("historical", (None, None, None))
-            
-            # Cache the values if needed (only if no errors)
-            if use_cache and current_value is not None and current_error is None:
-                options = config.get("options", {})
-                ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
-                await metric_cache.set_raw(f"{cache_id}_{current_date.isoformat()}", (current_value, current_quality), ttl_seconds)
-                
-            if use_cache and historical_date and historical_value is not None and historical_error is None:
-                options = config.get("options", {})
-                ttl_seconds = options.get("refresh_interval", 3600) if options else 3600
-                await metric_cache.set_raw(f"{cache_id}_{historical_date.isoformat()}", (historical_value, historical_quality), ttl_seconds)
-                
-            # Update our results
-            if current_result is None:
-                current_result = (current_value, current_quality, current_error)
-            if historical_result is None and historical_date:
-                historical_result = (historical_value, historical_quality, historical_error)
-        
-        return current_result, historical_result
-        
-    def _get_config_cache_id(self, config: Dict[str, Any]) -> str:
-        """Generate a cache ID for a config dict"""
-        # Include the most important identifying properties
-        table = config.get("table_name", "")
-        catalog = config.get("catalog", "")
-        schema = config.get("db_schema", "")
-        date_col = config.get("date_column", "")
-        value_col = config.get("value_column", "")
-        agg = config.get("aggregation", "")
-        
-        # Include filters in the ID if present
-        filters_str = ""
-        filters = config.get("filters", {})
-        if filters:
-            # Sort by key to ensure consistent IDs
-            for k in sorted(filters.keys()):
-                filters_str += f"_{k}_{filters[k]}"
-        
-        return f"{catalog}_{schema}_{table}_{date_col}_{value_col}_{agg}{filters_str}"
+        return (current_result, historical_result)
 
     async def _query_aggregated_values_with_history(self, config: Dict[str, Any], current_date: datetime, historical_date: Optional[datetime] = None) -> Dict[str, tuple[Optional[float], Optional[float], Optional[str]]]:
         """
@@ -701,7 +563,7 @@ class DashboardService:
             # Just use the current query
             query = current_query
         
-        # Build quality query
+        # Build quality query - only get the latest quality score regardless of date
         quality_table = f"{catalog}.{db_schema}._{table_name}{quality_table_suffix}"
         quality_query = f"""
         SELECT CAST(success_percent AS DOUBLE) as quality_score
@@ -805,7 +667,7 @@ class DashboardService:
             return {
                 "current": (None, None, "Database error occurred while retrieving metrics"),
                 "historical": (None, None, "Database error occurred while retrieving metrics")
-            } 
+            }
 
     async def calculate_reference_metrics(self, tile: Tile, config: Dict[str, Any], current_date: datetime, current_value: Optional[float]) -> Dict[str, Optional[float]]:
         """
@@ -855,9 +717,7 @@ class DashboardService:
                     for i in range(1, window_size + 1):
                         hist_date = current_date - timedelta(days=i)
                         hist_value, _, hist_error = await self.get_aggregated_value(
-                            config,
-                            hist_date,
-                            use_cache=True
+                            config, hist_date, use_cache=True
                         )
                         
                         if hist_error is None and hist_value is not None:
@@ -1065,3 +925,154 @@ class DashboardService:
                 return current_date.replace(month=current_date.month-1, day=1)
         else:
             return None 
+
+    async def _query_derived_values(self, config: Union[Dict[str, Any], TileConfig], date: datetime) -> Dict[str, tuple[Optional[float], Optional[float], Optional[str]]]:
+        """
+        Query values for a derived tile (with multiple dimensions)
+        
+        Args:
+            config: The tile configuration to use (as a dictionary or TileConfig)
+            date: The date to query for
+            
+        Returns:
+            Dictionary with dimension values as keys and (value, quality_score, error) tuples as values
+        """
+        # Convert to dict if it's a TileConfig
+        if not isinstance(config, dict):
+            config = config.dict()
+            
+        # Get configuration values with defaults
+        time_resolution = config.get("time_resolution", "day")
+        date_column = config.get("date_column", "")
+        value_column = config.get("value_column", "")
+        aggregation = config.get("aggregation", "sum")
+        catalog = config.get("catalog", "iceberg")
+        db_schema = config.get("db_schema", "foundation")
+        table_name = config.get("table_name", "")
+        quality_table_suffix = config.get("quality_table_suffix", "_validations")
+        filters = config.get("filters", {}).copy()
+        secondary_dimension = config.get("secondary_dimension", "")
+        derived_values = config.get("derived_values", [])
+        
+        if not secondary_dimension or not derived_values:
+            return {"__main__": (None, None, "Tile configuration missing derived dimensions")}
+        
+        # Build the date filter
+        date_filter = self._get_date_filter(time_resolution, date, date_column)
+        
+        # Prepare the base query parts
+        from_clause = f"FROM {catalog}.{db_schema}.{table_name}"
+        
+        # Create filter conditions
+        filter_conditions = [date_filter]  # Start with date filter
+        
+        for key, value in filters.items():
+            # Skip the secondary dimension, we'll handle it differently
+            if key != secondary_dimension:
+                filter_conditions.append(f"{key} = '{value}'")
+        
+        filter_clause = " AND ".join(filter_conditions)
+        
+        # Build a query that gets the aggregation for each value of the dimension
+        query = f"""
+        SELECT 
+            {secondary_dimension},
+            CAST({aggregation}({value_column}) AS DOUBLE) as value
+        {from_clause}
+        WHERE {filter_clause}
+        GROUP BY {secondary_dimension}
+        """
+        
+        # Initialize results with all derived values
+        results = {"__main__": (None, None, None)}  # For the overall total
+        for value in derived_values:
+            results[value] = (None, None, None)
+        
+        try:
+            # Execute the query
+            success, query_results = await self.trino_runner.execute_query(query)
+            
+            if not success:
+                error_msg = f"Error executing derived query: {query_results}"
+                logger.error(error_msg)
+                # Set error for all values
+                for value in results:
+                    results[value] = (None, None, f"Error querying derived data for {table_name}")
+                return results
+            
+            # Process results
+            # First get a total (for __main__)
+            total_value = 0.0
+            count = 0
+            
+            for row in query_results:
+                if secondary_dimension not in row or "value" not in row:
+                    continue
+                    
+                dim_value = str(row[secondary_dimension])
+                value = row["value"]
+                
+                if value is None:
+                    continue
+                    
+                try:
+                    value = float(value)
+                    # Add to total
+                    total_value += value
+                    count += 1
+                    
+                    # Store individual value if it's in our derived values
+                    if dim_value in results:
+                        results[dim_value] = (value, None, None)  # Set quality score later
+                except (TypeError, ValueError) as e:
+                    error_msg = f"Could not convert value to float for {dim_value}: {value} - {e}"
+                    logger.error(error_msg)
+                    if dim_value in results:
+                        results[dim_value] = (None, None, "Invalid data format in query result")
+            
+            # Set the main total if we have any values
+            if count > 0:
+                results["__main__"] = (total_value, None, None)  # Set quality score later
+            
+            # Get quality score (shared by all)
+            quality_table = f"{catalog}.{db_schema}._{table_name}{quality_table_suffix}"
+            # Only get the latest quality score regardless of date
+            quality_query = f"""
+            SELECT CAST(success_percent AS DOUBLE) as quality_score
+            FROM {quality_table}
+            WHERE created_at = (
+                SELECT MAX(created_at)
+                FROM {quality_table}
+            )
+            """
+            
+            success, quality_result = await self.trino_runner.execute_query(quality_query)
+            
+            if success and quality_result and len(quality_result) > 0:
+                try:
+                    quality_score = quality_result[0].get("quality_score")
+                    if quality_score is not None:
+                        quality_score = float(quality_score)
+                        
+                        # Update quality scores for values we have
+                        for key, (value, _, error) in results.items():
+                            if value is not None:
+                                results[key] = (value, quality_score, error)
+                except (TypeError, ValueError) as e:
+                    error_msg = f"Could not convert quality score to float: {quality_score} - {e}"
+                    logger.error(error_msg)
+                    
+                    # Note the quality score error, but keep the values
+                    for key, (value, _, error) in results.items():
+                        if value is not None and not error:
+                            results[key] = (value, None, "Invalid quality score format")
+            
+            return results
+            
+        except Exception as e:
+            error_msg = f"Error executing derived queries: {e}"
+            logger.error(error_msg)
+            # Set error for all values
+            for value in results:
+                results[value] = (None, None, "Database error occurred while retrieving metrics")
+            return results 

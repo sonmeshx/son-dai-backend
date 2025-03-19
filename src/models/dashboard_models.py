@@ -38,15 +38,13 @@ class ReferenceMetric(BaseModel):
     """A reference metric to compare the main tile value against"""
     type: ReferenceMetricType
     name: str  # Display name for the reference metric
-    value: Optional[float] = None  # Precomputed value (for targets)
-    params: Dict[str, Any] = {Field(default_factory=dict)}
+    params: Dict[str, Any] = Field(default_factory=dict)
     # For moving_average, params should contain window_size (int)
 
 class ReferenceValue(BaseModel):
     """An actual reference value with comparison data"""
     value: Optional[float] = None  # The reference value
     change_percentage: Optional[float] = None  # Percentage change compared to current value
-    quality_score: Optional[float] = None  # Quality score if applicable
     
     model_config = {
         "populate_by_name": True,
@@ -93,6 +91,7 @@ class Tile(Model):
     product_name: Optional[str] = None  # Associated product name for reference and filtering
     supported_reference_metrics: List[ReferenceMetricType] = Field(default_factory=list)  # Types of reference metrics this tile supports
     reference_metrics: List[ReferenceMetric] = Field(default_factory=list)  # Per-tile reference metrics
+    target_value: Optional[float] = None  # Direct target value for this tile
 
     # Fields for derived tiles
     is_derived: bool = False  # Whether this tile is derived from another tile
@@ -141,11 +140,10 @@ class PopulatedTileData(BaseModel):
     
     model_config = {
         "populate_by_name": True,
+        "json_encoders": {
+            datetime: lambda dt: dt.isoformat() if dt else None
+        }
     }
-    
-    @field_serializer('last_refresh')
-    def serialize_datetime(self, dt: datetime, _info):
-        return dt.isoformat() if dt else None
 
 class PopulatedDashboardTile(BaseModel):
     """Dashboard tile with populated data"""
@@ -155,13 +153,11 @@ class PopulatedDashboardTile(BaseModel):
     unit: str = ""  # Unit of measurement
     data: PopulatedTileData
     supported_reference_metrics: List[ReferenceMetricType] = []  # Types of reference metrics this tile supports
+    target_value: Optional[float] = None  # Direct target value for this tile
     
-    @field_serializer('supported_reference_metrics')
-    def serialize_supported_reference_metrics(self, metrics, _info):
-        # Convert enum values to strings for serialization
-        if metrics is None:
-            return []
-        return [metric.value if hasattr(metric, 'value') else str(metric) for metric in metrics]
+    model_config = {
+        "populate_by_name": True,
+    }
 
 class TimePeriod(str, Enum):
     """Time period for dashboard data"""
@@ -189,24 +185,13 @@ class PopulatedDashboard(BaseModel):
     tags: Optional[List[str]] = None
     reference_metrics: List[ReferenceMetric] = Field(default_factory=list)
     
-    @field_serializer('last_refresh', 'start_date', 'created_at', 'updated_at')
-    def serialize_datetime(self, dt: Optional[datetime], _info):
-        return dt.isoformat() if dt else None
-        
-    @field_serializer('reference_metrics')
-    def serialize_reference_metrics(self, metrics: List[ReferenceMetric], _info):
-        # Convert metrics to serializable format
-        if not metrics:
-            return []
-        return [
-            {
-                "type": metric.type.value if hasattr(metric.type, "value") else str(metric.type),
-                "name": metric.name,
-                "value": metric.value,
-                "params": metric.params
-            }
-            for metric in metrics
-        ]
+    model_config = {
+        "populate_by_name": True,
+        "json_encoders": {
+            datetime: lambda dt: dt.isoformat() if dt else None,
+            ReferenceMetricType: lambda t: t.value if hasattr(t, 'value') else str(t)
+        }
+    }
 
 class DashboardWithTiles(BaseModel):
     """Dashboard with embedded tile details"""
