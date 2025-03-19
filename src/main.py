@@ -1,24 +1,23 @@
 import sys 
 sys.dont_write_bytecode = True
 
-from fastapi import FastAPI, Depends, HTTPException, status, Request
+from fastapi import FastAPI, Depends, HTTPException, status, Request, BackgroundTasks
 from routes.organization import router as organization_router
+from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service
 from routes.domain import router as domain_router
 from routes.product import router as product_router
 from routes.system import router as system_router
 from routes.datasource import router as datasource_router
 from routes.application import router as application_router
-from routes.dashboard import router as dashboard_router
 from contextlib import asynccontextmanager  
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt
-import requests
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, JSONResponse
 import logging
-from routes import dashboard
 from tasks.dashboard_cache import start_cache_tasks
 from fastapi.middleware.cors import CORSMiddleware
 from services.migration import MigrationService
+from async_mongo_client import engine
 
 # Configure logging
 logging.basicConfig(
@@ -46,7 +45,6 @@ async def lifespan(app: FastAPI):
     
     # Cleanup on shutdown
     from tasks.dashboard_cache import cleanup_cache_tasks
-    from routes.dashboard import cleanup_dashboard_service
     await cleanup_cache_tasks()
     await cleanup_dashboard_service()
     logger.info("Shutting down application...")
@@ -93,13 +91,7 @@ app.add_middleware(
 #         )
 
 # Include the routers
-# app.include_router(organization_router )
-# app.include_router(domain_router )
-# app.include_router(product_router )
-# app.include_router(system_router)
-# app.include_router(datasource_router)
-# app.include_router(application_router)
-app.include_router(dashboard.router, tags=["Dashboards"])
+app.include_router(dashboard_router, tags=["Dashboard"])
 
 # Protect your routes
 # @app.get("/protected")

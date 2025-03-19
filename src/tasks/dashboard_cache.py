@@ -1,13 +1,15 @@
 """Background tasks for dashboard cache management"""
 import asyncio
 import logging
-from datetime import datetime
+import os
+from datetime import datetime, timedelta
 from typing import Optional
-from services.dashboard import DashboardService
+from services.dashboard_service import DashboardService
 from services.cache import metric_cache
 from services.trino_runner import TrinoRunner
 from async_mongo_client import engine
-from models.dashboard import Dashboard, Tile
+from odmantic import AIOEngine
+from models.dashboard_models import Dashboard, Tile
 from bson import ObjectId
 from config import config
 

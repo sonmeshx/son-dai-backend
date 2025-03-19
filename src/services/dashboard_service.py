@@ -1,12 +1,13 @@
 from datetime import datetime, timedelta
-from typing import Optional, List, Dict, Any, Union
-from models.dashboard import TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, PopulatedTileData, PopulatedDashboardTile
+from typing import Optional, List, Dict, Any, Union, Tuple
+from models.dashboard_models import TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, ReferenceMetricType
 from services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
 from services.cache import metric_cache
 from async_mongo_client import engine
 from bson import ObjectId
 import logging
+import statistics
 
 logger = logging.getLogger(__name__)
 
@@ -806,24 +807,125 @@ class DashboardService:
                 "historical": (None, None, "Database error occurred while retrieving metrics")
             } 
 
-    async def populate_dashboard(
-        self, dashboard: Dashboard, date: datetime
-    ) -> PopulatedDashboard:
+    async def calculate_reference_metrics(self, tile: Tile, config: Dict[str, Any], current_date: datetime, current_value: Optional[float]) -> Dict[str, Optional[float]]:
+        """
+        Calculate reference metric values for a tile
+        
+        Args:
+            tile: The tile to calculate reference metrics for
+            config: The tile configuration (as a dictionary)
+            current_date: The current date
+            current_value: The current value of the metric
+            
+        Returns:
+            Dictionary mapping reference metric names to their values
+        """
+        if not tile.reference_metrics:
+            return {}
+            
+        reference_values = {}
+        
+        for ref_metric in tile.reference_metrics:
+            try:
+                if ref_metric.type == ReferenceMetricType.TARGET:
+                    # Target value is static and provided directly
+                    reference_values[ref_metric.name] = ref_metric.value
+                    
+                elif ref_metric.type == ReferenceMetricType.PAST_OBSERVATION:
+                    # Past observation needs historical data
+                    days_ago = ref_metric.params.get("days_ago", 1)
+                    historical_date = current_date - timedelta(days=days_ago)
+                    
+                    # Get the historical value
+                    hist_value, _, hist_error = await self.get_aggregated_value(
+                        config,
+                        historical_date,
+                        use_cache=True
+                    )
+                    
+                    if hist_error is None and hist_value is not None:
+                        reference_values[ref_metric.name] = hist_value
+                    
+                elif ref_metric.type == ReferenceMetricType.MOVING_AVERAGE:
+                    # Moving average needs data for multiple days
+                    window_size = ref_metric.params.get("window_size", 7)
+                    values = []
+                    
+                    # Collect values for the window
+                    for i in range(1, window_size + 1):
+                        hist_date = current_date - timedelta(days=i)
+                        hist_value, _, hist_error = await self.get_aggregated_value(
+                            config,
+                            hist_date,
+                            use_cache=True
+                        )
+                        
+                        if hist_error is None and hist_value is not None:
+                            values.append(hist_value)
+                    
+                    # Calculate moving average if we have enough data
+                    if values:
+                        reference_values[ref_metric.name] = statistics.mean(values)
+            
+            except Exception as e:
+                logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
+        
+        return reference_values
+
+    async def populate_dashboard(self, dashboard: Dashboard, date: datetime) -> PopulatedDashboard:
         """Populate dashboard with data for all tiles"""
         populated_tiles = []
         errors = []
-
-        for tile in dashboard.tiles:
+        
+        # Get all tiles for this dashboard
+        tiles = []
+        for tile_id in dashboard.tile_ids:
             try:
+                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                if tile:
+                    tiles.append(tile)
+            except Exception as e:
+                logger.error(f"Error finding tile {tile_id}: {e}")
+                errors.append(f"Error finding tile {tile_id}: {str(e)}")
+
+        for tile in tiles:
+            try:
+                tile_id_str = str(tile.id)
+                
                 # Get aggregated value and history
-                value, history, error = await self.get_aggregated_values_with_history(
+                value, quality_score, error = await self.get_aggregated_value(
                     tile.config, date
                 )
+                
+                # Get historical value for comparison if available
+                historical_date = self._get_historical_date(date, tile.config.get("time_resolution", "day"))
+                hist_value = None
+                if historical_date:
+                    hist_value, _, _ = await self.get_aggregated_value(
+                        tile.config, historical_date
+                    )
+                
+                # Calculate reference metrics based on dashboard configuration for this tile
+                reference_values = {}
+                
+                # For each reference metric defined at the dashboard level
+                for ref_metric in dashboard.reference_metrics:
+                    # Only apply if the tile supports this reference metric type
+                    if ref_metric.type in tile.supported_reference_metrics:
+                        # Calculate the reference metric value
+                        ref_value = await self._calculate_single_reference_metric(
+                            ref_metric, tile.config, date, value
+                        )
+                        if ref_value is not None:
+                            reference_values[ref_metric.name] = ref_value
+                    # Don't log warnings - it's normal for a dashboard to define reference metrics that only some tiles support
 
                 # Create populated tile data
                 populated_data = PopulatedTileData(
                     value=value,
-                    history=history,
+                    history=hist_value,
+                    quality_score=quality_score,
+                    reference_values=reference_values,
                     error=error
                 )
 
@@ -833,11 +935,13 @@ class DashboardService:
 
                 # Create populated tile with additional metadata
                 populated_tile = PopulatedDashboardTile(
-                    tile_id=str(tile.id),  # Ensure ID is a string
-                    name=tile.name,  # Use the name directly from the tile entity
+                    tile_id=tile_id_str,
+                    name=tile.name,
+                    description=tile.description,
                     product_name=product_name,
                     unit=unit,
-                    data=populated_data
+                    data=populated_data,
+                    supported_reference_metrics=tile.supported_reference_metrics
                 )
                 populated_tiles.append(populated_tile)
 
@@ -853,4 +957,111 @@ class DashboardService:
             tiles=populated_tiles,
             error=errors[0] if errors else None,
             organization_id=dashboard.organization_id
-        ) 
+        )
+
+    async def _calculate_single_reference_metric(self, ref_metric: ReferenceMetric, config: Dict[str, Any], current_date: datetime, current_value: Optional[float]) -> Optional[float]:
+        """
+        Calculate a single reference metric value
+        
+        Args:
+            ref_metric: The reference metric configuration
+            config: The tile configuration
+            current_date: The current date
+            current_value: The current value of the metric
+            
+        Returns:
+            The calculated reference value or None if it couldn't be calculated
+        """
+        try:
+            if ref_metric.type == ReferenceMetricType.TARGET:
+                # Target value is static and provided directly
+                return ref_metric.value
+            
+            elif ref_metric.type == ReferenceMetricType.PREVIOUS_DAY:
+                # Previous day (yesterday)
+                historical_date = current_date - timedelta(days=1)
+                hist_value, _, hist_error = await self.get_aggregated_value(
+                    config, historical_date, use_cache=True
+                )
+                if hist_error is None and hist_value is not None:
+                    return hist_value
+                
+            elif ref_metric.type == ReferenceMetricType.PREVIOUS_WEEK:
+                # Same day last week
+                historical_date = current_date - timedelta(days=7)
+                hist_value, _, hist_error = await self.get_aggregated_value(
+                    config, historical_date, use_cache=True
+                )
+                if hist_error is None and hist_value is not None:
+                    return hist_value
+                
+            elif ref_metric.type == ReferenceMetricType.PREVIOUS_MONTH:
+                # Same date last month
+                if current_date.month == 1:
+                    historical_date = current_date.replace(year=current_date.year-1, month=12, day=min(current_date.day, 31))
+                else:
+                    # Get the last day of the previous month to avoid issues with different month lengths
+                    last_day = 31 if current_date.month in [1, 3, 5, 7, 8, 10, 12] else 30
+                    if current_date.month == 3:  # Special case for February
+                        last_day = 29 if (current_date.year % 4 == 0 and (current_date.year % 100 != 0 or current_date.year % 400 == 0)) else 28
+                    historical_date = current_date.replace(month=current_date.month-1, day=min(current_date.day, last_day))
+                
+                hist_value, _, hist_error = await self.get_aggregated_value(
+                    config, historical_date, use_cache=True
+                )
+                if hist_error is None and hist_value is not None:
+                    return hist_value
+                
+            elif ref_metric.type == ReferenceMetricType.MOVING_AVERAGE:
+                # Moving average over n days
+                window_size = ref_metric.params.get("window_size", 7)
+                values = []
+                
+                # Collect values for the window
+                for i in range(1, window_size + 1):
+                    hist_date = current_date - timedelta(days=i)
+                    hist_value, _, hist_error = await self.get_aggregated_value(
+                        config, hist_date, use_cache=True
+                    )
+                    
+                    if hist_error is None and hist_value is not None:
+                        values.append(hist_value)
+                
+                # Calculate moving average if we have enough data
+                if values:
+                    return statistics.mean(values)
+            
+            return None
+            
+        except Exception as e:
+            logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
+            return None
+
+    def _get_historical_date(self, current_date: datetime, time_resolution: Union[str, TimeResolution]) -> Optional[datetime]:
+        """
+        Get the appropriate historical date based on time resolution
+        
+        Args:
+            current_date: The current date
+            time_resolution: The time resolution (day, week, month)
+            
+        Returns:
+            The historical date to compare against, or None if not applicable
+        """
+        # Handle string or enum input for time_resolution
+        resolution_value = time_resolution
+        if isinstance(time_resolution, TimeResolution):
+            resolution_value = time_resolution.value
+            
+        if resolution_value == "day":
+            return current_date - timedelta(days=1)
+        elif resolution_value == "week":
+            return current_date - timedelta(days=7)
+        elif resolution_value == "month":
+            # Use the first day of the previous month
+            if current_date.month == 1:
+                return current_date.replace(year=current_date.year-1, month=12, day=1)
+            else:
+                return current_date.replace(month=current_date.month-1, day=1)
+        else:
+            return None 
