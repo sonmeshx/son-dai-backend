@@ -1,6 +1,10 @@
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Union, Tuple
-from models.dashboard_models import TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, ReferenceMetricType
+from models.dashboard_models import (
+    TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, 
+    PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, 
+    ReferenceMetricType, ChangeDirection, ReferenceValue
+)
 from services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
 from services.cache import metric_cache
@@ -191,6 +195,9 @@ class DashboardService:
         if not success:
             logger.error(f"Error executing value query: {results}")
             return []
+            
+        # Log the results for debugging
+        logger.debug(f"Query results for {table_name}: {results}")
             
         return results
 
@@ -732,6 +739,36 @@ class DashboardService:
         
         return reference_values
 
+    async def _calculate_change_percentage(self, current_value: float, reference_value: float, change_direction: ChangeDirection) -> float:
+        """
+        Calculate the percentage change between current and reference value
+        
+        Args:
+            current_value: The current value
+            reference_value: The reference value to compare against
+            change_direction: Whether higher values are better or worse
+            
+        Returns:
+            The percentage change (positive means improvement based on change_direction)
+        """
+        if reference_value == 0:
+            # Avoid division by zero
+            # If current is also 0, then no change (0%)
+            # If current is not 0, then 100% change
+            raw_change = 0 if current_value == 0 else 100
+        else:
+            # Calculate raw percentage change
+            raw_change = ((current_value - reference_value) / reference_value) * 100
+            
+        # Adjust sign based on change direction
+        if change_direction == ChangeDirection.NEGATIVE:
+            # For metrics like "errors" where lower is better, invert the sign
+            # so positive percentage means improvement
+            return -raw_change
+        else:
+            # For positive or neutral metrics, higher values are better or neutral
+            return raw_change
+
     async def populate_dashboard(self, dashboard: Dashboard, date: datetime) -> PopulatedDashboard:
         """Populate dashboard with data for all tiles"""
         populated_tiles = []
@@ -757,9 +794,13 @@ class DashboardService:
                     tile.config, date
                 )
                 
+                # Log the value for debugging
+                logger.debug(f"Value for tile {tile.name}: {value}")
+                
                 # Get historical value for comparison if available
                 historical_date = self._get_historical_date(date, tile.config.get("time_resolution", "day"))
                 hist_value = None
+                
                 if historical_date:
                     hist_value, _, _ = await self.get_aggregated_value(
                         tile.config, historical_date
@@ -767,6 +808,14 @@ class DashboardService:
                 
                 # Calculate reference metrics based on dashboard configuration for this tile
                 reference_values = {}
+                
+                # For PREVIOUS_DAY reference metric (for historical comparison)
+                if hist_value is not None and value is not None and hist_value != 0:
+                    change_percentage = ((value - hist_value) / hist_value) * 100
+                    reference_values["previous_period"] = ReferenceValue(
+                        value=hist_value,
+                        change_percentage=change_percentage
+                    )
                 
                 # For each reference metric defined at the dashboard level
                 for ref_metric in dashboard.reference_metrics:
@@ -777,13 +826,24 @@ class DashboardService:
                             ref_metric, tile.config, date, value
                         )
                         if ref_value is not None:
-                            reference_values[ref_metric.name] = ref_value
+                            # Calculate change percentage
+                            change_percentage = None
+                            if value is not None and ref_value != 0:
+                                change_percentage = await self._calculate_change_percentage(
+                                    value, ref_value, tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
+                                )
+                                
+                            # Store value and change percentage
+                            from models.dashboard_models import ReferenceValue
+                            reference_values[ref_metric.name] = ReferenceValue(
+                                value=ref_value,
+                                change_percentage=change_percentage
+                            )
                     # Don't log warnings - it's normal for a dashboard to define reference metrics that only some tiles support
 
                 # Create populated tile data
                 populated_data = PopulatedTileData(
                     value=value,
-                    history=hist_value,
                     quality_score=quality_score,
                     reference_values=reference_values,
                     error=error
@@ -792,6 +852,9 @@ class DashboardService:
                 # Get product name and unit from config dictionary
                 product_name = tile.config.get("product_name")
                 unit = tile.config.get("unit", "")
+                
+                # Get change direction with POSITIVE as default
+                change_direction = tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
 
                 # Create populated tile with additional metadata
                 populated_tile = PopulatedDashboardTile(
@@ -801,7 +864,8 @@ class DashboardService:
                     product_name=product_name,
                     unit=unit,
                     data=populated_data,
-                    supported_reference_metrics=tile.supported_reference_metrics
+                    supported_reference_metrics=tile.supported_reference_metrics,
+                    change_direction=change_direction
                 )
                 populated_tiles.append(populated_tile)
 

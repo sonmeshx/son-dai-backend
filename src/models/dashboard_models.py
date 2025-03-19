@@ -22,6 +22,12 @@ class TimeResolution(str, Enum):
     WEEK = "week"
     MONTH = "month"
 
+class ChangeDirection(str, Enum):
+    """Direction of change for metrics"""
+    POSITIVE = "positive"  # Higher values are better (e.g., sales)
+    NEGATIVE = "negative"  # Lower values are better (e.g., incidents)
+    NEUTRAL = "neutral"    # Direction doesn't matter
+
 class ReferenceMetricType(str, Enum):
     # Past observation types
     PREVIOUS_DAY = "previous_day"           # Yesterday
@@ -74,6 +80,7 @@ class TileConfig(BaseModel):
     time_resolution: TimeResolution = TimeResolution.DAY
     format: str = "number"
     unit: str = ""
+    change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
     options: Optional[Dict[str, Any]] = Field(default_factory=dict)
     
     model_config = {
@@ -92,6 +99,7 @@ class Tile(Model):
     supported_reference_metrics: List[ReferenceMetricType] = Field(default_factory=list)  # Types of reference metrics this tile supports
     reference_metrics: List[ReferenceMetric] = Field(default_factory=list)  # Per-tile reference metrics
     target_value: Optional[float] = None  # Direct target value for this tile
+    change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
 
     # Fields for derived tiles
     is_derived: bool = False  # Whether this tile is derived from another tile
@@ -131,12 +139,12 @@ class Dashboard(Model):
 
 class PopulatedTileData(BaseModel):
     """Data populated for a tile when rendering"""
-    current_value: Optional[float] = None
+    value: Optional[float] = None
     quality_score: Optional[float] = None  # Quality score from validation table
     metadata: Dict[str, Any] = Field(default_factory=dict)
     error: Optional[str] = None  # Error message if the tile failed to load
     last_refresh: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    reference_values: Dict[str, ReferenceValue] = Field(default_factory=dict)  # Changed to store value and change percentage together
+    reference_values: Dict[str, ReferenceValue] = Field(default_factory=dict)  # Reference values and change percentages
     
     model_config = {
         "populate_by_name": True,
@@ -154,6 +162,7 @@ class PopulatedDashboardTile(BaseModel):
     data: PopulatedTileData
     supported_reference_metrics: List[ReferenceMetricType] = []  # Types of reference metrics this tile supports
     target_value: Optional[float] = None  # Direct target value for this tile
+    change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
     
     model_config = {
         "populate_by_name": True,

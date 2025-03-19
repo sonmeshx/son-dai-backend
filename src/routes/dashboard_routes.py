@@ -58,7 +58,7 @@ async def cleanup_dashboard_service():
 router = APIRouter()
 
 # Dashboard endpoints
-@router.post("/dashboards/", response_model=Dashboard)
+@router.post("/dashboards", response_model=Dashboard)
 async def create_dashboard(dashboard: Dashboard):
     """
     Create a new dashboard
@@ -82,7 +82,7 @@ async def create_dashboard(dashboard: Dashboard):
     
     return await engine.save(dashboard)
 
-@router.get("/dashboards/", response_model=List[Dashboard])
+@router.get("/dashboards", response_model=List[Dashboard])
 async def list_dashboards(organization_id: Optional[str] = None):
     """
     List all dashboards, optionally filtered by organization_id
@@ -93,7 +93,6 @@ async def list_dashboards(organization_id: Optional[str] = None):
         else:
             dashboards = await engine.find(Dashboard)
         
-        # Convert all ODMantic models to dicts for proper serialization
         return dashboards
     except Exception as e:
         logger.error(f"Error listing dashboards: {str(e)}")
@@ -115,8 +114,7 @@ async def get_dashboard(dashboard_id: str):
     
     # Dashboard is an ODMantic model, which needs special handling
     # FastAPI will expect a Pydantic model or dict for the response
-    # Convert to dict using our serialization helper
-    return serialize_odmantic_model(dashboard)
+    return dashboard
 
 @router.get("/dashboards/{dashboard_id}/landscape", response_model=DashboardWithTiles)
 async def get_dashboard_landscape(dashboard_id: str):
@@ -276,7 +274,7 @@ async def clear_expired_cache():
     return {"message": f"Cleared {removed} expired cache entries"}
 
 # Tile endpoints
-@router.post("/tiles/", response_model=Tile)
+@router.post("/tiles", response_model=Tile)
 async def create_tile(tile: Tile):
     """
     Create a new dashboard tile
@@ -299,7 +297,7 @@ async def create_tile(tile: Tile):
     
     return await engine.save(tile)
 
-@router.get("/tiles/", response_model=List[Tile])
+@router.get("/tiles", response_model=List[Tile])
 async def list_tiles():
     # Get all tiles from database
     tiles = await engine.find(Tile)
@@ -331,7 +329,6 @@ async def get_tile(tile_id: str):
     if not tile:
         raise HTTPException(status_code=404, detail="Tile not found")
     
-    # Tile is an ODMantic model, serialize it properly
     return tile
 
 @router.put("/tiles/{tile_id}", response_model=Tile)
@@ -574,7 +571,7 @@ async def get_derived_tile_data(
             
         # Create populated tile data (now using Pydantic model)
         return PopulatedTileData(
-            current_value=current_value,
+            value=current_value,
             quality_score=current_quality,
             error=error,
             reference_values=reference_values,
@@ -587,6 +584,7 @@ async def get_derived_tile_data(
             },
             last_refresh=datetime.now(UTC)
         )
+        
     except (InvalidId, ValueError) as e:
         logger.error(f"Invalid tile ID format: {tile_id} - {e}")
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
@@ -842,7 +840,7 @@ async def populate_dashboard(
                 
                 # Create populated tile data
                 tile_data = PopulatedTileData(
-                    current_value=current_value,
+                    value=current_value,
                     quality_score=current_quality,
                     error=error,
                     reference_values=reference_values,

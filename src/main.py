@@ -49,7 +49,13 @@ async def lifespan(app: FastAPI):
     await cleanup_dashboard_service()
     logger.info("Shutting down application...")
 
-app = FastAPI(root_path="", title="Mini-Foundation API", version="2.0", lifespan=lifespan)
+app = FastAPI(
+    root_path="", 
+    title="Mini-Foundation API", 
+    version="2.0", 
+    lifespan=lifespan,
+    redirect_slashes=False  # Disable automatic redirect for URLs without trailing slash
+)
 
 # CORS middleware  
 app.add_middleware(
