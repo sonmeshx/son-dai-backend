@@ -19,6 +19,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Auth configuration
+DISABLE_AUTH = False  # Set to True to bypass authentication for development/testing
+
 # Create TokenIntrospector instance for JWT validation
 token_introspector = TokenIntrospector(config.secret_key)
 
@@ -307,6 +310,20 @@ def auth():
     Returns:
         True if authenticated, False otherwise
     """
+    # Check if authentication is disabled
+    if DISABLE_AUTH:
+        # Set a default user for development if not already set
+        if "user" not in st.session_state:
+            st.session_state["user"] = {
+                "sub": "dev_user",
+                "scopes": ["all"],
+                "exp": int((datetime.now().timestamp() + 3600))  # 1 hour from now
+            }
+        # Set a dummy token if not set
+        if "token" not in st.session_state:
+            st.session_state["token"] = "dev_token"
+        return True
+        
     # Check if token exists in session state from previous authentication
     if "token" in st.session_state and st.session_state["token"]:
         # Verify the token is still valid
@@ -409,6 +426,10 @@ def run_streamlit():
             # Display user info
             st.markdown(f"**User:** {user_data.get('sub', 'Unknown')}")
             
+            # Display debug info if auth is disabled
+            if DISABLE_AUTH:
+                st.warning("⚠️ Authentication is disabled")
+            
             # Display scopes/permissions if available
             if "scopes" in user_data and user_data["scopes"]:
                 st.markdown("**Permissions:**")
@@ -424,8 +445,8 @@ def run_streamlit():
                     minutes_left = time_left.total_seconds() / 60
                     st.markdown(f"**Session expires in:** {int(minutes_left)} minutes")
             
-            # Logout button
-            if st.button("Logout"):
+            # Logout button (don't show if auth is disabled)
+            if not DISABLE_AUTH and st.button("Logout"):
                 # Clear token and user data from session state
                 if "token" in st.session_state:
                     del st.session_state["token"]

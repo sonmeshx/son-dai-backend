@@ -96,7 +96,7 @@ class TextToSQL:
         logger.info(f"Cleaned SQL query: {sql}")
         return sql
     
-    def generate_sql(self, query: str, reset_chat: bool = False, query_building_steps: list = None) -> Dict:
+    async def generate_sql(self, query: str, reset_chat: bool = False, query_building_steps: list = None) -> Dict:
         """
         Generate SQL from a natural language query
         
@@ -125,17 +125,34 @@ class TextToSQL:
             
             # Handle multiple distinct value requests iteratively
             while True:
-                distinct_values_match = re.search(r'DISTINCT_VALUES_NEEDED: (\S+)\.(\S+)', response)
+                # Match patterns with various quoting styles in different DB naming conventions
+                # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
+                distinct_values_match = re.search(
+                    r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
+                    response
+                )
                 
                 if not distinct_values_match:
                     break
-                    
-                table_name = distinct_values_match.group(1)
-                column_name = distinct_values_match.group(2)
+                
+                # Extract parts - schema is optional, table and column are required
+                schema = distinct_values_match.group(1)
+                table_part = distinct_values_match.group(2)
+                column_name = distinct_values_match.group(3)
+                
+                # Clean any extra quotes that might be present
+                if schema:
+                    schema = schema.strip('`"\'')
+                table_part = table_part.strip('`"\'')
+                column_name = column_name.strip('`"\'')
+                
+                # Construct the full table name (with schema if provided)
+                table_name = f"{schema}.{table_part}" if schema else table_part
+                
                 logger.info(f"Distinct values needed for {table_name}.{column_name}")
                 
                 # Get distinct values
-                values = self.get_distinct_values(table_name, column_name)
+                values = await self.get_distinct_values(table_name, column_name)
                 
                 if values:
                     # Add to query building steps if provided
@@ -354,7 +371,7 @@ Please provide a corrected query that addresses this error."""
         # Add the feedback as a user message in the chat history
         self.chat_history.append({"role": "user", "content": feedback})
 
-    def fix_sql_error(self, sql: str, error_message: str) -> Dict:
+    async def fix_sql_error(self, sql: str, error_message: str) -> Dict:
         """
         Ask the model to fix an SQL query that resulted in an error
         
@@ -379,6 +396,57 @@ Please provide a corrected query that addresses this error."""
             # Get the model's response
             response, tokens = self.llm_provider.generate_response(temp_chat_history)
             logger.info(f"Raw fix response from LLM: {response[:200]}...")
+            
+            # Handle distinct value requests if needed
+            while True:
+                # Match patterns with various quoting styles in different DB naming conventions
+                # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
+                distinct_values_match = re.search(
+                    r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
+                    response
+                )
+                
+                if not distinct_values_match:
+                    break
+                
+                # Extract parts - schema is optional, table and column are required
+                schema = distinct_values_match.group(1)
+                table_part = distinct_values_match.group(2)
+                column_name = distinct_values_match.group(3)
+                
+                # Clean any extra quotes that might be present
+                if schema:
+                    schema = schema.strip('`"\'')
+                table_part = table_part.strip('`"\'')
+                column_name = column_name.strip('`"\'')
+                
+                # Construct the full table name (with schema if provided)
+                table_name = f"{schema}.{table_part}" if schema else table_part
+                
+                logger.info(f"Distinct values needed for SQL fix: {table_name}.{column_name}")
+                
+                # Get distinct values
+                values = await self.get_distinct_values(table_name, column_name)
+                
+                if values:
+                    # Add distinct values to temporary chat history
+                    distinct_values_prompt = f"""Here are the distinct values for {table_name}.{column_name}:
+{', '.join(values[:100])}
+
+Please use these values to correct your SQL query based on the error message."""
+                    
+                    # Add the distinct values as a user message
+                    temp_chat_history.append({"role": "assistant", "content": response})
+                    temp_chat_history.append({"role": "user", "content": distinct_values_prompt})
+                    
+                    # Get a new response with the distinct values information
+                    response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
+                    tokens += new_tokens
+                    logger.info(f"Response with distinct values for SQL fix: {response[:200]}...")
+                else:
+                    # If no values found, break the loop to avoid infinite iterations
+                    logger.warning(f"No distinct values found for {table_name}.{column_name} during SQL fix")
+                    break
             
             # Parse the response to extract the fixed SQL and explanation
             result = self._parse_response(response)
@@ -419,7 +487,7 @@ Please provide a corrected query that addresses this error."""
         logger.info(f"Max retries: {max_retries}")
         
         # Generate initial SQL
-        result = self.generate_sql(query, reset_chat=reset_chat, query_building_steps=query_building_steps)
+        result = await self.generate_sql(query, reset_chat=reset_chat, query_building_steps=query_building_steps)
         sql = result.get("sql", "")
         explanation = result.get("explanation", "")
         total_tokens = result.get("tokens_used", 0)
@@ -455,7 +523,7 @@ Please provide a corrected query that addresses this error."""
             error_message = execution_result["error"]
             
             # Ask the model to fix the SQL
-            fixed_result = self.fix_sql_error(sql, error_message)
+            fixed_result = await self.fix_sql_error(sql, error_message)
             
             # Update SQL and explanation
             sql = fixed_result.get("sql", "")
@@ -507,7 +575,7 @@ Please provide a corrected query that addresses this error."""
         Get distinct values for a specific column in a table
         
         Args:
-            table_name: The name of the table
+            table_name: The name of the table (can include schema)
             column_name: The name of the column
             limit: Maximum number of distinct values to return (default: 100)
             
@@ -516,23 +584,73 @@ Please provide a corrected query that addresses this error."""
         """
         logger.info(f"Getting distinct values for {table_name}.{column_name} (limit: {limit})")
         
-        # Build and execute the query
-        query = f"SELECT DISTINCT {column_name} FROM {table_name} WHERE {column_name} IS NOT NULL ORDER BY {column_name} LIMIT {limit}"
-        
-        runner = TrinoRunner()
         try:
-            results = await runner.get_multiple_rows(query)
+            # Handle quoted identifiers properly
+            # For table_name, we keep it as is since it might include schema qualifiers
+            safe_table_name = table_name
             
-            # Extract values from the result rows
-            values = [str(row[column_name]) for row in results if row[column_name] is not None]
+            # Get the short column name without schema qualifiers
+            short_column_name = column_name.split('.')[-1]
             
-            logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name}")
-            return values
+            # Build and execute the query
+            # We select the column directly as it appears in the result set to avoid ambiguity
+            query = f"SELECT DISTINCT {short_column_name} FROM {safe_table_name} WHERE {short_column_name} IS NOT NULL ORDER BY {short_column_name} LIMIT {limit}"
+            logger.info(f"Distinct values query: {query}")
+            
+            runner = TrinoRunner()
+            try:
+                success, results = await runner.get_multiple_rows(query)
+                
+                if not success:
+                    logger.error(f"Query failed when getting distinct values: {results}")
+                    return []
+                
+                # Extract values from the result rows
+                # Handle case where column name might be returned in a different format
+                values = []
+                
+                if not results:
+                    logger.warning(f"No results returned for distinct values query")
+                    return []
+                
+                # Log column names in the first row for debugging
+                if results and len(results) > 0:
+                    logger.info(f"Result columns: {list(results[0].keys())}")
+                
+                # Try to extract values using different possible column name variants
+                for row in results:
+                    if not row:
+                        continue
+                    
+                    value = None
+                    
+                    # Try with the short column name first
+                    if short_column_name in row and row[short_column_name] is not None:
+                        value = row[short_column_name]
+                    # Try with lowercase column name
+                    elif short_column_name.lower() in row and row[short_column_name.lower()] is not None:
+                        value = row[short_column_name.lower()]
+                    # Try with the full column name if provided
+                    elif column_name in row and row[column_name] is not None:
+                        value = row[column_name]
+                    # Fallback to the first value in the row if there's only one column
+                    elif len(row) == 1:
+                        value = next(iter(row.values()))
+                    
+                    if value is not None:
+                        values.append(str(value))
+                
+                logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name}")
+                return values
+            except Exception as e:
+                logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
+                logger.error(f"Query was: {query}")
+                return []
+            finally:
+                await runner.close()
         except Exception as e:
-            logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
+            logger.error(f"Unexpected error getting distinct values for {table_name}.{column_name}: {e}")
             return []
-        finally:
-            await runner.close()
 
 # Example usage with FastAPI
 from fastapi import FastAPI, HTTPException

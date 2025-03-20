@@ -139,7 +139,6 @@ class AnthropicProvider(LLMProvider):
         self.api_key = api_key or config.anthropic_api_key
         if not self.api_key:
             raise ValueError("Anthropic API key is required. Set ANTHROPIC_API_KEY environment variable.")
-        logger.info(f"Anthropic API key: {len(self.api_key)} chars long, starts with: {self.api_key[:5]}")
         self.model_name = model_name or config.anthropic_model_name
         self.api_url = "https://api.anthropic.com/v1/messages"
         logger.info(f"Initializing AnthropicProvider with model: {self.model_name}")
@@ -193,15 +192,47 @@ class AnthropicProvider(LLMProvider):
         }
         
         try:
+            # Log request details for debugging (redact API key)
+            safe_headers = headers.copy()
+            if 'x-api-key' in safe_headers:
+                safe_headers['x-api-key'] = f"{safe_headers['x-api-key'][:5]}...{safe_headers['x-api-key'][-5:]}" if len(safe_headers['x-api-key']) > 10 else "***"
+            
+            logger.info(f"Request URL: {self.api_url}")
+            logger.info(f"Request headers: {safe_headers}")
+            logger.info(f"Request payload: {json.dumps({k: v for k, v in payload.items() if k != 'system'})}")
+            if 'system' in payload:
+                logger.info(f"System prompt length: {len(payload['system'])} chars")
+            
             logger.info("Sending request to Anthropic API")
             response = requests.post(self.api_url, headers=headers, json=payload)
             
-            # Try to get response body even if status code indicates failure
+            # Try to parse the response body
             response_body = None
+            raw_content = response.text if response.text else None
+            
             try:
                 response_body = response.json()
-            except:
-                response_body = response.text[:500] if response.text else None
+                logger.info(f"Response body: {json.dumps(response_body)}")
+            except json.JSONDecodeError:
+                response_body = raw_content[:500] if raw_content else None
+                logger.info(f"Non-JSON response: {response_body}")
+            
+            # Check for API error details in the response
+            if not response.ok:
+                error_type = response_body.get('error', {}).get('type') if isinstance(response_body, dict) else None
+                error_message = response_body.get('error', {}).get('message') if isinstance(response_body, dict) else None
+                
+                detailed_error = f"Error type: {error_type}, Message: {error_message}" if error_type else str(response_body)
+                logger.error(f"Anthropic API error ({response.status_code}): {detailed_error}")
+                
+                # Log raw content if we couldn't parse the JSON
+                if not isinstance(response_body, dict) and raw_content:
+                    logger.error(f"Raw response content: {raw_content[:1000]}")
+                
+                raise LLMRequestError(
+                    f"Anthropic API returned error {response.status_code}: {detailed_error}",
+                    response_body=response_body
+                )
                 
             # Raise for status after capturing the response body
             response.raise_for_status()
@@ -226,14 +257,29 @@ class AnthropicProvider(LLMProvider):
         except requests.exceptions.RequestException as e:
             # Get response body if available
             response_body = None
+            error_details = ""
+            raw_content = None
+            
             if hasattr(e, 'response') and e.response:
+                raw_content = e.response.text if e.response.text else None
+                
                 try:
                     response_body = e.response.json()
+                    # Extract API error details if available
+                    if isinstance(response_body, dict) and 'error' in response_body:
+                        error_type = response_body['error'].get('type')
+                        error_message = response_body['error'].get('message')
+                        error_details = f" - Error type: {error_type}, Message: {error_message}"
                 except:
-                    response_body = e.response.text[:500] if e.response.text else None
+                    response_body = raw_content[:500] if raw_content else None
             
-            error_msg = f"Error calling Anthropic API: {e}"
+            error_msg = f"Error calling Anthropic API: {e}{error_details}"
             logger.error(f"{error_msg}, Response body: {response_body}")
+            
+            # Log raw content if available
+            if raw_content and (response_body is None or not isinstance(response_body, dict)):
+                logger.error(f"Raw response content: {raw_content[:1000]}")
+                
             raise LLMRequestError(error_msg, response_body=response_body)
     
     def reset(self):
