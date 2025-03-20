@@ -139,7 +139,7 @@ class AnthropicProvider(LLMProvider):
         self.api_key = api_key or config.anthropic_api_key
         if not self.api_key:
             raise ValueError("Anthropic API key is required. Set ANTHROPIC_API_KEY environment variable.")
-        
+        logger.info(f"Anthropic API key: {len(self.api_key)} chars long, starts with: {self.api_key[:5]}")
         self.model_name = model_name or config.anthropic_model_name
         self.api_url = "https://api.anthropic.com/v1/messages"
         logger.info(f"Initializing AnthropicProvider with model: {self.model_name}")
