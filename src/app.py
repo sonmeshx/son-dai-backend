@@ -7,13 +7,23 @@ from text2sql.query_service import QueryService
 import logging
 from datetime import datetime
 import sys
+import requests
+from config import config
+from tokens import TokenIntrospector
+import time
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
 )
 logger = logging.getLogger(__name__)
+
+# Create TokenIntrospector instance for JWT validation
+token_introspector = TokenIntrospector(config.secret_key)
+
+# Auth service URL for token generation
+AUTH_SERVICE_URL = "https://api.meshx.dev/api/iam/login"  # Replace with your auth service URL
 
 def run_cli():
     """Run the CLI interface"""
@@ -181,6 +191,193 @@ def run_cli():
     except Exception as e:
         print(f"An error occurred: {str(e)}")
 
+async def validate_token(token):
+    """
+    Verify if the JWT token is valid using the TokenIntrospector
+    
+    Args:
+        token: JWT token to validate
+        
+    Returns:
+        The decoded token data if valid, None otherwise
+    """
+    try:
+        # Use the TokenIntrospector to validate the token
+        user_data = await token_introspector.introspect_token(token)
+        return user_data
+    except Exception as e:
+        logger.error(f"Token validation error: {str(e)}")
+        return None
+
+def login_form():
+    """
+    Display a login form and handle authentication with the auth service
+    
+    Returns:
+        True if login is successful, False otherwise
+    """
+    st.title("🔒 Login to Talk to Your Data")
+    
+    st.markdown("""
+    Please log in with your credentials to access the application.
+    """)
+    
+    # Use columns to create a centered, compact form
+    col1, col2, col3 = st.columns([1, 2, 1])
+    
+    with col2:
+        # Create a form for the login inputs
+        with st.form("login_form", clear_on_submit=False):
+            username = st.text_input("Username")
+            password = st.text_input("Password", type="password")
+            submit_button = st.form_submit_button("Login", use_container_width=True)
+            
+            if submit_button:
+                if not username or not password:
+                    st.error("Please enter both username and password")
+                    return False
+                
+                # Show loading indicator during authentication
+                with st.spinner("Authenticating..."):
+                    # Attempt to authenticate with the auth service
+                    try:
+                        # Prepare request data and headers
+                        payload = {"user": username, "password": password}
+                        headers = {"Content-Type": "application/json"}
+                        
+                        # Make the API request
+                        response = requests.post(
+                            AUTH_SERVICE_URL,
+                            json=payload,
+                            headers=headers
+                        )
+                        
+                        # Check if request was successful
+                        if response.status_code == 200:
+                            # Extract token from response
+                            data = response.json()
+                            token = data.get("access_token")
+                            
+                            if token:
+                                # Validate the token
+                                loop = asyncio.new_event_loop()
+                                asyncio.set_event_loop(loop)
+                                user_data = loop.run_until_complete(validate_token(token))
+                                loop.close()
+                                
+                                if user_data:
+                                    # Store token and user data in session state
+                                    st.session_state["token"] = token
+                                    st.session_state["user"] = user_data
+                                    st.success("Login successful!")
+                                    # Give time for success message to display before refreshing
+                                    time.sleep(1)  
+                                    st.experimental_rerun()
+                                    return True
+                                else:
+                                    st.error("Invalid token received from authentication service")
+                            else:
+                                st.error("No token received from authentication service")
+                        else:
+                            st.error(f"Authentication failed: {response.status_code}")
+                            if response.content:
+                                try:
+                                    error_data = response.json()
+                                    st.error(f"Error: {error_data.get('detail', 'Unknown error')}")
+                                except:
+                                    st.error(response.text)
+                    except Exception as e:
+                        logger.error(f"Authentication error: {str(e)}")
+                        st.error(f"Authentication error: {str(e)}")
+                
+                return False
+        
+        # Show a helpful note
+        st.info("""
+        If you're having trouble logging in, please contact your administrator 
+        or try again with correct credentials.
+        """)
+    
+    return False
+
+def auth():
+    """
+    Check if the user is authenticated
+    
+    Returns:
+        True if authenticated, False otherwise
+    """
+    # Check if token exists in session state from previous authentication
+    if "token" in st.session_state and st.session_state["token"]:
+        # Verify the token is still valid
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        user_data = loop.run_until_complete(validate_token(st.session_state["token"]))
+        loop.close()
+        
+        if user_data:
+            # Update user data in session state
+            st.session_state["user"] = user_data
+            return True
+        else:
+            # Token is invalid or expired, remove it
+            if "token" in st.session_state:
+                del st.session_state["token"]
+            if "user" in st.session_state:
+                del st.session_state["user"]
+    
+    # No valid token found, show login form
+    return login_form()
+
+def api_request(method: str, url: str, **kwargs) -> requests.Response:
+    """
+    Make an authenticated API request using the JWT token
+    
+    Args:
+        method: HTTP method (get, post, put, delete)
+        url: API endpoint URL
+        **kwargs: Additional arguments to pass to the requests function
+        
+    Returns:
+        The response from the API
+    """
+    if "token" not in st.session_state or not st.session_state["token"]:
+        st.error("Not authenticated")
+        st.stop()
+    
+    # Use token from session state
+    token = st.session_state["token"]
+    
+    # Add authorization header
+    headers = kwargs.get("headers", {})
+    headers["Authorization"] = f"Bearer {token}"
+    kwargs["headers"] = headers
+    
+    try:
+        # Make the API request
+        response = getattr(requests, method.lower())(url, **kwargs)
+        
+        # Handle 401 errors (token expired or invalid)
+        if response.status_code == 401:
+            # Log the error
+            logger.error(f"Authentication failed (401): {url}")
+            
+            # Clear the token
+            if "token" in st.session_state:
+                del st.session_state["token"]
+            if "user" in st.session_state:
+                del st.session_state["user"]
+                
+            # Notify user
+            st.error("Your session has expired. Please log in again.")
+            st.experimental_rerun()
+            
+        return response
+    except Exception as e:
+        logger.error(f"API request error ({url}): {str(e)}")
+        # Re-raise the exception to be handled by the caller
+        raise
+
 def run_streamlit():
     """Run the Streamlit interface"""
     # Initialize session state
@@ -197,6 +394,45 @@ def run_streamlit():
         page_icon="🗣️",
         layout="wide"
     )
+    
+    # Check authentication first
+    if not auth():
+        # If not authenticated, login_form has already been displayed by auth()
+        return
+    
+    # Add user info and logout in sidebar
+    with st.sidebar:
+        st.markdown("### User")
+        if "user" in st.session_state and st.session_state["user"]:
+            user_data = st.session_state["user"]
+            
+            # Display user info
+            st.markdown(f"**User:** {user_data.get('sub', 'Unknown')}")
+            
+            # Display scopes/permissions if available
+            if "scopes" in user_data and user_data["scopes"]:
+                st.markdown("**Permissions:**")
+                for scope in user_data["scopes"]:
+                    st.markdown(f"- {scope}")
+            
+            # Display token expiration if available
+            if "exp" in user_data:
+                exp_time = datetime.fromtimestamp(user_data["exp"])
+                now = datetime.now()
+                if exp_time > now:
+                    time_left = exp_time - now
+                    minutes_left = time_left.total_seconds() / 60
+                    st.markdown(f"**Session expires in:** {int(minutes_left)} minutes")
+            
+            # Logout button
+            if st.button("Logout"):
+                # Clear token and user data from session state
+                if "token" in st.session_state:
+                    del st.session_state["token"]
+                if "user" in st.session_state:
+                    del st.session_state["user"]
+                st.success("Logged out successfully!")
+                st.experimental_rerun()
 
     # Custom CSS
     st.markdown("""
@@ -340,6 +576,7 @@ def main():
     if args.cli:
         run_cli()
     else:
+        # Always try to run Streamlit, auth() will handle showing the login form if needed
         run_streamlit()
 
 if __name__ == "__main__":
