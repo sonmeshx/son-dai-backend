@@ -47,10 +47,13 @@ class QueryService:
                         'timestamp': datetime.now()
                     })
                 elif data['result_type'] == 'single_value':
-                    # For single values, add as a simple result
+                    # For single values, add as a simple result with result_type
                     self.query_history.append({
                         'type': 'result',
-                        'content': {'value': data['value']},
+                        'content': {
+                            'result_type': 'single_value',
+                            'value': data['value']
+                        },
                         'timestamp': datetime.now()
                     })
                 else:

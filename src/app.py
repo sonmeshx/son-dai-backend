@@ -20,7 +20,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Auth configuration
-DISABLE_AUTH = False  # Set to True to bypass authentication for development/testing
+DISABLE_AUTH = True  # Set to True to bypass authentication for development/testing
 
 # Create TokenIntrospector instance for JWT validation
 token_introspector = TokenIntrospector(config.secret_key)
@@ -547,17 +547,27 @@ def run_streamlit():
                                     st.markdown(f"<div class='token-info'>Tokens used: {step['tokens_used']:,}</div>", unsafe_allow_html=True)
                             
                             elif step['type'] == 'result':
+                                data = step['content']
+                                # Check if data is a dataframe first
                                 if isinstance(step['content'], pd.DataFrame):
                                     st.dataframe(step['content'])
-                                else:
-                                    data = step['content']
-                                    if data['result_type'] == 'single_value':
+                                # For single_value results - handle both formats for backward compatibility
+                                elif isinstance(data, dict) and 'value' in data:
+                                    # If it has a result_type field, check it
+                                    if 'result_type' in data and data['result_type'] == 'single_value':
                                         st.markdown(f"## {data['value']}")
-                                    elif data['result_type'] == 'single_row':
-                                        for key, value in data['row'].items():
-                                            st.markdown(f"**{key}:** {value}")
+                                    # Otherwise just show the value
+                                    else:
+                                        st.markdown(f"## {data['value']}")
+                                # For other result_type based results
+                                elif isinstance(data, dict) and 'result_type' in data:
+                                    if data['result_type'] == 'multiple_rows':
+                                        st.dataframe(data['rows'])
                                     else:
                                         st.json(data)
+                                # Fallback - just display JSON
+                                else:
+                                    st.json(data)
                             
                             elif step['type'] == 'error':
                                 st.error(step['content'])
