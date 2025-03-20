@@ -272,7 +272,7 @@ def login_form():
                                     st.success("Login successful!")
                                     # Give time for success message to display before refreshing
                                     time.sleep(1)  
-                                    st.experimental_rerun()
+                                    st.rerun()
                                     return True
                                 else:
                                     st.error("Invalid token received from authentication service")
@@ -370,7 +370,7 @@ def api_request(method: str, url: str, **kwargs) -> requests.Response:
                 
             # Notify user
             st.error("Your session has expired. Please log in again.")
-            st.experimental_rerun()
+            st.rerun()
             
         return response
     except Exception as e:
@@ -432,7 +432,7 @@ def run_streamlit():
                 if "user" in st.session_state:
                     del st.session_state["user"]
                 st.success("Logged out successfully!")
-                st.experimental_rerun()
+                st.rerun()
 
     # Custom CSS
     st.markdown("""
@@ -559,7 +559,7 @@ def run_streamlit():
         
         if st.button("Clear History"):
             st.session_state.query_service.clear_history()
-            st.experimental_rerun()
+            st.rerun()
         
         # Display query history
         st.markdown("### Query History")
