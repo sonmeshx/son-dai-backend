@@ -632,26 +632,6 @@ Please use these values to correct your SQL query based on the error message."""
             logger.error(f"Unexpected error getting distinct values for {table_name}.{column_name}: {e}")
             return []
 
-# Example usage with FastAPI
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-import uvicorn
-
-app = FastAPI(title="Text-to-SQL API", description="Convert natural language queries to SQL using Ollama")
-
-# Define request and response models
-class TextToSQLRequest(BaseModel):
-    query: str
-    reset_chat: bool = False
-
-class TextToSQLResponse(BaseModel):
-    sql: str
-    explanation: str
-    execution_result: dict
-    retries: int
-    tokens_used: int
-    
-
 # Global converter instance for use by the router
 _global_converter = None
 
@@ -674,38 +654,3 @@ async def get_text2sql_converter():
         return _global_converter
     finally:
         await conn.close()
-
-
-@app.post("/generate-sql", response_model=TextToSQLResponse)
-async def generate_sql_api(request: TextToSQLRequest):
-    """Generate SQL from natural language query"""
-    global _global_converter
-    
-    # Reset chat history if requested
-    if request.reset_chat:
-        _global_converter.reset_chat()
-    
-    # Generate SQL with auto-retry
-    try:
-        result = await _global_converter.generate_and_execute_with_retry(request.query)
-        return {
-            "sql": result["sql"],
-            "explanation": result["explanation"],
-            "execution_result": result["execution_result"],
-            "retries": result["retries"],
-            "tokens_used": result["tokens_used"]
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/execute-sql")
-async def execute_sql_api(request: dict):
-    """Execute SQL query"""
-    global _global_converter
-    
-    # Execute SQL
-    try:
-        result = await _global_converter.execute_sql(request["sql"])
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))

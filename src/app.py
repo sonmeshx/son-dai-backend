@@ -2,7 +2,7 @@ import streamlit as st
 import asyncio
 import pandas as pd
 import argparse
-from text2sql.text2sql import TextToSQL, initialize_converter
+from text2sql.text2sql import get_text2sql_converter
 from text2sql.query_service import QueryService
 import logging
 from datetime import datetime
@@ -41,7 +41,7 @@ def run_cli():
     try:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-        converter = loop.run_until_complete(initialize_converter())
+        converter = loop.run_until_complete(get_text2sql_converter())
         loop.close()
         
         if converter is None:
@@ -497,7 +497,7 @@ def run_streamlit():
         st.info("Initializing connection to database...")
         try:
             loop = asyncio.new_event_loop()
-            converter = loop.run_until_complete(initialize_converter())
+            converter = loop.run_until_complete(get_text2sql_converter())
             loop.close()
             
             if converter is not None:
