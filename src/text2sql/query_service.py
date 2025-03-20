@@ -38,11 +38,19 @@ class QueryService:
             # Add execution result
             if result['execution_result']['success']:
                 data = result['execution_result']
+                # Handle all data results as a dataframe for consistent UI display
                 if data['result_type'] == 'multiple_rows':
                     df = pd.DataFrame(data['rows'])
                     self.query_history.append({
                         'type': 'result',
                         'content': df,
+                        'timestamp': datetime.now()
+                    })
+                elif data['result_type'] == 'single_value':
+                    # For single values, add as a simple result
+                    self.query_history.append({
+                        'type': 'result',
+                        'content': {'value': data['value']},
                         'timestamp': datetime.now()
                     })
                 else:
@@ -87,17 +95,21 @@ class QueryService:
         if result['execution_result']['success']:
             data = result['execution_result']
             if data['result_type'] == 'single_value':
-                return {'type': 'single_value', 'value': data['value']}
-            elif data['result_type'] == 'single_row':
-                return {'type': 'single_row', 'row': data['row']}
-            else:
+                return {
+                    'type': 'single_value', 
+                    'value': data['value'],
+                    'success': True
+                }
+            else:  # multiple_rows
                 return {
                     'type': 'multiple_rows',
                     'row_count': data['row_count'],
-                    'rows': data['rows']
+                    'rows': data['rows'],
+                    'success': True
                 }
         else:
             return {
                 'type': 'error',
-                'error': result['execution_result']['error']
+                'error': result['execution_result']['error'],
+                'success': False
             } 

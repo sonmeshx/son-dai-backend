@@ -18,7 +18,7 @@ class TextToSQLRequest(BaseModel):
     max_retries: int = 2
 
 class ExecutionResult(BaseModel):
-    result_type: str  # "single_value", "single_row", "multiple_rows", or "error"
+    result_type: str  # "single_value", "multiple_rows", or "error"
     success: bool
     # Error fields
     error: Optional[str] = None
@@ -26,7 +26,6 @@ class ExecutionResult(BaseModel):
     connection_error: Optional[bool] = False
     # Data fields for different result types
     value: Optional[Any] = None  # For single_value result
-    row: Optional[Dict[str, Any]] = None  # For single_row result
     rows: Optional[List[Dict[str, Any]]] = None  # For multiple_rows result
     row_count: Optional[int] = None  # For multiple_rows result
 
@@ -35,7 +34,6 @@ class TextToSQLResponse(BaseModel):
     explanation: str
     execution_result: ExecutionResult
     retries: int
-    success: bool
 
 class SampleQuery(BaseModel):
     """Sample query for the UI"""
@@ -76,17 +74,16 @@ async def generate_sql_api(request: TextToSQLRequest, converter: TextToSQL = Dep
         # Ensure execution_result has all required fields
         execution_result = result.get("execution_result", {})
         if "retry_suggested" not in execution_result:
-            execution_result["retry_suggested"] = not success
+            execution_result["retry_suggested"] = not execution_result.get("success", False)
         
         response = {
             "sql": result.get("sql", ""),
             "explanation": result.get("explanation", ""),
             "execution_result": execution_result,
-            "retries": result.get("retries", 0),
-            "success": success
+            "retries": result.get("retries", 0)
         }
         
-        logger.info(f"Generated SQL with success={success}, retries={result.get('retries', 0)}")
+        logger.info(f"Generated SQL with success={execution_result.get('success', False)}, retries={result.get('retries', 0)}")
         return response
     except Exception as e:
         logger.error(f"Error in generate_sql_api: {e}", exc_info=True)
@@ -100,8 +97,7 @@ async def generate_sql_api(request: TextToSQLRequest, converter: TextToSQL = Dep
                 "success": False,
                 "retry_suggested": True
             },
-            "retries": 0,
-            "success": False
+            "retries": 0
         }
 
 @router.get("/health")

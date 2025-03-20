@@ -267,27 +267,7 @@ Please use these values to select the most appropriate filter condition for your
                     # If it fails, fall back to multiple rows
                     pass
             
-            # For queries that are likely to return a single row
-            if "limit 1" in sql_lower or "where" in sql_lower and "=" in sql_lower:
-                logger.info("Query appears to return a single row")
-                try:
-                    success, result = await runner.get_single_row(sql)
-                    if success:
-                        logger.info(f"Single row result: {result}")
-                        return {
-                            "result_type": "single_row",
-                            "row": result,
-                            "success": True
-                        }
-                    else:
-                        logger.warning(f"Failed to get single row: {result}, falling back to multiple rows")
-                        # If it fails, fall back to multiple rows
-                        pass
-                except Exception as e:
-                    logger.warning(f"Error getting single row: {e}, falling back to multiple rows")
-                    # If it fails, fall back to multiple rows
-                    pass
-            
+            # For queries that might return single rows, we'll use multiple_rows for all now
             # Default: assume multiple rows
             logger.info("Executing query for multiple rows")
             success, results = await runner.get_multiple_rows(sql)

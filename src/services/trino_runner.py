@@ -169,35 +169,6 @@ class TrinoRunner:
             logger.error(error_msg)
             return False, error_msg
     
-    async def get_single_row(self, query: str) -> Tuple[bool, Union[Dict[str, Any], str]]:
-        """
-        Execute a query and return a single row.
-        
-        Args:
-            query: SQL query that should return a single row
-            
-        Returns:
-            Tuple containing:
-            - Boolean indicating success (True) or failure (False)
-            - If success: Dictionary representing the row with column names as keys
-            - If failure: Error message as a string
-        """
-        success, result = await self.execute_query(query)
-        if not success:
-            return False, result
-        
-        try:
-            if not result:
-                return False, "Query returned no results"
-            
-            if len(result) > 1:
-                return False, f"Query returned {len(result)} rows, expected 1"
-            
-            return True, result[0]
-        except Exception as e:
-            error_msg = f"Failed to process single row result: {str(e)}"
-            logger.error(error_msg)
-            return False, error_msg
     
     async def get_multiple_rows(self, query: str) -> Tuple[bool, Union[List[Dict[str, Any]], str]]:
         """
