@@ -672,11 +672,16 @@ class TextToSQLResponse(BaseModel):
     tokens_used: int
     
 
-# Global converter instance
-converter = None
+# Global converter instance for use by the router
+_global_converter = None
 
-async def initialize_converter():
-    """Initialize the converter with products from the database"""
+async def get_text2sql_converter():
+    """Get or initialize the TextToSQL converter"""
+    global _global_converter
+    
+    if _global_converter is not None:
+        return _global_converter
+    
     # Connect to PostgreSQL
     conn = await asyncpg.connect(config.postgres_dsn)
     
@@ -685,8 +690,8 @@ async def initialize_converter():
         products = await get_all_products_by_mesh_id(conn, 1)
         
         # Create and return converter
-        converter = TextToSQL(products=products)
-        return converter
+        _global_converter = TextToSQL(products=products)
+        return _global_converter
     finally:
         await conn.close()
 
@@ -694,19 +699,15 @@ async def initialize_converter():
 @app.post("/generate-sql", response_model=TextToSQLResponse)
 async def generate_sql_api(request: TextToSQLRequest):
     """Generate SQL from natural language query"""
-    global converter
-    
-    # Initialize converter if not already initialized
-    if converter is None:
-        await initialize_converter()
+    global _global_converter
     
     # Reset chat history if requested
     if request.reset_chat:
-        converter.reset_chat()
+        _global_converter.reset_chat()
     
     # Generate SQL with auto-retry
     try:
-        result = await converter.generate_and_execute_with_retry(request.query)
+        result = await _global_converter.generate_and_execute_with_retry(request.query)
         return {
             "sql": result["sql"],
             "explanation": result["explanation"],
@@ -720,15 +721,11 @@ async def generate_sql_api(request: TextToSQLRequest):
 @app.post("/execute-sql")
 async def execute_sql_api(request: dict):
     """Execute SQL query"""
-    global converter
-    
-    # Initialize converter if not already initialized
-    if converter is None:
-        await initialize_converter()
+    global _global_converter
     
     # Execute SQL
     try:
-        result = await converter.execute_sql(request["sql"])
+        result = await _global_converter.execute_sql(request["sql"])
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
