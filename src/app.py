@@ -122,6 +122,8 @@ def run_cli():
                             
                             if execution_result['row_count'] > 10:
                                 print(f"... and {execution_result['row_count'] - 10} more rows")
+                        else:
+                            print("No data returned for this query.")
                 else:
                     last_error = execution_result["error"]
                     print(f"Error: {last_error}")
@@ -176,6 +178,8 @@ def run_cli():
                             
                             if execution_result['row_count'] > 10:
                                 print(f"... and {execution_result['row_count'] - 10} more rows")
+                        else:
+                            print("No data returned for this query.")
                 else:
                     print("\nExecution failed:")
                     print(f"Error: {last_error}")
@@ -562,7 +566,10 @@ def run_streamlit():
                                 # For other result_type based results
                                 elif isinstance(data, dict) and 'result_type' in data:
                                     if data['result_type'] == 'multiple_rows':
-                                        st.dataframe(data['rows'])
+                                        if 'rows' in data and data['rows'] and len(data['rows']) > 0:
+                                            st.dataframe(data['rows'])
+                                        else:
+                                            st.info("No data returned for this query.")
                                     else:
                                         st.json(data)
                                 # Fallback - just display JSON

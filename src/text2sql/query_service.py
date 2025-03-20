@@ -40,12 +40,25 @@ class QueryService:
                 data = result['execution_result']
                 # Handle all data results as a dataframe for consistent UI display
                 if data['result_type'] == 'multiple_rows':
-                    df = pd.DataFrame(data['rows'])
-                    self.query_history.append({
-                        'type': 'result',
-                        'content': df,
-                        'timestamp': datetime.now()
-                    })
+                    # Check if there are any rows before creating DataFrame
+                    if data['rows'] and len(data['rows']) > 0:
+                        df = pd.DataFrame(data['rows'])
+                        self.query_history.append({
+                            'type': 'result',
+                            'content': df,
+                            'timestamp': datetime.now()
+                        })
+                    else:
+                        # For empty results, add a structured result
+                        self.query_history.append({
+                            'type': 'result',
+                            'content': {
+                                'result_type': 'multiple_rows',
+                                'rows': [],
+                                'row_count': 0
+                            },
+                            'timestamp': datetime.now()
+                        })
                 elif data['result_type'] == 'single_value':
                     # For single values, add as a simple result with result_type
                     self.query_history.append({
