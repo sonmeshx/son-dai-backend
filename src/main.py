@@ -2,13 +2,7 @@ import sys
 sys.dont_write_bytecode = True
 
 from fastapi import FastAPI, Depends, HTTPException, status, Request, BackgroundTasks
-from routes.organization import router as organization_router
 from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service
-from routes.domain import router as domain_router
-from routes.product import router as product_router
-from routes.system import router as system_router
-from routes.datasource import router as datasource_router
-from routes.application import router as application_router
 from contextlib import asynccontextmanager  
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt
@@ -18,6 +12,8 @@ from tasks.dashboard_cache import start_cache_tasks
 from fastapi.middleware.cors import CORSMiddleware
 from services.migration import MigrationService
 from async_mongo_client import engine
+from auth import get_current_user
+from tokens import AuthorizationRequiredError, InvalidAuthorizationError, ExpiredAuthorizationError, InsufficientPermissionsError
 
 # Configure logging
 logging.basicConfig(
@@ -96,16 +92,42 @@ app.add_middleware(
 #             headers={"WWW-Authenticate": "Bearer"},
 #         )
 
-# Include the routers
-app.include_router(dashboard_router, tags=["Dashboard"])
+# Define exception handlers
+@app.exception_handler(AuthorizationRequiredError)
+async def authorization_required_exception_handler(request: Request, exc: AuthorizationRequiredError):
+    return JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={"detail": exc.title},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
-# Protect your routes
-# @app.get("/protected")
-# async def protected_route(token: str = Depends(oauth2_scheme)):
-#     user = verify_token(token)
-#     return {"message": f"Hello, {user['preferred_username']}"}
+@app.exception_handler(InvalidAuthorizationError)
+async def invalid_authorization_exception_handler(request: Request, exc: InvalidAuthorizationError):
+    return JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={"detail": exc.title},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+@app.exception_handler(ExpiredAuthorizationError)
+async def expired_authorization_exception_handler(request: Request, exc: ExpiredAuthorizationError):
+    return JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={"detail": exc.title},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+@app.exception_handler(InsufficientPermissionsError)
+async def insufficient_permissions_exception_handler(request: Request, exc: InsufficientPermissionsError):
+    return JSONResponse(
+        status_code=status.HTTP_403_FORBIDDEN,
+        content={"detail": exc.title, "context": exc.detail},
+    )
+
+# Include routers with JWT authentication
+app.include_router(dashboard_router, tags=["Dashboard"], dependencies=[Depends(get_current_user)])
 
 @app.get("/")
-async def read_root():
-    return {"message": "Hello, World"}
+async def read_root(user: dict = Depends(get_current_user)):
+    return {"message": f"Hello, {user['sub']}"}
 
