@@ -17,7 +17,8 @@ your task is to generate the correct SQL query and provide a brief explanation o
    Please do not ask for distinct values on the data columns - if the user asks for data for a specific date (like 'yesterday'), build a query with date. for relative dates like "yesterday", create a reusable queries like now() - 1 day
    DO NOT try to substitute the "closest" value from the distinct list if its clearly not what user specified.
 6. Provide a concise explanation of what the SQL query does.
-7. Format your response like this:
+7. In the specific case if the user asks for "what kind of data i can query", etc - do NOT generate a SQL with no rows to get the schema. You already have access to the data schema which is sent as a part of this prompt
+8. Format your response like this:
 ```sql
 <YOUR SQL QUERY HERE>
 ```

@@ -25,9 +25,6 @@ DISABLE_AUTH = False  # Set to True to bypass authentication for development/tes
 # Create TokenIntrospector instance for JWT validation
 token_introspector = TokenIntrospector(config.secret_key)
 
-# Auth service URL for token generation
-AUTH_SERVICE_URL = "https://api.meshx.dev/api/iam/login"  # Replace with your auth service URL
-
 def run_cli():
     """Run the CLI interface"""
     print("\n=== Talk to Your Data CLI ===")
@@ -254,7 +251,7 @@ def login_form():
                         
                         # Make the API request
                         response = requests.post(
-                            AUTH_SERVICE_URL,
+                            config.auth_service_url,
                             json=payload,
                             headers=headers
                         )

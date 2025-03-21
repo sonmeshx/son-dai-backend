@@ -17,6 +17,10 @@ class Config(pydantic_settings.BaseSettings):
     name: str = "common"
     admin_password: str = pydantic.Field(default="admin")
 
+    # -- auth
+
+    auth_service_url: str = pydantic.Field(default="https://api.meshx.dev/api/iam/login")
+
     # -- OLLAMA
 
     ollama_model_name: str

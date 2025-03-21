@@ -8,6 +8,7 @@ from async_mongo_client import engine
 from services.dashboard_service import DashboardService
 from services.trino_runner import TrinoRunner
 from bson.errors import InvalidId
+from config import config
 import logging
 
 logger = logging.getLogger(__name__)
