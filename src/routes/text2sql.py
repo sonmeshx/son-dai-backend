@@ -2,8 +2,9 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 import logging
+import time
 
-from text2sql.text2sql import TextToSQL, get_text2sql_converter
+from text2sql.text2sql import TextToSQL, get_text2sql_converter, DISTINCT_VALUES_CACHE_TTL
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -220,6 +221,60 @@ async def get_capabilities(converter: TextToSQL = Depends(get_text2sql_converter
     except Exception as e:
         logger.error(f"Error getting capabilities info: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to get capabilities information: {str(e)}")
+
+@router.post("/clear_cache")
+async def clear_cache(converter: TextToSQL = Depends(get_text2sql_converter)):
+    """
+    Clear the distinct values cache
+    
+    This is useful for administrators to force refreshing the cache
+    after database updates
+    """
+    try:
+        converter.clear_cache()
+        return {"success": True, "message": "Cache cleared successfully"}
+    except Exception as e:
+        logger.error(f"Error clearing cache: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to clear cache: {str(e)}")
+
+@router.get("/cache_stats")
+async def get_cache_stats(converter: TextToSQL = Depends(get_text2sql_converter)):
+    """
+    Get statistics about the distinct values cache
+    
+    Returns information about the cache size and entry ages
+    """
+    try:
+        current_time = time.time()
+        
+        cache_entries = []
+        for key, entry in converter.distinct_values_cache.items():
+            age_seconds = current_time - entry['time']
+            parts = key.split('.')
+            if len(parts) >= 2:
+                table_column = '.'.join(parts[:-1])  # Exclude the limit part
+            else:
+                table_column = key
+                
+            cache_entries.append({
+                'key': table_column,
+                'age_seconds': round(age_seconds, 1),
+                'expires_in': round(DISTINCT_VALUES_CACHE_TTL - age_seconds, 1),
+                'has_more': entry['has_more'],
+                'values_count': len(entry['values'])
+            })
+        
+        # Sort by age (newest first)
+        cache_entries.sort(key=lambda x: x['age_seconds'])
+        
+        return {
+            "cache_size": len(converter.distinct_values_cache),
+            "ttl_seconds": DISTINCT_VALUES_CACHE_TTL,
+            "entries": cache_entries
+        }
+    except Exception as e:
+        logger.error(f"Error getting cache stats: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to get cache statistics: {str(e)}")
 
 # Private function for internal use only (not exposed via router)
 async def _execute_sql_internal(sql: str, converter: TextToSQL):

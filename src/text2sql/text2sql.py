@@ -9,7 +9,8 @@ from config import config
 from text2sql.llm_provider import LLMProvider, create_llm_provider, LLMRequestError
 from services.trino_runner import TrinoRunner
 from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
-from datetime import datetime
+from datetime import datetime, timedelta
+import time
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # Constants
 DISTINCT_VALUES_LIMIT = 250  # Maximum number of distinct values to return
+DISTINCT_VALUES_CACHE_TTL = 300  # Cache TTL in seconds (5 minutes)
 
 # Load environment variables from .env file
 load_dotenv()
@@ -43,6 +45,9 @@ class TextToSQL:
         
         # Add system message with schema information
         self._initialize_chat_history()
+        
+        # Initialize cache for distinct values
+        self.distinct_values_cache = {}
         
     def _create_schema_descriptions(self) -> str:
         """Create a user-friendly description of the schemas"""
@@ -171,10 +176,14 @@ class TextToSQL:
                     
                     # Format values for prompt
                     values_str = ', '.join(values)
-                    
-                    # Add message about distinct values to chat history
                     has_more_message = "\n\nThere are more values than shown here." if has_more else ""
-                    distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
+                    
+                    # Check if this is the "No data" message
+                    if len(values) == 1 and values[0].startswith("No data"):
+                        distinct_values_message = f"""I couldn't find any distinct values for {table_name}.{column_name}.
+This could be because the column doesn't exist, the table is empty, or all values are NULL."""
+                    else:
+                        distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
 {values_str}{has_more_message}
 
 Please use these values to help formulate your SQL query based on the user's request."""
@@ -240,6 +249,11 @@ Please use these values to help formulate your SQL query based on the user's req
         """Reset the chat history to start a new conversation"""
         self._initialize_chat_history()
         self.llm_provider.reset()
+        
+    def clear_cache(self):
+        """Clear the distinct values cache"""
+        logger.info("Clearing distinct values cache")
+        self.distinct_values_cache = {}
 
     async def execute_sql(self, sql: str) -> Dict:
         """Execute the generated SQL query using TrinoRunner"""
@@ -263,7 +277,13 @@ Please use these values to help formulate your SQL query based on the user's req
                 try:
                     success, result = await runner.get_single_value(sql)
                     if success:
-                        logger.info(f"Single value result: {result}")
+                        logger.info(f"Single value result: {result}, type={type(result)}")
+                        
+                        # Round numeric results to three decimal places
+                        if isinstance(result, (float, int)):
+                            result = round(float(result), 3)
+                            logger.info(f"Rounded numeric result to 3 decimal places: {result}")
+                        
                         return {
                             "result_type": "single_value",
                             "value": result,
@@ -285,10 +305,22 @@ Please use these values to help formulate your SQL query based on the user's req
             
             if success:
                 logger.info(f"Multiple rows result: {len(results)} rows returned")
+                
+                # Round numeric values in the results to three decimal places
+                processed_results = []
+                for row in results:
+                    processed_row = {}
+                    for key, value in row.items():
+                        if isinstance(value, (float, int)):
+                            processed_row[key] = round(float(value), 3)
+                        else:
+                            processed_row[key] = value
+                    processed_results.append(processed_row)
+                
                 return {
                     "result_type": "multiple_rows",
-                    "rows": results,
-                    "row_count": len(results),
+                    "rows": processed_results,
+                    "row_count": len(processed_results),
                     "success": True
                 }
             else:
@@ -423,7 +455,13 @@ Please provide a corrected query that addresses this error."""
                     # Add distinct values to temporary chat history
                     values_str = ', '.join(values)
                     has_more_message = "\n\nThere are more values than shown here." if has_more else ""
-                    distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
+                    
+                    # Check if this is the "No data" message
+                    if len(values) == 1 and values[0].startswith("No data"):
+                        distinct_values_message = f"""I couldn't find any distinct values for {table_name}.{column_name}.
+This could be because the column doesn't exist, the table is empty, or all values are NULL."""
+                    else:
+                        distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
 {values_str}{has_more_message}
 
 Please use these values to correct your SQL query based on the error message."""
@@ -563,6 +601,23 @@ Please use these values to correct your SQL query based on the error message."""
             "tokens_used": total_tokens
         }
 
+    def _cleanup_cache(self):
+        """Remove expired entries from the distinct values cache"""
+        current_time = time.time()
+        expired_keys = []
+        
+        # Find all expired keys
+        for key, entry in self.distinct_values_cache.items():
+            if current_time - entry['time'] >= DISTINCT_VALUES_CACHE_TTL:
+                expired_keys.append(key)
+        
+        # Remove expired entries
+        for key in expired_keys:
+            del self.distinct_values_cache[key]
+            
+        if expired_keys:
+            logger.info(f"Removed {len(expired_keys)} expired entries from distinct values cache")
+
     async def get_distinct_values(self, table_name: str, column_name: str, limit: int = DISTINCT_VALUES_LIMIT) -> Tuple[List[str], bool]:
         """
         Get distinct values for a specific column in a table
@@ -578,6 +633,26 @@ Please use these values to correct your SQL query based on the error message."""
             - Boolean indicating if there are more values than the limit
         """
         logger.info(f"Getting distinct values for {table_name}.{column_name} (limit: {limit})")
+        
+        # Clean up expired cache entries periodically
+        if len(self.distinct_values_cache) > 20:  # Only clean up if cache has grown significantly
+            self._cleanup_cache()
+            
+        # Create a cache key
+        cache_key = f"{table_name}.{column_name}.{limit}"
+        
+        # Check if we have a cached result that's still valid
+        if cache_key in self.distinct_values_cache:
+            cache_entry = self.distinct_values_cache[cache_key]
+            cache_time = cache_entry['time']
+            current_time = time.time()
+            
+            # If the cache entry is still valid
+            if current_time - cache_time < DISTINCT_VALUES_CACHE_TTL:
+                logger.info(f"Using cached distinct values for {table_name}.{column_name} (age: {current_time - cache_time:.1f}s)")
+                return cache_entry['values'], cache_entry['has_more']
+            else:
+                logger.info(f"Cached distinct values for {table_name}.{column_name} expired (age: {current_time - cache_time:.1f}s)")
         
         try:
             # Handle quoted identifiers properly
@@ -598,7 +673,7 @@ Please use these values to correct your SQL query based on the error message."""
                 
                 if not success:
                     logger.error(f"Query failed when getting distinct values: {results}")
-                    return [], False
+                    return ["No data available for this column"], False
                 
                 # Extract values from the result rows
                 # Handle case where column name might be returned in a different format
@@ -606,7 +681,7 @@ Please use these values to correct your SQL query based on the error message."""
                 
                 if not results:
                     logger.warning(f"No results returned for distinct values query")
-                    return [], False
+                    return ["No data available for this column"], False
                 
                 # Log column names in the first row for debugging
                 if results and len(results) > 0:
@@ -643,16 +718,24 @@ Please use these values to correct your SQL query based on the error message."""
                     values = values[:limit]
                 
                 logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name} (has_more: {has_more})")
+                
+                # Store in cache
+                self.distinct_values_cache[cache_key] = {
+                    'values': values,
+                    'has_more': has_more,
+                    'time': time.time()
+                }
+                
                 return values, has_more
             except Exception as e:
                 logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
                 logger.error(f"Query was: {query}")
-                return [], False
+                return ["No data available for this column"], False
             finally:
                 await runner.close()
         except Exception as e:
             logger.error(f"Unexpected error getting distinct values for {table_name}.{column_name}: {e}")
-            return [], False
+            return ["No data available for this column"], False
 
 # Global converter instance for use by the router
 _global_converter = None
