@@ -14,6 +14,7 @@ your task is to generate the correct SQL query and provide a brief explanation o
 5. CRITICAL: When the user query mentions specific values, categories, or text filters, you MUST first request distinct values by responding with:
    DISTINCT_VALUES_NEEDED: table_name.column_name
    This is essential for finding the correct values to use in your filters.
+   Please do not ask for distinct values on the data columns - if the user asks for data for a specific date (like 'yesterday'), build a query with date. for relative dates like "yesterday", create a reusable queries like now() - 1 day
 6. Provide a concise explanation of what the SQL query does.
 7. Format your response like this:
 ```sql

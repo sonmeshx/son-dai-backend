@@ -1,6 +1,6 @@
 import re
 import logging
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from models.data import SchemaField, Product
 from postgres.product import get_all_products_by_mesh_id
 import asyncpg
@@ -14,6 +14,9 @@ from datetime import datetime
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+# Constants
+DISTINCT_VALUES_LIMIT = 250  # Maximum number of distinct values to return
 
 # Load environment variables from .env file
 load_dotenv()
@@ -152,7 +155,7 @@ class TextToSQL:
                 logger.info(f"Distinct values needed for {table_name}.{column_name}")
                 
                 # Get distinct values
-                values = await self.get_distinct_values(table_name, column_name)
+                values, has_more = await self.get_distinct_values(table_name, column_name)
                 
                 if values:
                     # Add to query building steps if provided
@@ -162,18 +165,26 @@ class TextToSQL:
                             'table': table_name,
                             'column': column_name,
                             'values': values,
+                            'has_more': has_more,
                             'timestamp': datetime.now()
                         })
                     
-                    # Add distinct values to temporary chat history
-                    distinct_values_prompt = f"""Here are the distinct values for {table_name}.{column_name}:
-{', '.join(values[:100])}
-
-Please use these values to select the most appropriate filter condition for your SQL query based on the user's request."""
+                    # Format values for prompt
+                    values_str = ', '.join(values)
                     
-                    # Add the distinct values as a user message
+                    # Add message about distinct values to chat history
+                    has_more_message = "\n\nThere are more values than shown here." if has_more else ""
+                    distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
+{values_str}{has_more_message}
+
+Please use these values to help formulate your SQL query based on the user's request."""
+                    
+                    # Add the distinct values to chat history
+                    self.chat_history.append({"role": "assistant", "content": distinct_values_message})
+                    
+                    # Add distinct values to temporary chat history
                     temp_chat_history.append({"role": "assistant", "content": response})
-                    temp_chat_history.append({"role": "user", "content": distinct_values_prompt})
+                    temp_chat_history.append({"role": "user", "content": distinct_values_message})
                     
                     # Get a new response with the distinct values information
                     response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
@@ -406,18 +417,20 @@ Please provide a corrected query that addresses this error."""
                 logger.info(f"Distinct values needed for SQL fix: {table_name}.{column_name}")
                 
                 # Get distinct values
-                values = await self.get_distinct_values(table_name, column_name)
+                values, has_more = await self.get_distinct_values(table_name, column_name)
                 
                 if values:
                     # Add distinct values to temporary chat history
-                    distinct_values_prompt = f"""Here are the distinct values for {table_name}.{column_name}:
-{', '.join(values[:100])}
+                    values_str = ', '.join(values)
+                    has_more_message = "\n\nThere are more values than shown here." if has_more else ""
+                    distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
+{values_str}{has_more_message}
 
 Please use these values to correct your SQL query based on the error message."""
                     
                     # Add the distinct values as a user message
                     temp_chat_history.append({"role": "assistant", "content": response})
-                    temp_chat_history.append({"role": "user", "content": distinct_values_prompt})
+                    temp_chat_history.append({"role": "user", "content": distinct_values_message})
                     
                     # Get a new response with the distinct values information
                     response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
@@ -550,17 +563,19 @@ Please use these values to correct your SQL query based on the error message."""
             "tokens_used": total_tokens
         }
 
-    async def get_distinct_values(self, table_name: str, column_name: str, limit: int = 100) -> List[str]:
+    async def get_distinct_values(self, table_name: str, column_name: str, limit: int = DISTINCT_VALUES_LIMIT) -> Tuple[List[str], bool]:
         """
         Get distinct values for a specific column in a table
         
         Args:
             table_name: The name of the table (can include schema)
             column_name: The name of the column
-            limit: Maximum number of distinct values to return (default: 100)
+            limit: Maximum number of distinct values to return
             
         Returns:
-            List of distinct values as strings
+            Tuple containing:
+            - List of distinct values as strings (up to the limit)
+            - Boolean indicating if there are more values than the limit
         """
         logger.info(f"Getting distinct values for {table_name}.{column_name} (limit: {limit})")
         
@@ -572,9 +587,9 @@ Please use these values to correct your SQL query based on the error message."""
             # Get the short column name without schema qualifiers
             short_column_name = column_name.split('.')[-1]
             
-            # Build and execute the query
+            # Build and execute the query - request one more than limit to check if there are more
             # We select the column directly as it appears in the result set to avoid ambiguity
-            query = f"SELECT DISTINCT {short_column_name} FROM {safe_table_name} WHERE {short_column_name} IS NOT NULL ORDER BY {short_column_name} LIMIT {limit}"
+            query = f"SELECT DISTINCT {short_column_name} FROM {safe_table_name} WHERE {short_column_name} IS NOT NULL ORDER BY {short_column_name} LIMIT {limit + 1}"
             logger.info(f"Distinct values query: {query}")
             
             runner = TrinoRunner()
@@ -583,7 +598,7 @@ Please use these values to correct your SQL query based on the error message."""
                 
                 if not success:
                     logger.error(f"Query failed when getting distinct values: {results}")
-                    return []
+                    return [], False
                 
                 # Extract values from the result rows
                 # Handle case where column name might be returned in a different format
@@ -591,7 +606,7 @@ Please use these values to correct your SQL query based on the error message."""
                 
                 if not results:
                     logger.warning(f"No results returned for distinct values query")
-                    return []
+                    return [], False
                 
                 # Log column names in the first row for debugging
                 if results and len(results) > 0:
@@ -620,17 +635,24 @@ Please use these values to correct your SQL query based on the error message."""
                     if value is not None:
                         values.append(str(value))
                 
-                logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name}")
-                return values
+                # Check if there are more values than the limit
+                has_more = len(values) > limit
+                
+                # Only return up to the limit
+                if has_more:
+                    values = values[:limit]
+                
+                logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name} (has_more: {has_more})")
+                return values, has_more
             except Exception as e:
                 logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
                 logger.error(f"Query was: {query}")
-                return []
+                return [], False
             finally:
                 await runner.close()
         except Exception as e:
             logger.error(f"Unexpected error getting distinct values for {table_name}.{column_name}: {e}")
-            return []
+            return [], False
 
 # Global converter instance for use by the router
 _global_converter = None
