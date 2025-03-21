@@ -222,7 +222,7 @@ steps:
     branch: main
     force: true
     commit: true
-    path: foundation-charts/
+    path: dai-charts/
     commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
 
 
