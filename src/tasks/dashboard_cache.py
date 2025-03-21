@@ -23,7 +23,8 @@ def get_dashboard_service() -> DashboardService:
     """Get or create the dashboard service with shared Trino runner"""
     global _trino_runner, _dashboard_service
     if _dashboard_service is None:
-        _trino_runner = TrinoRunner()
+        logger.info("Creating dashboard service for cache tasks")
+        _trino_runner = TrinoRunner(query_timeout=config.trino_query_timeout)
         _dashboard_service = DashboardService(_trino_runner)
     return _dashboard_service
 

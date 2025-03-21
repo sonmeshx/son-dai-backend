@@ -72,6 +72,7 @@ class Config(pydantic_settings.BaseSettings):
     trino_host: str
     trino_port: int = pydantic.Field(default=8080)
     trino_user: str
+    trino_query_timeout: int = pydantic.Field(default=30, description="Default timeout for Trino queries in seconds")
 
     # -- KAFKA --
     kafka_cluster_host: str
@@ -101,7 +102,7 @@ class Config(pydantic_settings.BaseSettings):
 
     # -- CACHE --
     enable_cache_prepopulation: bool = pydantic.Field(default=False)
-    cache_prepopulation_interval: int = pydantic.Field(default=300)  # 5 minutes in seconds
+    cache_prepopulation_interval: int = pydantic.Field(default=1200)  # 20 minutes in seconds
 
     @classmethod
     def load(cls: "type[Config]") -> "Config":

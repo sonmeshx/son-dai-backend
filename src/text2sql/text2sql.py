@@ -11,6 +11,9 @@ from services.trino_runner import TrinoRunner
 from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
 from datetime import datetime, timedelta
 import time
+from logging import getLogger
+import os
+import json
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -259,7 +262,7 @@ Please use these values to help formulate your SQL query based on the user's req
         """Execute the generated SQL query using TrinoRunner"""
         logger.info(f"Executing SQL query: {sql}")
         
-        runner = TrinoRunner()
+        runner = TrinoRunner(query_timeout=config.trino_query_timeout)
         
         try:
             # Determine the type of query result we expect
@@ -553,8 +556,17 @@ Please use these values to correct your SQL query based on the error message."""
             # Get the error message
             error_message = execution_result["error"]
             
-            # Ask the model to fix the SQL
-            fixed_result = await self.fix_sql_error(sql, error_message)
+            # Check if it was a timeout error
+            if "timed out" in error_message.lower():
+                logger.warning("Query timed out - modifying to be more efficient")
+                # For timeouts, provide a specific instruction to optimize the query
+                fixed_result = await self.fix_sql_error(
+                    sql, 
+                    f"Query timed out after {config.trino_query_timeout} seconds. Please optimize the query to be more efficient. Consider: 1) Limiting the result set 2) Reducing JOINs 3) Adding more selective WHERE conditions 4) Using simpler expressions"
+                )
+            else:
+                # Ask the model to fix the SQL for other errors
+                fixed_result = await self.fix_sql_error(sql, error_message)
             
             # Update SQL and explanation
             sql = fixed_result.get("sql", "")
@@ -667,7 +679,7 @@ Please use these values to correct your SQL query based on the error message."""
             query = f"SELECT DISTINCT {short_column_name} FROM {safe_table_name} WHERE {short_column_name} IS NOT NULL ORDER BY {short_column_name} LIMIT {limit + 1}"
             logger.info(f"Distinct values query: {query}")
             
-            runner = TrinoRunner()
+            runner = TrinoRunner(query_timeout=config.trino_query_timeout)
             try:
                 success, results = await runner.get_multiple_rows(query)
                 
