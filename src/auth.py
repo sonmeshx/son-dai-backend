@@ -1,14 +1,17 @@
 from fastapi import Depends, Request, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from config import config
-from tokens import TokenIntrospector, AuthorizationRequiredError, InvalidAuthorizationError, InsufficientPermissionsError
+from tokens import TokenIntrospector, AuthorizationRequiredError, InvalidAuthorizationError, InsufficientPermissionsError, ExpiredAuthorizationError
 from functools import wraps
+import logging
 
 # Set up the HTTP Bearer scheme for token authentication
 security = HTTPBearer()
 
 # Create a token introspector instance
 token_introspector = TokenIntrospector(config.secret_key)
+
+logger = logging.getLogger(__name__)
 
 async def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
     """Dependency for getting the current authenticated user from JWT token."""
@@ -18,12 +21,20 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
     token = credentials.credentials
     
     # Introspect the token
-    user_data = await token_introspector.introspect_token(token)
-    
-    # Store user data in request state for use in route handlers
-    request.state.user = user_data
-    
-    return user_data
+    try:
+        user_data = await token_introspector.introspect_token(token)
+        
+        # Store user data in request state for use in route handlers
+        request.state.user = user_data
+        
+        return user_data
+    except (AuthorizationRequiredError, InvalidAuthorizationError, ExpiredAuthorizationError) as e:
+        # These are already appropriate 401 errors - just let them propagate
+        raise
+    except Exception as e:
+        # For any unexpected errors, log and convert to a 401
+        logger.error(f"Token introspection error: {str(e)}")
+        raise InvalidAuthorizationError(f"Token validation failed: {str(e)}")
 
 def require_scopes(required_scopes: list[str]):
     """Dependency for checking if a user has the required scopes."""

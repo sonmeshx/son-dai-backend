@@ -1,4 +1,5 @@
 import jwt
+from jwt.exceptions import ExpiredSignatureError, InvalidSignatureError, InvalidIssuerError, InvalidTokenError
 
 from fastapi_problem.error import (
     BadRequestProblem,
@@ -83,8 +84,15 @@ class TokenIntrospector:
         """
         try:
             data = jwt.decode(token, self.secret_key, algorithms=algorithms or ["HS256"], issuer="fndtn")
+        except jwt.ExpiredSignatureError:
+            raise ExpiredAuthorizationError("Token has expired")
+        except jwt.InvalidSignatureError:
+            raise InvalidAuthorizationSignatureError("Invalid token signature")
+        except jwt.InvalidIssuerError:
+            raise InvalidAuthorizationIssuerError("Invalid token issuer")
+        except jwt.InvalidTokenError:
+            raise InvalidAuthorizationError("Invalid token")
         except Exception as e:
-            msg = "Problem with token"
-            raise Exception(msg) from e
+            raise InvalidAuthorizationError(f"Problem with token: {str(e)}")
 
         return data
