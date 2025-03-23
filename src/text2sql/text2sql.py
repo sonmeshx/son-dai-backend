@@ -14,6 +14,7 @@ import time
 from logging import getLogger
 import os
 import json
+import uuid
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -45,6 +46,9 @@ class TextToSQL:
         
         # Initialize chat history
         self.chat_history = []
+        
+        # Generate a unique schema ID for this session
+        self.schema_id = str(uuid.uuid4())
         
         # Add system message with schema information
         self._initialize_chat_history()
@@ -79,17 +83,22 @@ class TextToSQL:
         
         logger.info(f"Creating prompt for provider: {provider_type}, model: {model_name}")
         
-        # SQLCoder-specific prompt
+        # Get the base prompt based on the model
         if 'sqlcoder' in model_name:
-            return sqlcoder_prompt.create_prompt(self.schema_descriptions)
-        
-        # Claude-specific prompt
+            base_prompt = sqlcoder_prompt.create_prompt(self.schema_descriptions)
         elif 'claude' in model_name:
-            return claude_prompt.create_prompt(self.schema_descriptions)
-        
-        # Default prompt for other models
+            base_prompt = claude_prompt.create_prompt(self.schema_descriptions)
         else:
-            return default_prompt.create_prompt(self.schema_descriptions)
+            base_prompt = default_prompt.create_prompt(self.schema_descriptions)
+        
+        # Add schema ID to the prompt
+        prompt_with_id = f"""SCHEMA_ID: {self.schema_id}
+
+{base_prompt}
+
+When referencing the database schema in future messages, use the SCHEMA_ID provided above instead of including the full schema again."""
+        
+        return prompt_with_id
 
     def _clean_sql_query(self, sql: str) -> str:
         """Clean up the SQL query to prevent common issues with Trino execution"""
@@ -125,9 +134,18 @@ class TextToSQL:
         
         logger.info(f"Generating SQL for query: {query}")
         
+        # Prepare the user message
+        user_message = query
+        if len(self.chat_history) <= 1:  # Only system message exists
+            # This is the first user message, use the original query
+            pass
+        else:
+            # For subsequent messages, add a reference to the schema
+            user_message = f"Using SCHEMA_ID: {self.schema_id}, answer the following: {query}"
+        
         # Use a temporary chat history for this specific query
-        temp_chat_history = [self.chat_history[0]]  # Keep only the system message
-        temp_chat_history.append({"role": "user", "content": query})
+        temp_chat_history = self.chat_history.copy()  # Keep the history for context
+        temp_chat_history.append({"role": "user", "content": user_message})
         
         try:
             # Get initial response from LLM
@@ -219,7 +237,7 @@ Please use these values to help formulate your SQL query based on the user's req
             
             # Update the main chat history only if we want to maintain context
             if not reset_chat:
-                self.chat_history.append({"role": "user", "content": query})
+                self.chat_history.append({"role": "user", "content": user_message})
                 self.chat_history.append({"role": "assistant", "content": response})
             
             return result
@@ -250,6 +268,9 @@ Please use these values to help formulate your SQL query based on the user's req
     
     def reset_chat(self):
         """Reset the chat history to start a new conversation"""
+        # Generate a new schema ID for the new conversation
+        self.schema_id = str(uuid.uuid4())
+        # Initialize chat history with new schema ID
         self._initialize_chat_history()
         self.llm_provider.reset()
         
@@ -414,9 +435,11 @@ Please provide a corrected query that addresses this error."""
         # Create a temporary chat history for this fix request
         temp_chat_history = [self.chat_history[0]]  # Keep only the system message
         
-        # Add error feedback
+        # Add error feedback with schema ID reference
         feedback = self._create_error_feedback(sql, error_message)
-        temp_chat_history.append({"role": "user", "content": feedback})
+        # Add schema ID reference to help the model remember the schema
+        feedback_with_schema_id = f"Using SCHEMA_ID: {self.schema_id}, please fix the following SQL query:\n\n{feedback}"
+        temp_chat_history.append({"role": "user", "content": feedback_with_schema_id})
         
         try:
             # Get the model's response

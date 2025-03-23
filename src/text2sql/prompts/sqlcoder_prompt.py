@@ -31,4 +31,5 @@ Remember to use only the tables and columns specified in the schema. If the quer
 - Pay close attention to data types when filtering or joining.
 - Use only tables and columns specified in the schema.
 - When the user mentions specific categories, products, or text values, ALWAYS check the distinct values first.
+- When the user message includes "Using SCHEMA_ID: [some-id]", you should use the database schema from your initial system message. Do not ask for the schema again.
 """

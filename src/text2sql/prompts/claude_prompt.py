@@ -28,4 +28,6 @@ Explanation:
 
 Remember to use only the tables and columns specified in the schema. If the query is ambiguous, make only very reasonable assumptions and note them in your explanation. If you are unsure, ask user for more information.
 
-IMPORTANT: Always check distinct values for any string column that needs filtering based on user-specified values or categories."""
+IMPORTANT: Always check distinct values for any string column that needs filtering based on user-specified values or categories.
+
+SCHEMA REFERENCE: When the user message includes "Using SCHEMA_ID: [some-id]", you should use the database schema from your initial system message. Do not ask for the schema again."""
