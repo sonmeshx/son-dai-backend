@@ -27,58 +27,81 @@ class QueryService:
             tokens_used = result.get('tokens_used', 0)
             self.total_tokens += tokens_used
             
-            self.query_history.append({
-                'type': 'sql_generation',
-                'content': result['sql'],
-                'explanation': result['explanation'],
-                'tokens_used': tokens_used,
-                'timestamp': datetime.now()
-            })
+            # Determine if this is an informational response or SQL response
+            is_sql_response = result.get('is_sql_response', True)
             
-            # Add execution result
-            if result['execution_result']['success']:
-                data = result['execution_result']
-                # Handle all data results as a dataframe for consistent UI display
-                if data['result_type'] == 'multiple_rows':
-                    # Check if there are any rows before creating DataFrame
-                    if data['rows'] and len(data['rows']) > 0:
-                        df = pd.DataFrame(data['rows'])
-                        self.query_history.append({
-                            'type': 'result',
-                            'content': df,
-                            'timestamp': datetime.now()
-                        })
-                    else:
-                        # For empty results, add a structured result
+            if is_sql_response:
+                # Add SQL generation to history
+                self.query_history.append({
+                    'type': 'sql_generation',
+                    'content': result['sql'],
+                    'explanation': result['explanation'],
+                    'tokens_used': tokens_used,
+                    'timestamp': datetime.now()
+                })
+                
+                # Add execution result
+                if result['execution_result']['success']:
+                    data = result['execution_result']
+                    # Handle all data results as a dataframe for consistent UI display
+                    if data['result_type'] == 'multiple_rows':
+                        # Check if there are any rows before creating DataFrame
+                        if data['rows'] and len(data['rows']) > 0:
+                            df = pd.DataFrame(data['rows'])
+                            self.query_history.append({
+                                'type': 'result',
+                                'content': df,
+                                'timestamp': datetime.now()
+                            })
+                        else:
+                            # For empty results, add a structured result
+                            self.query_history.append({
+                                'type': 'result',
+                                'content': {
+                                    'result_type': 'multiple_rows',
+                                    'rows': [],
+                                    'row_count': 0
+                                },
+                                'timestamp': datetime.now()
+                            })
+                    elif data['result_type'] == 'single_value':
+                        # For single values, add as a simple result with result_type
                         self.query_history.append({
                             'type': 'result',
                             'content': {
-                                'result_type': 'multiple_rows',
-                                'rows': [],
-                                'row_count': 0
+                                'result_type': 'single_value',
+                                'value': data['value']
                             },
                             'timestamp': datetime.now()
                         })
-                elif data['result_type'] == 'single_value':
-                    # For single values, add as a simple result with result_type
-                    self.query_history.append({
-                        'type': 'result',
-                        'content': {
-                            'result_type': 'single_value',
-                            'value': data['value']
-                        },
-                        'timestamp': datetime.now()
-                    })
+                    else:
+                        self.query_history.append({
+                            'type': 'result',
+                            'content': data,
+                            'timestamp': datetime.now()
+                        })
                 else:
                     self.query_history.append({
-                        'type': 'result',
-                        'content': data,
+                        'type': 'error',
+                        'content': result['execution_result']['error'],
                         'timestamp': datetime.now()
                     })
             else:
+                # For informational responses, add a different type of result
                 self.query_history.append({
-                    'type': 'error',
-                    'content': result['execution_result']['error'],
+                    'type': 'information',
+                    'content': result['explanation'],
+                    'tokens_used': tokens_used,
+                    'timestamp': datetime.now()
+                })
+                
+                # Also add to results for display
+                self.query_history.append({
+                    'type': 'result',
+                    'content': {
+                        'result_type': 'information',
+                        'value': result['explanation']
+                    },
                     'timestamp': datetime.now()
                 })
             
@@ -108,11 +131,26 @@ class QueryService:
     
     def format_result(self, result: Dict[str, Any]) -> Dict[str, Any]:
         """Format a result for display"""
+        # Check if this is an informational response
+        if not result.get('is_sql_response', True):
+            return {
+                'type': 'information',
+                'value': result['explanation'],
+                'success': True
+            }
+            
+        # Handle SQL responses
         if result['execution_result']['success']:
             data = result['execution_result']
             if data['result_type'] == 'single_value':
                 return {
                     'type': 'single_value', 
+                    'value': data['value'],
+                    'success': True
+                }
+            elif data['result_type'] == 'information':  # New type for informational responses
+                return {
+                    'type': 'information',
                     'value': data['value'],
                     'success': True
                 }

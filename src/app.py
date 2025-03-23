@@ -136,55 +136,61 @@ def run_cli():
                 result = query_service.process_query(query)
                 last_sql = result["sql"]
                 
-                if result["execution_result"]["success"]:
-                    print("SQL (executed successfully):")
-                    if result["retries"] > 0:
-                        print(f"(Fixed after {result['retries']} retries)")
-                else:
-                    print("SQL (execution failed):")
-                    last_error = result["execution_result"]["error"]
-                
-                print("---")
-                print(result["sql"])
-                print("\nExplanation:")
-                print("---")
-                print(result["explanation"])
-                
-                if result["execution_result"]["success"]:
-                    print("\nResults:")
-                    print("---")
-                    execution_result = result["execution_result"]
-                    
-                    if execution_result["result_type"] == "single_value":
-                        print(f"Value: {execution_result['value']}")
-                        
-                    elif execution_result["result_type"] == "single_row":
-                        print("Row:")
-                        for key, value in execution_result["row"].items():
-                            print(f"  {key}: {value}")
-                            
-                    elif execution_result["result_type"] == "multiple_rows":
-                        print(f"Row count: {execution_result['row_count']}")
-                        if execution_result['row_count'] > 0:
-                            headers = list(execution_result["rows"][0].keys())
-                            print("  | ".join(headers))
-                            print("-" * (sum(len(h) for h in headers) + 3 * len(headers)))
-                            
-                            for row in execution_result["rows"][:10]:
-                                print("  | ".join(str(row[h]) for h in headers))
-                            
-                            if execution_result['row_count'] > 10:
-                                print(f"... and {execution_result['row_count'] - 10} more rows")
-                        else:
-                            print("No data returned for this query.")
-                else:
-                    print("\nExecution failed:")
-                    print(f"Error: {last_error}")
-                    
-                    if not result["execution_result"].get("connection_error", False):
-                        print("\nType 'fix' to ask the model to fix the SQL query")
+                if result.get("is_sql_response", True):
+                    if result["execution_result"]["success"]:
+                        print("SQL (executed successfully):")
+                        if result["retries"] > 0:
+                            print(f"(Fixed after {result['retries']} retries)")
                     else:
-                        print("\nType 'retry' to try again")
+                        print("SQL (execution failed):")
+                        last_error = result["execution_result"]["error"]
+                    
+                    print("---")
+                    print(result["sql"])
+                    print("\nExplanation:")
+                    print("---")
+                    print(result["explanation"])
+                    
+                    if result["execution_result"]["success"]:
+                        print("\nResults:")
+                        print("---")
+                        execution_result = result["execution_result"]
+                        
+                        if execution_result["result_type"] == "single_value":
+                            print(f"Value: {execution_result['value']}")
+                            
+                        elif execution_result["result_type"] == "single_row":
+                            print("Row:")
+                            for key, value in execution_result["row"].items():
+                                print(f"  {key}: {value}")
+                            
+                        elif execution_result["result_type"] == "multiple_rows":
+                            print(f"Row count: {execution_result['row_count']}")
+                            if execution_result['row_count'] > 0:
+                                headers = list(execution_result["rows"][0].keys())
+                                print("  | ".join(headers))
+                                print("-" * (sum(len(h) for h in headers) + 3 * len(headers)))
+                                
+                                for row in execution_result["rows"][:10]:
+                                    print("  | ".join(str(row[h]) for h in headers))
+                                
+                                if execution_result['row_count'] > 10:
+                                    print(f"... and {execution_result['row_count'] - 10} more rows")
+                            else:
+                                print("No data returned for this query.")
+                    else:
+                        print("\nExecution failed:")
+                        print(f"Error: {last_error}")
+                        
+                        if not result["execution_result"].get("connection_error", False):
+                            print("\nType 'fix' to ask the model to fix the SQL query")
+                        else:
+                            print("\nType 'retry' to try again")
+                else:
+                    # Handle informational responses
+                    print("\nInformation:")
+                    print("---")
+                    print(result["explanation"])
                 
                 print("\n" + "-" * 50)
                 
@@ -555,8 +561,12 @@ def run_streamlit():
                                 # For single_value results - handle both formats for backward compatibility
                                 elif isinstance(data, dict) and 'value' in data:
                                     # If it has a result_type field, check it
-                                    if 'result_type' in data and data['result_type'] == 'single_value':
-                                        st.markdown(f"## {data['value']}")
+                                    if 'result_type' in data:
+                                        if data['result_type'] == 'single_value':
+                                            st.markdown(f"## {data['value']}")
+                                        elif data['result_type'] == 'information':
+                                            # For informational responses, display as regular text with markdown
+                                            st.markdown(data['value'])
                                     # Otherwise just show the value
                                     else:
                                         st.markdown(f"## {data['value']}")
@@ -567,6 +577,9 @@ def run_streamlit():
                                             st.dataframe(data['rows'])
                                         else:
                                             st.info("No data returned for this query.")
+                                    elif data['result_type'] == 'information':
+                                        # For informational responses, display as regular text with markdown
+                                        st.markdown(data['value'])
                                     else:
                                         st.json(data)
                                 # Fallback - just display JSON

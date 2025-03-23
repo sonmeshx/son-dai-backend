@@ -228,12 +228,15 @@ Please use these values to help formulate your SQL query based on the user's req
             # Parse the response to extract SQL and explanation
             result = self._parse_response(response)
             
-            # Clean the SQL query
-            result["sql"] = self._clean_sql_query(result["sql"])
-            logger.info(f"Parsed SQL: {result['sql']}")
-            
             # Add token usage to the result
             result["tokens_used"] = tokens
+            
+            # Clean the SQL query if it exists
+            if result.get("is_sql_response", False):
+                result["sql"] = self._clean_sql_query(result["sql"])
+                logger.info(f"Parsed SQL: {result['sql']}")
+            else:
+                logger.info("Parsed informational response (no SQL)")
             
             # Update the main chat history only if we want to maintain context
             if not reset_chat:
@@ -244,27 +247,45 @@ Please use these values to help formulate your SQL query based on the user's req
         except LLMRequestError as e:
             logger.error(f"LLM request failed: {e}")
             return {
-                "sql": "Failed to generate SQL",
+                "sql": "",
                 "explanation": f"Error: {e}",
                 "full_response": f"Error: {e}",
-                "tokens_used": 0
+                "tokens_used": 0,
+                "is_sql_response": False
             }
     
     def _parse_response(self, response: str) -> Dict:
         """Parse the LLM response to extract SQL and explanation"""
         # Extract SQL query
         sql_match = re.search(r'```sql\n(.*?)\n```', response, re.DOTALL)
-        sql_query = sql_match.group(1).strip() if sql_match else "Failed to generate SQL"
         
-        # Extract explanation
-        explanation_match = re.search(r'Explanation:(.*?)$', response, re.DOTALL)
-        explanation = explanation_match.group(1).strip() if explanation_match else "No explanation provided"
-        
-        return {
-            "sql": sql_query,
-            "explanation": explanation,
-            "full_response": response
-        }
+        # Check if we found an SQL query
+        if sql_match:
+            sql_query = sql_match.group(1).strip()
+            
+            # Extract explanation after the SQL block
+            explanation_match = re.search(r'Explanation:(.*?)$', response, re.DOTALL)
+            explanation = explanation_match.group(1).strip() if explanation_match else "No explanation provided"
+            
+            return {
+                "sql": sql_query,
+                "explanation": explanation,
+                "full_response": response,
+                "is_sql_response": True
+            }
+        else:
+            # No SQL found - treat as an informational response
+            logger.info("No SQL found in response - treating as informational response")
+            
+            # For informational responses, the entire response is the explanation
+            cleaned_response = response.strip()
+            
+            return {
+                "sql": "",  # Empty SQL for informational responses
+                "explanation": cleaned_response,
+                "full_response": response,
+                "is_sql_response": False
+            }
     
     def reset_chat(self):
         """Reset the chat history to start a new conversation"""
@@ -415,8 +436,9 @@ Please provide a corrected query that addresses this error."""
         """
         feedback = self._create_error_feedback(sql, error_message)
         
-        # Add the feedback as a user message in the chat history
-        self.chat_history.append({"role": "user", "content": feedback})
+        # Add the feedback as a user message in the chat history with schema ID reference
+        feedback_with_schema_id = f"Using SCHEMA_ID: {self.schema_id}, please fix the following SQL query:\n\n{feedback}"
+        self.chat_history.append({"role": "user", "content": feedback_with_schema_id})
 
     async def fix_sql_error(self, sql: str, error_message: str) -> Dict:
         """
@@ -548,9 +570,26 @@ Please use these values to correct your SQL query based on the error message."""
         sql = result.get("sql", "")
         explanation = result.get("explanation", "")
         total_tokens = result.get("tokens_used", 0)
+        is_sql_response = result.get("is_sql_response", False)
+        
+        # Handle informational response (not SQL)
+        if not is_sql_response:
+            logger.info("Received informational response, not executing SQL")
+            return {
+                "sql": "",
+                "explanation": explanation,
+                "execution_result": {
+                    "result_type": "information",
+                    "value": explanation,
+                    "success": True
+                },
+                "retries": 0,
+                "tokens_used": total_tokens,
+                "is_sql_response": False
+            }
         
         # Check if SQL generation failed
-        if sql == "Failed to generate SQL" or not sql or "Error:" in explanation:
+        if not sql:
             logger.error("SQL generation failed")
             return {
                 "sql": sql,
@@ -562,7 +601,8 @@ Please use these values to correct your SQL query based on the error message."""
                     "retry_suggested": True
                 },
                 "retries": 0,
-                "tokens_used": total_tokens
+                "tokens_used": total_tokens,
+                "is_sql_response": True
             }
         
         logger.info(f"Initial SQL: {sql}")
@@ -597,7 +637,7 @@ Please use these values to correct your SQL query based on the error message."""
             total_tokens += fixed_result.get("tokens_used", 0)
             
             # Check if SQL fix failed
-            if sql == "Failed to generate SQL" or not sql or "Error:" in explanation:
+            if not sql:
                 logger.error("SQL fix failed")
                 return {
                     "sql": sql,
@@ -609,7 +649,8 @@ Please use these values to correct your SQL query based on the error message."""
                         "retry_suggested": True
                     },
                     "retries": retries,
-                    "tokens_used": total_tokens
+                    "tokens_used": total_tokens,
+                    "is_sql_response": True
                 }
             
             logger.info(f"Fixed SQL (attempt {retries}): {sql}")
@@ -633,7 +674,8 @@ Please use these values to correct your SQL query based on the error message."""
             "explanation": explanation,
             "execution_result": execution_result,
             "retries": retries,
-            "tokens_used": total_tokens
+            "tokens_used": total_tokens,
+            "is_sql_response": True
         }
 
     def _cleanup_cache(self):
