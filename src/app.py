@@ -2,7 +2,7 @@ import streamlit as st
 import asyncio
 import pandas as pd
 import argparse
-from text2sql.text2sql import get_text2sql_converter
+from text2sql.text2sql import get_text2sql_converter, cleanup_global_converter
 from text2sql.query_service import QueryService
 import logging
 from datetime import datetime
@@ -11,6 +11,9 @@ import requests
 from config import config
 from tokens import TokenIntrospector
 import time
+import atexit
+import signal
+import threading
 
 # Configure logging
 logging.basicConfig(
@@ -411,6 +414,8 @@ def run_streamlit():
         st.session_state.converter = None
     if 'query_history' not in st.session_state:
         st.session_state.query_history = []
+    if 'setup_complete' not in st.session_state:
+        st.session_state.setup_complete = False
 
     # Page config
     st.set_page_config(
@@ -418,6 +423,28 @@ def run_streamlit():
         page_icon="🗣️",
         layout="wide"
     )
+    
+    # Setup shutdown handler to run when Streamlit exits
+    if not st.session_state.setup_complete:
+        st.session_state.setup_complete = True
+        # Register the cleanup function with Streamlit's on_session_end event
+        try:
+            # For newer Streamlit versions
+            st.experimental_singleton.clear()
+            
+            # Register cleanup function to be run on exit
+            def on_change():
+                if st.session_state.converter:
+                    logger.info("Streamlit session ending, cleaning up resources")
+                    cleanup_resources()
+            
+            # Use session state to monitor when Streamlit session ends
+            st.experimental_user.on_change(on_change)
+        except:
+            # Fallback for older Streamlit versions - use atexit
+            logger.info("Using atexit for Streamlit cleanup (older Streamlit version)")
+            # Already registered in global scope
+            pass
     
     # Check authentication first
     if not auth():

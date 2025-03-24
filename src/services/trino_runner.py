@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 # Default timeout for Trino queries in seconds
 DEFAULT_QUERY_TIMEOUT = 30
+# Maximum number of retries for connection issues
+MAX_CONNECTION_RETRIES = 3
 
 class QueryTimeoutError(Exception):
     """Exception raised when a query exceeds the timeout period"""
@@ -20,24 +22,40 @@ class TrinoRunner:
     def __init__(self, query_timeout: int = DEFAULT_QUERY_TIMEOUT):
         self._conn = None
         self.query_timeout = query_timeout
+        self._executor = None
+        self._connection_lock = asyncio.Lock()
     
     def _get_connection(self) -> Any:
         """Get or create a Trino connection."""
         if self._conn is None:
-            self._conn = connect(
-                host=config.trino_host,
-                port=config.trino_port,
-                user=config.trino_user,
-                catalog='iceberg',
-                schema='default'
-            )
+            logger.info("Creating new Trino connection")
+            try:
+                self._conn = connect(
+                    host=config.trino_host,
+                    port=config.trino_port,
+                    user=config.trino_user,
+                    catalog='iceberg',
+                    schema='default'
+                )
+                logger.info("Successfully created Trino connection")
+            except Exception as e:
+                logger.error(f"Failed to create Trino connection: {str(e)}")
+                raise
         return self._conn
     
     async def close(self):
         """Close the Trino connection if it exists."""
-        if self._conn:
-            self._conn.close()
-            self._conn = None
+        # Use a lock to ensure we don't close a connection while it's being used
+        async with self._connection_lock:
+            if self._conn:
+                try:
+                    logger.info("Closing Trino connection")
+                    self._conn.close()
+                    logger.info("Successfully closed Trino connection")
+                except Exception as e:
+                    logger.error(f"Error closing Trino connection: {str(e)}")
+                finally:
+                    self._conn = None
     
     def _execute_query_sync(self, query: str) -> Tuple[bool, Union[List[Dict[str, Any]], str]]:
         """
@@ -74,6 +92,10 @@ class TrinoRunner:
             error_msg = f"Error in execute_query_sync: {str(e)}"
             logger.error(error_msg)
             logger.error(traceback.format_exc())
+            
+            # Reset connection on error to avoid connection state issues
+            self._conn = None
+            
             return False, error_msg
         finally:
             if cursor:
@@ -98,36 +120,83 @@ class TrinoRunner:
         """
         logger.info(f"Executing query with timeout: {query}")
         
+        # Check if the query is trying to access information_schema or system tables
+        query_lower = query.lower()
+        if (
+            "information_schema" in query_lower or 
+            " sys." in query_lower or 
+            "from sys " in query_lower or
+            "from system" in query_lower or
+            " system." in query_lower
+        ):
+            error_msg = "Access to information_schema, system tables, and metadata tables is prohibited for security reasons"
+            logger.warning(f"Blocked query attempting to access restricted tables: {query}")
+            return False, error_msg
+        
         # Use default timeout if not provided
         timeout_seconds = timeout if timeout is not None else self.query_timeout
         
-        try:
-            # Use ProcessPoolExecutor to run the query with a timeout
-            # This runs the query in a separate process which can be terminated if timeout occurs
-            loop = asyncio.get_running_loop()
-            with concurrent.futures.ThreadPoolExecutor() as executor:
+        # Create an executor for this query if needed
+        if self._executor is None or self._executor._shutdown:
+            self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        
+        # Acquire the connection lock to ensure exclusive access
+        async with self._connection_lock:
+            try:
+                # Use ThreadPoolExecutor to run the query with a timeout
+                loop = asyncio.get_running_loop()
+                
                 try:
                     # Run the query with a timeout
-                    future = loop.run_in_executor(executor, self._execute_query_sync, query)
+                    future = loop.run_in_executor(self._executor, self._execute_query_sync, query)
                     result = await asyncio.wait_for(future, timeout=timeout_seconds)
                     return result
                 except asyncio.TimeoutError:
-                    # Query timed out - close the connection to cancel the query
+                    # Query timed out - log the event
                     logger.warning(f"Query timed out after {timeout_seconds} seconds: {query}")
-                    # Close and reset the connection to cancel the running query
-                    await self.close()
+                    
+                    # Force close and reset the connection to cancel the running query
+                    try:
+                        if self._conn:
+                            # Force close the connection at the Python level
+                            logger.info("Forcibly closing connection on timeout")
+                            self._conn.close()
+                    except Exception as e:
+                        logger.error(f"Error closing connection on timeout: {str(e)}")
+                    finally:
+                        # Always reset the connection reference
+                        self._conn = None
+                    
+                    # Shutdown the executor to kill the thread
+                    try:
+                        logger.info("Shutting down executor on timeout")
+                        self._executor.shutdown(wait=False)
+                        self._executor = None
+                    except Exception as e:
+                        logger.error(f"Error shutting down executor on timeout: {str(e)}")
+                    
                     return False, f"Query execution timed out after {timeout_seconds} seconds"
                 except Exception as e:
                     error_msg = f"Error executing query: {str(e)}"
                     logger.error(error_msg)
                     logger.error(traceback.format_exc())
+                    
+                    # Reset connection on any error
+                    try:
+                        if self._conn:
+                            self._conn.close()
+                    except:
+                        pass
+                    finally:
+                        self._conn = None
+                    
                     return False, error_msg
                 
-        except Exception as e:
-            error_msg = f"Error in execute_query: {str(e)}"
-            logger.error(error_msg)
-            logger.error(traceback.format_exc())
-            return False, error_msg
+            except Exception as e:
+                error_msg = f"Error in execute_query: {str(e)}"
+                logger.error(error_msg)
+                logger.error(traceback.format_exc())
+                return False, error_msg
     
     async def execute_query_pandas(self, query: str, timeout: Optional[int] = None) -> Tuple[bool, Union[pd.DataFrame, str]]:
         """
@@ -203,4 +272,20 @@ class TrinoRunner:
             - If failure: Error message as a string
         """
         return await self.execute_query(query, timeout=timeout)
+    
+    def __del__(self):
+        """
+        Destructor to ensure connection is closed when object is garbage collected.
+        """
+        # Create a task to close the connection if it exists
+        if self._conn:
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    loop.create_task(self.close())
+                    logger.info("Created task to close Trino connection during cleanup")
+                else:
+                    logger.warning("Cannot close Trino connection during cleanup - event loop not running")
+            except Exception as e:
+                logger.error(f"Error creating close task during cleanup: {str(e)}")
 

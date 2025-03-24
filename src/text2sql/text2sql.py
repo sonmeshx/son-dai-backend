@@ -56,6 +56,10 @@ class TextToSQL:
         # Initialize cache for distinct values
         self.distinct_values_cache = {}
         
+        # Create a shared TrinoRunner for all queries
+        self.trino_runner = TrinoRunner(query_timeout=config.trino_query_timeout)
+        logger.info("Created shared TrinoRunner instance")
+        
     def _create_schema_descriptions(self) -> str:
         """Create a user-friendly description of the schemas"""
         schema_desc = ""
@@ -112,6 +116,24 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
         
         # Remove any trailing whitespace
         sql = sql.strip()
+        
+        # Check if we need to add a LIMIT clause
+        # We'll avoid adding LIMIT to queries that clearly return a single value (aggregates)
+        sql_lower = sql.lower()
+        
+        # Skip adding LIMIT for queries that:
+        # 1. Already have a LIMIT clause
+        # 2. Are aggregate queries without GROUP BY (likely returning a single row)
+        # 3. Contain COUNT(*), SUM(), MIN(), MAX(), AVG() without GROUP BY (single value)
+        has_limit = "limit " in sql_lower
+        has_group_by = "group by" in sql_lower
+        is_aggregate_query = any(agg in sql_lower for agg in ["count(", "sum(", "min(", "max(", "avg("]) and not has_group_by
+        is_describe_query = sql_lower.startswith("describe ") or sql_lower.startswith("show ")
+        
+        if not has_limit and not is_aggregate_query and not is_describe_query:
+            # Add LIMIT 100 to queries that might return multiple rows
+            sql = f"{sql} LIMIT 100"
+            logger.info("Added LIMIT 100 to SQL query to prevent excessive data retrieval")
         
         logger.info(f"Cleaned SQL query: {sql}")
         return sql
@@ -304,8 +326,6 @@ Please use these values to help formulate your SQL query based on the user's req
         """Execute the generated SQL query using TrinoRunner"""
         logger.info(f"Executing SQL query: {sql}")
         
-        runner = TrinoRunner(query_timeout=config.trino_query_timeout)
-        
         try:
             # Determine the type of query result we expect
             sql_lower = sql.lower().strip()
@@ -320,7 +340,7 @@ Please use these values to help formulate your SQL query based on the user's req
             ) and "group by" not in sql_lower:
                 logger.info("Query appears to return a single value")
                 try:
-                    success, result = await runner.get_single_value(sql)
+                    success, result = await self.trino_runner.get_single_value(sql)
                     if success:
                         logger.info(f"Single value result: {result}, type={type(result)}")
                         
@@ -346,7 +366,7 @@ Please use these values to help formulate your SQL query based on the user's req
             # For queries that might return single rows, we'll use multiple_rows for all now
             # Default: assume multiple rows
             logger.info("Executing query for multiple rows")
-            success, results = await runner.get_multiple_rows(sql)
+            success, results = await self.trino_runner.get_multiple_rows(sql)
             
             if success:
                 logger.info(f"Multiple rows result: {len(results)} rows returned")
@@ -393,8 +413,6 @@ Please use these values to help formulate your SQL query based on the user's req
                 "error": error_message,
                 "success": False
             }
-        finally:
-            await runner.close()
 
     def _create_error_feedback(self, sql: str, error_message: str) -> str:
         """
@@ -744,9 +762,8 @@ Please use these values to correct your SQL query based on the error message."""
             query = f"SELECT DISTINCT {short_column_name} FROM {safe_table_name} WHERE {short_column_name} IS NOT NULL ORDER BY {short_column_name} LIMIT {limit + 1}"
             logger.info(f"Distinct values query: {query}")
             
-            runner = TrinoRunner(query_timeout=config.trino_query_timeout)
             try:
-                success, results = await runner.get_multiple_rows(query)
+                success, results = await self.trino_runner.get_multiple_rows(query)
                 
                 if not success:
                     logger.error(f"Query failed when getting distinct values: {results}")
@@ -808,11 +825,16 @@ Please use these values to correct your SQL query based on the error message."""
                 logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
                 logger.error(f"Query was: {query}")
                 return ["No data available for this column"], False
-            finally:
-                await runner.close()
         except Exception as e:
             logger.error(f"Unexpected error getting distinct values for {table_name}.{column_name}: {e}")
             return ["No data available for this column"], False
+
+    async def cleanup(self):
+        """Clean up resources used by the TextToSQL converter"""
+        logger.info("Cleaning up TextToSQL resources")
+        if self.trino_runner:
+            await self.trino_runner.close()
+            logger.info("Closed shared TrinoRunner connection")
 
 # Global converter instance for use by the router
 _global_converter = None
@@ -836,3 +858,17 @@ async def get_text2sql_converter():
         return _global_converter
     finally:
         await conn.close()
+
+async def cleanup_global_converter():
+    """Clean up the global TextToSQL converter instance"""
+    global _global_converter
+    
+    if _global_converter is not None:
+        logger.info("Cleaning up global TextToSQL converter")
+        try:
+            await _global_converter.cleanup()
+            logger.info("Successfully cleaned up global TextToSQL converter")
+        except Exception as e:
+            logger.error(f"Error cleaning up global TextToSQL converter: {e}")
+        finally:
+            _global_converter = None
