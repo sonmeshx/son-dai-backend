@@ -14,6 +14,9 @@ import time
 import atexit
 import signal
 import threading
+from bson import ObjectId
+from models.dashboard_models import Dashboard
+from async_mongo_client import engine
 
 # Configure logging
 logging.basicConfig(
@@ -23,26 +26,25 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Auth configuration
-DISABLE_AUTH = False  # Set to True to bypass authentication for development/testing
+DISABLE_AUTH = True  # Set to True to bypass authentication for development/testing
 
 # Create TokenIntrospector instance for JWT validation
 token_introspector = TokenIntrospector(config.secret_key)
 
-def run_cli():
+async def CommandLineInterface():
     """Run the CLI interface"""
-    print("\n=== Talk to Your Data CLI ===")
+    print("=====================")
+    print("Talk to Your Data CLI")
+    print("=====================\n")
     print("Type 'exit' to quit")
-    print("Type 'execute' after generating SQL to execute it")
-    print("Type 'reset' to reset the chat history")
+    print("Type 'reset' to start a new conversation")
     print("Type 'fix' to fix a failed SQL query")
     print("Type 'retry' to retry the last query")
     
     # Initialize converter and query service
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        converter = loop.run_until_complete(get_text2sql_converter())
-        loop.close()
+        # Initialize the converter - now we can use await directly
+        converter = await get_text2sql_converter()
         
         if converter is None:
             print("Failed to initialize the database connection.")
@@ -136,7 +138,8 @@ def run_cli():
                 
             print("\nGenerating SQL with auto-retry...\n")
             try:
-                result = query_service.process_query(query)
+                # Use await directly with the process_query method
+                result = await query_service.process_query(query)
                 last_sql = result["sql"]
                 
                 if result.get("is_sql_response", True):
@@ -222,7 +225,604 @@ async def validate_token(token):
         logger.error(f"Token validation error: {str(e)}")
         return None
 
-def login_form():
+async def run_streamlit():
+    """Initialize session state and set up the main Streamlit interface"""
+    
+    # Initialize session state if needed
+    if 'authenticated' not in st.session_state:
+        st.session_state.authenticated = False
+    if 'token' not in st.session_state:
+        st.session_state.token = None
+    if 'user_info' not in st.session_state:
+        st.session_state.user_info = None
+    if 'converter' not in st.session_state:
+        st.session_state.converter = None
+    if 'query_service' not in st.session_state:
+        st.session_state.query_service = None
+    if 'dashboards' not in st.session_state:
+        st.session_state.dashboards = []
+    if 'selected_dashboard_id' not in st.session_state:
+        st.session_state.selected_dashboard_id = None
+    if 'query_result' not in st.session_state:
+        st.session_state.query_result = None
+    if 'process_query' not in st.session_state:
+        st.session_state.process_query = False
+    if 'query_to_process' not in st.session_state:
+        st.session_state.query_to_process = ""
+    if 'setup_complete' not in st.session_state:
+        st.session_state.setup_complete = False
+    
+    # Set up async cleanup function to run when Streamlit session ends
+    if 'cleanup_done' not in st.session_state:
+        st.session_state.cleanup_done = False
+        
+        # Register cleanup with Streamlit's session when it ends
+        import atexit
+        atexit.register(lambda: asyncio.run(cleanup_resources()) if not st.session_state.cleanup_done else None)
+    
+    # Page config
+    st.set_page_config(
+        page_title="Talk to Your Data",
+        page_icon="🗣️",
+        layout="wide"
+    )
+    
+    # Setup shutdown handler to run when Streamlit exits
+    if not st.session_state.setup_complete:
+        st.session_state.setup_complete = True
+        # Register the cleanup function with Streamlit's on_session_end event
+        try:
+            # For newer Streamlit versions
+            st.experimental_singleton.clear()
+            
+            # Register cleanup function to be run on exit
+            def on_change():
+                if st.session_state.converter:
+                    logger.info("Streamlit session ending, cleaning up resources")
+                    asyncio.run(cleanup_resources_async())
+            
+            # Use session state to monitor when Streamlit session ends
+            st.experimental_user.on_change(on_change)
+        except:
+            # Fallback for older Streamlit versions - use atexit
+            logger.info("Using atexit for Streamlit cleanup (older Streamlit version)")
+            # Already registered in global scope
+            pass
+    
+    # Check authentication first
+    if not await auth():
+        # If not authenticated, login_form has already been displayed by auth()
+        return
+    
+    # Title and description
+    st.title("🗣️ Talk to Your Data")
+    
+    st.markdown("""
+    This app allows you to query your data using natural language. Simply select a dashboard, 
+    then ask a question about your data, and the AI will convert it into SQL and fetch the results for you.
+    """)
+    
+    # Load available dashboards if not loaded yet
+    if not st.session_state.dashboards:
+        with st.spinner("Loading available dashboards..."):
+            try:
+                # Now we can use await directly
+                dashboards = await fetch_available_dashboards()
+                
+                if dashboards:
+                    st.session_state.dashboards = dashboards
+                else:
+                    st.warning("No dashboards available. Using all tables.")
+            except Exception as e:
+                st.error(f"Error loading dashboards: {str(e)}")
+                logger.error(f"Error loading dashboards: {str(e)}", exc_info=True)
+    
+    # Add dashboard selection in the main area before showing conversation UI
+    st.subheader("📊 Select a Dashboard")
+    
+    if st.session_state.dashboards:
+        # Extract dashboard names and IDs
+        dashboard_options = ["All Tables"] + [d["name"] for d in st.session_state.dashboards]
+        dashboard_ids = [None] + [d["id"] for d in st.session_state.dashboards]
+        
+        # Create a dashboard selector with a helpful description
+        st.markdown("""
+        Choose a dashboard to narrow down the tables the AI can query. 
+        Each dashboard contains specific tables related to a particular business area.
+        When you select a dashboard, it will automatically load and limit your conversation to only the tables in that dashboard.
+        """)
+        
+        # Create a dashboard selector
+        selected_index = 0
+        if st.session_state.selected_dashboard_id:
+            # Find the index of the currently selected dashboard
+            if st.session_state.selected_dashboard_id in dashboard_ids:
+                selected_index = dashboard_ids.index(st.session_state.selected_dashboard_id)
+        
+        # Get the current dashboard selection for comparing changes
+        previous_dashboard_id = st.session_state.selected_dashboard_id
+        
+        selected_dashboard = st.selectbox(
+            "Choose a dashboard to query:",
+            options=dashboard_options,
+            index=selected_index,
+            key="dashboard_selector"
+        )
+        
+        # Get selected dashboard id
+        new_dashboard_id = None
+        if selected_dashboard != "All Tables":
+            selected_index = dashboard_options.index(selected_dashboard)
+            new_dashboard_id = dashboard_ids[selected_index]
+        
+        # If dashboard selection changed, update automatically
+        if new_dashboard_id != previous_dashboard_id:
+            # Create a placeholder for loading message
+            load_placeholder = st.empty()
+            
+            dashboard_name = selected_dashboard if selected_dashboard != "All Tables" else "All Tables"
+            load_placeholder.info(f"Loading {'tables for '+dashboard_name if dashboard_name != 'All Tables' else 'all tables'}...")
+            
+            # Update session state with new dashboard ID
+            st.session_state.selected_dashboard_id = new_dashboard_id
+            
+            # Reset converter with new dashboard_id to force reloading data
+            if st.session_state.converter is not None:
+                st.session_state.converter = None
+                st.session_state.query_service = None
+                
+                # Display a spinner while reloading
+                with st.spinner():
+                    # Force a rerun to reload data with the new dashboard
+                    st.rerun()
+    else:
+        st.warning("No dashboards available. The system will use all tables.")
+        
+    # Add user info and logout in sidebar
+    with st.sidebar:
+        st.markdown("### User")
+        if "user" in st.session_state and st.session_state["user"]:
+            user_data = st.session_state["user"]
+            
+            # Display user info
+            st.markdown(f"**User:** {user_data.get('sub', 'Unknown')}")
+            
+            # Display debug info if auth is disabled
+            if DISABLE_AUTH:
+                st.warning("⚠️ Authentication is disabled")
+            
+            # Display scopes/permissions if available
+            if "scopes" in user_data and user_data["scopes"]:
+                st.markdown("**Permissions:**")
+                for scope in user_data["scopes"]:
+                    st.markdown(f"- {scope}")
+            
+            # Display token expiration if available
+            if "exp" in user_data:
+                exp_time = datetime.fromtimestamp(user_data["exp"])
+                now = datetime.now()
+                if exp_time > now:
+                    time_left = exp_time - now
+                    minutes_left = time_left.total_seconds() / 60
+                    st.markdown(f"**Session expires in:** {int(minutes_left)} minutes")
+            
+            # Logout button (don't show if auth is disabled)
+            if not DISABLE_AUTH and st.button("Logout"):
+                # Clear token and user data from session state
+                if "token" in st.session_state:
+                    del st.session_state["token"]
+                if "user" in st.session_state:
+                    del st.session_state["user"]
+                st.success("Logged out successfully!")
+                # Give time for success message to display before refreshing
+                time.sleep(1)  
+                st.rerun()
+                
+        # Dashboard information (just show current selection)
+        if st.session_state.selected_dashboard_id:
+            st.markdown("### Current Dashboard")
+            dashboard_name = "Unknown"
+            for d in st.session_state.dashboards:
+                if d["id"] == st.session_state.selected_dashboard_id:
+                    dashboard_name = d["name"]
+                    break
+            st.markdown(f"**Selected:** {dashboard_name}")
+            
+            # Add button to clear dashboard cache
+            if st.button("Clear Dashboard Cache", key="clear_dashboard_cache"):
+                from text2sql.dashboard_utils import clear_dashboard_cache
+                clear_dashboard_cache(st.session_state.selected_dashboard_id)
+                st.success(f"Cache cleared for dashboard: {dashboard_name}")
+                
+                # Reset the converter to force reloading from the database
+                if st.session_state.converter is not None:
+                    st.session_state.converter = None
+                    st.session_state.query_service = None
+                st.rerun()
+                
+        elif st.session_state.dashboards:
+            st.markdown("### Current Dashboard")
+            st.markdown("**Selected:** All Tables")
+            
+            # Add button to clear all dashboard caches
+            if st.button("Clear All Dashboards Cache", key="clear_all_cache"):
+                from text2sql.dashboard_utils import clear_dashboard_cache
+                clear_dashboard_cache()
+                st.success("All dashboard caches cleared")
+                
+                # Reset the converter to force reloading from the database
+                if st.session_state.converter is not None:
+                    st.session_state.converter = None
+                    st.session_state.query_service = None
+                st.rerun()
+
+    # Custom CSS
+    st.markdown("""
+    <style>
+        .step-box {
+            background-color: #f0f2f6;
+            border-radius: 5px;
+            padding: 10px;
+            margin: 5px 0;
+        }
+        .sql-box {
+            background-color: #1e1e1e;
+            color: #ffffff;
+            border-radius: 5px;
+            padding: 10px;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        .result-box {
+            border: 1px solid #e0e0e0;
+            border-radius: 5px;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .token-info {
+            color: #666;
+            font-size: 0.8em;
+            margin-top: 5px;
+        }
+    </style>
+    """, unsafe_allow_html=True)
+
+    # Show which dashboard is selected
+    if st.session_state.converter is not None:
+        st.markdown("---")
+        
+        if st.session_state.selected_dashboard_id:
+            dashboard_name = "Unknown"
+            for d in st.session_state.dashboards:
+                if d["id"] == st.session_state.selected_dashboard_id:
+                    dashboard_name = d["name"]
+                    break
+            st.markdown(f"### 🔍 Currently querying: {dashboard_name}")
+            table_count = len(st.session_state.converter.products) if hasattr(st.session_state.converter, 'products') else 0
+            st.markdown(f"Your conversation is limited to **{table_count} tables** from this dashboard. You can view them by expanding 'Available Tables' below.")
+        else:
+            st.markdown("### 🔍 Currently querying: All Tables")
+            table_count = len(st.session_state.converter.products) if hasattr(st.session_state.converter, 'products') else 0
+            st.markdown(f"Your conversation can include any of **{table_count} tables** from the database. You can view them by expanding 'Available Tables' below.")
+        
+        st.markdown("---")
+        
+    # Display available tables for this dashboard
+    if st.session_state.converter and hasattr(st.session_state.converter, 'products'):
+        with st.expander("Available Tables", expanded=False):
+            if len(st.session_state.converter.products) > 0:
+                # Show dashboard information if selected
+                if st.session_state.selected_dashboard_id:
+                    dashboard_name = "Unknown"
+                    for d in st.session_state.dashboards:
+                        if d["id"] == st.session_state.selected_dashboard_id:
+                            dashboard_name = d["name"]
+                            break
+                    st.markdown(f"**Tables available in dashboard:** {dashboard_name}")
+                    st.markdown("The conversation is limited to queries involving these tables only.")
+                else:
+                    st.markdown("**All available tables in the system**")
+                    st.markdown("The conversation can query any of these tables.")
+                
+                # Create a table to show available tables and their schemas
+                table_info = []
+                for product in st.session_state.converter.products:
+                    # Get column names
+                    column_count = len(product.data_schema) if product.data_schema else 0
+                    column_names = ", ".join([field.name for field in product.data_schema[:5]]) 
+                    if column_count > 5:
+                        column_names += f"... ({column_count-5} more)"
+                    
+                    table_info.append({
+                        "Table": product.table_name,
+                        "Product": product.name,
+                        "Dashboard": dashboard_name if st.session_state.selected_dashboard_id else "All Tables",
+                        "Columns": column_names,
+                        "Column Count": column_count
+                    })
+                
+                # Show as a dataframe with better styling
+                if table_info:
+                    st.dataframe(
+                        table_info,
+                        column_config={
+                            "Table": st.column_config.TextColumn("Table Name", help="The name of the table in the database"),
+                            "Product": st.column_config.TextColumn("Product", help="The product this table belongs to"),
+                            "Dashboard": st.column_config.TextColumn("Dashboard", help="The dashboard this table belongs to"),
+                            "Columns": st.column_config.TextColumn("Column Names", help="The column names in this table"),
+                            "Column Count": st.column_config.NumberColumn("# Columns", help="The number of columns in this table")
+                        },
+                        use_container_width=True
+                    )
+                    
+                    if st.session_state.selected_dashboard_id:
+                        st.info(f"Your conversation is limited to queries about these {len(table_info)} tables from the '{dashboard_name}' dashboard.")
+                    else:
+                        st.info(f"You can ask questions about any of these {len(table_info)} tables. The AI will translate your questions into SQL queries.")
+            else:
+                if st.session_state.selected_dashboard_id:
+                    dashboard_name = "Unknown"
+                    for d in st.session_state.dashboards:
+                        if d["id"] == st.session_state.selected_dashboard_id:
+                            dashboard_name = d["name"]
+                            break
+                    st.warning(f"No tables available for the '{dashboard_name}' dashboard. Please try selecting a different dashboard.")
+                else:
+                    st.warning("No tables available. Please check your database connection.")
+
+    # Initialize converter and query service with selected dashboard_id
+    if st.session_state.converter is None:
+        with st.spinner("Initializing connection to database..."):
+            try:
+                # Create a placeholder for loading information
+                loading_placeholder = st.empty()
+                
+                # Get dashboard name if applicable
+                dashboard_name = "All Tables"
+                if st.session_state.selected_dashboard_id:
+                    for d in st.session_state.dashboards:
+                        if d["id"] == st.session_state.selected_dashboard_id:
+                            dashboard_name = d["name"]
+                            break
+                
+                if st.session_state.selected_dashboard_id:
+                    loading_placeholder.info(f"Loading tables for dashboard: **{dashboard_name}**")
+                else:
+                    loading_placeholder.info("Loading all available tables...")
+                
+                # Now we can use await directly
+                converter = await get_text2sql_converter(st.session_state.selected_dashboard_id)
+                
+                # Process the converter result
+                if converter is not None:
+                    st.session_state.converter = converter
+                    st.session_state.query_service = QueryService(converter)
+                    
+                    # Update loading information with count of tables
+                    table_count = len(converter.products) if hasattr(converter, 'products') else 0
+                    
+                    if st.session_state.selected_dashboard_id:
+                        loading_placeholder.success(f"Successfully connected to database. Loaded **{table_count} tables** from dashboard: **{dashboard_name}**")
+                    else:
+                        loading_placeholder.success(f"Successfully connected to database. Loaded **{table_count} tables**.")
+                else:
+                    loading_placeholder.error("Failed to initialize the database connection. Please refresh the page to try again.")
+                    st.stop()
+            except Exception as e:
+                st.error(f"Error loading data: {str(e)}. Please refresh the page and try again.")
+                logger.error(f"Error initializing converter: {str(e)}", exc_info=True)
+                st.stop()
+
+    # Create two columns for the layout
+    col1, col2 = st.columns([2, 1])
+
+    with col1:
+        # Query input with form
+        with st.form(key='query_form', clear_on_submit=False):
+            query = st.text_area(
+                "Ask a question about your data:",
+                height=100,
+                key="query_input",
+                help="Press Enter to submit, Shift+Enter for new line"
+            )
+            submit = st.form_submit_button("Submit", use_container_width=True)
+            
+            if submit and query:
+                # We need to use a session state placeholder to store the result
+                # since we can't await inside a form submit callback
+                # Set a flag to process the query after form submission
+                st.session_state.process_query = True
+                st.session_state.query_to_process = query
+                # Force a rerun to process the query
+                st.rerun()
+        
+        # Display query building process if we have results
+        if 'query_result' in st.session_state and st.session_state.query_result is not None:
+            # Check if query_service exists
+            if 'query_service' in st.session_state and st.session_state.query_service is not None:
+                for step in st.session_state.query_service.get_query_history():
+                    # Set expanded=True only for results
+                    is_expanded = step['type'] == 'result'
+                    with st.expander(f"{step['type'].replace('_', ' ').title()} - {step['timestamp'].strftime('%H:%M:%S')}", expanded=is_expanded):
+                        if step['type'] == 'sql_generation':
+                            st.markdown("**Generated SQL:**")
+                            st.markdown(f"```sql\n{step['content']}\n```")
+                            st.markdown("**Explanation:**")
+                            st.markdown(step['explanation'])
+                            if 'tokens_used' in step:
+                                st.markdown(f"<div class='token-info'>Tokens used: {step['tokens_used']:,}</div>", unsafe_allow_html=True)
+                        
+                        elif step['type'] == 'result':
+                            data = step['content']
+                            # Check if data is a dataframe first
+                            if isinstance(step['content'], pd.DataFrame):
+                                st.dataframe(step['content'])
+                            # For single_value results - handle both formats for backward compatibility
+                            elif isinstance(data, dict) and 'value' in data:
+                                # If it has a result_type field, check it
+                                if 'result_type' in data:
+                                    if data['result_type'] == 'single_value':
+                                        st.markdown(f"## {data['value']}")
+                                    elif data['result_type'] == 'information':
+                                        # For informational responses, display as regular text with markdown
+                                        st.markdown(data['value'])
+                                # Otherwise just show the value
+                                else:
+                                    st.markdown(f"## {data['value']}")
+                            # For other result_type based results
+                            elif isinstance(data, dict) and 'result_type' in data:
+                                if data['result_type'] == 'multiple_rows':
+                                    if 'rows' in data and data['rows'] and len(data['rows']) > 0:
+                                        st.dataframe(data['rows'])
+                                    else:
+                                        st.info("No data returned for this query.")
+                                elif data['result_type'] == 'information':
+                                    # For informational responses, display as regular text with markdown
+                                    st.markdown(data['value'])
+                                else:
+                                    st.json(data)
+                            # Fallback - just display JSON
+                            else:
+                                st.json(data)
+                        
+                        elif step['type'] == 'error':
+                            st.error(step['content'])
+                
+                # Clear the result to avoid showing it again on subsequent reruns
+                st.session_state.query_result = None
+    
+    # Process query after form submission if needed
+    if hasattr(st.session_state, 'process_query') and st.session_state.process_query:
+        with st.spinner("Processing query..."):
+            try:
+                # Make sure query_result exists
+                if 'query_result' not in st.session_state:
+                    st.session_state.query_result = None
+                
+                # Now we can await directly
+                result = await st.session_state.query_service.process_query(st.session_state.query_to_process)
+                st.session_state.query_result = result
+                logger.info("Query processed successfully, result stored in session state")
+            except Exception as e:
+                error_message = f"Error processing query: {str(e)}"
+                st.error(error_message)
+                logger.error(f"Error during query processing: {str(e)}", exc_info=True)
+                
+                # Add error to query history for UI display
+                if hasattr(st.session_state, 'query_service') and st.session_state.query_service:
+                    # Check if QueryService has the add_error_to_history method
+                    if hasattr(st.session_state.query_service, 'add_error_to_history'):
+                        st.session_state.query_service.add_error_to_history(error_message)
+                    else:
+                        # Fallback if method doesn't exist
+                        st.session_state.query_service.query_history.append({
+                            'type': 'error',
+                            'content': error_message,
+                            'timestamp': datetime.now()
+                        })
+            finally:
+                # Clear the flag
+                st.session_state.process_query = False
+                # Force a rerun to display the results
+                st.rerun()
+
+    with col2:
+        # Display stats
+        st.markdown("### Stats")
+        
+        # Calculate token cost ($1.63 per million tokens)
+        token_cost = (st.session_state.query_service.get_total_tokens() / 1_000_000) * 1.63
+        
+        # Display token stats with cost
+        st.markdown(f"""
+        **Total Tokens Used:** {st.session_state.query_service.get_total_tokens():,}  
+        **Estimated Cost:** ${token_cost:.4f}
+        """)
+        
+        if st.button("Clear History"):
+            st.session_state.query_service.clear_history()
+            st.rerun()
+        
+        # Display query history
+        st.markdown("### Query History")
+        for step in st.session_state.query_service.get_query_history():
+            if step['type'] == 'sql_generation':
+                st.markdown(f"**Query:** {step['content']}")
+
+async def cleanup_resources_async():
+    """Async version of cleanup_resources when the app is shutting down"""
+    global token_introspector
+    
+    # Clean up text2sql converter resources if any
+    try:
+        from text2sql.text2sql import cleanup_global_converter
+        
+        # Run the cleanup function directly with await
+        await cleanup_global_converter()
+    except Exception as e:
+        logger.error(f"Error during resource cleanup: {str(e)}")
+    
+    # Clear any other global resources
+    token_introspector = None
+    
+    # Log cleanup completion
+    logger.info("Resources cleaned up successfully")
+
+async def cleanup_resources():
+    """Clean up resources when Streamlit session ends"""
+    logger.info("Cleaning up resources...")
+    
+    # Clean up converter
+    if st.session_state.converter is not None:
+        try:
+            await st.session_state.converter.cleanup()
+            logger.info("Cleaned up TextToSQL converter")
+        except Exception as e:
+            logger.error(f"Error cleaning up converter: {e}")
+    
+    st.session_state.cleanup_done = True
+    logger.info("All resources cleaned up")
+
+async def auth():
+    """
+    Check if the user is authenticated
+    
+    Returns:
+        True if authenticated, False otherwise
+    """
+    # Check if authentication is disabled
+    if DISABLE_AUTH:
+        # Set a default user for development if not already set
+        if "user" not in st.session_state:
+            st.session_state["user"] = {
+                "sub": "dev_user",
+                "scopes": ["all"],
+                "exp": int((datetime.now().timestamp() + 3600))  # 1 hour from now
+            }
+        # Set a dummy token if not set
+        if "token" not in st.session_state:
+            st.session_state["token"] = "dev_token"
+        return True
+        
+    # Check if token exists in session state from previous authentication
+    if "token" in st.session_state and st.session_state["token"]:
+        # Verify the token is still valid - now we can use await directly
+        user_data = await validate_token(st.session_state["token"])
+        
+        if user_data:
+            # Update user data in session state
+            st.session_state["user"] = user_data
+            return True
+        else:
+            # Token is invalid or expired, remove it
+            if "token" in st.session_state:
+                del st.session_state["token"]
+            if "user" in st.session_state:
+                del st.session_state["user"]
+    
+    # No valid token found, show login form
+    return await login_form()
+
+async def login_form():
     """
     Display a login form and handle authentication with the auth service
     
@@ -272,22 +872,29 @@ def login_form():
                             token = data.get("access_token")
                             
                             if token:
-                                # Validate the token
-                                loop = asyncio.new_event_loop()
-                                asyncio.set_event_loop(loop)
-                                user_data = loop.run_until_complete(validate_token(token))
-                                loop.close()
+                                # Validate the token - now we can use await directly
+                                if 'login_token' not in st.session_state:
+                                    # Store token temporarily to validate on next run
+                                    st.session_state.login_token = token
+                                    st.rerun()
+                                
+                                # This will run on the next rerun after storing the token
+                                user_data = await validate_token(st.session_state.login_token)
                                 
                                 if user_data:
                                     # Store token and user data in session state
-                                    st.session_state["token"] = token
+                                    st.session_state["token"] = st.session_state.login_token
                                     st.session_state["user"] = user_data
+                                    # Clean up temporary token
+                                    del st.session_state.login_token
                                     st.success("Login successful!")
                                     # Give time for success message to display before refreshing
                                     time.sleep(1)  
                                     st.rerun()
                                     return True
                                 else:
+                                    if 'login_token' in st.session_state:
+                                        del st.session_state.login_token
                                     st.error("Invalid token received from authentication service")
                             else:
                                 st.error("No token received from authentication service")
@@ -313,346 +920,37 @@ def login_form():
     
     return False
 
-def auth():
+async def fetch_available_dashboards():
     """
-    Check if the user is authenticated
+    Fetch available dashboards from MongoDB
     
     Returns:
-        True if authenticated, False otherwise
+        List of dashboard objects with id and name
     """
-    # Check if authentication is disabled
-    if DISABLE_AUTH:
-        # Set a default user for development if not already set
-        if "user" not in st.session_state:
-            st.session_state["user"] = {
-                "sub": "dev_user",
-                "scopes": ["all"],
-                "exp": int((datetime.now().timestamp() + 3600))  # 1 hour from now
-            }
-        # Set a dummy token if not set
-        if "token" not in st.session_state:
-            st.session_state["token"] = "dev_token"
-        return True
-        
-    # Check if token exists in session state from previous authentication
-    if "token" in st.session_state and st.session_state["token"]:
-        # Verify the token is still valid
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        user_data = loop.run_until_complete(validate_token(st.session_state["token"]))
-        loop.close()
-        
-        if user_data:
-            # Update user data in session state
-            st.session_state["user"] = user_data
-            return True
-        else:
-            # Token is invalid or expired, remove it
-            if "token" in st.session_state:
-                del st.session_state["token"]
-            if "user" in st.session_state:
-                del st.session_state["user"]
+    # Fetch all dashboards - let errors propagate to caller
+    dashboards = await engine.find(Dashboard)
     
-    # No valid token found, show login form
-    return login_form()
-
-def api_request(method: str, url: str, **kwargs) -> requests.Response:
-    """
-    Make an authenticated API request using the JWT token
+    # Convert to list of dicts with just id and name for UI display
+    dashboard_list = []
+    for dashboard in dashboards:
+        dashboard_list.append({
+            "id": str(dashboard.id),
+            "name": dashboard.name
+        })
     
-    Args:
-        method: HTTP method (get, post, put, delete)
-        url: API endpoint URL
-        **kwargs: Additional arguments to pass to the requests function
-        
-    Returns:
-        The response from the API
-    """
-    if "token" not in st.session_state or not st.session_state["token"]:
-        st.error("Not authenticated")
-        st.stop()
-    
-    # Use token from session state
-    token = st.session_state["token"]
-    
-    # Add authorization header
-    headers = kwargs.get("headers", {})
-    headers["Authorization"] = f"Bearer {token}"
-    kwargs["headers"] = headers
-    
-    try:
-        # Make the API request
-        response = getattr(requests, method.lower())(url, **kwargs)
-        
-        # Handle 401 errors (token expired or invalid)
-        if response.status_code == 401:
-            # Log the error
-            logger.error(f"Authentication failed (401): {url}")
-            
-            # Clear the token
-            if "token" in st.session_state:
-                del st.session_state["token"]
-            if "user" in st.session_state:
-                del st.session_state["user"]
-                
-            # Notify user
-            st.error("Your session has expired. Please log in again.")
-            st.rerun()
-            
-        return response
-    except Exception as e:
-        logger.error(f"API request error ({url}): {str(e)}")
-        # Re-raise the exception to be handled by the caller
-        raise
+    return dashboard_list
 
-def run_streamlit():
-    """Run the Streamlit interface"""
-    # Initialize session state
-    if 'query_service' not in st.session_state:
-        st.session_state.query_service = None
-    if 'converter' not in st.session_state:
-        st.session_state.converter = None
-    if 'query_history' not in st.session_state:
-        st.session_state.query_history = []
-    if 'setup_complete' not in st.session_state:
-        st.session_state.setup_complete = False
-
-    # Page config
-    st.set_page_config(
-        page_title="Talk to Your Data",
-        page_icon="🗣️",
-        layout="wide"
-    )
-    
-    # Setup shutdown handler to run when Streamlit exits
-    if not st.session_state.setup_complete:
-        st.session_state.setup_complete = True
-        # Register the cleanup function with Streamlit's on_session_end event
-        try:
-            # For newer Streamlit versions
-            st.experimental_singleton.clear()
-            
-            # Register cleanup function to be run on exit
-            def on_change():
-                if st.session_state.converter:
-                    logger.info("Streamlit session ending, cleaning up resources")
-                    cleanup_resources()
-            
-            # Use session state to monitor when Streamlit session ends
-            st.experimental_user.on_change(on_change)
-        except:
-            # Fallback for older Streamlit versions - use atexit
-            logger.info("Using atexit for Streamlit cleanup (older Streamlit version)")
-            # Already registered in global scope
-            pass
-    
-    # Check authentication first
-    if not auth():
-        # If not authenticated, login_form has already been displayed by auth()
-        return
-    
-    # Add user info and logout in sidebar
-    with st.sidebar:
-        st.markdown("### User")
-        if "user" in st.session_state and st.session_state["user"]:
-            user_data = st.session_state["user"]
-            
-            # Display user info
-            st.markdown(f"**User:** {user_data.get('sub', 'Unknown')}")
-            
-            # Display debug info if auth is disabled
-            if DISABLE_AUTH:
-                st.warning("⚠️ Authentication is disabled")
-            
-            # Display scopes/permissions if available
-            if "scopes" in user_data and user_data["scopes"]:
-                st.markdown("**Permissions:**")
-                for scope in user_data["scopes"]:
-                    st.markdown(f"- {scope}")
-            
-            # Display token expiration if available
-            if "exp" in user_data:
-                exp_time = datetime.fromtimestamp(user_data["exp"])
-                now = datetime.now()
-                if exp_time > now:
-                    time_left = exp_time - now
-                    minutes_left = time_left.total_seconds() / 60
-                    st.markdown(f"**Session expires in:** {int(minutes_left)} minutes")
-            
-            # Logout button (don't show if auth is disabled)
-            if not DISABLE_AUTH and st.button("Logout"):
-                # Clear token and user data from session state
-                if "token" in st.session_state:
-                    del st.session_state["token"]
-                if "user" in st.session_state:
-                    del st.session_state["user"]
-                st.success("Logged out successfully!")
-                st.rerun()
-
-    # Custom CSS
-    st.markdown("""
-    <style>
-        .step-box {
-            background-color: #f0f2f6;
-            border-radius: 5px;
-            padding: 10px;
-            margin: 5px 0;
-        }
-        .sql-box {
-            background-color: #1e1e1e;
-            color: #ffffff;
-            border-radius: 5px;
-            padding: 10px;
-            font-family: 'Courier New', Courier, monospace;
-        }
-        .result-box {
-            border: 1px solid #e0e0e0;
-            border-radius: 5px;
-            padding: 10px;
-            margin: 10px 0;
-        }
-        .token-info {
-            color: #666;
-            font-size: 0.8em;
-            margin-top: 5px;
-        }
-    </style>
-    """, unsafe_allow_html=True)
-
-    # Title and description
-    st.title("🗣️ Talk to Your Data")
-    st.markdown("""
-    This app allows you to query your data using natural language. Simply type your question,
-    and the AI will convert it into SQL and fetch the results for you.
-    """)
-
-    # Initialize converter and query service
-    if st.session_state.converter is None:
-        st.info("Initializing connection to database...")
-        try:
-            loop = asyncio.new_event_loop()
-            converter = loop.run_until_complete(get_text2sql_converter())
-            loop.close()
-            
-            if converter is not None:
-                st.session_state.converter = converter
-                st.session_state.query_service = QueryService(converter)
-                st.success("Successfully connected to the database!")
-            else:
-                st.error("Failed to initialize the database connection. Please refresh the page to try again.")
-                st.stop()
-        except Exception as e:
-            st.error(f"An error occurred during initialization: {str(e)}")
-            st.stop()
-
-    # Create two columns for the layout
-    col1, col2 = st.columns([2, 1])
-
-    with col1:
-        # Query input with form
-        with st.form(key='query_form', clear_on_submit=False):
-            query = st.text_area(
-                "Ask a question about your data:",
-                height=100,
-                key="query_input",
-                help="Press Enter to submit, Shift+Enter for new line"
-            )
-            submit = st.form_submit_button("Submit", use_container_width=True)
-            
-            if submit and query:
-                try:
-                    # Run the async function using asyncio
-                    loop = asyncio.new_event_loop()
-                    asyncio.set_event_loop(loop)
-                    result = loop.run_until_complete(st.session_state.query_service.process_query(query))
-                    loop.close()
-                    
-                    # Display query building process
-                    for step in st.session_state.query_service.get_query_history():
-                        # Set expanded=True only for results
-                        is_expanded = step['type'] == 'result'
-                        with st.expander(f"{step['type'].replace('_', ' ').title()} - {step['timestamp'].strftime('%H:%M:%S')}", expanded=is_expanded):
-                            if step['type'] == 'sql_generation':
-                                st.markdown("**Generated SQL:**")
-                                st.markdown(f"```sql\n{step['content']}\n```")
-                                st.markdown("**Explanation:**")
-                                st.markdown(step['explanation'])
-                                if 'tokens_used' in step:
-                                    st.markdown(f"<div class='token-info'>Tokens used: {step['tokens_used']:,}</div>", unsafe_allow_html=True)
-                            
-                            elif step['type'] == 'result':
-                                data = step['content']
-                                # Check if data is a dataframe first
-                                if isinstance(step['content'], pd.DataFrame):
-                                    st.dataframe(step['content'])
-                                # For single_value results - handle both formats for backward compatibility
-                                elif isinstance(data, dict) and 'value' in data:
-                                    # If it has a result_type field, check it
-                                    if 'result_type' in data:
-                                        if data['result_type'] == 'single_value':
-                                            st.markdown(f"## {data['value']}")
-                                        elif data['result_type'] == 'information':
-                                            # For informational responses, display as regular text with markdown
-                                            st.markdown(data['value'])
-                                    # Otherwise just show the value
-                                    else:
-                                        st.markdown(f"## {data['value']}")
-                                # For other result_type based results
-                                elif isinstance(data, dict) and 'result_type' in data:
-                                    if data['result_type'] == 'multiple_rows':
-                                        if 'rows' in data and data['rows'] and len(data['rows']) > 0:
-                                            st.dataframe(data['rows'])
-                                        else:
-                                            st.info("No data returned for this query.")
-                                    elif data['result_type'] == 'information':
-                                        # For informational responses, display as regular text with markdown
-                                        st.markdown(data['value'])
-                                    else:
-                                        st.json(data)
-                                # Fallback - just display JSON
-                                else:
-                                    st.json(data)
-                            
-                            elif step['type'] == 'error':
-                                st.error(step['content'])
-                    
-                except Exception as e:
-                    st.error(f"An error occurred: {str(e)}")
-
-    with col2:
-        # Display stats
-        st.markdown("### Stats")
-        
-        # Calculate token cost ($1.63 per million tokens)
-        token_cost = (st.session_state.query_service.get_total_tokens() / 1_000_000) * 1.63
-        
-        # Display token stats with cost
-        st.markdown(f"""
-        **Total Tokens Used:** {st.session_state.query_service.get_total_tokens():,}  
-        **Estimated Cost:** ${token_cost:.4f}
-        """)
-        
-        if st.button("Clear History"):
-            st.session_state.query_service.clear_history()
-            st.rerun()
-        
-        # Display query history
-        st.markdown("### Query History")
-        for step in st.session_state.query_service.get_query_history():
-            if step['type'] == 'sql_generation':
-                st.markdown(f"**Query:** {step['content']}")
-
-def main():
+async def main():
     """Main entry point that determines which interface to use"""
     parser = argparse.ArgumentParser(description='Talk to Your Data')
     parser.add_argument('--cli', action='store_true', help='Run in CLI mode')
     args = parser.parse_args()
     
     if args.cli:
-        run_cli()
+        await CommandLineInterface()
     else:
         # Always try to run Streamlit, auth() will handle showing the login form if needed
-        run_streamlit()
+        await run_streamlit()
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

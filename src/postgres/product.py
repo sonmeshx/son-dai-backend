@@ -64,10 +64,11 @@ class Product(Model):
     state_code: int
     state_reason: str
     state_healthy: bool
-    host_mesh_id: id
+    host_mesh_id: int
     data_schema: List[SchemaField]
     table_name: Optional[str] = None
     engine: Optional[str] = None
+    metadata: Optional[dict] = None
 
 def serialize_product(product_record, schema_fields_records) -> Product:
     # Convert the records to SchemaField models with the column_type to data_type mapping
@@ -102,6 +103,7 @@ def serialize_product(product_record, schema_fields_records) -> Product:
         table_name=product_record.get('table_name'),
         engine=product_record.get('engine'),
         data_schema=schema_fields,
+        metadata={},  # Initialize metadata as empty dict
     )
 
 async def get_product_by_identifier(conn: asyncpg.Connection, identifier: str) -> Product:
@@ -136,20 +138,79 @@ async def get_product_by_identifier(conn: asyncpg.Connection, identifier: str) -
     # Use the serialize_product function to create the Product instance
     return serialize_product(product_record, schema_fields_records)
 
-async def get_all_products_by_mesh_id(conn: asyncpg.Connection, mesh_id: int) -> List[Product]:
-    # Query to fetch all products with the specified mesh_id, including table_name and engine
+async def get_all_products_by_mesh_id(conn: asyncpg.Connection, mesh_id: Optional[int] = None) -> List[Product]:
+    # Query to fetch products, with optional mesh_id filtering
+    if mesh_id is not None:
+        # When mesh_id is provided, only fetch products with that mesh_id
+        products_query = """
+        SELECT p.id, p.identifier, p.account_id, p.urn, p.label, p.description, p.product_type, 
+               p.entity_info_id, p.compute_id, p.sanitized_name, p.name, p.is_system, 
+               p.state__code, p.state__reason, p.state__healthy, p.host_mesh_id,
+               pt.full_table_name as table_name, pt.engine
+        FROM public.product p
+        LEFT JOIN public.product_table pt ON p.id = pt.product_id
+        WHERE p.host_mesh_id = $1 AND pt.full_table_name is not null;
+        """
+        products_records = await conn.fetch(products_query, mesh_id)
+    else:
+        # When mesh_id is None, fetch all products
+        products_query = """
+        SELECT p.id, p.identifier, p.account_id, p.urn, p.label, p.description, p.product_type, 
+               p.entity_info_id, p.compute_id, p.sanitized_name, p.name, p.is_system, 
+               p.state__code, p.state__reason, p.state__healthy, p.host_mesh_id,
+               pt.full_table_name as table_name, pt.engine
+        FROM public.product p
+        LEFT JOIN public.product_table pt ON p.id = pt.product_id
+        WHERE pt.full_table_name is not null;
+        """
+        products_records = await conn.fetch(products_query)
+    
+    products = []
+    for product_record in products_records:
+        # Query to fetch schema fields related to the product
+        schema_field_query = """
+        SELECT sf.name, sf.description, sf.type, sf.primary, sf.optional, sf.data_type, sf.meta, sf.classification, sf.sensitivity
+        FROM public.schema_field sf
+        INNER JOIN public.product_table pt ON sf.schema_id = pt.schema_id
+        WHERE pt.product_id = $1;
+        """
+        
+        # Execute the query to fetch related schema fields
+        schema_fields_records = await conn.fetch(schema_field_query, product_record['id'])
+        
+        # Use the serialize_product function to create the Product instance
+        product = serialize_product(product_record, schema_fields_records)
+        products.append(product)
+    
+    return products
+
+async def get_products_for_tables(conn: asyncpg.Connection, table_names: List[str]) -> List[Product]:
+    """
+    Get products for a specific list of table names
+    
+    Args:
+        conn: PostgreSQL connection
+        table_names: List of table names to fetch products for
+        
+    Returns:
+        List of Product instances with their schema fields
+    """
+    if not table_names:
+        return []
+        
+    # Query to fetch products for specific tables
     products_query = """
     SELECT p.id, p.identifier, p.account_id, p.urn, p.label, p.description, p.product_type, 
            p.entity_info_id, p.compute_id, p.sanitized_name, p.name, p.is_system, 
            p.state__code, p.state__reason, p.state__healthy, p.host_mesh_id,
            pt.full_table_name as table_name, pt.engine
-    FROM public.product p
-    LEFT JOIN public.product_table pt ON p.id = pt.product_id
-    WHERE pt.full_table_name is not null;
+    FROM product p
+    JOIN product_table pt ON p.id = pt.product_id
+    WHERE pt.table_name = ANY($1);
     """
     
-    # Execute the query to fetch products
-    products_records = await conn.fetch(products_query)
+    # Execute query with array of table names
+    products_records = await conn.fetch(products_query, table_names)
     
     products = []
     for product_record in products_records:

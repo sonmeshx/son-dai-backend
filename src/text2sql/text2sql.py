@@ -1,20 +1,16 @@
 import re
 import logging
 from typing import List, Dict, Any, Optional, Tuple
-from models.data import SchemaField, Product
-from postgres.product import get_all_products_by_mesh_id
-import asyncpg
+from models.data import Product
 from dotenv import load_dotenv
 from config import config
 from text2sql.llm_provider import LLMProvider, create_llm_provider, LLMRequestError
 from services.trino_runner import TrinoRunner
 from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
-from datetime import datetime, timedelta
+from datetime import datetime
 import time
-from logging import getLogger
-import os
-import json
 import uuid
+import asyncio
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -176,76 +172,15 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             
             # Handle multiple distinct value requests iteratively
             while True:
-                # Match patterns with various quoting styles in different DB naming conventions
-                # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
-                distinct_values_match = re.search(
-                    r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
-                    response
+                new_response, new_tokens, values_processed = await self._extract_and_process_distinct_values(
+                    response, temp_chat_history, tokens, query_building_steps
                 )
                 
-                if not distinct_values_match:
+                if not values_processed:
                     break
-                
-                # Extract parts - schema is optional, table and column are required
-                schema = distinct_values_match.group(1)
-                table_part = distinct_values_match.group(2)
-                column_name = distinct_values_match.group(3)
-                
-                # Clean any extra quotes that might be present
-                if schema:
-                    schema = schema.strip('`"\'')
-                table_part = table_part.strip('`"\'')
-                column_name = column_name.strip('`"\'')
-                
-                # Construct the full table name (with schema if provided)
-                table_name = f"{schema}.{table_part}" if schema else table_part
-                
-                logger.info(f"Distinct values needed for {table_name}.{column_name}")
-                
-                # Get distinct values
-                values, has_more = await self.get_distinct_values(table_name, column_name)
-                
-                if values:
-                    # Add to query building steps if provided
-                    if query_building_steps is not None:
-                        query_building_steps.append({
-                            'type': 'distinct_values',
-                            'table': table_name,
-                            'column': column_name,
-                            'values': values,
-                            'has_more': has_more,
-                            'timestamp': datetime.now()
-                        })
                     
-                    # Format values for prompt
-                    values_str = ', '.join(values)
-                    has_more_message = "\n\nThere are more values than shown here." if has_more else ""
-                    
-                    # Check if this is the "No data" message
-                    if len(values) == 1 and values[0].startswith("No data"):
-                        distinct_values_message = f"""I couldn't find any distinct values for {table_name}.{column_name}.
-This could be because the column doesn't exist, the table is empty, or all values are NULL."""
-                    else:
-                        distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
-{values_str}{has_more_message}
-
-Please use these values to help formulate your SQL query based on the user's request."""
-                    
-                    # Add the distinct values to chat history
-                    self.chat_history.append({"role": "assistant", "content": distinct_values_message})
-                    
-                    # Add distinct values to temporary chat history
-                    temp_chat_history.append({"role": "assistant", "content": response})
-                    temp_chat_history.append({"role": "user", "content": distinct_values_message})
-                    
-                    # Get a new response with the distinct values information
-                    response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
-                    tokens += new_tokens
-                    logger.info(f"Response with distinct values: {response[:200]}...")
-                else:
-                    # If no values found, break the loop to avoid infinite iterations
-                    logger.warning(f"No distinct values found for {table_name}.{column_name}")
-                    break
+                response = new_response
+                tokens = new_tokens
             
             # Parse the response to extract SQL and explanation
             result = self._parse_response(response)
@@ -309,6 +244,100 @@ Please use these values to help formulate your SQL query based on the user's req
                 "is_sql_response": False
             }
     
+    async def _extract_and_process_distinct_values(self, response, temp_chat_history, tokens=0, query_building_steps=None):
+        """
+        Helper method to handle distinct value extraction and processing
+        
+        Args:
+            response: The LLM response to process
+            temp_chat_history: The temporary chat history to update
+            tokens: The current token count to update
+            query_building_steps: Optional list to store query building steps for UI
+            
+        Returns:
+            Tuple containing:
+            - Updated response
+            - Updated token count
+            - Boolean indicating if values were processed
+        """
+        # Match patterns with various quoting styles in different DB naming conventions
+        # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
+        distinct_values_match = re.search(
+            r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
+            response
+        )
+        
+        if not distinct_values_match:
+            return response, tokens, False
+        
+        # Extract parts - schema is optional, table and column are required
+        schema = distinct_values_match.group(1)
+        table_part = distinct_values_match.group(2)
+        column_name = distinct_values_match.group(3)
+        
+        # Clean any extra quotes that might be present
+        if schema:
+            schema = schema.strip('`"\'')
+        table_part = table_part.strip('`"\'')
+        column_name = column_name.strip('`"\'')
+        
+        # Construct the full table name (with schema if provided)
+        table_name = f"{schema}.{table_part}" if schema else table_part
+        
+        context_info = "SQL fix" if "fix" in temp_chat_history[-1]["content"] else ""
+        logger.info(f"Distinct values needed for {context_info} {table_name}.{column_name}")
+        
+        # Get distinct values
+        values, has_more = await self.get_distinct_values(table_name, column_name)
+        
+        if not values:
+            return response, tokens, False
+            
+        # Add to query building steps if provided
+        if query_building_steps is not None:
+            query_building_steps.append({
+                'type': 'distinct_values',
+                'table': table_name,
+                'column': column_name,
+                'values': values,
+                'has_more': has_more,
+                'timestamp': datetime.now()
+            })
+        
+        # Format values for prompt
+        values_str = ', '.join(values)
+        has_more_message = "\n\nThere are more values than shown here." if has_more else ""
+        
+        # Check if this is the "No data" message
+        if len(values) == 1 and values[0].startswith("No data"):
+            distinct_values_message = f"""I couldn't find any distinct values for {table_name}.{column_name}.
+This could be because the column doesn't exist, the table is empty, or all values are NULL."""
+        else:
+            # Customize message based on context
+            if "fix" in temp_chat_history[-1]["content"]:
+                usage_instruction = "correct your SQL query based on the error message"
+            else:
+                usage_instruction = "help formulate your SQL query based on the user's request"
+                
+            distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
+{values_str}{has_more_message}
+
+Please use these values to {usage_instruction}."""
+        
+        # Add the distinct values to chat history
+        self.chat_history.append({"role": "assistant", "content": distinct_values_message})
+        
+        # Add distinct values to temporary chat history
+        temp_chat_history.append({"role": "assistant", "content": response})
+        temp_chat_history.append({"role": "user", "content": distinct_values_message})
+        
+        # Get a new response with the distinct values information
+        new_response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
+        updated_tokens = tokens + new_tokens
+        logger.info(f"Response with distinct values: {new_response[:200]}...")
+        
+        return new_response, updated_tokens, True
+
     def reset_chat(self):
         """Reset the chat history to start a new conversation"""
         # Generate a new schema ID for the new conversation
@@ -321,6 +350,63 @@ Please use these values to help formulate your SQL query based on the user's req
         """Clear the distinct values cache"""
         logger.info("Clearing distinct values cache")
         self.distinct_values_cache = {}
+
+    def _round_numeric_values(self, value, decimal_places=3):
+        """
+        Helper method to round numeric values to specified decimal places
+        
+        Args:
+            value: The value to round (if numeric)
+            decimal_places: Number of decimal places to round to
+            
+        Returns:
+            Rounded value if numeric, otherwise original value
+        """
+        if isinstance(value, (float, int)):
+            return round(float(value), decimal_places)
+        return value
+    
+    def _process_result_row(self, row, decimal_places=3):
+        """
+        Process a result row, rounding any numeric values
+        
+        Args:
+            row: Dictionary containing column names and values
+            decimal_places: Number of decimal places to round to
+            
+        Returns:
+            Processed row with numeric values rounded
+        """
+        if not row:
+            return {}
+            
+        processed_row = {}
+        for key, value in row.items():
+            processed_row[key] = self._round_numeric_values(value, decimal_places)
+        return processed_row
+
+    def _create_error_response(self, error_message: str, sql: str = "") -> Dict:
+        """
+        Create a standardized error response
+        
+        Args:
+            error_message: The error message
+            sql: Optional SQL query that caused the error
+            
+        Returns:
+            Error response dictionary
+        """
+        logger.error(f"Error in SQL operation: {error_message}")
+        
+        # Add error feedback to chat history if SQL is provided
+        if sql:
+            self._add_error_feedback(sql, error_message)
+        
+        return {
+            "result_type": "error",
+            "error": error_message,
+            "success": False
+        }
 
     async def execute_sql(self, sql: str) -> Dict:
         """Execute the generated SQL query using TrinoRunner"""
@@ -344,14 +430,14 @@ Please use these values to help formulate your SQL query based on the user's req
                     if success:
                         logger.info(f"Single value result: {result}, type={type(result)}")
                         
-                        # Round numeric results to three decimal places
+                        # Round numeric results
+                        rounded_result = self._round_numeric_values(result)
                         if isinstance(result, (float, int)):
-                            result = round(float(result), 3)
-                            logger.info(f"Rounded numeric result to 3 decimal places: {result}")
+                            logger.info(f"Rounded numeric result to 3 decimal places: {rounded_result}")
                         
                         return {
                             "result_type": "single_value",
-                            "value": result,
+                            "value": rounded_result,
                             "success": True
                         }
                     else:
@@ -371,16 +457,8 @@ Please use these values to help formulate your SQL query based on the user's req
             if success:
                 logger.info(f"Multiple rows result: {len(results)} rows returned")
                 
-                # Round numeric values in the results to three decimal places
-                processed_results = []
-                for row in results:
-                    processed_row = {}
-                    for key, value in row.items():
-                        if isinstance(value, (float, int)):
-                            processed_row[key] = round(float(value), 3)
-                        else:
-                            processed_row[key] = value
-                    processed_results.append(processed_row)
+                # Process results with numeric rounding
+                processed_results = [self._process_result_row(row) for row in results]
                 
                 return {
                     "result_type": "multiple_rows",
@@ -390,29 +468,10 @@ Please use these values to help formulate your SQL query based on the user's req
                 }
             else:
                 # If we got an error, return it
-                logger.error(f"Error executing query: {results}")
-                
-                # Add error feedback to chat history
-                self._add_error_feedback(sql, results)
-                
-                return {
-                    "result_type": "error",
-                    "error": results,
-                    "success": False
-                }
+                return self._create_error_response(results, sql)
             
         except Exception as e:
-            error_message = str(e)
-            logger.error(f"Error executing SQL query: {error_message}")
-            
-            # Add error feedback to chat history
-            self._add_error_feedback(sql, error_message)
-            
-            return {
-                "result_type": "error",
-                "error": error_message,
-                "success": False
-            }
+            return self._create_error_response(str(e), sql)
 
     def _create_error_feedback(self, sql: str, error_message: str) -> str:
         """
@@ -488,62 +547,15 @@ Please provide a corrected query that addresses this error."""
             
             # Handle distinct value requests if needed
             while True:
-                # Match patterns with various quoting styles in different DB naming conventions
-                # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
-                distinct_values_match = re.search(
-                    r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
-                    response
+                new_response, new_tokens, values_processed = await self._extract_and_process_distinct_values(
+                    response, temp_chat_history, tokens
                 )
                 
-                if not distinct_values_match:
+                if not values_processed:
                     break
-                
-                # Extract parts - schema is optional, table and column are required
-                schema = distinct_values_match.group(1)
-                table_part = distinct_values_match.group(2)
-                column_name = distinct_values_match.group(3)
-                
-                # Clean any extra quotes that might be present
-                if schema:
-                    schema = schema.strip('`"\'')
-                table_part = table_part.strip('`"\'')
-                column_name = column_name.strip('`"\'')
-                
-                # Construct the full table name (with schema if provided)
-                table_name = f"{schema}.{table_part}" if schema else table_part
-                
-                logger.info(f"Distinct values needed for SQL fix: {table_name}.{column_name}")
-                
-                # Get distinct values
-                values, has_more = await self.get_distinct_values(table_name, column_name)
-                
-                if values:
-                    # Add distinct values to temporary chat history
-                    values_str = ', '.join(values)
-                    has_more_message = "\n\nThere are more values than shown here." if has_more else ""
                     
-                    # Check if this is the "No data" message
-                    if len(values) == 1 and values[0].startswith("No data"):
-                        distinct_values_message = f"""I couldn't find any distinct values for {table_name}.{column_name}.
-This could be because the column doesn't exist, the table is empty, or all values are NULL."""
-                    else:
-                        distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
-{values_str}{has_more_message}
-
-Please use these values to correct your SQL query based on the error message."""
-                    
-                    # Add the distinct values as a user message
-                    temp_chat_history.append({"role": "assistant", "content": response})
-                    temp_chat_history.append({"role": "user", "content": distinct_values_message})
-                    
-                    # Get a new response with the distinct values information
-                    response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
-                    tokens += new_tokens
-                    logger.info(f"Response with distinct values for SQL fix: {response[:200]}...")
-                else:
-                    # If no values found, break the loop to avoid infinite iterations
-                    logger.warning(f"No distinct values found for {table_name}.{column_name} during SQL fix")
-                    break
+                response = new_response
+                tokens = new_tokens
             
             # Parse the response to extract the fixed SQL and explanation
             result = self._parse_response(response)
@@ -836,28 +848,37 @@ Please use these values to correct your SQL query based on the error message."""
             await self.trino_runner.close()
             logger.info("Closed shared TrinoRunner connection")
 
+    def update_products(self, products: List[Product]):
+        """
+        Update the products list and refresh all schema-related components
+        
+        Args:
+            products: New list of Product objects
+        """
+        logger.info(f"Updating products list from {len(self.products)} to {len(products)} products")
+        
+        # Update products
+        self.products = products
+        
+        # Regenerate schema descriptions
+        self.schema_descriptions = self._create_schema_descriptions()
+        
+        # Reset chat history since schema has changed
+        self.reset_chat()
+        
+        # Update schema ID
+        self.schema_id = str(uuid.uuid4())
+        
+        # Re-initialize chat with new schema
+        self._initialize_chat_history()
+        
+        # Clear cache
+        self.clear_cache()
+        
+        logger.info("Products updated and schema refreshed")
+
 # Global converter instance for use by the router
 _global_converter = None
-
-async def get_text2sql_converter():
-    """Get or initialize the TextToSQL converter"""
-    global _global_converter
-    
-    if _global_converter is not None:
-        return _global_converter
-    
-    # Connect to PostgreSQL
-    conn = await asyncpg.connect(config.postgres_dsn)
-    
-    try:
-        # Get products
-        products = await get_all_products_by_mesh_id(conn, 1)
-        
-        # Create and return converter
-        _global_converter = TextToSQL(products=products)
-        return _global_converter
-    finally:
-        await conn.close()
 
 async def cleanup_global_converter():
     """Clean up the global TextToSQL converter instance"""
@@ -866,9 +887,84 @@ async def cleanup_global_converter():
     if _global_converter is not None:
         logger.info("Cleaning up global TextToSQL converter")
         try:
+            # Cleanup the converter
             await _global_converter.cleanup()
             logger.info("Successfully cleaned up global TextToSQL converter")
         except Exception as e:
             logger.error(f"Error cleaning up global TextToSQL converter: {e}")
         finally:
             _global_converter = None
+
+async def _get_products_for_dashboard(dashboard_id: Optional[str] = None):
+    """
+    Get products for a dashboard or all products if no dashboard ID is provided
+    
+    Args:
+        dashboard_id: Optional ID of a dashboard to limit schema to
+        
+    Returns:
+        List of Product objects
+        
+    Raises:
+        Exception: Any errors during product retrieval will be propagated to the caller
+    """
+    # Import the get_products_by_dashboard function 
+    from text2sql.dashboard_utils import get_products_by_dashboard
+            
+    # Get products based on dashboard_id
+    products = await get_products_by_dashboard(dashboard_id)
+    
+    if dashboard_id:
+        logger.info(f"Found {len(products)} products for dashboard {dashboard_id}")
+    else:
+        logger.info(f"Found {len(products)} products in total")
+        
+    # Filter out products without a table_name
+    products = [p for p in products if p.table_name]
+    return products
+
+async def get_text2sql_converter(dashboard_id: Optional[str] = None):
+    """
+    Get or create a Text-to-SQL converter
+    
+    Initializes and returns a TextToSQL singleton instance with products.
+    When dashboard_id is provided, only gets products for tables used in that dashboard.
+    
+    Args:
+        dashboard_id: Optional ID of a dashboard to limit schema to
+    
+    Returns:
+        TextToSQL converter instance
+        
+    Raises:
+        Exception: If there's an error initializing the converter or getting products
+    """
+    global _global_converter
+    
+    # Check if we need to create a new converter
+    if not _global_converter:
+        logger.info("Initializing Text-to-SQL converter")
+        
+        # Get products
+        products = await _get_products_for_dashboard(dashboard_id)
+        
+        # Create the converter with the products
+        _global_converter = TextToSQL(products)
+        
+        # Store current dashboard_id for future reference
+        _global_converter._current_dashboard_id = dashboard_id
+    
+    # Check if dashboard_id changed and we need to update products
+    elif _global_converter._current_dashboard_id != dashboard_id:
+        logger.info(f"Dashboard ID changed from {_global_converter._current_dashboard_id} to {dashboard_id}, updating products")
+        
+        # Get products
+        products = await _get_products_for_dashboard(dashboard_id)
+        
+        # Update converter with new products
+        _global_converter.update_products(products)
+        
+        # Update current dashboard_id
+        _global_converter._current_dashboard_id = dashboard_id
+    
+    return _global_converter

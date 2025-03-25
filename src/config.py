@@ -103,16 +103,14 @@ class Config(pydantic_settings.BaseSettings):
 
     anthropic_api_key: str = pydantic.Field(default=None)
     anthropic_model_name: str = pydantic.Field(default=None)
-
+ 
     # -- CACHE --
     enable_cache_prepopulation: bool = pydantic.Field(default=False)
     cache_prepopulation_interval: int = pydantic.Field(default=1200)  # 20 minutes in seconds
 
     @classmethod
     def load(cls: "type[Config]") -> "Config":
-        env = dotenv.find_dotenv(usecwd=True)
-
-        return cls(_env_file=env)
+        return cls()
 
     @property
     def logging_config(self: t.Self) -> dict:

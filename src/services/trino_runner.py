@@ -11,12 +11,6 @@ logger = logging.getLogger(__name__)
 
 # Default timeout for Trino queries in seconds
 DEFAULT_QUERY_TIMEOUT = 30
-# Maximum number of retries for connection issues
-MAX_CONNECTION_RETRIES = 3
-
-class QueryTimeoutError(Exception):
-    """Exception raised when a query exceeds the timeout period"""
-    pass
 
 class TrinoRunner:
     def __init__(self, query_timeout: int = DEFAULT_QUERY_TIMEOUT):
@@ -280,12 +274,17 @@ class TrinoRunner:
         # Create a task to close the connection if it exists
         if self._conn:
             try:
-                loop = asyncio.get_event_loop()
-                if loop.is_running():
-                    loop.create_task(self.close())
-                    logger.info("Created task to close Trino connection during cleanup")
-                else:
-                    logger.warning("Cannot close Trino connection during cleanup - event loop not running")
+                # Try to get the current running loop
+                try:
+                    loop = asyncio.get_running_loop()
+                    if loop.is_running():
+                        loop.create_task(self.close())
+                        logger.info("Created task to close Trino connection during cleanup")
+                    else:
+                        logger.warning("Cannot close Trino connection during cleanup - event loop not running")
+                except RuntimeError:
+                    # No running event loop
+                    logger.warning("Cannot close Trino connection during cleanup - no running event loop")
             except Exception as e:
                 logger.error(f"Error creating close task during cleanup: {str(e)}")
 
