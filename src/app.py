@@ -23,7 +23,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Auth configuration
-DISABLE_AUTH = True  # Set to True to bypass authentication for development/testing
+DISABLE_AUTH = False  # Set to True to bypass authentication for development/testing
 
 # Create TokenIntrospector instance for JWT validation
 token_introspector = TokenIntrospector(config.secret_key)
