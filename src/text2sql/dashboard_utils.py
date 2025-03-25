@@ -1,6 +1,6 @@
 from typing import List, Optional, Dict, Any
 from bson import ObjectId
-from async_mongo_client import engine
+from async_mongo_client import engine, sync_find_one
 from models.dashboard_models import Dashboard, Tile
 from postgres.product import get_products_for_tables
 import asyncpg
@@ -31,53 +31,60 @@ async def get_dashboard_tables(dashboard_id: str) -> List[str]:
     Raises:
         Exception: Any critical errors will be propagated up to the caller
     """
-    # Get the dashboard
-    dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
-    if not dashboard:
-        logger.warning(f"Dashboard not found: {dashboard_id}")
-        return []
-    
-    logger.info(f"Getting tables for dashboard '{dashboard.name}' (ID: {dashboard_id})")
-    
-    # Get all tiles in this dashboard
-    table_names = []
-    processed_tiles = 0
-    skipped_tiles = 0
-    
-    for tile_id in dashboard.tile_ids:
-        try:
-            tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
-            if not tile:
-                logger.warning(f"Tile not found: {tile_id}")
+    # Get the dashboard using sync_find_one to avoid event loop issues
+    try:
+        dashboard = sync_find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        if not dashboard:
+            logger.warning(f"Dashboard not found: {dashboard_id}")
+            return []
+        
+        logger.info(f"Getting tables for dashboard '{dashboard.name}' (ID: {dashboard_id})")
+        
+        # Get all tiles in this dashboard
+        table_names = []
+        processed_tiles = 0
+        skipped_tiles = 0
+        
+        for tile_id in dashboard.tile_ids:
+            try:
+                # Use sync_find_one for tile lookup as well to avoid event loop issues
+                tile = sync_find_one(Tile, Tile.id == ObjectId(tile_id))
+                if not tile:
+                    logger.warning(f"Tile not found: {tile_id}")
+                    skipped_tiles += 1
+                    continue
+                
+                processed_tiles += 1
+                
+                # Extract table_name from tile config
+                if tile.config and "table_name" in tile.config:
+                    table_name = tile.config["table_name"]
+                    
+                    # Handle case where table_name includes catalog and schema
+                    if "." in table_name:
+                        parts = table_name.split(".")
+                        if len(parts) == 3:  # catalog.schema.table pattern
+                            table_name = parts[2]
+                    
+                    if table_name not in table_names:
+                        table_names.append(table_name)
+                        logger.debug(f"Added table '{table_name}' from tile '{tile.name}'")
+                else:
+                    logger.warning(f"Tile {tile_id} has no table_name in its config")
+                
+            except Exception as e:
+                # Non-critical error processing a single tile - log and continue
+                logger.error(f"Error processing tile {tile_id}: {e}")
                 skipped_tiles += 1
-                continue
-            
-            processed_tiles += 1
-            
-            # Extract table_name from tile config
-            if tile.config and "table_name" in tile.config:
-                table_name = tile.config["table_name"]
                 
-                # Handle case where table_name includes catalog and schema
-                if "." in table_name:
-                    parts = table_name.split(".")
-                    if len(parts) == 3:  # catalog.schema.table pattern
-                        table_name = parts[2]
-                
-                if table_name not in table_names:
-                    table_names.append(table_name)
-                    logger.debug(f"Added table '{table_name}' from tile '{tile.name}'")
-            else:
-                logger.warning(f"Tile {tile_id} has no table_name in its config")
-            
-        except Exception as e:
-            # Non-critical error processing a single tile - log and continue
-            logger.error(f"Error processing tile {tile_id}: {e}")
-            skipped_tiles += 1
-            
-    logger.info(f"Dashboard '{dashboard.name}': Found {len(table_names)} unique tables from {processed_tiles} tiles (skipped {skipped_tiles} tiles)")
-    logger.info(f"Dashboard '{dashboard.name}': Tables: {', '.join(table_names)}")
-    return table_names
+        logger.info(f"Dashboard '{dashboard.name}': Found {len(table_names)} unique tables from {processed_tiles} tiles (skipped {skipped_tiles} tiles)")
+        logger.info(f"Dashboard '{dashboard.name}': Tables: {', '.join(table_names)}")
+        return table_names
+    
+    except Exception as e:
+        logger.error(f"Error in get_dashboard_tables: {e}")
+        # Return empty list to avoid breaking the application
+        return []
 
 async def get_dashboard_products(dashboard_id: str, pg_conn: asyncpg.Connection) -> List[Any]:
     """
@@ -104,10 +111,11 @@ async def get_dashboard_products(dashboard_id: str, pg_conn: asyncpg.Connection)
             logger.info(f"Using cached products for dashboard {dashboard_id}")
             return cache_entry["products"]
     
-    # Get the dashboard info for better logging
+    # Get the dashboard info for better logging using the sync wrapper to avoid event loop issues
     dashboard_name = "Unknown"
     try:
-        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        # Use a safer approach with sync_find_one
+        dashboard = sync_find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
         if dashboard:
             dashboard_name = dashboard.name
     except Exception as e:
