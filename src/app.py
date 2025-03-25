@@ -11,12 +11,9 @@ import requests
 from config import config
 from tokens import TokenIntrospector
 import time
-import atexit
-import signal
-import threading
 from bson import ObjectId
 from models.dashboard_models import Dashboard
-from async_mongo_client import engine
+from async_mongo_client import engine, recreate_client
 
 # Configure logging
 logging.basicConfig(
@@ -927,6 +924,9 @@ async def fetch_available_dashboards():
     Returns:
         List of dashboard objects with id and name
     """
+    # Recreate the client before database operations
+    await recreate_client()
+    
     # Fetch all dashboards - let errors propagate to caller
     dashboards = await engine.find(Dashboard)
     

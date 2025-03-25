@@ -1,16 +1,12 @@
 from typing import List, Optional, Dict, Any
 from bson import ObjectId
-from async_mongo_client import engine, sync_find_one
+from async_mongo_client import engine
 from models.dashboard_models import Dashboard, Tile
 from postgres.product import get_products_for_tables
 import asyncpg
 import logging
 import time
 from config import config
-import asyncio
-import inspect
-import sys
-
 logger = logging.getLogger(__name__)
 
 # Cache for dashboard products to avoid repeated database lookups
@@ -31,9 +27,8 @@ async def get_dashboard_tables(dashboard_id: str) -> List[str]:
     Raises:
         Exception: Any critical errors will be propagated up to the caller
     """
-    # Get the dashboard using sync_find_one to avoid event loop issues
     try:
-        dashboard = sync_find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
         if not dashboard:
             logger.warning(f"Dashboard not found: {dashboard_id}")
             return []
@@ -47,8 +42,7 @@ async def get_dashboard_tables(dashboard_id: str) -> List[str]:
         
         for tile_id in dashboard.tile_ids:
             try:
-                # Use sync_find_one for tile lookup as well to avoid event loop issues
-                tile = sync_find_one(Tile, Tile.id == ObjectId(tile_id))
+                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
                 if not tile:
                     logger.warning(f"Tile not found: {tile_id}")
                     skipped_tiles += 1
@@ -114,8 +108,7 @@ async def get_dashboard_products(dashboard_id: str, pg_conn: asyncpg.Connection)
     # Get the dashboard info for better logging using the sync wrapper to avoid event loop issues
     dashboard_name = "Unknown"
     try:
-        # Use a safer approach with sync_find_one
-        dashboard = sync_find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
         if dashboard:
             dashboard_name = dashboard.name
     except Exception as e:

@@ -126,11 +126,12 @@ async def insufficient_permissions_exception_handler(request: Request, exc: Insu
     )
 
 # Include routers with JWT authentication
-app.include_router(dashboard_router, tags=["Dashboard"], dependencies=[Depends(get_current_user)])
+# app.include_router(dashboard_router, tags=["Dashboard"], dependencies=[Depends(get_current_user)])
+app.include_router(dashboard_router)
 
 # Include text2sql router without authentication for public access
-# app.include_router(text2sql_router)
-app.include_router(text2sql_router, tags=["text2sql"], dependencies=[Depends(get_current_user)])
+app.include_router(text2sql_router)
+#app.include_router(text2sql_router, tags=["text2sql"], dependencies=[Depends(get_current_user)])
 
 @app.get("/")
 async def read_root(user: dict = Depends(get_current_user)):
