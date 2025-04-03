@@ -15,6 +15,8 @@ from services.migration import MigrationService
 from async_mongo_client import engine
 from auth import get_current_user
 from tokens import AuthorizationRequiredError, InvalidAuthorizationError, ExpiredAuthorizationError, InsufficientPermissionsError
+from services.postgres_service import postgres_service
+from text2sql.text2sql import cleanup_global_converter
 
 # Configure logging
 logging.basicConfig(
@@ -27,6 +29,10 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan setup and teardown"""
     logger.info("Starting application...")
+    
+    # Initialize PostgreSQL connection pool
+    await postgres_service.init_pool()
+    logger.info("PostgreSQL connection pool initialized")
     
     # Run migrations
     migration_service = MigrationService()
@@ -44,6 +50,8 @@ async def lifespan(app: FastAPI):
     from tasks.dashboard_cache import cleanup_cache_tasks
     await cleanup_cache_tasks()
     await cleanup_dashboard_service()
+    await cleanup_global_converter()
+    await postgres_service.close()
     logger.info("Shutting down application...")
 
 app = FastAPI(

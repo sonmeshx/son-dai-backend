@@ -9,6 +9,9 @@ from services.dashboard_service import DashboardService
 from services.trino_runner import TrinoRunner
 from bson.errors import InvalidId
 from config import config
+from services.postgres_service import postgres_service
+from auth import get_current_user
+from uuid import UUID
 import logging
 
 logger = logging.getLogger(__name__)
@@ -57,11 +60,40 @@ async def cleanup_dashboard_service():
         _dashboard_service = None
         logger.info("Cleaned up dashboard service resources")
 
+async def get_user_organization_ids(user: dict) -> List[str]:
+    """Get all organization IDs for the current user"""
+    try:
+        user_id = user.get("sub")
+        if not user_id:
+            logger.warning("No user_id (sub) found in token")
+            return []
+            
+        # Try to get all organization IDs from user identifier
+        user_uuid = UUID(user_id)
+        org_ids = await postgres_service.get_all_account_ids_for_user(user_uuid)
+        if org_ids:
+            return [str(org_id) for org_id in org_ids]
+        else:
+            logger.warning(f"No organizations found for user {user_id}")
+            return []
+    except (ValueError, TypeError) as e:
+        logger.warning(f"Error retrieving organization IDs: {e}")
+        return []
+    except Exception as e:
+        logger.error(f"Unexpected error getting organization IDs: {e}")
+        return []
+
+# For backward compatibility with existing code
+async def get_user_organization_id(user: dict) -> Optional[str]:
+    """Get the primary organization ID for the current user (backward compatibility)"""
+    org_ids = await get_user_organization_ids(user)
+    return org_ids[0] if org_ids else None
+
 router = APIRouter()
 
 # Dashboard endpoints
 @router.post("/dashboards", response_model=Dashboard)
-async def create_dashboard(dashboard: Dashboard):
+async def create_dashboard(dashboard: Dashboard, user: dict = Depends(get_current_user)):
     """
     Create a new dashboard
     
@@ -69,6 +101,8 @@ async def create_dashboard(dashboard: Dashboard):
     Each reference metric type will be applied only to tiles that support it.
     Note: Target values should be set directly on tiles using the target_value field,
     rather than using dashboard-level reference metrics.
+    
+    The dashboard will be associated with the user's organization automatically.
     """
     # Validate reference metrics if present
     if dashboard.reference_metrics:
@@ -82,18 +116,51 @@ async def create_dashboard(dashboard: Dashboard):
                     detail=f"Reference metric of type 'moving_average' at index {i} must have window_size in params"
                 )
     
+    # Set creator information
+    dashboard.created_by = user.get("sub")
+    
+    # Get user's organization ID
+    if not dashboard.organization_id:
+        user_org_id = await get_user_organization_id(user)
+        if user_org_id:
+            dashboard.organization_id = user_org_id
+            logger.info(f"Setting organization_id {user_org_id} for new dashboard")
+    
     return await engine.save(dashboard)
 
 @router.get("/dashboards", response_model=List[Dashboard])
-async def list_dashboards(organization_id: Optional[str] = None):
+async def list_dashboards(organization_id: Optional[str] = None, user: dict = Depends(get_current_user)):
     """
-    List all dashboards, optionally filtered by organization_id
+    List all dashboards, filtered by organization_id
+    
+    If organization_id is provided as a query parameter, it will filter by that.
+    Otherwise, it will use all organizations of the current authenticated user.
+    Public dashboards are always included.
     """
     try:
-        if organization_id:
-            dashboards = await engine.find(Dashboard, Dashboard.organization_id == organization_id)
+        # If organization_id not provided, get all user org IDs
+        user_org_ids = []
+        if not organization_id:
+            user_org_ids = await get_user_organization_ids(user)
+            if user_org_ids:
+                logger.info(f"Using organization_ids {user_org_ids} from authenticated user")
         else:
-            dashboards = await engine.find(Dashboard)
+            # If specific org ID is provided, use only that
+            user_org_ids = [organization_id]
+        
+        # Filter dashboards based on organizations or public status
+        if user_org_ids:
+            # Create query for user's orgs OR public dashboards
+            query = (Dashboard.is_public == True)
+            for org_id in user_org_ids:
+                query = query | (Dashboard.organization_id == org_id)
+                
+            dashboards = await engine.find(Dashboard, query)
+            logger.info(f"Found {len(dashboards)} dashboards for organizations {user_org_ids} (including public)")
+        else:
+            # If no organization_ids available, only return public dashboards
+            dashboards = await engine.find(Dashboard, Dashboard.is_public == True)
+            logger.info(f"Found {len(dashboards)} public dashboards")
         
         return dashboards
     except Exception as e:
@@ -101,34 +168,56 @@ async def list_dashboards(organization_id: Optional[str] = None):
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 @router.get("/dashboards/{dashboard_id}", response_model=Dashboard)
-async def get_dashboard(dashboard_id: str):
+async def get_dashboard(dashboard_id: str, user: dict = Depends(get_current_user)):
     """
     Get a dashboard by ID
+    
+    Only returns the dashboard if it belongs to one of the user's organizations or is public
     """
     try:
         obj_id = ObjectId(dashboard_id)
     except InvalidId:
         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
     
+    # Get the dashboard
     dashboard = await engine.find_one(Dashboard, Dashboard.id == obj_id)
     if not dashboard:
         raise HTTPException(status_code=404, detail="Dashboard not found")
     
-    # Dashboard is an ODMantic model, which needs special handling
-    # FastAPI will expect a Pydantic model or dict for the response
-    return dashboard
+    # Check if user has access to this dashboard
+    if dashboard.is_public:
+        # Public dashboards are accessible to all
+        return dashboard
+        
+    # Check user's organizations
+    user_org_ids = await get_user_organization_ids(user)
+    if dashboard.organization_id in user_org_ids:
+        return dashboard
+    
+    # User does not have access to this dashboard
+    raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
 
 @router.get("/dashboards/{dashboard_id}/landscape", response_model=DashboardWithTiles)
-async def get_dashboard_landscape(dashboard_id: str):
+async def get_dashboard_landscape(dashboard_id: str, user: dict = Depends(get_current_user)):
     """
     Get a dashboard with full tile details instead of just IDs.
     This is useful for efficient rendering of the dashboard.
+    
+    Only returns the dashboard if it belongs to one of the user's organizations or is public.
     """
     try:
         # Get the dashboard
         dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
         if not dashboard:
             raise HTTPException(status_code=404, detail="Dashboard not found")
+        
+        # Check if user has access to this dashboard
+        if not dashboard.is_public:
+            # Check user's organizations
+            user_org_ids = await get_user_organization_ids(user)
+            if dashboard.organization_id not in user_org_ids:
+                # User does not have access to this dashboard
+                raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
         
         # Load all tiles
         tiles = []
@@ -205,11 +294,22 @@ async def update_dashboard(dashboard_id: str, dashboard_update: Dashboard):
     return dashboard
 
 @router.delete("/dashboards/{dashboard_id}", response_model=Dashboard)
-async def delete_dashboard(dashboard_id: str):
+async def delete_dashboard(dashboard_id: str, user: dict = Depends(get_current_user)):
+    """
+    Delete a dashboard
+    
+    Only allows deletion if the dashboard belongs to one of the user's organizations.
+    """
     try:
         dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
         if not dashboard:
             raise HTTPException(status_code=404, detail="Dashboard not found")
+        
+        # Check if user has access to delete this dashboard
+        user_org_ids = await get_user_organization_ids(user)
+        if dashboard.organization_id not in user_org_ids:
+            # User does not have permission to delete this dashboard
+            raise HTTPException(status_code=403, detail="You don't have permission to delete this dashboard")
         
         await engine.delete(dashboard)
         return dashboard
@@ -601,7 +701,8 @@ async def populate_dashboard(
     start_date: datetime,
     use_cache: bool = True,
     refresh_cache: bool = False,
-    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
+    user: dict = Depends(get_current_user)
 ):
     """
     Get populated dashboard data with values for all tiles
@@ -612,12 +713,22 @@ async def populate_dashboard(
         start_date: Date to get data for
         use_cache: Whether to use the cache
         refresh_cache: Whether to force a refresh of the cache
+        
+    Only returns data for dashboards that belong to one of the user's organizations or are public.
     """
     try:
         # Get the dashboard
         dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
         if not dashboard:
             raise HTTPException(status_code=404, detail="Dashboard not found")
+        
+        # Check if user has access to this dashboard
+        if not dashboard.is_public:
+            # Check user's organizations
+            user_org_ids = await get_user_organization_ids(user)
+            if dashboard.organization_id not in user_org_ids:
+                # User does not have access to this dashboard
+                raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
         
         # Create populated dashboard (copy attributes from the original)
         populated = PopulatedDashboard(
