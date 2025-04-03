@@ -979,7 +979,9 @@ async def populate_dashboard(
                     unit=unit,
                     data=tile_data,
                     supported_reference_metrics=tile.supported_reference_metrics,
-                    target_value=tile.target_value
+                    target_value=tile.target_value,
+                    change_direction=tile.change_direction,
+                    metadata=tile.metadata
                 )
                 tiles.append(populated_tile)
                 

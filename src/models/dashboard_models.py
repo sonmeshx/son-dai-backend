@@ -165,6 +165,7 @@ class PopulatedDashboardTile(BaseModel):
     supported_reference_metrics: List[ReferenceMetricType] = []  # Types of reference metrics this tile supports
     target_value: Optional[float] = None  # Direct target value for this tile
     change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
+    metadata: Dict[str, Any] = Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
     
     model_config = {
         "populate_by_name": True,
