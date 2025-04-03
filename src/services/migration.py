@@ -4,11 +4,12 @@ Migration service for handling database schema changes
 from datetime import datetime, timedelta, UTC
 from typing import List, Optional, Dict, Any
 from odmantic import AIOEngine, query
-from pymongo import ASCENDING, IndexModel
+from pymongo import ASCENDING, DESCENDING, IndexModel
 from odmantic import Model
 
 from async_mongo_client import engine
 from models.dashboard_models import Dashboard, Tile
+from models.user_conversations import Conversation, Message, UserFeedback, UserActivityStat
 import logging
 
 logger = logging.getLogger(__name__)
@@ -110,3 +111,65 @@ class MigrationService:
             }
             for m in self.migrations
         ] 
+
+async def create_conversations_indexes():
+    """Create indexes for conversation-related collections"""
+    try:
+        # Get MongoDB collections
+        conversations_collection = engine.get_collection(Conversation)
+        messages_collection = engine.get_collection(Message)
+        feedback_collection = engine.get_collection(UserFeedback)
+        stats_collection = engine.get_collection(UserActivityStat)
+        
+        # Create indexes for Conversations
+        await conversations_collection.create_index([("user_id", ASCENDING), ("is_active", ASCENDING)])
+        await conversations_collection.create_index([("updated_at", DESCENDING)])
+        
+        # Create indexes for Messages
+        await messages_collection.create_index([("conversation_id", ASCENDING), ("timestamp", ASCENDING)])
+        await messages_collection.create_index([("user_id", ASCENDING)])
+        
+        # Create indexes for UserFeedback
+        await feedback_collection.create_index([("message_id", ASCENDING)])
+        await feedback_collection.create_index([("user_id", ASCENDING)])
+        await feedback_collection.create_index([("conversation_id", ASCENDING)])
+        
+        # Create indexes for UserActivityStat
+        await stats_collection.create_index([("user_id", ASCENDING), ("date", ASCENDING)], unique=True)
+        
+        logger.info("Created indexes for conversation-related collections")
+        
+        # Record migration
+        migration = MigrationRecord(
+            version="conversation-indexes-1.0",
+            description="Created indexes for conversation-related collections",
+            applied_at=datetime.now(UTC)
+        )
+        await engine.save(migration)
+        
+        return True
+    except Exception as e:
+        logger.error(f"Error creating conversation indexes: {e}")
+        return False
+
+async def run_migrations():
+    """Run all pending migrations"""
+    try:
+        # Check for existing migrations to avoid running them again
+        migrations = await engine.find(MigrationRecord)
+        applied_versions = {m.version for m in migrations}
+        
+        # Run migrations if they haven't been applied yet
+        
+        # Conversations indexes
+        if "conversation-indexes-1.0" not in applied_versions:
+            logger.info("Running migration: conversation-indexes-1.0")
+            await create_conversations_indexes()
+            
+        # Add future migrations here
+        
+        logger.info("All migrations completed successfully")
+        return True
+    except Exception as e:
+        logger.error(f"Error running migrations: {e}")
+        return False 

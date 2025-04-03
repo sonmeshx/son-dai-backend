@@ -11,10 +11,11 @@ from fastapi.responses import RedirectResponse, JSONResponse
 import logging
 from tasks.dashboard_cache import start_cache_tasks
 from fastapi.middleware.cors import CORSMiddleware
-from services.migration import MigrationService
+from services.migration import MigrationService, run_migrations
 from async_mongo_client import engine
 from auth import get_current_user
 from tokens import AuthorizationRequiredError, InvalidAuthorizationError, ExpiredAuthorizationError, InsufficientPermissionsError
+from text2sql.text2sql import cleanup_global_converter
 
 # Configure logging
 logging.basicConfig(
@@ -31,7 +32,11 @@ async def lifespan(app: FastAPI):
     # Run migrations
     migration_service = MigrationService()
     await migration_service.run_migrations()
-    logger.info("Migrations completed")
+    logger.info("Dashboard migrations completed")
+    
+    # Run conversation migrations
+    await run_migrations()
+    logger.info("Conversation migrations completed")
     
     # Start cache tasks
     await start_cache_tasks()
@@ -44,6 +49,7 @@ async def lifespan(app: FastAPI):
     from tasks.dashboard_cache import cleanup_cache_tasks
     await cleanup_cache_tasks()
     await cleanup_dashboard_service()
+    await cleanup_global_converter()
     logger.info("Shutting down application...")
 
 app = FastAPI(

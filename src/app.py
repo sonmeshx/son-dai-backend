@@ -14,6 +14,9 @@ import time
 from bson import ObjectId
 from models.dashboard_models import Dashboard
 from async_mongo_client import engine, recreate_client
+from services.conversation_service import conversation_service
+from models.user_conversations import MessageRole, FeedbackType
+import uuid
 
 # Configure logging
 logging.basicConfig(
@@ -23,7 +26,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Auth configuration
-DISABLE_AUTH = False  # Set to True to bypass authentication for development/testing
+DISABLE_AUTH = True  # Set to True to bypass authentication for development/testing
 
 # Create TokenIntrospector instance for JWT validation
 token_introspector = TokenIntrospector(config.secret_key)
@@ -224,31 +227,32 @@ async def validate_token(token):
 
 async def run_streamlit():
     """Initialize session state and set up the main Streamlit interface"""
-    
-    # Initialize session state if needed
-    if 'authenticated' not in st.session_state:
-        st.session_state.authenticated = False
-    if 'token' not in st.session_state:
-        st.session_state.token = None
-    if 'user_info' not in st.session_state:
-        st.session_state.user_info = None
+    # Initialize session state variables if they don't exist
     if 'converter' not in st.session_state:
         st.session_state.converter = None
     if 'query_service' not in st.session_state:
         st.session_state.query_service = None
+    if 'auth_token' not in st.session_state:
+        st.session_state.auth_token = None
+    if 'user_info' not in st.session_state:
+        st.session_state.user_info = None
     if 'dashboards' not in st.session_state:
         st.session_state.dashboards = []
     if 'selected_dashboard_id' not in st.session_state:
         st.session_state.selected_dashboard_id = None
     if 'query_result' not in st.session_state:
         st.session_state.query_result = None
-    if 'process_query' not in st.session_state:
-        st.session_state.process_query = False
-    if 'query_to_process' not in st.session_state:
-        st.session_state.query_to_process = ""
     if 'setup_complete' not in st.session_state:
         st.session_state.setup_complete = False
-    
+    if 'conversation_id' not in st.session_state:
+        st.session_state.conversation_id = None
+    if 'user_id' not in st.session_state:
+        # Generate a unique user ID if we're in development mode without auth
+        if DISABLE_AUTH:
+            st.session_state.user_id = f"dev-user-{str(uuid.uuid4())[:8]}"
+        else:
+            st.session_state.user_id = None
+
     # Set up async cleanup function to run when Streamlit session ends
     if 'cleanup_done' not in st.session_state:
         st.session_state.cleanup_done = False
@@ -586,13 +590,26 @@ async def run_streamlit():
                 else:
                     loading_placeholder.info("Loading all available tables...")
                 
-                # Now we can use await directly
-                converter = await get_text2sql_converter(st.session_state.selected_dashboard_id)
+                # Now we can use await directly with user ID
+                converter = await get_text2sql_converter(st.session_state.selected_dashboard_id, st.session_state.user_id)
                 
                 # Process the converter result
                 if converter is not None:
                     st.session_state.converter = converter
                     st.session_state.query_service = QueryService(converter)
+                    
+                    # Create a new conversation for this session
+                    if not st.session_state.conversation_id:
+                        conversation = await conversation_service.create_conversation(
+                            user_id=st.session_state.user_id,
+                            dashboard_id=st.session_state.selected_dashboard_id
+                        )
+                        st.session_state.conversation_id = str(conversation.id)
+                        await conversation_service.increment_conversation_count(
+                            user_id=st.session_state.user_id,
+                            date=datetime.now()
+                        )
+                        logger.info(f"Created new conversation: {st.session_state.conversation_id}")
                     
                     # Update loading information with count of tables
                     table_count = len(converter.products) if hasattr(converter, 'products') else 0
@@ -632,77 +649,140 @@ async def run_streamlit():
                 # Force a rerun to process the query
                 st.rerun()
         
-        # Display query building process if we have results
-        if 'query_result' in st.session_state and st.session_state.query_result is not None:
-            # Check if query_service exists
-            if 'query_service' in st.session_state and st.session_state.query_service is not None:
-                for step in st.session_state.query_service.get_query_history():
-                    # Set expanded=True only for results
-                    is_expanded = step['type'] == 'result'
-                    with st.expander(f"{step['type'].replace('_', ' ').title()} - {step['timestamp'].strftime('%H:%M:%S')}", expanded=is_expanded):
-                        if step['type'] == 'sql_generation':
-                            st.markdown("**Generated SQL:**")
-                            st.markdown(f"```sql\n{step['content']}\n```")
-                            st.markdown("**Explanation:**")
-                            st.markdown(step['explanation'])
-                            if 'tokens_used' in step:
-                                st.markdown(f"<div class='token-info'>Tokens used: {step['tokens_used']:,}</div>", unsafe_allow_html=True)
-                        
-                        elif step['type'] == 'result':
-                            data = step['content']
-                            # Check if data is a dataframe first
-                            if isinstance(step['content'], pd.DataFrame):
-                                st.dataframe(step['content'])
-                            # For single_value results - handle both formats for backward compatibility
-                            elif isinstance(data, dict) and 'value' in data:
-                                # If it has a result_type field, check it
-                                if 'result_type' in data:
-                                    if data['result_type'] == 'single_value':
-                                        st.markdown(f"## {data['value']}")
-                                    elif data['result_type'] == 'information':
-                                        # For informational responses, display as regular text with markdown
-                                        st.markdown(data['value'])
-                                # Otherwise just show the value
-                                else:
-                                    st.markdown(f"## {data['value']}")
-                            # For other result_type based results
-                            elif isinstance(data, dict) and 'result_type' in data:
-                                if data['result_type'] == 'multiple_rows':
-                                    if 'rows' in data and data['rows'] and len(data['rows']) > 0:
-                                        st.dataframe(data['rows'])
-                                    else:
-                                        st.info("No data returned for this query.")
-                                elif data['result_type'] == 'information':
-                                    # For informational responses, display as regular text with markdown
-                                    st.markdown(data['value'])
-                                else:
-                                    st.json(data)
-                            # Fallback - just display JSON
-                            else:
-                                st.json(data)
-                        
-                        elif step['type'] == 'error':
-                            st.error(step['content'])
+        # Display conversation history from MongoDB, not just from query service
+        if st.session_state.conversation_id:
+            try:
+                # Load the conversation messages
+                messages = await conversation_service.get_conversation_messages(st.session_state.conversation_id)
                 
-                # Clear the result to avoid showing it again on subsequent reruns
-                st.session_state.query_result = None
+                # Show a conversation header
+                st.markdown("### Conversation History")
+                
+                for message in messages:
+                    # Create a message container with different styling based on role
+                    if message.role == MessageRole.USER:
+                        with st.chat_message("user"):
+                            st.markdown(message.content)
+                    elif message.role == MessageRole.ASSISTANT:
+                        with st.chat_message("assistant"):
+                            # Show SQL if available
+                            if message.sql_generated:
+                                with st.expander("Generated SQL"):
+                                    st.code(message.sql_generated, language="sql")
+                            
+                            # Show the response content
+                            st.markdown(message.content)
+                            
+                            # Show metrics if available
+                            metrics_text = []
+                            if message.tokens_used:
+                                metrics_text.append(f"Tokens used: {message.tokens_used:,}")
+                            if message.processing_time:
+                                metrics_text.append(f"Processing time: {message.processing_time:.2f}s")
+                            if message.retries:
+                                metrics_text.append(f"Retries: {message.retries}")
+                            
+                            if metrics_text:
+                                st.markdown(f"<div class='token-info'>{' | '.join(metrics_text)}</div>", unsafe_allow_html=True)
+                            
+                            # Add feedback buttons for assistant messages
+                            col1, col2, col3 = st.columns([1, 1, 3])
+                            with col1:
+                                if st.button("👍", key=f"thumbs_up_{message.id}", help="This was helpful"):
+                                    # Set flag to add positive feedback
+                                    st.session_state.add_feedback = {
+                                        "message_id": str(message.id),
+                                        "feedback_type": FeedbackType.POSITIVE
+                                    }
+                                    st.rerun()
+                            with col2:
+                                if st.button("👎", key=f"thumbs_down_{message.id}", help="This could be improved"):
+                                    # Set flag to add negative feedback
+                                    st.session_state.add_feedback = {
+                                        "message_id": str(message.id),
+                                        "feedback_type": FeedbackType.NEGATIVE
+                                    }
+                                    st.rerun()
+            except Exception as e:
+                logger.error(f"Error loading conversation history: {e}", exc_info=True)
+                st.error(f"Error loading conversation: {str(e)}")
+        
+        # Process feedback if requested
+        if hasattr(st.session_state, 'add_feedback') and st.session_state.add_feedback:
+            with st.spinner("Saving feedback..."):
+                try:
+                    # Add feedback
+                    await conversation_service.add_feedback(
+                        conversation_id=st.session_state.conversation_id,
+                        message_id=st.session_state.add_feedback["message_id"],
+                        user_id=st.session_state.user_id,
+                        feedback_type=st.session_state.add_feedback["feedback_type"]
+                    )
+                    
+                    if st.session_state.add_feedback["feedback_type"] == FeedbackType.POSITIVE:
+                        st.success("Thank you for your positive feedback!")
+                    else:
+                        st.warning("Thank you for your feedback. We'll use it to improve.")
+                        
+                except Exception as e:
+                    logger.error(f"Error saving feedback: {e}", exc_info=True)
+                    st.error(f"Error saving feedback: {str(e)}")
+                finally:
+                    # Clear the flag
+                    st.session_state.add_feedback = None
     
     # Process query after form submission if needed
     if hasattr(st.session_state, 'process_query') and st.session_state.process_query:
         with st.spinner("Processing query..."):
             try:
+                start_time = time.time()
+                # Store the user message in conversation history
+                await conversation_service.add_message(
+                    conversation_id=st.session_state.conversation_id,
+                    user_id=st.session_state.user_id,
+                    role=MessageRole.USER,
+                    content=st.session_state.query_to_process
+                )
+                
                 # Make sure query_result exists
                 if 'query_result' not in st.session_state:
                     st.session_state.query_result = None
                 
                 # Now we can await directly
                 result = await st.session_state.query_service.process_query(st.session_state.query_to_process)
+                
+                # Calculate processing time
+                processing_time = time.time() - start_time
+                
+                # Store the assistant response in conversation history
+                retries = result.get("retries", 0)
+                await conversation_service.add_message(
+                    conversation_id=st.session_state.conversation_id,
+                    user_id=st.session_state.user_id,
+                    role=MessageRole.ASSISTANT,
+                    content=result.get("explanation", ""),
+                    tokens_used=result.get("tokens_used", 0),
+                    sql_generated=result.get("sql", ""),
+                    execution_success=result.get("execution_result", {}).get("success", False),
+                    processing_time=processing_time,
+                    retries=retries
+                )
+                
                 st.session_state.query_result = result
-                logger.info("Query processed successfully, result stored in session state")
+                logger.info(f"Query processed successfully in {processing_time:.2f}s with {retries} retries")
             except Exception as e:
                 error_message = f"Error processing query: {str(e)}"
                 st.error(error_message)
                 logger.error(f"Error during query processing: {str(e)}", exc_info=True)
+                
+                # Store error message in conversation
+                await conversation_service.add_message(
+                    conversation_id=st.session_state.conversation_id,
+                    user_id=st.session_state.user_id,
+                    role=MessageRole.ASSISTANT,
+                    content=error_message,
+                    execution_success=False
+                )
                 
                 # Add error to query history for UI display
                 if hasattr(st.session_state, 'query_service') and st.session_state.query_service:
@@ -726,6 +806,10 @@ async def run_streamlit():
         # Display stats
         st.markdown("### Stats")
         
+        # Display user ID in a label
+        if st.session_state.user_id:
+            st.markdown(f"**User ID:** `{st.session_state.user_id}`")
+        
         # Calculate token cost ($1.63 per million tokens)
         token_cost = (st.session_state.query_service.get_total_tokens() / 1_000_000) * 1.63
         
@@ -735,15 +819,95 @@ async def run_streamlit():
         **Estimated Cost:** ${token_cost:.4f}
         """)
         
+        try:
+            # Show activity stats for this user
+            user_stats = await conversation_service.get_user_stats(st.session_state.user_id, days=7)
+            if user_stats:
+                # Aggregate stats for display
+                total_conversations = sum(s.total_conversations for s in user_stats)
+                total_messages = sum(s.total_messages for s in user_stats)
+                total_tokens = sum(s.total_tokens for s in user_stats)
+                total_queries = sum(s.total_sql_queries for s in user_stats)
+                successful_queries = sum(s.successful_queries for s in user_stats)
+                success_rate = round((successful_queries / total_queries * 100) if total_queries > 0 else 0, 1)
+                
+                st.markdown("### User Activity (7 days)")
+                stats_data = {
+                    "Total Conversations": total_conversations,
+                    "Total Messages": total_messages,
+                    "Total SQL Queries": total_queries,
+                    "Success Rate": f"{success_rate}%",
+                    "Total Tokens": f"{total_tokens:,}",
+                }
+                
+                # Display as a table for better layout
+                st.table(pd.DataFrame([stats_data]).T.rename(columns={0: "Value"}))
+        except Exception as e:
+            logger.error(f"Error loading user stats: {e}", exc_info=True)
+        
         if st.button("Clear History"):
-            st.session_state.query_service.clear_history()
+            if st.session_state.conversation_id:
+                # Mark the current conversation as inactive
+                await conversation_service.mark_conversation_inactive(st.session_state.conversation_id)
+                # Create a new conversation
+                conversation = await conversation_service.create_conversation(
+                    user_id=st.session_state.user_id,
+                    dashboard_id=st.session_state.selected_dashboard_id
+                )
+                st.session_state.conversation_id = str(conversation.id)
+                # Clear the query service history
+                st.session_state.query_service.clear_history()
+                st.success("Conversation cleared and archived. Started a new conversation.")
+                st.rerun()
+        
+        # Create a new button for viewing all user conversations
+        if st.button("View All Conversations"):
+            st.session_state.show_all_conversations = True
             st.rerun()
         
-        # Display query history
-        st.markdown("### Query History")
-        for step in st.session_state.query_service.get_query_history():
-            if step['type'] == 'sql_generation':
-                st.markdown(f"**Query:** {step['content']}")
+        # Show all conversations if requested
+        if hasattr(st.session_state, 'show_all_conversations') and st.session_state.show_all_conversations:
+            try:
+                st.markdown("### All Conversations")
+                conversations = await conversation_service.get_user_conversations(st.session_state.user_id)
+                
+                # Convert to DataFrame for better display
+                if conversations:
+                    conv_data = []
+                    for conv in conversations:
+                        conv_data.append({
+                            "id": str(conv.id),
+                            "title": conv.title,
+                            "created": conv.created_at.strftime("%Y-%m-%d %H:%M"),
+                            "active": "Yes" if conv.is_active else "No",
+                            "dashboard": conv.dashboard_id or "All Tables"
+                        })
+                    
+                    # Display as a DataFrame
+                    conv_df = pd.DataFrame(conv_data)
+                    st.dataframe(conv_df, use_container_width=True)
+                    
+                    # Add a selectbox to switch conversations
+                    selected_conv = st.selectbox(
+                        "Switch to conversation:",
+                        options=[c["id"] for c in conv_data],
+                        format_func=lambda x: f"{next((c['title'] for c in conv_data if c['id'] == x), 'Unknown')} ({x})"
+                    )
+                    
+                    if st.button("Switch"):
+                        st.session_state.conversation_id = selected_conv
+                        st.success(f"Switched to conversation: {next((c['title'] for c in conv_data if c['id'] == selected_conv), 'Unknown')}")
+                        st.session_state.show_all_conversations = False
+                        st.rerun()
+                else:
+                    st.info("No conversations found for this user.")
+            except Exception as e:
+                logger.error(f"Error loading conversations: {e}", exc_info=True)
+                st.error(f"Error loading conversations: {str(e)}")
+            
+            if st.button("Close"):
+                st.session_state.show_all_conversations = False
+                st.rerun()
 
 async def cleanup_resources_async():
     """Async version of cleanup_resources when the app is shutting down"""

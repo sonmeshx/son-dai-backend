@@ -11,6 +11,8 @@ from datetime import datetime
 import time
 import uuid
 import asyncio
+import json
+from collections import defaultdict
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -170,17 +172,61 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             response, tokens = self.llm_provider.generate_response(temp_chat_history)
             logger.info(f"Raw response from LLM: {response[:200]}...")
             
-            # Handle multiple distinct value requests iteratively
+            # Handle tool calls for distinct values
             while True:
-                new_response, new_tokens, values_processed = await self._extract_and_process_distinct_values(
-                    response, temp_chat_history, tokens, query_building_steps
-                )
-                
-                if not values_processed:
+                # Check for tool calls in the response
+                tool_calls = self._extract_tool_calls(response)
+                if not tool_calls:
                     break
-                    
-                response = new_response
-                tokens = new_tokens
+                
+                # Process each tool call
+                for tool_call in tool_calls:
+                    if tool_call['name'] == 'get_distinct_values':
+                        try:
+                            args = json.loads(tool_call['arguments'])
+                            table_name = args.get('table_name')
+                            column_name = args.get('column_name')
+                            
+                            if table_name and column_name:
+                                # Get distinct values
+                                values, has_more = await self.get_distinct_values(table_name, column_name)
+                                
+                                # Add to query building steps if provided
+                                if query_building_steps is not None:
+                                    query_building_steps.append({
+                                        'type': 'distinct_values',
+                                        'table': table_name,
+                                        'column': column_name,
+                                        'values': values,
+                                        'has_more': has_more,
+                                        'timestamp': datetime.now()
+                                    })
+                                
+                                # Format values for prompt
+                                values_str = ', '.join(values)
+                                has_more_message = "\n\nThere are more values than shown here." if has_more else ""
+                                
+                                # Create tool response
+                                tool_response = f"""Here are the distinct values for {table_name}.{column_name}:
+{values_str}{has_more_message}
+
+Please use these values to help formulate your SQL query based on the user's request."""
+                                
+                                # Add tool response to chat history
+                                temp_chat_history.append({"role": "assistant", "content": response})
+                                temp_chat_history.append({"role": "tool", "content": tool_response})
+                                
+                                # Get new response with tool results
+                                response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
+                                tokens += new_tokens
+                        except Exception as e:
+                            logger.error(f"Error processing tool call: {e}")
+                            # Add error to chat history
+                            temp_chat_history.append({"role": "assistant", "content": response})
+                            temp_chat_history.append({"role": "tool", "content": f"Error getting distinct values: {str(e)}"})
+                            # Get new response with error
+                            response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
+                            tokens += new_tokens
             
             # Parse the response to extract SQL and explanation
             result = self._parse_response(response)
@@ -210,7 +256,7 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
                 "tokens_used": 0,
                 "is_sql_response": False
             }
-    
+
     def _parse_response(self, response: str) -> Dict:
         """Parse the LLM response to extract SQL and explanation"""
         # Extract SQL query
@@ -243,100 +289,34 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
                 "full_response": response,
                 "is_sql_response": False
             }
-    
-    async def _extract_and_process_distinct_values(self, response, temp_chat_history, tokens=0, query_building_steps=None):
+
+    def _extract_tool_calls(self, response: str) -> List[Dict]:
         """
-        Helper method to handle distinct value extraction and processing
+        Extract tool calls from the LLM response
         
         Args:
-            response: The LLM response to process
-            temp_chat_history: The temporary chat history to update
-            tokens: The current token count to update
-            query_building_steps: Optional list to store query building steps for UI
+            response: The LLM response to parse
             
         Returns:
-            Tuple containing:
-            - Updated response
-            - Updated token count
-            - Boolean indicating if values were processed
+            List of tool call dictionaries
         """
-        # Match patterns with various quoting styles in different DB naming conventions
-        # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
-        distinct_values_match = re.search(
-            r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
-            response
-        )
+        tool_calls = []
         
-        if not distinct_values_match:
-            return response, tokens, False
+        # Look for tool call patterns in the response
+        tool_call_pattern = r'<tool_call>(.*?)</tool_call>'
+        matches = re.finditer(tool_call_pattern, response, re.DOTALL)
         
-        # Extract parts - schema is optional, table and column are required
-        schema = distinct_values_match.group(1)
-        table_part = distinct_values_match.group(2)
-        column_name = distinct_values_match.group(3)
+        for match in matches:
+            try:
+                tool_call_text = match.group(1).strip()
+                # Parse the tool call content
+                tool_call = json.loads(tool_call_text)
+                tool_calls.append(tool_call)
+            except json.JSONDecodeError as e:
+                logger.error(f"Error parsing tool call: {e}")
+                continue
         
-        # Clean any extra quotes that might be present
-        if schema:
-            schema = schema.strip('`"\'')
-        table_part = table_part.strip('`"\'')
-        column_name = column_name.strip('`"\'')
-        
-        # Construct the full table name (with schema if provided)
-        table_name = f"{schema}.{table_part}" if schema else table_part
-        
-        context_info = "SQL fix" if "fix" in temp_chat_history[-1]["content"] else ""
-        logger.info(f"Distinct values needed for {context_info} {table_name}.{column_name}")
-        
-        # Get distinct values
-        values, has_more = await self.get_distinct_values(table_name, column_name)
-        
-        if not values:
-            return response, tokens, False
-            
-        # Add to query building steps if provided
-        if query_building_steps is not None:
-            query_building_steps.append({
-                'type': 'distinct_values',
-                'table': table_name,
-                'column': column_name,
-                'values': values,
-                'has_more': has_more,
-                'timestamp': datetime.now()
-            })
-        
-        # Format values for prompt
-        values_str = ', '.join(values)
-        has_more_message = "\n\nThere are more values than shown here." if has_more else ""
-        
-        # Check if this is the "No data" message
-        if len(values) == 1 and values[0].startswith("No data"):
-            distinct_values_message = f"""I couldn't find any distinct values for {table_name}.{column_name}.
-This could be because the column doesn't exist, the table is empty, or all values are NULL."""
-        else:
-            # Customize message based on context
-            if "fix" in temp_chat_history[-1]["content"]:
-                usage_instruction = "correct your SQL query based on the error message"
-            else:
-                usage_instruction = "help formulate your SQL query based on the user's request"
-                
-            distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
-{values_str}{has_more_message}
-
-Please use these values to {usage_instruction}."""
-        
-        # Add the distinct values to chat history
-        self.chat_history.append({"role": "assistant", "content": distinct_values_message})
-        
-        # Add distinct values to temporary chat history
-        temp_chat_history.append({"role": "assistant", "content": response})
-        temp_chat_history.append({"role": "user", "content": distinct_values_message})
-        
-        # Get a new response with the distinct values information
-        new_response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
-        updated_tokens = tokens + new_tokens
-        logger.info(f"Response with distinct values: {new_response[:200]}...")
-        
-        return new_response, updated_tokens, True
+        return tool_calls
 
     def reset_chat(self):
         """Reset the chat history to start a new conversation"""
@@ -877,23 +857,94 @@ Please provide a corrected query that addresses this error."""
         
         logger.info("Products updated and schema refreshed")
 
-# Global converter instance for use by the router
-_global_converter = None
+# Global converter instances for each user
+_user_converters = defaultdict(lambda: None)
 
 async def cleanup_global_converter():
-    """Clean up the global TextToSQL converter instance"""
-    global _global_converter
+    """Clean up all user TextToSQL converter instances"""
+    global _user_converters
     
-    if _global_converter is not None:
-        logger.info("Cleaning up global TextToSQL converter")
+    for user_id, converter in _user_converters.items():
+        if converter is not None:
+            logger.info(f"Cleaning up TextToSQL converter for user {user_id}")
+            try:
+                await converter.cleanup()
+                logger.info(f"Successfully cleaned up TextToSQL converter for user {user_id}")
+            except Exception as e:
+                logger.error(f"Error cleaning up TextToSQL converter for user {user_id}: {e}")
+    
+    # Clear all converters
+    _user_converters.clear()
+
+async def get_text2sql_converter(dashboard_id: Optional[str] = None, user_id: Optional[str] = None):
+    """
+    Get or create a Text-to-SQL converter for a specific user
+    
+    Initializes and returns a TextToSQL instance with products for a specific user.
+    When dashboard_id is provided, only gets products for tables used in that dashboard.
+    
+    Args:
+        dashboard_id: Optional ID of a dashboard to limit schema to
+        user_id: Optional ID of the user (defaults to 'default' if not provided)
+    
+    Returns:
+        TextToSQL converter instance
+        
+    Raises:
+        Exception: If there's an error initializing the converter or getting products
+    """
+    global _user_converters
+    
+    # Use default user ID if none provided
+    if user_id is None:
+        user_id = 'default'
+    
+    # Check if we need to create a new converter for this user
+    if not _user_converters[user_id]:
+        logger.info(f"Initializing Text-to-SQL converter for user {user_id}")
+        
+        # Get products
+        products = await _get_products_for_dashboard(dashboard_id)
+        
+        # Create the converter with the products
+        _user_converters[user_id] = TextToSQL(products)
+        
+        # Store current dashboard_id for future reference
+        _user_converters[user_id]._current_dashboard_id = dashboard_id
+    
+    # Check if dashboard_id changed and we need to update products
+    elif _user_converters[user_id]._current_dashboard_id != dashboard_id:
+        logger.info(f"Dashboard ID changed from {_user_converters[user_id]._current_dashboard_id} to {dashboard_id}, updating products for user {user_id}")
+        
+        # Get products
+        products = await _get_products_for_dashboard(dashboard_id)
+        
+        # Update converter with new products
+        _user_converters[user_id].update_products(products)
+        
+        # Update current dashboard_id
+        _user_converters[user_id]._current_dashboard_id = dashboard_id
+    
+    return _user_converters[user_id]
+
+async def cleanup_user_converter(user_id: str):
+    """
+    Clean up a specific user's TextToSQL converter
+    
+    Args:
+        user_id: ID of the user whose converter to clean up
+    """
+    global _user_converters
+    
+    if user_id in _user_converters and _user_converters[user_id] is not None:
+        logger.info(f"Cleaning up TextToSQL converter for user {user_id}")
         try:
-            # Cleanup the converter
-            await _global_converter.cleanup()
-            logger.info("Successfully cleaned up global TextToSQL converter")
+            await _user_converters[user_id].cleanup()
+            logger.info(f"Successfully cleaned up TextToSQL converter for user {user_id}")
         except Exception as e:
-            logger.error(f"Error cleaning up global TextToSQL converter: {e}")
+            logger.error(f"Error cleaning up TextToSQL converter for user {user_id}: {e}")
         finally:
-            _global_converter = None
+            _user_converters[user_id] = None
 
 async def _get_products_for_dashboard(dashboard_id: Optional[str] = None):
     """
@@ -922,49 +973,3 @@ async def _get_products_for_dashboard(dashboard_id: Optional[str] = None):
     # Filter out products without a table_name
     products = [p for p in products if p.table_name]
     return products
-
-async def get_text2sql_converter(dashboard_id: Optional[str] = None):
-    """
-    Get or create a Text-to-SQL converter
-    
-    Initializes and returns a TextToSQL singleton instance with products.
-    When dashboard_id is provided, only gets products for tables used in that dashboard.
-    
-    Args:
-        dashboard_id: Optional ID of a dashboard to limit schema to
-    
-    Returns:
-        TextToSQL converter instance
-        
-    Raises:
-        Exception: If there's an error initializing the converter or getting products
-    """
-    global _global_converter
-    
-    # Check if we need to create a new converter
-    if not _global_converter:
-        logger.info("Initializing Text-to-SQL converter")
-        
-        # Get products
-        products = await _get_products_for_dashboard(dashboard_id)
-        
-        # Create the converter with the products
-        _global_converter = TextToSQL(products)
-        
-        # Store current dashboard_id for future reference
-        _global_converter._current_dashboard_id = dashboard_id
-    
-    # Check if dashboard_id changed and we need to update products
-    elif _global_converter._current_dashboard_id != dashboard_id:
-        logger.info(f"Dashboard ID changed from {_global_converter._current_dashboard_id} to {dashboard_id}, updating products")
-        
-        # Get products
-        products = await _get_products_for_dashboard(dashboard_id)
-        
-        # Update converter with new products
-        _global_converter.update_products(products)
-        
-        # Update current dashboard_id
-        _global_converter._current_dashboard_id = dashboard_id
-    
-    return _global_converter
