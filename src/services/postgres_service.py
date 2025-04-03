@@ -37,45 +37,7 @@ class PostgresService:
             cls._pool = None
             logger.info("PostgreSQL connection pool closed")
 
-    async def get_all_account_ids_for_user(self, user_identifier: UUID) -> List[str]:
-        """
-        DEPRECATED: Use get_organizations_for_user instead.
-        Get all organization IDs (accounts) for a user based on their UUID identifier
-        
-        Args:
-            user_identifier: UUID from the JWT token
-            
-        Returns:
-            List of account identifiers (organization IDs) that the user belongs to
-        """
-        # Log deprecation warning
-        logger.warning("get_all_account_ids_for_user is deprecated. Use get_organizations_for_user instead.")
-        
-        if self._pool is None:
-            await self.init_pool()
-            
-        try:
-            # Query to find all account IDs for a user based on their UUID identifier
-            query = """
-            SELECT a.identifier as account_id
-            FROM public.user_account ua
-            JOIN public."user" u ON ua.user_id = u.id
-            JOIN public.account a ON ua.account_id = a.id
-            WHERE u.identifier = $1
-            ORDER BY a.id
-            """
-            
-            async with self._pool.acquire() as conn:
-                rows = await conn.fetch(query, user_identifier)
-                
-                account_ids = [str(row['account_id']) for row in rows]
-                logger.info(f"Found {len(account_ids)} organizations (accounts) for user identifier {user_identifier}")
-                return account_ids
-                    
-        except Exception as e:
-            logger.error(f"Error getting organization IDs for user identifier {user_identifier}: {e}")
-            return []
-            
+
     async def get_organizations_for_user(self, user_identifier: UUID) -> List[Dict[str, Any]]:
         """
         Get all organizations (accounts) with details for a user based on their UUID identifier
@@ -94,7 +56,7 @@ class PostgresService:
             query = """
             SELECT 
                 a.identifier as id,
-                a.name as name,
+                a.display_name as name,
                 a.created_at as created_at
             FROM public.user_account ua
             JOIN public."user" u ON ua.user_id = u.id
@@ -120,6 +82,50 @@ class PostgresService:
         except Exception as e:
             logger.error(f"Error getting organizations for user identifier {user_identifier}: {e}")
             return []
+            
+    async def get_user_details(self, user_identifier: UUID) -> Dict[str, Any]:
+        """
+        Get user details including first_name, last_name, username, email
+        
+        Args:
+            user_identifier: UUID from the JWT token
+            
+        Returns:
+            Dictionary with user details or empty dict if user not found
+        """
+        if self._pool is None:
+            await self.init_pool()
+            
+        try:
+            query = """
+            SELECT 
+                u.first_name,
+                u.last_name,
+                u.username,
+                u.email
+            FROM public."user" u
+            WHERE u.identifier = $1
+            """
+            
+            async with self._pool.acquire() as conn:
+                row = await conn.fetchrow(query, user_identifier)
+                
+                if row:
+                    user_details = {
+                        "first_name": row['first_name'],
+                        "last_name": row['last_name'],
+                        "username": row['username'],
+                        "email": row['email']
+                    }
+                    logger.info(f"Found user details for identifier {user_identifier}")
+                    return user_details
+                else:
+                    logger.warning(f"No user found with identifier {user_identifier}")
+                    return {}
+                    
+        except Exception as e:
+            logger.error(f"Error getting user details for identifier {user_identifier}: {e}")
+            return {}
 
 # Create a singleton instance
 postgres_service = PostgresService() 

@@ -10,10 +10,10 @@ from services.trino_runner import TrinoRunner
 from bson.errors import InvalidId
 from config import config
 from services.postgres_service import postgres_service
+from services.user_service import user_service
 from auth import get_current_user
 from uuid import UUID
 import logging
-from routes.organization_routes import get_user_organization_ids
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ async def create_dashboard(dashboard: Dashboard, user: dict = Depends(get_curren
     
     # Get user's organization ID
     if not dashboard.organization_id:
-        user_org_ids = await get_user_organization_ids(user)
+        user_org_ids = await user_service.get_user_organization_ids(user)
         if user_org_ids and len(user_org_ids) > 0:
             dashboard.organization_id = user_org_ids[0]
             logger.info(f"Setting organization_id {user_org_ids[0]} for new dashboard")
@@ -110,7 +110,7 @@ async def list_dashboards(organization_id: Optional[str] = None, user: dict = De
     """
     try:
         # Get all user's organization IDs
-        user_org_ids = await get_user_organization_ids(user)
+        user_org_ids = await user_service.get_user_organization_ids(user)
         
         if not user_org_ids:
             logger.warning(f"No organizations found for user {user.get('sub')}")
@@ -167,7 +167,7 @@ async def get_dashboard(dashboard_id: str, user: dict = Depends(get_current_user
         return dashboard
         
     # Check user's organizations
-    user_org_ids = await get_user_organization_ids(user)
+    user_org_ids = await user_service.get_user_organization_ids(user)
     if dashboard.organization_id in user_org_ids:
         return dashboard
     
@@ -191,7 +191,7 @@ async def get_dashboard_landscape(dashboard_id: str, user: dict = Depends(get_cu
         # Check if user has access to this dashboard
         if not dashboard.is_public:
             # Check user's organizations
-            user_org_ids = await get_user_organization_ids(user)
+            user_org_ids = await user_service.get_user_organization_ids(user)
             if dashboard.organization_id not in user_org_ids:
                 # User does not have access to this dashboard
                 raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
@@ -285,7 +285,7 @@ async def delete_dashboard(dashboard_id: str, user: dict = Depends(get_current_u
             raise HTTPException(status_code=404, detail="Dashboard not found")
         
         # Check if user has access to delete this dashboard
-        user_org_ids = await get_user_organization_ids(user)
+        user_org_ids = await user_service.get_user_organization_ids(user)
         if dashboard.organization_id not in user_org_ids:
             # User does not have permission to delete this dashboard
             raise HTTPException(status_code=403, detail="You don't have permission to delete this dashboard")
@@ -704,7 +704,7 @@ async def populate_dashboard(
         # Check if user has access to this dashboard
         # if not dashboard.is_public:
         #     # Check user's organizations
-        #     user_org_ids = await get_user_organization_ids(user)
+        #     user_org_ids = await user_service.get_user_organization_ids(user)
         #     if dashboard.organization_id not in user_org_ids:
         #         # User does not have access to this dashboard
         #         raise HTTPException(status_code=403, detail="You don't have access to this dashboard")

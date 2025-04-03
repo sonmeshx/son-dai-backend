@@ -1,0 +1,98 @@
+import logging
+from typing import List, Dict, Any
+from uuid import UUID
+from services.postgres_service import postgres_service
+
+logger = logging.getLogger(__name__)
+
+class UserService:
+    """Service for user-related operations"""
+    
+    async def get_user_organization_ids(self, user: dict) -> List[str]:
+        """
+        Get all organization IDs (accounts) for the current user
+        
+        Args:
+            user: User object from the JWT token
+            
+        Returns:
+            List of organization IDs the user belongs to
+        """
+        try:
+            user_id = user.get("sub")
+            if not user_id:
+                logger.warning("No user_id (sub) found in token")
+                return []
+                
+            # Get all organization IDs (account IDs) from user identifier
+            user_uuid = UUID(user_id)
+            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            if organizations:
+                return [org["id"] for org in organizations]
+            else:
+                logger.warning(f"No organizations found for user {user_id}")
+                return []
+        except (ValueError, TypeError) as e:
+            logger.warning(f"Error retrieving organization IDs: {e}")
+            return []
+        except Exception as e:
+            logger.error(f"Unexpected error getting organization IDs: {e}")
+            return []
+    
+    async def get_user_details_with_organizations(self, user: dict) -> Dict[str, Any]:
+        """
+        Get comprehensive user information including personal details and organizations
+        
+        Args:
+            user: User object from the JWT token
+            
+        Returns:
+            Dictionary with user details and organizations
+        """
+        try:
+            user_id = user.get("sub")
+            if not user_id:
+                logger.warning("No user_id (sub) found in token")
+                return {"user_id": None, "organizations": []}
+                
+            # Create the response dict with user_id
+            user_info = {
+                "user_id": user_id
+            }
+            
+            try:
+                # Get user details from postgres
+                user_uuid = UUID(user_id)
+                user_details = await postgres_service.get_user_details(user_uuid)
+                
+                # Add user details to response
+                if user_details:
+                    user_info.update(user_details)
+                
+                # Get all organizations (accounts) for the user
+                full_organizations = await postgres_service.get_organizations_for_user(user_uuid)
+                
+                # Create simplified organization list with just id and display_name
+                simplified_organizations = []
+                for org in full_organizations:
+                    simplified_organizations.append({
+                        "id": org["id"],
+                        "display_name": org.get("display_name", org.get("name", "Unknown"))
+                    })
+                    
+                # Add organizations to response
+                user_info["organizations"] = simplified_organizations
+                
+                logger.info(f"Found {len(full_organizations)} organizations for user {user_id}")
+            except Exception as e:
+                logger.error(f"Error retrieving data for user {user_id}: {e}")
+                # Still return the user_id even if other data retrieval fails
+                user_info["organizations"] = []
+            
+            return user_info
+        except Exception as e:
+            logger.error(f"Unexpected error getting user info: {e}")
+            return {"user_id": None, "organizations": []}
+
+# Create a singleton instance
+user_service = UserService() 
