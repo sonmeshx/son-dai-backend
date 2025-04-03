@@ -83,11 +83,6 @@ async def get_user_organization_ids(user: dict) -> List[str]:
         logger.error(f"Unexpected error getting organization IDs: {e}")
         return []
 
-# For backward compatibility with existing code
-async def get_user_organization_id(user: dict) -> Optional[str]:
-    """Get the primary organization ID for the current user (backward compatibility)"""
-    org_ids = await get_user_organization_ids(user)
-    return org_ids[0] if org_ids else None
 
 router = APIRouter()
 
@@ -129,7 +124,7 @@ async def create_dashboard(dashboard: Dashboard, user: dict = Depends(get_curren
     return await engine.save(dashboard)
 
 @router.get("/dashboards", response_model=List[Dashboard])
-async def list_dashboards(organization_id: Optional[str] = None, user: dict = Depends(get_current_user)):
+async def list_dashboards(user: dict = Depends(get_current_user)):
     """
     List all dashboards, filtered by organization_id
     
@@ -140,27 +135,26 @@ async def list_dashboards(organization_id: Optional[str] = None, user: dict = De
     try:
         # If organization_id not provided, get all user org IDs
         user_org_ids = []
-        if not organization_id:
-            user_org_ids = await get_user_organization_ids(user)
-            if user_org_ids:
-                logger.info(f"Using organization_ids {user_org_ids} from authenticated user")
-        else:
-            # If specific org ID is provided, use only that
-            user_org_ids = [organization_id]
+        # if not organization_id:
+        #     user_org_ids = await get_user_organization_ids(user)
+        #     if user_org_ids:
+        #         logger.info(f"Using organization_ids {user_org_ids} from authenticated user")
+        # else:
+        #     # If specific org ID is provided, use only that
+        #     user_org_ids = [organization_id]
         
-        # Filter dashboards based on organizations or public status
-        if user_org_ids:
-            # Create query for user's orgs OR public dashboards
-            query = (Dashboard.is_public == True)
-            for org_id in user_org_ids:
-                query = query | (Dashboard.organization_id == org_id)
+        # # Filter dashboards based on organizations or public status
+        # if user_org_ids:
+        #     # Create query for user's orgs OR public dashboards
+        #     query = (Dashboard.is_public == True)
+        #     for org_id in user_org_ids:
+        #         query = query | (Dashboard.organization_id == org_id)
                 
-            dashboards = await engine.find(Dashboard, query)
-            logger.info(f"Found {len(dashboards)} dashboards for organizations {user_org_ids} (including public)")
-        else:
-            # If no organization_ids available, only return public dashboards
-            dashboards = await engine.find(Dashboard, Dashboard.is_public == True)
-            logger.info(f"Found {len(dashboards)} public dashboards")
+        #     dashboards = await engine.find(Dashboard, query)
+        #     logger.info(f"Found {len(dashboards)} dashboards for organizations {user_org_ids} (including public)")
+        # else:
+        #     # If no organization_ids available, only return public dashboards
+        dashboards = await engine.find(Dashboard)
         
         return dashboards
     except Exception as e:
@@ -185,17 +179,17 @@ async def get_dashboard(dashboard_id: str, user: dict = Depends(get_current_user
         raise HTTPException(status_code=404, detail="Dashboard not found")
     
     # Check if user has access to this dashboard
-    if dashboard.is_public:
+    # if dashboard.is_public:
         # Public dashboards are accessible to all
-        return dashboard
+    return dashboard
         
     # Check user's organizations
-    user_org_ids = await get_user_organization_ids(user)
-    if dashboard.organization_id in user_org_ids:
-        return dashboard
+    # user_org_ids = await get_user_organization_ids(user)
+    # if dashboard.organization_id in user_org_ids:
+    #     return dashboard
     
     # User does not have access to this dashboard
-    raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
+    # raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
 
 @router.get("/dashboards/{dashboard_id}/landscape", response_model=DashboardWithTiles)
 async def get_dashboard_landscape(dashboard_id: str, user: dict = Depends(get_current_user)):
