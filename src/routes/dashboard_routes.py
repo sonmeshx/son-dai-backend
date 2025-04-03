@@ -13,6 +13,7 @@ from services.postgres_service import postgres_service
 from auth import get_current_user
 from uuid import UUID
 import logging
+from routes.organization_routes import get_user_organization_ids
 
 logger = logging.getLogger(__name__)
 
@@ -60,30 +61,6 @@ async def cleanup_dashboard_service():
         _dashboard_service = None
         logger.info("Cleaned up dashboard service resources")
 
-async def get_user_organization_ids(user: dict) -> List[str]:
-    """Get all organization IDs for the current user"""
-    try:
-        user_id = user.get("sub")
-        if not user_id:
-            logger.warning("No user_id (sub) found in token")
-            return []
-            
-        # Try to get all organization IDs from user identifier
-        user_uuid = UUID(user_id)
-        org_ids = await postgres_service.get_all_account_ids_for_user(user_uuid)
-        if org_ids:
-            return [str(org_id) for org_id in org_ids]
-        else:
-            logger.warning(f"No organizations found for user {user_id}")
-            return []
-    except (ValueError, TypeError) as e:
-        logger.warning(f"Error retrieving organization IDs: {e}")
-        return []
-    except Exception as e:
-        logger.error(f"Unexpected error getting organization IDs: {e}")
-        return []
-
-
 router = APIRouter()
 
 # Dashboard endpoints
@@ -116,45 +93,51 @@ async def create_dashboard(dashboard: Dashboard, user: dict = Depends(get_curren
     
     # Get user's organization ID
     if not dashboard.organization_id:
-        user_org_id = await get_user_organization_id(user)
-        if user_org_id:
-            dashboard.organization_id = user_org_id
-            logger.info(f"Setting organization_id {user_org_id} for new dashboard")
+        user_org_ids = await get_user_organization_ids(user)
+        if user_org_ids and len(user_org_ids) > 0:
+            dashboard.organization_id = user_org_ids[0]
+            logger.info(f"Setting organization_id {user_org_ids[0]} for new dashboard")
     
     return await engine.save(dashboard)
 
 @router.get("/dashboards", response_model=List[Dashboard])
-async def list_dashboards(user: dict = Depends(get_current_user)):
+async def list_dashboards(organization_id: Optional[str] = None, user: dict = Depends(get_current_user)):
     """
-    List all dashboards, filtered by organization_id
+    List dashboards, filtered by organization ID
     
-    If organization_id is provided as a query parameter, it will filter by that.
-    Otherwise, it will use all organizations of the current authenticated user.
-    Public dashboards are always included.
+    If organization_id is provided as a query parameter, it will filter by that specific organization.
+    Otherwise, it will return dashboards from all organizations the user belongs to.
     """
     try:
-        # If organization_id not provided, get all user org IDs
-        user_org_ids = []
-        # if not organization_id:
-        #     user_org_ids = await get_user_organization_ids(user)
-        #     if user_org_ids:
-        #         logger.info(f"Using organization_ids {user_org_ids} from authenticated user")
-        # else:
-        #     # If specific org ID is provided, use only that
-        #     user_org_ids = [organization_id]
+        # Get all user's organization IDs
+        user_org_ids = await get_user_organization_ids(user)
         
-        # # Filter dashboards based on organizations or public status
-        # if user_org_ids:
-        #     # Create query for user's orgs OR public dashboards
-        #     query = (Dashboard.is_public == True)
-        #     for org_id in user_org_ids:
-        #         query = query | (Dashboard.organization_id == org_id)
+        if not user_org_ids:
+            logger.warning(f"No organizations found for user {user.get('sub')}")
+            return []
+            
+        # If specific organization_id is provided, check if user belongs to it
+        if organization_id:
+            if organization_id in user_org_ids:
+                # Find dashboards for this specific organization only
+                dashboards = await engine.find(Dashboard, Dashboard.organization_id == organization_id)
+                logger.info(f"Found {len(dashboards)} dashboards for specified organization {organization_id}")
+            else:
+                # User does not belong to this organization, return empty list
+                logger.warning(f"User {user.get('sub')} attempted to access organization {organization_id} but does not belong to it")
+                return []
+        else:
+            # Create query for all user's organizations
+            query = None
+            for org_id in user_org_ids:
+                if query is None:
+                    query = (Dashboard.organization_id == org_id)
+                else:
+                    query = query | (Dashboard.organization_id == org_id)
                 
-        #     dashboards = await engine.find(Dashboard, query)
-        #     logger.info(f"Found {len(dashboards)} dashboards for organizations {user_org_ids} (including public)")
-        # else:
-        #     # If no organization_ids available, only return public dashboards
-        dashboards = await engine.find(Dashboard)
+            # Find dashboards for all of the user's organizations
+            dashboards = await engine.find(Dashboard, query)
+            logger.info(f"Found {len(dashboards)} dashboards for user's organizations {user_org_ids}")
         
         return dashboards
     except Exception as e:
@@ -179,17 +162,17 @@ async def get_dashboard(dashboard_id: str, user: dict = Depends(get_current_user
         raise HTTPException(status_code=404, detail="Dashboard not found")
     
     # Check if user has access to this dashboard
-    # if dashboard.is_public:
-        # Public dashboards are accessible to all
-    return dashboard
+    if dashboard.is_public:
+        #Public dashboards are accessible to all
+        return dashboard
         
     # Check user's organizations
-    # user_org_ids = await get_user_organization_ids(user)
-    # if dashboard.organization_id in user_org_ids:
-    #     return dashboard
+    user_org_ids = await get_user_organization_ids(user)
+    if dashboard.organization_id in user_org_ids:
+        return dashboard
     
     # User does not have access to this dashboard
-    # raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
+    raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
 
 @router.get("/dashboards/{dashboard_id}/landscape", response_model=DashboardWithTiles)
 async def get_dashboard_landscape(dashboard_id: str, user: dict = Depends(get_current_user)):
@@ -1394,3 +1377,35 @@ def calculate_reference_value(
         value=reference_value,
         change_percentage=change_percentage
     )
+
+# User account endpoints
+@router.get("/user/info", response_model=Dict[str, Any])
+async def get_user_info(user: dict = Depends(get_current_user)):
+    """
+    Get information about the current user including available organizations
+    
+    Returns user ID and all organizations (accounts) the user belongs to.
+    This allows the UI to provide a dropdown for organization selection.
+    """
+    try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="Invalid user token - missing subject identifier")
+        
+        # Get all organizations (accounts) for the user with details
+        organizations = []
+        try:
+            user_uuid = UUID(user_id)
+            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            logger.info(f"Found {len(organizations)} organizations (accounts) for user {user_id}")
+        except Exception as e:
+            logger.error(f"Error retrieving organizations for user {user_id}: {e}")
+        
+        # Return user info with organizations
+        return {
+            "user_id": user_id,
+            "organizations": organizations
+        }
+    except Exception as e:
+        logger.error(f"Error retrieving user info: {e}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")

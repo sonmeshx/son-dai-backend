@@ -4,6 +4,7 @@ sys.dont_write_bytecode = True
 from fastapi import FastAPI, Depends, HTTPException, status, Request, BackgroundTasks
 from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service
 from routes.text2sql import router as text2sql_router
+from routes.organization_routes import router as organization_router
 from contextlib import asynccontextmanager  
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt
@@ -136,6 +137,9 @@ async def insufficient_permissions_exception_handler(request: Request, exc: Insu
 # Include routers with JWT authentication
 app.include_router(dashboard_router, tags=["Dashboard"], dependencies=[Depends(get_current_user)])
 # app.include_router(dashboard_router)
+
+# Include organization router
+app.include_router(organization_router, tags=["Organization"], dependencies=[Depends(get_current_user)])
 
 # Include text2sql router without authentication for public access
 #app.include_router(text2sql_router)

@@ -16,6 +16,9 @@ from models.dashboard_models import Dashboard
 from async_mongo_client import engine, recreate_client
 from uuid import UUID
 from services.postgres_service import postgres_service
+from typing import Optional
+from uuid import uuid4
+from services.conversation_service import conversation_service
 
 # Configure logging
 logging.basicConfig(
@@ -224,528 +227,206 @@ async def validate_token(token):
         logger.error(f"Token validation error: {str(e)}")
         return None
 
+async def fetch_user_organizations():
+    """
+    Fetch organizations (accounts) the current user belongs to
+    
+    Returns:
+        List of organization objects with id and name
+    """
+    # Recreate the client before database operations
+    await recreate_client()
+    
+    organizations = []
+    if (
+        'authenticated' in st.session_state 
+        and st.session_state.authenticated 
+        and 'user_id' in st.session_state 
+        and st.session_state.user_id
+    ):
+        try:
+            # Try to parse user_id as UUID and get organization details (accounts)
+            user_uuid = UUID(st.session_state.user_id)
+            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            logger.info(f"Found {len(organizations)} organizations (accounts) for user {st.session_state.user_id}")
+        except Exception as e:
+            logger.error(f"Error fetching organizations: {e}")
+    
+    return organizations
+
+def render_organization_selector():
+    """
+    Render the organization selector in the sidebar
+    
+    This allows the user to select which organization's (account's) dashboards to view.
+    The selection is stored in session state.
+    """
+    if 'organization_options' not in st.session_state:
+        st.session_state.organization_options = []
+    
+    if 'selected_organization_id' not in st.session_state:
+        st.session_state.selected_organization_id = None
+    
+    # Only show the selector if the user is authenticated and has organizations
+    if 'authenticated' in st.session_state and st.session_state.authenticated:
+        # Fetch organizations if not already in session state
+        if not st.session_state.organization_options:
+            with st.spinner("Loading your organizations..."):
+                organizations = asyncio.run(fetch_user_organizations())
+                
+                # Create options list with "All Organizations" option first
+                if organizations:
+                    options = [{"id": None, "name": "All Organizations"}]
+                    options.extend(organizations)
+                    st.session_state.organization_options = options
+        
+        # Display the selector if there are options
+        if st.session_state.organization_options:
+            # Create a dictionary mapping names to IDs for the selectbox
+            org_names = [org["name"] for org in st.session_state.organization_options]
+            org_ids = [org["id"] for org in st.session_state.organization_options]
+            name_to_id = dict(zip(org_names, org_ids))
+            
+            # If no organization is selected yet, default to "All Organizations"
+            if st.session_state.selected_organization_id is None:
+                default_index = 0
+            else:
+                # Find the index of the selected organization
+                try:
+                    default_index = org_ids.index(st.session_state.selected_organization_id)
+                except ValueError:
+                    default_index = 0
+            
+            # Create the selectbox
+            selected_name = st.sidebar.selectbox(
+                "Organization (Account)",
+                options=org_names,
+                index=default_index
+            )
+            
+            # Update the selected organization ID in session state
+            selected_id = name_to_id[selected_name]
+            if selected_id != st.session_state.selected_organization_id:
+                st.session_state.selected_organization_id = selected_id
+                # Force refresh of dashboards when organization changes
+                if 'dashboards' in st.session_state:
+                    del st.session_state.dashboards
+
 async def run_streamlit():
     """Initialize session state and set up the main Streamlit interface"""
-    
-    # Initialize session state if needed
-    if 'authenticated' not in st.session_state:
-        st.session_state.authenticated = False
-    if 'token' not in st.session_state:
-        st.session_state.token = None
-    if 'user_info' not in st.session_state:
-        st.session_state.user_info = None
-    if 'converter' not in st.session_state:
-        st.session_state.converter = None
-    if 'query_service' not in st.session_state:
-        st.session_state.query_service = None
-    if 'dashboards' not in st.session_state:
-        st.session_state.dashboards = []
-    if 'selected_dashboard_id' not in st.session_state:
-        st.session_state.selected_dashboard_id = None
-    if 'query_result' not in st.session_state:
-        st.session_state.query_result = None
-    if 'process_query' not in st.session_state:
-        st.session_state.process_query = False
-    if 'query_to_process' not in st.session_state:
-        st.session_state.query_to_process = ""
-    if 'setup_complete' not in st.session_state:
-        st.session_state.setup_complete = False
-    
-    # Set up async cleanup function to run when Streamlit session ends
-    if 'cleanup_done' not in st.session_state:
-        st.session_state.cleanup_done = False
-        
-        # Register cleanup with Streamlit's session when it ends
-        import atexit
-        atexit.register(lambda: asyncio.run(cleanup_resources()) if not st.session_state.cleanup_done else None)
-    
-    # Page config
+    # Set up page configuration
     st.set_page_config(
-        page_title="Talk to Your Data",
-        page_icon="🗣️",
+        page_title="Text-to-SQL Converter",
+        page_icon="💬",
         layout="wide"
     )
+
+    # Initialize session state
+    if 'auth_token' not in st.session_state:
+        st.session_state.auth_token = None
     
-    # Setup shutdown handler to run when Streamlit exits
-    if not st.session_state.setup_complete:
-        st.session_state.setup_complete = True
-        # Register the cleanup function with Streamlit's on_session_end event
-        try:
-            # For newer Streamlit versions
-            st.experimental_singleton.clear()
-            
-            # Register cleanup function to be run on exit
-            def on_change():
-                if st.session_state.converter:
-                    logger.info("Streamlit session ending, cleaning up resources")
-                    asyncio.run(cleanup_resources_async())
-            
-            # Use session state to monitor when Streamlit session ends
-            st.experimental_user.on_change(on_change)
-        except:
-            # Fallback for older Streamlit versions - use atexit
-            logger.info("Using atexit for Streamlit cleanup (older Streamlit version)")
-            # Already registered in global scope
-            pass
+    if 'authenticated' not in st.session_state:
+        st.session_state.authenticated = False
     
-    # Check authentication first
-    if not await auth():
-        # If not authenticated, login_form has already been displayed by auth()
-        return
+    if 'user_info' not in st.session_state:
+        st.session_state.user_info = None
     
-    # Title and description
-    st.title("🗣️ Talk to Your Data")
+    if 'user_id' not in st.session_state:
+        # In development mode, generate a unique ID
+        if config.is_development:
+            st.session_state.user_id = str(uuid4())
     
-    st.markdown("""
-    This app allows you to query your data using natural language. Simply select a dashboard, 
-    then ask a question about your data, and the AI will convert it into SQL and fetch the results for you.
-    """)
+    # Initialize the conversation ID for this session
+    if 'conversation_id' not in st.session_state:
+        st.session_state.conversation_id = str(uuid4())
+        # Create a new conversation in the database
+        new_conversation = asyncio.run(conversation_service.create_conversation(
+            user_id=st.session_state.user_id,
+            title="Text-to-SQL Session"
+        ))
+        
+    # Show login/auth status in sidebar
+    with st.sidebar:
+        if st.session_state.authenticated:
+            st.success("✅ Authenticated")
+        else:
+            st.warning("⚠️ Not authenticated")
+            st.info("Using development mode user ID")
+        
+        # Show user ID in small text
+        if st.session_state.user_id:
+            st.write(f"User ID: {st.session_state.user_id[:8]}...")
     
-    # Load available dashboards if not loaded yet
-    if not st.session_state.dashboards:
-        with st.spinner("Loading available dashboards..."):
-            try:
-                # Now we can use await directly
-                dashboards = await fetch_available_dashboards()
-                
-                if dashboards:
-                    st.session_state.dashboards = dashboards
-                else:
-                    st.warning("No dashboards available. Using all tables.")
-            except Exception as e:
-                st.error(f"Error loading dashboards: {str(e)}")
-                logger.error(f"Error loading dashboards: {str(e)}", exc_info=True)
+    # Add organization selector to sidebar
+    render_organization_selector()
     
     # Add dashboard selection in the main area before showing conversation UI
     st.subheader("📊 Select a Dashboard")
     
-    if st.session_state.dashboards:
-        # Extract dashboard names and IDs
-        dashboard_options = ["All Tables"] + [d["name"] for d in st.session_state.dashboards]
-        dashboard_ids = [None] + [d["id"] for d in st.session_state.dashboards]
+    try:
+        # Fetch available dashboards
+        dashboards = []
+        with st.spinner("Loading dashboards..."):
+            dashboards = await fetch_available_dashboards(st.session_state.selected_organization_id)
         
-        # Create a dashboard selector with a helpful description
-        st.markdown("""
-        Choose a dashboard to narrow down the tables the AI can query. 
-        Each dashboard contains specific tables related to a particular business area.
-        When you select a dashboard, it will automatically load and limit your conversation to only the tables in that dashboard.
-        """)
-        
-        # Create a dashboard selector
-        selected_index = 0
-        if st.session_state.selected_dashboard_id:
-            # Find the index of the currently selected dashboard
-            if st.session_state.selected_dashboard_id in dashboard_ids:
-                selected_index = dashboard_ids.index(st.session_state.selected_dashboard_id)
-        
-        # Get the current dashboard selection for comparing changes
-        previous_dashboard_id = st.session_state.selected_dashboard_id
-        
-        selected_dashboard = st.selectbox(
-            "Choose a dashboard to query:",
-            options=dashboard_options,
-            index=selected_index,
-            key="dashboard_selector"
-        )
-        
-        # Get selected dashboard id
-        new_dashboard_id = None
-        if selected_dashboard != "All Tables":
-            selected_index = dashboard_options.index(selected_dashboard)
-            new_dashboard_id = dashboard_ids[selected_index]
-        
-        # If dashboard selection changed, update automatically
-        if new_dashboard_id != previous_dashboard_id:
-            # Create a placeholder for loading message
-            load_placeholder = st.empty()
-            
-            dashboard_name = selected_dashboard if selected_dashboard != "All Tables" else "All Tables"
-            load_placeholder.info(f"Loading {'tables for '+dashboard_name if dashboard_name != 'All Tables' else 'all tables'}...")
-            
-            # Update session state with new dashboard ID
-            st.session_state.selected_dashboard_id = new_dashboard_id
-            
-            # Reset converter with new dashboard_id to force reloading data
-            if st.session_state.converter is not None:
-                st.session_state.converter = None
-                st.session_state.query_service = None
-                
-                # Display a spinner while reloading
-                with st.spinner():
-                    # Force a rerun to reload data with the new dashboard
-                    st.rerun()
-    else:
-        st.warning("No dashboards available. The system will use all tables.")
-        
-    # Add user info and logout in sidebar
-    with st.sidebar:
-        st.markdown("### User")
-        if "user" in st.session_state and st.session_state["user"]:
-            user_data = st.session_state["user"]
-            
-            # Display user info
-            st.markdown(f"**User:** {user_data.get('sub', 'Unknown')}")
-            
-            # Display debug info if auth is disabled
-            if DISABLE_AUTH:
-                st.warning("⚠️ Authentication is disabled")
-            
-            # Display scopes/permissions if available
-            if "scopes" in user_data and user_data["scopes"]:
-                st.markdown("**Permissions:**")
-                for scope in user_data["scopes"]:
-                    st.markdown(f"- {scope}")
-            
-            # Display token expiration if available
-            if "exp" in user_data:
-                exp_time = datetime.fromtimestamp(user_data["exp"])
-                now = datetime.now()
-                if exp_time > now:
-                    time_left = exp_time - now
-                    minutes_left = time_left.total_seconds() / 60
-                    st.markdown(f"**Session expires in:** {int(minutes_left)} minutes")
-            
-            # Logout button (don't show if auth is disabled)
-            if not DISABLE_AUTH and st.button("Logout"):
-                # Clear token and user data from session state
-                if "token" in st.session_state:
-                    del st.session_state["token"]
-                if "user" in st.session_state:
-                    del st.session_state["user"]
-                st.success("Logged out successfully!")
-                # Give time for success message to display before refreshing
-                time.sleep(1)  
-                st.rerun()
-                
-        # Dashboard information (just show current selection)
-        if st.session_state.selected_dashboard_id:
-            st.markdown("### Current Dashboard")
-            dashboard_name = "Unknown"
-            for d in st.session_state.dashboards:
-                if d["id"] == st.session_state.selected_dashboard_id:
-                    dashboard_name = d["name"]
-                    break
-            st.markdown(f"**Selected:** {dashboard_name}")
-            
-            # Add button to clear dashboard cache
-            if st.button("Clear Dashboard Cache", key="clear_dashboard_cache"):
-                from text2sql.dashboard_utils import clear_dashboard_cache
-                clear_dashboard_cache(st.session_state.selected_dashboard_id)
-                st.success(f"Cache cleared for dashboard: {dashboard_name}")
-                
-                # Reset the converter to force reloading from the database
-                if st.session_state.converter is not None:
-                    st.session_state.converter = None
-                    st.session_state.query_service = None
-                st.rerun()
-                
-        elif st.session_state.dashboards:
-            st.markdown("### Current Dashboard")
-            st.markdown("**Selected:** All Tables")
-            
-            # Add button to clear all dashboard caches
-            if st.button("Clear All Dashboards Cache", key="clear_all_cache"):
-                from text2sql.dashboard_utils import clear_dashboard_cache
-                clear_dashboard_cache()
-                st.success("All dashboard caches cleared")
-                
-                # Reset the converter to force reloading from the database
-                if st.session_state.converter is not None:
-                    st.session_state.converter = None
-                    st.session_state.query_service = None
-                st.rerun()
-
-    # Custom CSS
-    st.markdown("""
-    <style>
-        .step-box {
-            background-color: #f0f2f6;
-            border-radius: 5px;
-            padding: 10px;
-            margin: 5px 0;
-        }
-        .sql-box {
-            background-color: #1e1e1e;
-            color: #ffffff;
-            border-radius: 5px;
-            padding: 10px;
-            font-family: 'Courier New', Courier, monospace;
-        }
-        .result-box {
-            border: 1px solid #e0e0e0;
-            border-radius: 5px;
-            padding: 10px;
-            margin: 10px 0;
-        }
-        .token-info {
-            color: #666;
-            font-size: 0.8em;
-            margin-top: 5px;
-        }
-    </style>
-    """, unsafe_allow_html=True)
-
-    # Show which dashboard is selected
-    if st.session_state.converter is not None:
-        st.markdown("---")
-        
-        if st.session_state.selected_dashboard_id:
-            dashboard_name = "Unknown"
-            for d in st.session_state.dashboards:
-                if d["id"] == st.session_state.selected_dashboard_id:
-                    dashboard_name = d["name"]
-                    break
-            st.markdown(f"### 🔍 Currently querying: {dashboard_name}")
-            table_count = len(st.session_state.converter.products) if hasattr(st.session_state.converter, 'products') else 0
-            st.markdown(f"Your conversation is limited to **{table_count} tables** from this dashboard. You can view them by expanding 'Available Tables' below.")
-        else:
-            st.markdown("### 🔍 Currently querying: All Tables")
-            table_count = len(st.session_state.converter.products) if hasattr(st.session_state.converter, 'products') else 0
-            st.markdown(f"Your conversation can include any of **{table_count} tables** from the database. You can view them by expanding 'Available Tables' below.")
-        
-        st.markdown("---")
-        
-    # Display available tables for this dashboard
-    if st.session_state.converter and hasattr(st.session_state.converter, 'products'):
-        with st.expander("Available Tables", expanded=False):
-            if len(st.session_state.converter.products) > 0:
-                # Show dashboard information if selected
-                if st.session_state.selected_dashboard_id:
-                    dashboard_name = "Unknown"
-                    for d in st.session_state.dashboards:
-                        if d["id"] == st.session_state.selected_dashboard_id:
-                            dashboard_name = d["name"]
-                            break
-                    st.markdown(f"**Tables available in dashboard:** {dashboard_name}")
-                    st.markdown("The conversation is limited to queries involving these tables only.")
-                else:
-                    st.markdown("**All available tables in the system**")
-                    st.markdown("The conversation can query any of these tables.")
-                
-                # Create a table to show available tables and their schemas
-                table_info = []
-                for product in st.session_state.converter.products:
-                    # Get column names
-                    column_count = len(product.data_schema) if product.data_schema else 0
-                    column_names = ", ".join([field.name for field in product.data_schema[:5]]) 
-                    if column_count > 5:
-                        column_names += f"... ({column_count-5} more)"
-                    
-                    table_info.append({
-                        "Table": product.table_name,
-                        "Product": product.name,
-                        "Dashboard": dashboard_name if st.session_state.selected_dashboard_id else "All Tables",
-                        "Columns": column_names,
-                        "Column Count": column_count
-                    })
-                
-                # Show as a dataframe with better styling
-                if table_info:
-                    st.dataframe(
-                        table_info,
-                        column_config={
-                            "Table": st.column_config.TextColumn("Table Name", help="The name of the table in the database"),
-                            "Product": st.column_config.TextColumn("Product", help="The product this table belongs to"),
-                            "Dashboard": st.column_config.TextColumn("Dashboard", help="The dashboard this table belongs to"),
-                            "Columns": st.column_config.TextColumn("Column Names", help="The column names in this table"),
-                            "Column Count": st.column_config.NumberColumn("# Columns", help="The number of columns in this table")
-                        },
-                        use_container_width=True
-                    )
-                    
-                    if st.session_state.selected_dashboard_id:
-                        st.info(f"Your conversation is limited to queries about these {len(table_info)} tables from the '{dashboard_name}' dashboard.")
-                    else:
-                        st.info(f"You can ask questions about any of these {len(table_info)} tables. The AI will translate your questions into SQL queries.")
+        if not dashboards:
+            if 'selected_organization_id' in st.session_state and st.session_state.selected_organization_id:
+                org_name = "the selected organization (account)"
+                for org in st.session_state.organization_options:
+                    if org["id"] == st.session_state.selected_organization_id:
+                        org_name = org["name"]
+                        break
+                st.info(f"No dashboards available for {org_name}. Please check your permissions or create a new dashboard.")
             else:
-                if st.session_state.selected_dashboard_id:
-                    dashboard_name = "Unknown"
-                    for d in st.session_state.dashboards:
-                        if d["id"] == st.session_state.selected_dashboard_id:
-                            dashboard_name = d["name"]
-                            break
-                    st.warning(f"No tables available for the '{dashboard_name}' dashboard. Please try selecting a different dashboard.")
-                else:
-                    st.warning("No tables available. Please check your database connection.")
-
-    # Initialize converter and query service with selected dashboard_id
-    if st.session_state.converter is None:
-        with st.spinner("Initializing connection to database..."):
-            try:
-                # Create a placeholder for loading information
-                loading_placeholder = st.empty()
-                
-                # Get dashboard name if applicable
-                dashboard_name = "All Tables"
-                if st.session_state.selected_dashboard_id:
-                    for d in st.session_state.dashboards:
-                        if d["id"] == st.session_state.selected_dashboard_id:
-                            dashboard_name = d["name"]
-                            break
-                
-                if st.session_state.selected_dashboard_id:
-                    loading_placeholder.info(f"Loading tables for dashboard: **{dashboard_name}**")
-                else:
-                    loading_placeholder.info("Loading all available tables...")
-                
-                # Now we can use await directly
-                converter = await get_text2sql_converter(st.session_state.selected_dashboard_id)
-                
-                # Process the converter result
-                if converter is not None:
-                    st.session_state.converter = converter
-                    st.session_state.query_service = QueryService(converter)
-                    
-                    # Update loading information with count of tables
-                    table_count = len(converter.products) if hasattr(converter, 'products') else 0
-                    
-                    if st.session_state.selected_dashboard_id:
-                        loading_placeholder.success(f"Successfully connected to database. Loaded **{table_count} tables** from dashboard: **{dashboard_name}**")
-                    else:
-                        loading_placeholder.success(f"Successfully connected to database. Loaded **{table_count} tables**.")
-                else:
-                    loading_placeholder.error("Failed to initialize the database connection. Please refresh the page to try again.")
-                    st.stop()
-            except Exception as e:
-                st.error(f"Error loading data: {str(e)}. Please refresh the page and try again.")
-                logger.error(f"Error initializing converter: {str(e)}", exc_info=True)
-                st.stop()
-
-    # Create two columns for the layout
-    col1, col2 = st.columns([2, 1])
-
-    with col1:
-        # Query input with form
-        with st.form(key='query_form', clear_on_submit=False):
-            query = st.text_area(
-                "Ask a question about your data:",
-                height=100,
-                key="query_input",
-                help="Press Enter to submit, Shift+Enter for new line"
-            )
-            submit = st.form_submit_button("Submit", use_container_width=True)
+                st.info("No dashboards available. Please check your permissions or create a new dashboard.")
+        else:
+            # Create dashboard selector with names and IDs
+            dashboard_names = [d["name"] for d in dashboards]
+            dashboard_ids = [d["id"] for d in dashboards]
+            dashboard_dict = dict(zip(dashboard_names, dashboard_ids))
             
-            if submit and query:
-                # We need to use a session state placeholder to store the result
-                # since we can't await inside a form submit callback
-                # Set a flag to process the query after form submission
-                st.session_state.process_query = True
-                st.session_state.query_to_process = query
-                # Force a rerun to process the query
-                st.rerun()
-        
-        # Display query building process if we have results
-        if 'query_result' in st.session_state and st.session_state.query_result is not None:
-            # Check if query_service exists
-            if 'query_service' in st.session_state and st.session_state.query_service is not None:
-                for step in st.session_state.query_service.get_query_history():
-                    # Set expanded=True only for results
-                    is_expanded = step['type'] == 'result'
-                    with st.expander(f"{step['type'].replace('_', ' ').title()} - {step['timestamp'].strftime('%H:%M:%S')}", expanded=is_expanded):
-                        if step['type'] == 'sql_generation':
-                            st.markdown("**Generated SQL:**")
-                            st.markdown(f"```sql\n{step['content']}\n```")
-                            st.markdown("**Explanation:**")
-                            st.markdown(step['explanation'])
-                            if 'tokens_used' in step:
-                                st.markdown(f"<div class='token-info'>Tokens used: {step['tokens_used']:,}</div>", unsafe_allow_html=True)
-                        
-                        elif step['type'] == 'result':
-                            data = step['content']
-                            # Check if data is a dataframe first
-                            if isinstance(step['content'], pd.DataFrame):
-                                st.dataframe(step['content'])
-                            # For single_value results - handle both formats for backward compatibility
-                            elif isinstance(data, dict) and 'value' in data:
-                                # If it has a result_type field, check it
-                                if 'result_type' in data:
-                                    if data['result_type'] == 'single_value':
-                                        st.markdown(f"## {data['value']}")
-                                    elif data['result_type'] == 'information':
-                                        # For informational responses, display as regular text with markdown
-                                        st.markdown(data['value'])
-                                # Otherwise just show the value
-                                else:
-                                    st.markdown(f"## {data['value']}")
-                            # For other result_type based results
-                            elif isinstance(data, dict) and 'result_type' in data:
-                                if data['result_type'] == 'multiple_rows':
-                                    if 'rows' in data and data['rows'] and len(data['rows']) > 0:
-                                        st.dataframe(data['rows'])
-                                    else:
-                                        st.info("No data returned for this query.")
-                                elif data['result_type'] == 'information':
-                                    # For informational responses, display as regular text with markdown
-                                    st.markdown(data['value'])
-                                else:
-                                    st.json(data)
-                            # Fallback - just display JSON
-                            else:
-                                st.json(data)
-                        
-                        elif step['type'] == 'error':
-                            st.error(step['content'])
+            # Default to first dashboard if nothing selected
+            if 'selected_dashboard' not in st.session_state or st.session_state.selected_dashboard not in dashboard_names:
+                st.session_state.selected_dashboard = dashboard_names[0] if dashboard_names else None
+            
+            col1, col2 = st.columns([3, 1])
+            with col1:
+                selected_dashboard = st.selectbox(
+                    "Dashboard", 
+                    options=dashboard_names,
+                    key="selected_dashboard"
+                )
+            
+            with col2:
+                st.write(" ")
+                st.write(" ")
+                if st.button("Refresh Dashboards"):
+                    # Clear dashboards from session state to force refresh
+                    st.experimental_rerun()
+            
+            # Store the selected dashboard ID
+            if selected_dashboard:
+                st.session_state.selected_dashboard_id = dashboard_dict[selected_dashboard]
+            else:
+                st.session_state.selected_dashboard_id = None
                 
-                # Clear the result to avoid showing it again on subsequent reruns
-                st.session_state.query_result = None
-    
-    # Process query after form submission if needed
-    if hasattr(st.session_state, 'process_query') and st.session_state.process_query:
-        with st.spinner("Processing query..."):
-            try:
-                # Make sure query_result exists
-                if 'query_result' not in st.session_state:
-                    st.session_state.query_result = None
+            # Display dashboard metadata if selected
+            if st.session_state.selected_dashboard_id:
+                st.write(f"Using dashboard: **{selected_dashboard}**")
+                dashboard_id = st.session_state.selected_dashboard_id
+                # Additional dashboard details could be shown here if needed
                 
-                # Now we can await directly
-                result = await st.session_state.query_service.process_query(st.session_state.query_to_process)
-                st.session_state.query_result = result
-                logger.info("Query processed successfully, result stored in session state")
-            except Exception as e:
-                error_message = f"Error processing query: {str(e)}"
-                st.error(error_message)
-                logger.error(f"Error during query processing: {str(e)}", exc_info=True)
+                # Initialize the text-to-SQL converter with user ID and dashboard ID
+                text2sql = Text2SQLConverter(
+                    dashboard_id=dashboard_id,
+                    user_id=st.session_state.user_id
+                )
+            else:
+                st.warning("Please select a dashboard to continue.")
                 
-                # Add error to query history for UI display
-                if hasattr(st.session_state, 'query_service') and st.session_state.query_service:
-                    # Check if QueryService has the add_error_to_history method
-                    if hasattr(st.session_state.query_service, 'add_error_to_history'):
-                        st.session_state.query_service.add_error_to_history(error_message)
-                    else:
-                        # Fallback if method doesn't exist
-                        st.session_state.query_service.query_history.append({
-                            'type': 'error',
-                            'content': error_message,
-                            'timestamp': datetime.now()
-                        })
-            finally:
-                # Clear the flag
-                st.session_state.process_query = False
-                # Force a rerun to display the results
-                st.rerun()
-
-    with col2:
-        # Display stats
-        st.markdown("### Stats")
-        
-        # Calculate token cost ($1.63 per million tokens)
-        token_cost = (st.session_state.query_service.get_total_tokens() / 1_000_000) * 1.63
-        
-        # Display token stats with cost
-        st.markdown(f"""
-        **Total Tokens Used:** {st.session_state.query_service.get_total_tokens():,}  
-        **Estimated Cost:** ${token_cost:.4f}
-        """)
-        
-        if st.button("Clear History"):
-            st.session_state.query_service.clear_history()
-            st.rerun()
-        
-        # Display query history
-        st.markdown("### Query History")
-        for step in st.session_state.query_service.get_query_history():
-            if step['type'] == 'sql_generation':
-                st.markdown(f"**Query:** {step['content']}")
+    except Exception as e:
+        st.error(f"Error loading dashboards: {str(e)}")
+        logger.error(f"Error loading dashboards: {str(e)}", exc_info=True)
 
 async def cleanup_resources_async():
     """Async version of cleanup_resources when the app is shutting down"""
@@ -919,17 +600,21 @@ async def login_form():
     
     return False
 
-async def fetch_available_dashboards():
+async def fetch_available_dashboards(organization_id: Optional[str] = None):
     """
-    Fetch available dashboards from MongoDB, filtered by organization_ids if available
+    Fetch available dashboards from MongoDB, filtered by organization_id (account_id) if provided
+    
+    Args:
+        organization_id: Optional organization identifier (account identifier) to filter by. If None, returns
+                         dashboards from all organizations the user belongs to.
     
     Returns:
-        List of dashboard objects with id and name
+        List of dashboard objects with id and name that match the user's organizations (accounts)
     """
     # Recreate the client before database operations
     await recreate_client()
     
-    # Try to get organization IDs from token if authenticated
+    # Try to get organization IDs (account identifiers) from token if authenticated
     organization_ids = []
     if (
         'authenticated' in st.session_state 
@@ -938,31 +623,47 @@ async def fetch_available_dashboards():
         and st.session_state.user_id
     ):
         try:
-            # Try to parse user_id as UUID and get organization_ids
+            # Try to parse user_id as UUID and get organization details including IDs
             user_uuid = UUID(st.session_state.user_id)
-            org_ids = await postgres_service.get_all_account_ids_for_user(user_uuid)
-            if org_ids:
-                organization_ids = [str(org_id) for org_id in org_ids]
-                logger.info(f"Filtering dashboards by organization_ids: {organization_ids}")
+            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            if organizations:
+                # Organization IDs are already strings from the get_organizations_for_user method
+                organization_ids = [org["id"] for org in organizations]
+                logger.info(f"Found {len(organization_ids)} organizations (accounts) for user {st.session_state.user_id}")
+            else:
+                logger.warning(f"No organizations (accounts) found for user {st.session_state.user_id}")
+                return [] # Return empty list if no organizations found
         except (ValueError, TypeError) as e:
-            logger.warning(f"Could not retrieve organization_ids for user {st.session_state.user_id}: {e}")
+            logger.warning(f"Could not retrieve organizations for user {st.session_state.user_id}: {e}")
+            return [] # Return empty list if error retrieving organizations
+    else:
+        logger.warning("User not authenticated, no dashboards will be returned")
+        return [] # Return empty list if user not authenticated
     
-    # Filter dashboards by organization_ids if available
+    # Filter dashboards by organization_id if provided
     dashboard_list = []
     try:
-        if organization_ids:
-            # Create query for all organizations OR public dashboards
-            query = (Dashboard.is_public == True)
-            for org_id in organization_ids:
-                query = query | (Dashboard.organization_id == org_id)
-                
-            # Find dashboards for these organizations or that are public
-            dashboards = await engine.find(Dashboard, query)
-            logger.info(f"Found {len(dashboards)} dashboards for organizations {organization_ids} (including public)")
+        if organization_id:
+            # Check if user belongs to this organization (account)
+            if organization_id in organization_ids:
+                # Find dashboards for specific organization (account)
+                dashboards = await engine.find(Dashboard, Dashboard.organization_id == organization_id)
+                logger.info(f"Found {len(dashboards)} dashboards for specified organization (account) {organization_id}")
+            else:
+                logger.warning(f"User {st.session_state.user_id} does not belong to organization (account) {organization_id}")
+                return []
         else:
-            # Find all dashboards that are public if no organization_ids
-            dashboards = await engine.find(Dashboard, Dashboard.is_public == True)
-            logger.info(f"Found {len(dashboards)} public dashboards")
+            # Create query for all user's organizations (accounts)
+            query = None
+            for org_id in organization_ids:
+                if query is None:
+                    query = (Dashboard.organization_id == org_id)
+                else:
+                    query = query | (Dashboard.organization_id == org_id)
+                
+            # Find dashboards for all user's organizations (accounts)
+            dashboards = await engine.find(Dashboard, query)
+            logger.info(f"Found {len(dashboards)} dashboards for user's organizations (accounts) {organization_ids}")
         
         # Convert to list of dicts with just id and name for UI display
         for dashboard in dashboards:
@@ -971,6 +672,7 @@ async def fetch_available_dashboards():
                 "name": dashboard.name,
                 "organization_id": dashboard.organization_id
             })
+        
     except Exception as e:
         logger.error(f"Error fetching dashboards: {e}")
     
