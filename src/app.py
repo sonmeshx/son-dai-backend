@@ -14,6 +14,8 @@ import time
 from bson import ObjectId
 from models.dashboard_models import Dashboard
 from async_mongo_client import engine, recreate_client
+from uuid import UUID
+from services.postgres_service import postgres_service
 
 # Configure logging
 logging.basicConfig(
@@ -919,7 +921,7 @@ async def login_form():
 
 async def fetch_available_dashboards():
     """
-    Fetch available dashboards from MongoDB
+    Fetch available dashboards from MongoDB, filtered by organization_ids if available
     
     Returns:
         List of dashboard objects with id and name
@@ -927,16 +929,50 @@ async def fetch_available_dashboards():
     # Recreate the client before database operations
     await recreate_client()
     
-    # Fetch all dashboards - let errors propagate to caller
-    dashboards = await engine.find(Dashboard)
+    # Try to get organization IDs from token if authenticated
+    organization_ids = []
+    if (
+        'authenticated' in st.session_state 
+        and st.session_state.authenticated 
+        and 'user_id' in st.session_state 
+        and st.session_state.user_id
+    ):
+        try:
+            # Try to parse user_id as UUID and get organization_ids
+            user_uuid = UUID(st.session_state.user_id)
+            org_ids = await postgres_service.get_all_account_ids_for_user(user_uuid)
+            if org_ids:
+                organization_ids = [str(org_id) for org_id in org_ids]
+                logger.info(f"Filtering dashboards by organization_ids: {organization_ids}")
+        except (ValueError, TypeError) as e:
+            logger.warning(f"Could not retrieve organization_ids for user {st.session_state.user_id}: {e}")
     
-    # Convert to list of dicts with just id and name for UI display
+    # Filter dashboards by organization_ids if available
     dashboard_list = []
-    for dashboard in dashboards:
-        dashboard_list.append({
-            "id": str(dashboard.id),
-            "name": dashboard.name
-        })
+    try:
+        if organization_ids:
+            # Create query for all organizations OR public dashboards
+            query = (Dashboard.is_public == True)
+            for org_id in organization_ids:
+                query = query | (Dashboard.organization_id == org_id)
+                
+            # Find dashboards for these organizations or that are public
+            dashboards = await engine.find(Dashboard, query)
+            logger.info(f"Found {len(dashboards)} dashboards for organizations {organization_ids} (including public)")
+        else:
+            # Find all dashboards that are public if no organization_ids
+            dashboards = await engine.find(Dashboard, Dashboard.is_public == True)
+            logger.info(f"Found {len(dashboards)} public dashboards")
+        
+        # Convert to list of dicts with just id and name for UI display
+        for dashboard in dashboards:
+            dashboard_list.append({
+                "id": str(dashboard.id),
+                "name": dashboard.name,
+                "organization_id": dashboard.organization_id
+            })
+    except Exception as e:
+        logger.error(f"Error fetching dashboards: {e}")
     
     return dashboard_list
 

@@ -106,38 +106,6 @@ def serialize_product(product_record, schema_fields_records) -> Product:
         metadata={},  # Initialize metadata as empty dict
     )
 
-async def get_product_by_identifier(conn: asyncpg.Connection, identifier: str) -> Product:
-    # Query to fetch product data with table_name and engine
-    product_query = """
-    SELECT p.id, p.identifier, p.account_id, p.urn, p.label, p.description, p.product_type, 
-           p.entity_info_id, p.compute_id, p.sanitized_name, p.name, p.is_system, 
-           p.state__code, p.state__reason, p.state__healthy, p.host_mesh_id,
-           pt.full_table_name as table_name, pt.engine
-    FROM public.product p
-    LEFT JOIN public.product_table pt ON p.id = pt.product_id
-    WHERE p.identifier = $1 and pt.full_table_name is not null;
-    """
-    
-    # Query to fetch schema fields related to the product
-    schema_field_query = """
-    SELECT sf.name, sf.description, sf.type, sf.primary, sf.optional, sf.data_type, sf.meta, sf.classification, sf.sensitivity
-    FROM public.schema_field sf
-    INNER JOIN public.product_table pt ON sf.schema_id = pt.schema_id
-    INNER JOIN public.product p ON pt.product_id = p.id
-    WHERE p.identifier = $1;
-    """
-    
-    # Execute the query to fetch product
-    product_record = await conn.fetchrow(product_query, identifier)
-    if not product_record:
-        return None  # or raise an exception if you prefer
-    
-    # Execute the query to fetch related schema fields
-    schema_fields_records = await conn.fetch(schema_field_query, identifier)
-    
-    # Use the serialize_product function to create the Product instance
-    return serialize_product(product_record, schema_fields_records)
-
 async def get_all_products_by_mesh_id(conn: asyncpg.Connection, mesh_id: Optional[int] = None) -> List[Product]:
     # Query to fetch products, with optional mesh_id filtering
     if mesh_id is not None:
