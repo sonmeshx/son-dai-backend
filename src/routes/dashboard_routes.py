@@ -234,7 +234,9 @@ async def get_dashboard_landscape(dashboard_id: str, user: dict = Depends(get_cu
             name=dashboard.name,
             description=dashboard.description,
             imageUrl=dashboard.imageUrl,
-            tiles=tiles
+            tiles=tiles,
+            organization_id=dashboard.organization_id,
+            metadata=dashboard.metadata
         )
         
         return dashboard_with_tiles
@@ -735,6 +737,7 @@ async def populate_dashboard(
             time_period=TimePeriod(time_resolution.value),
             start_date=start_date,
             created_by=dashboard.created_by,
+            metadata=dashboard.metadata,
             created_at=dashboard.created_at,
             updated_at=dashboard.updated_at,
             organization_id=dashboard.organization_id,
@@ -1115,6 +1118,7 @@ async def create_derived_tile(
             parent_tile_id=str(parent_tile.id),
             dimension_value=dimension_value,
             created_by=parent_tile.created_by,
+            metadata=parent_tile.metadata.copy() if parent_tile.metadata else {},
             organization_id=parent_tile.organization_id,
             tags=parent_tile.tags.copy() if parent_tile.tags else []
         )
@@ -1216,6 +1220,7 @@ async def create_derived_tiles_bulk(
                 parent_tile_id=str(parent_tile.id),
                 dimension_value=value,
                 created_by=parent_tile.created_by,
+                metadata=parent_tile.metadata.copy() if parent_tile.metadata else {},
                 organization_id=parent_tile.organization_id,
                 tags=parent_tile.tags.copy() if parent_tile.tags else []
             )

@@ -107,6 +107,7 @@ class Tile(Model):
     dimension_value: Optional[str] = None  # Specific value of the dimension this derived tile represents
     
     created_by: Optional[str] = None  # user ID
+    metadata: Dict[str, Any] = Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
     organization_id: Optional[str] = None  # Organization this belongs to
@@ -127,6 +128,7 @@ class Dashboard(Model):
     imageUrl: Optional[str] = None  # URL to a background image for the dashboard
 
     created_by: Optional[str] = None  # user ID
+    metadata: Dict[str, Any] = Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
     organization_id: Optional[str] = None  # Organization this belongs to
@@ -188,6 +190,7 @@ class PopulatedDashboard(BaseModel):
     start_date: datetime = Field(default_factory=lambda: datetime.now(UTC))
     error: Optional[str] = None
     created_by: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     organization_id: Optional[str] = None
@@ -209,4 +212,6 @@ class DashboardWithTiles(BaseModel):
     description: Optional[str] = None
     imageUrl: Optional[str] = None
     tiles: List[Tile] = []
+    organization_id: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
     
