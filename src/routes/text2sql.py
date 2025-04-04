@@ -1,10 +1,14 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Header
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 import logging
 import time
+from datetime import datetime
 
-from text2sql.text2sql import TextToSQL, get_text2sql_converter, DISTINCT_VALUES_CACHE_TTL
+from text2sql.text2sql import TextToSQL, get_text2sql_converter, DISTINCT_VALUES_CACHE_TTL, cleanup_user_converter
+from services.conversation_service import conversation_service
+from models.user_conversations import MessageRole, FeedbackType
+from bson import ObjectId
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -18,6 +22,8 @@ class TextToSQLRequest(BaseModel):
     reset_chat: bool = True
     max_retries: int = 2
     dashboard_id: Optional[str] = None
+    user_id: Optional[str] = None  # Add user_id field
+    conversation_id: Optional[str] = None  # Add conversation_id field
 
 class ExecutionResult(BaseModel):
     result_type: str  # "single_value", "multiple_rows", or "error"
@@ -36,6 +42,29 @@ class TextToSQLResponse(BaseModel):
     explanation: str
     execution_result: ExecutionResult
     retries: int
+    conversation_id: str  # Add conversation_id to response
+    message_id: str  # Add message_id for feedback
+
+class FeedbackRequest(BaseModel):
+    """Request model for submitting feedback"""
+    conversation_id: str
+    message_id: str
+    user_id: str
+    feedback_type: FeedbackType
+    comment: Optional[str] = None
+
+class ConversationListResponse(BaseModel):
+    """Response model for listing conversations"""
+    conversations: List[Dict[str, Any]]
+
+class MessageListResponse(BaseModel):
+    """Response model for listing messages"""
+    messages: List[Dict[str, Any]]
+
+class UserStatsResponse(BaseModel):
+    """Response model for user statistics"""
+    stats: List[Dict[str, Any]]
+    summary: Dict[str, Any]
 
 class SampleQuery(BaseModel):
     """Sample query for the UI"""
@@ -49,10 +78,10 @@ class QueryCapability(BaseModel):
     time_ranges: List[str]
     example_entities: List[str]
 
-# Define a dependency that gets text2sql converter with dashboard_id
-async def get_converter(dashboard_id: Optional[str] = None):
-    """Get text2sql converter with optional dashboard_id"""
-    return await get_text2sql_converter(dashboard_id)
+# Define a dependency that gets text2sql converter with dashboard_id and user_id
+async def get_converter(dashboard_id: Optional[str] = None, user_id: Optional[str] = None):
+    """Get text2sql converter with optional dashboard_id and user_id"""
+    return await get_text2sql_converter(dashboard_id, user_id)
 
 @router.post("/text2sql", response_model=TextToSQLResponse)
 async def generate_sql_api(request: TextToSQLRequest):
@@ -66,11 +95,40 @@ async def generate_sql_api(request: TextToSQLRequest):
     4. Returning results in a structured format
     
     When dashboard_id is provided, only the schema for products used in that dashboard will be available.
+    When user_id is provided, a user-specific converter will be used to maintain conversation context.
     """
     logger.info(f"Received text-to-SQL request: {request.query}")
     
-    # Get converter with dashboard_id from request
-    converter = await get_converter(dashboard_id=request.dashboard_id)
+    # Start timing the request processing
+    start_time = time.time()
+    
+    # Get converter with dashboard_id and user_id from request
+    converter = await get_converter(dashboard_id=request.dashboard_id, user_id=request.user_id)
+    
+    # Handle conversation persistence
+    user_id = request.user_id or "anonymous"
+    conversation_id = request.conversation_id
+
+    # Create a new conversation if needed
+    if not conversation_id:
+        conversation = await conversation_service.create_conversation(
+            user_id=user_id,
+            dashboard_id=request.dashboard_id
+        )
+        conversation_id = str(conversation.id)
+        # Increment conversation count for this user
+        await conversation_service.increment_conversation_count(
+            user_id=user_id,
+            date=datetime.now()
+        )
+    
+    # Store user query in conversation history
+    user_message = await conversation_service.add_message(
+        conversation_id=conversation_id,
+        user_id=user_id,
+        role=MessageRole.USER,
+        content=request.query
+    )
     
     # Generate SQL with auto-retry
     try:
@@ -88,6 +146,10 @@ async def generate_sql_api(request: TextToSQLRequest):
             reset_chat=request.reset_chat
         )
         
+        # Calculate processing time
+        processing_time = time.time() - start_time
+        logger.info(f"Query processing time: {processing_time:.2f} seconds")
+        
         # Check if execution was successful
         success = result.get("execution_result", {}).get("success", False)
         
@@ -102,29 +164,251 @@ async def generate_sql_api(request: TextToSQLRequest):
             dashboard_note = f"\n\nNote: This query was generated using only the schema for tables used in dashboard {request.dashboard_id}."
             explanation += dashboard_note
         
+        # Get number of retries
+        retries = result.get("retries", 0)
+        
+        # Add processing time information to explanation if it took more than 3 seconds
+        if processing_time > 3:
+            time_note = f"\n\nProcessing time: {processing_time:.2f} seconds"
+            if retries > 0:
+                time_note += f" (including {retries} retry/retries)"
+            explanation += time_note
+        
+        # Save assistant response to conversation history
+        assistant_message = await conversation_service.add_message(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            role=MessageRole.ASSISTANT,
+            content=explanation,
+            tokens_used=result.get("tokens_used", 0),
+            sql_generated=result.get("sql", ""),
+            execution_success=execution_result.get("success", False),
+            processing_time=processing_time,
+            retries=retries
+        )
+        
         response = {
             "sql": result.get("sql", ""),
             "explanation": explanation,
             "execution_result": execution_result,
-            "retries": result.get("retries", 0)
+            "retries": retries,
+            "conversation_id": conversation_id,
+            "message_id": str(assistant_message.id)
         }
         
-        logger.info(f"Generated SQL with success={execution_result.get('success', False)}, retries={result.get('retries', 0)}")
+        logger.info(f"Generated SQL with success={execution_result.get('success', False)}, retries={retries}, time={processing_time:.2f}s")
         return response
     except Exception as e:
-        logger.error(f"Error in generate_sql_api: {e}", exc_info=True)
+        # Calculate processing time even for errors
+        processing_time = time.time() - start_time
+        logger.error(f"Error in generate_sql_api after {processing_time:.2f}s: {e}", exc_info=True)
+        
+        # Save error message to conversation
+        error_msg = f"An error occurred: {str(e)}"
+        assistant_message = await conversation_service.add_message(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            role=MessageRole.ASSISTANT,
+            content=error_msg,
+            execution_success=False,
+            processing_time=processing_time
+        )
+        
         # Return a structured error response with retry suggestion
         return {
             "sql": "",
-            "explanation": f"An error occurred: {str(e)}",
+            "explanation": error_msg,
             "execution_result": {
                 "result_type": "error",
                 "error": f"An unexpected error occurred: {str(e)}. Please try again.",
                 "success": False,
                 "retry_suggested": True
             },
-            "retries": 0
+            "retries": 0,
+            "conversation_id": conversation_id,
+            "message_id": str(assistant_message.id)
         }
+
+@router.post("/feedback")
+async def add_feedback(request: FeedbackRequest):
+    """
+    Add user feedback for a specific message
+    
+    This feedback helps improve the system and track user satisfaction.
+    """
+    try:
+        feedback = await conversation_service.add_feedback(
+            conversation_id=request.conversation_id,
+            message_id=request.message_id,
+            user_id=request.user_id,
+            feedback_type=request.feedback_type,
+            comment=request.comment
+        )
+        
+        return {
+            "status": "success",
+            "message": f"Feedback recorded successfully", 
+            "feedback_id": str(feedback.id)
+        }
+    except Exception as e:
+        logger.error(f"Error recording feedback: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to record feedback: {str(e)}")
+
+@router.get("/conversations/{user_id}")
+async def get_user_conversations(user_id: str, active_only: bool = False):
+    """
+    Get all conversations for a specific user
+    
+    Returns a list of conversations with their metadata.
+    """
+    try:
+        conversations = await conversation_service.get_user_conversations(user_id, active_only)
+        
+        # Convert to serializable format
+        result = []
+        for conversation in conversations:
+            result.append({
+                "id": str(conversation.id),
+                "title": conversation.title,
+                "created_at": conversation.created_at.isoformat(),
+                "updated_at": conversation.updated_at.isoformat(),
+                "dashboard_id": conversation.dashboard_id,
+                "is_active": conversation.is_active
+            })
+        
+        return {"conversations": result}
+    except Exception as e:
+        logger.error(f"Error getting conversations for user {user_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to get conversations: {str(e)}")
+
+@router.get("/conversation/{conversation_id}/messages")
+async def get_conversation_messages(conversation_id: str, limit: int = 100, offset: int = 0):
+    """
+    Get all messages for a specific conversation
+    
+    Returns messages in chronological order.
+    """
+    try:
+        messages = await conversation_service.get_conversation_messages(conversation_id, limit, offset)
+        
+        # Convert to serializable format
+        result = []
+        for message in messages:
+            result.append({
+                "id": str(message.id),
+                "role": message.role,
+                "content": message.content,
+                "timestamp": message.timestamp.isoformat(),
+                "tokens_used": message.tokens_used,
+                "sql_generated": message.sql_generated,
+                "execution_success": message.execution_success,
+                "processing_time": message.processing_time,
+                "retries": message.retries
+            })
+        
+        return {"messages": result}
+    except Exception as e:
+        logger.error(f"Error getting messages for conversation {conversation_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to get messages: {str(e)}")
+
+@router.post("/conversation/{conversation_id}/update")
+async def update_conversation(conversation_id: str, title: str):
+    """
+    Update a conversation's metadata
+    
+    Currently supports updating the title.
+    """
+    try:
+        success = await conversation_service.update_conversation_title(conversation_id, title)
+        if not success:
+            raise HTTPException(status_code=404, detail=f"Conversation not found: {conversation_id}")
+            
+        return {"status": "success", "message": "Conversation updated"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating conversation {conversation_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to update conversation: {str(e)}")
+
+@router.post("/conversation/{conversation_id}/archive")
+async def archive_conversation(conversation_id: str):
+    """
+    Archive a conversation
+    
+    Marks the conversation as inactive.
+    """
+    try:
+        success = await conversation_service.mark_conversation_inactive(conversation_id)
+        if not success:
+            raise HTTPException(status_code=404, detail=f"Conversation not found: {conversation_id}")
+            
+        return {"status": "success", "message": "Conversation archived"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error archiving conversation {conversation_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to archive conversation: {str(e)}")
+
+@router.get("/user/{user_id}/stats")
+async def get_user_statistics(user_id: str, days: int = 30):
+    """
+    Get activity statistics for a user
+    
+    Returns daily activity stats and a summary.
+    """
+    try:
+        # Get daily stats
+        stats = await conversation_service.get_user_stats(user_id, days)
+        
+        # Get feedback summary
+        feedback_summary = await conversation_service.get_feedback_summary(user_id)
+        
+        # Convert stats to serializable format
+        result = []
+        for stat in stats:
+            result.append({
+                "date": stat.date.isoformat(),
+                "total_conversations": stat.total_conversations,
+                "total_messages": stat.total_messages,
+                "total_tokens": stat.total_tokens,
+                "total_sql_queries": stat.total_sql_queries,
+                "successful_queries": stat.successful_queries,
+                "failed_queries": stat.failed_queries,
+                "total_feedback": stat.total_feedback,
+                "positive_feedback": stat.positive_feedback,
+                "negative_feedback": stat.negative_feedback,
+                "total_retries": stat.total_retries,
+                "total_processing_time": stat.total_processing_time,
+                "avg_processing_time": stat.avg_processing_time
+            })
+        
+        # Calculate summary across all days
+        total_sql_queries = sum(s.total_sql_queries for s in stats)
+        total_processing_time = sum(s.total_processing_time for s in stats)
+        avg_processing_time = 0
+        if total_sql_queries > 0:
+            avg_processing_time = total_processing_time / total_sql_queries
+            
+        summary = {
+            "total_conversations": sum(s.total_conversations for s in stats),
+            "total_messages": sum(s.total_messages for s in stats),
+            "total_tokens": sum(s.total_tokens for s in stats),
+            "total_sql_queries": total_sql_queries,
+            "successful_queries": sum(s.successful_queries for s in stats),
+            "failed_queries": sum(s.failed_queries for s in stats),
+            "total_feedback": feedback_summary["total_feedback"],
+            "positive_feedback": feedback_summary["positive_feedback"],
+            "negative_feedback": feedback_summary["negative_feedback"],
+            "positive_percentage": feedback_summary["positive_percentage"],
+            "total_retries": sum(s.total_retries for s in stats),
+            "total_processing_time": total_processing_time,
+            "avg_processing_time": avg_processing_time
+        }
+        
+        return {"stats": result, "summary": summary}
+    except Exception as e:
+        logger.error(f"Error getting statistics for user {user_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to get user statistics: {str(e)}")
 
 @router.get("/health")
 async def health_check():
@@ -173,14 +457,14 @@ async def get_sample_queries():
     return samples
 
 @router.post("/reset_chat")
-async def reset_chat(dashboard_id: Optional[str] = None):
+async def reset_chat(dashboard_id: Optional[str] = None, user_id: Optional[str] = None):
     """
     Reset the chat history for the text-to-SQL converter
     
     Use this when starting a new conversation
     """
     try:
-        converter = await get_converter(dashboard_id)
+        converter = await get_converter(dashboard_id, user_id)
         converter.reset_chat()
         return {"success": True, "message": "Chat history reset successfully"}
     except Exception as e:
@@ -288,25 +572,26 @@ async def get_cache_stats(dashboard_id: Optional[str] = None):
         }
         
         # Add information about each cache entry
-        for key, (timestamp, value, ttl) in cache.items():
-            age = current_time - timestamp
-            expires_in = max(0, ttl - age)
-            expired = age > ttl
+        for key, entry in cache.items():
+            cache_time = entry['time']
+            age = current_time - cache_time
+            expires_in = max(0, DISTINCT_VALUES_CACHE_TTL - age)
+            expired = age > DISTINCT_VALUES_CACHE_TTL
             
             # Parse the key to get table and column
-            parts = key.split(':')
+            parts = key.split('.')
             if len(parts) >= 2:
-                table_column = parts[1]  # Skip the prefix
+                table_column = key  # Use the full key
             else:
                 table_column = key
                 
             stats["entry_info"].append({
                 "key": table_column,
-                "size": len(value) if isinstance(value, list) else 0,
+                "size": len(entry['values']) if 'values' in entry else 0,
                 "age_seconds": round(age, 2),
                 "expires_in_seconds": round(expires_in, 2),
                 "expired": expired,
-                "ttl": ttl
+                "ttl": DISTINCT_VALUES_CACHE_TTL
             })
             
         return stats
@@ -315,7 +600,7 @@ async def get_cache_stats(dashboard_id: Optional[str] = None):
         raise HTTPException(status_code=500, detail=f"Failed to get cache statistics: {str(e)}")
 
 @router.post("/execute_sql")
-async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None):
+async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None, user_id: Optional[str] = None):
     """
     Execute a raw SQL query (for development and testing)
     
@@ -323,8 +608,8 @@ async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None):
     without going through the text-to-SQL conversion.
     """
     try:
-        # Get converter with dashboard_id
-        converter = await get_converter(dashboard_id)
+        # Get converter with dashboard_id and user_id
+        converter = await get_converter(dashboard_id, user_id)
         return await _execute_sql_internal(sql, converter)
     except Exception as e:
         logger.error(f"Error executing SQL: {e}", exc_info=True)
@@ -333,6 +618,21 @@ async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None):
             "error": f"Failed to execute SQL: {str(e)}",
             "success": False
         }
+
+@router.post("/cleanup")
+async def cleanup_user(user_id: str):
+    """
+    Clean up resources for a specific user
+    
+    This endpoint should be called when a user is done with their session
+    to free up resources.
+    """
+    try:
+        await cleanup_user_converter(user_id)
+        return {"status": "success", "message": f"Cleaned up resources for user {user_id}"}
+    except Exception as e:
+        logger.error(f"Error cleaning up user {user_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to clean up user resources: {str(e)}")
 
 # Private function for internal use only (not exposed via router)
 async def _execute_sql_internal(sql: str, converter: TextToSQL):
