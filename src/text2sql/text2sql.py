@@ -136,6 +136,8 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
         logger.info(f"Cleaned SQL query: {sql}")
         return sql
     
+
+    
     async def generate_sql(self, query: str, reset_chat: bool = False, query_building_steps: list = None) -> Dict:
         """
         Generate SQL from a natural language query
@@ -172,62 +174,14 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             response, tokens = self.llm_provider.generate_response(temp_chat_history)
             logger.info(f"Raw response from LLM: {response[:200]}...")
             
-            # Handle tool calls for distinct values
-            while True:
-                # Check for tool calls in the response
-                tool_calls = self._extract_tool_calls(response)
-                if not tool_calls:
-                    break
-                
-                # Process each tool call
-                for tool_call in tool_calls:
-                    if tool_call['name'] == 'get_distinct_values':
-                        try:
-                            args = json.loads(tool_call['arguments'])
-                            table_name = args.get('table_name')
-                            column_name = args.get('column_name')
-                            
-                            if table_name and column_name:
-                                # Get distinct values
-                                values, has_more = await self.get_distinct_values(table_name, column_name)
-                                
-                                # Add to query building steps if provided
-                                if query_building_steps is not None:
-                                    query_building_steps.append({
-                                        'type': 'distinct_values',
-                                        'table': table_name,
-                                        'column': column_name,
-                                        'values': values,
-                                        'has_more': has_more,
-                                        'timestamp': datetime.now()
-                                    })
-                                
-                                # Format values for prompt
-                                values_str = ', '.join(values)
-                                has_more_message = "\n\nThere are more values than shown here." if has_more else ""
-                                
-                                # Create tool response
-                                tool_response = f"""Here are the distinct values for {table_name}.{column_name}:
-{values_str}{has_more_message}
+            new_response, new_tokens, values_processed = await self._extract_and_process_distinct_values(
+                    response, temp_chat_history, tokens, query_building_steps
+            )
 
-Please use these values to help formulate your SQL query based on the user's request."""
-                                
-                                # Add tool response to chat history
-                                temp_chat_history.append({"role": "assistant", "content": response})
-                                temp_chat_history.append({"role": "tool", "content": tool_response})
-                                
-                                # Get new response with tool results
-                                response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
-                                tokens += new_tokens
-                        except Exception as e:
-                            logger.error(f"Error processing tool call: {e}")
-                            # Add error to chat history
-                            temp_chat_history.append({"role": "assistant", "content": response})
-                            temp_chat_history.append({"role": "tool", "content": f"Error getting distinct values: {str(e)}"})
-                            # Get new response with error
-                            response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
-                            tokens += new_tokens
-            
+            response = new_response
+            tokens = new_tokens
+
+
             # Parse the response to extract SQL and explanation
             result = self._parse_response(response)
             
@@ -290,33 +244,6 @@ Please use these values to help formulate your SQL query based on the user's req
                 "is_sql_response": False
             }
 
-    def _extract_tool_calls(self, response: str) -> List[Dict]:
-        """
-        Extract tool calls from the LLM response
-        
-        Args:
-            response: The LLM response to parse
-            
-        Returns:
-            List of tool call dictionaries
-        """
-        tool_calls = []
-        
-        # Look for tool call patterns in the response
-        tool_call_pattern = r'<tool_call>(.*?)</tool_call>'
-        matches = re.finditer(tool_call_pattern, response, re.DOTALL)
-        
-        for match in matches:
-            try:
-                tool_call_text = match.group(1).strip()
-                # Parse the tool call content
-                tool_call = json.loads(tool_call_text)
-                tool_calls.append(tool_call)
-            except json.JSONDecodeError as e:
-                logger.error(f"Error parsing tool call: {e}")
-                continue
-        
-        return tool_calls
 
     def reset_chat(self):
         """Reset the chat history to start a new conversation"""
@@ -705,6 +632,7 @@ Please provide a corrected query that addresses this error."""
         if expired_keys:
             logger.info(f"Removed {len(expired_keys)} expired entries from distinct values cache")
 
+
     async def get_distinct_values(self, table_name: str, column_name: str, limit: int = DISTINCT_VALUES_LIMIT) -> Tuple[List[str], bool]:
         """
         Get distinct values for a specific column in a table
@@ -820,6 +748,103 @@ Please provide a corrected query that addresses this error."""
         except Exception as e:
             logger.error(f"Unexpected error getting distinct values for {table_name}.{column_name}: {e}")
             return ["No data available for this column"], False
+
+
+    async def _extract_and_process_distinct_values(self, response, temp_chat_history, tokens=0, query_building_steps=None):
+        """
+        Helper method to handle distinct value extraction and processing
+        
+        Args:
+            response: The LLM response to process
+            temp_chat_history: The temporary chat history to update
+            tokens: The current token count to update
+            query_building_steps: Optional list to store query building steps for UI
+            
+        Returns:
+            Tuple containing:
+            - Updated response
+            - Updated token count
+            - Boolean indicating if values were processed
+        """
+        # Match patterns with various quoting styles in different DB naming conventions
+        # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
+        distinct_values_match = re.search(
+            r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
+            response
+        )
+        
+        if not distinct_values_match:
+            return response, tokens, False
+        
+        # Extract parts - schema is optional, table and column are required
+        schema = distinct_values_match.group(1)
+        table_part = distinct_values_match.group(2)
+        column_name = distinct_values_match.group(3)
+        
+        # Clean any extra quotes that might be present
+        if schema:
+            schema = schema.strip('`"\'')
+        table_part = table_part.strip('`"\'')
+        column_name = column_name.strip('`"\'')
+        
+        # Construct the full table name (with schema if provided)
+        table_name = f"{schema}.{table_part}" if schema else table_part
+        
+        context_info = "SQL fix" if "fix" in temp_chat_history[-1]["content"] else ""
+        logger.info(f"Distinct values needed for {context_info} {table_name}.{column_name}")
+        
+        # Get distinct values
+        values, has_more = await self.get_distinct_values(table_name, column_name)
+        
+        if not values:
+            return response, tokens, False
+            
+        # Add to query building steps if provided
+        if query_building_steps is not None:
+            query_building_steps.append({
+                'type': 'distinct_values',
+                'table': table_name,
+                'column': column_name,
+                'values': values,
+                'has_more': has_more,
+                'timestamp': datetime.now()
+            })
+        
+        # Format values for prompt
+        values_str = ', '.join(values)
+        has_more_message = "\n\nThere are more values than shown here." if has_more else ""
+        
+        # Check if this is the "No data" message
+        if len(values) == 1 and values[0].startswith("No data"):
+            distinct_values_message = f"""I couldn't find any distinct values for {table_name}.{column_name}.
+This could be because the column doesn't exist, the table is empty, or all values are NULL."""
+        else:
+            # Customize message based on context
+            if "fix" in temp_chat_history[-1]["content"]:
+                usage_instruction = "correct your SQL query based on the error message"
+            else:
+                usage_instruction = "help formulate your SQL query based on the user's request"
+                
+            distinct_values_message = f"""Here are the distinct values for {table_name}.{column_name}:
+{values_str}{has_more_message}
+
+Please use these values to {usage_instruction}."""
+        
+        # Add the distinct values to chat history
+        self.chat_history.append({"role": "assistant", "content": distinct_values_message})
+        
+        # Add distinct values to temporary chat history
+        temp_chat_history.append({"role": "assistant", "content": response})
+        temp_chat_history.append({"role": "user", "content": distinct_values_message})
+        
+        # Get a new response with the distinct values information
+        new_response, new_tokens = self.llm_provider.generate_response(temp_chat_history)
+        updated_tokens = tokens + new_tokens
+        logger.info(f"Response with distinct values: {new_response[:200]}...")
+        
+        return new_response, updated_tokens, True
+
+
 
     async def cleanup(self):
         """Clean up resources used by the TextToSQL converter"""
