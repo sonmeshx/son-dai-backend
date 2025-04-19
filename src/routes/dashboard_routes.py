@@ -676,321 +676,87 @@ async def get_derived_tile_data(
 @router.get("/dashboards/{dashboard_id}/data", response_model=PopulatedDashboard)
 async def populate_dashboard(
     dashboard_id: str,
-    time_resolution: TimeResolution,
-    start_date: datetime,
-    use_cache: bool = True,
+    use_cache: bool = True, 
     refresh_cache: bool = False,
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
     user: dict = Depends(get_current_user)
 ):
     """
-    Get populated dashboard data with values for all tiles
+    Populate dashboard data for a specific dashboard.
+    Data is fetched based on each tile's individual configuration (time resolution).
+    The dashboard implicitly shows the latest available data.
     
     Args:
-        dashboard_id: ID of the dashboard to populate
-        time_resolution: Time resolution to use
-        start_date: Date to get data for
-        use_cache: Whether to use the cache
-        refresh_cache: Whether to force a refresh of the cache
-        
-    Only returns data for dashboards that belong to one of the user's organizations or are public.
+        dashboard_id: The ID of the dashboard to populate.
+        use_cache: Whether to use cached data (default: True).
+        refresh_cache: Whether to force refresh the cache (default: False).
+        dashboard_service: Injected DashboardService dependency.
+        user: Authenticated user information.
     """
+    logger.info(f"Populating dashboard {dashboard_id} data. Use cache: {use_cache}, Refresh cache: {refresh_cache}")
+    
     try:
-        # Get the dashboard
-        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+        # Get the dashboard definition
+        obj_id = ObjectId(dashboard_id)
+        dashboard = await engine.find_one(Dashboard, Dashboard.id == obj_id)
+        
         if not dashboard:
             raise HTTPException(status_code=404, detail="Dashboard not found")
+            
+        # Organization check (if applicable)
+        if dashboard.organization_id and user.get("organization_id") != dashboard.organization_id:
+            raise HTTPException(status_code=403, detail="User does not belong to the dashboard's organization")
         
-        # Check if user has access to this dashboard
-        # if not dashboard.is_public:
-        #     # Check user's organizations
-        #     user_org_ids = await user_service.get_user_organization_ids(user)
-        #     if dashboard.organization_id not in user_org_ids:
-        #         # User does not have access to this dashboard
-        #         raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
-        
-        # Create populated dashboard (copy attributes from the original)
-        populated = PopulatedDashboard(
-            id=str(dashboard.id),
-            name=dashboard.name,
-            description=dashboard.description,
-            tile_ids=dashboard.tile_ids,
-            is_public=dashboard.is_public,
-            imageUrl=dashboard.imageUrl,
-            time_period=TimePeriod(time_resolution.value),
-            start_date=start_date,
-            created_by=dashboard.created_by,
-            metadata=dashboard.metadata,
-            created_at=dashboard.created_at,
-            updated_at=dashboard.updated_at,
-            organization_id=dashboard.organization_id,
-            tags=dashboard.tags if dashboard.tags else None,
-            reference_metrics=dashboard.reference_metrics,
-            last_refresh=datetime.now(UTC)
+        # Call the service method (which no longer takes date/resolution)
+        populated = await dashboard_service.populate_dashboard(
+            dashboard,
+            use_cache=use_cache,
+            refresh_cache=refresh_cache
         )
         
-        # Generate historical dates for all time periods
-        day_historical_date = start_date - timedelta(days=1)
-        week_historical_date = start_date - timedelta(days=7)
-        month_historical_date = None
-        if start_date.month == 1:
-            month_historical_date = start_date.replace(year=start_date.year-1, month=12, day=1)
-        else:
-            month_historical_date = start_date.replace(month=start_date.month-1, day=1)
+        # Populate dashboard metadata
+        populated.id = str(dashboard.id)
+        populated.name = dashboard.name
+        populated.description = dashboard.description
+        populated.tile_ids = [str(tid) for tid in dashboard.tile_ids]
+        populated.is_public = dashboard.is_public
+        populated.imageUrl = dashboard.imageUrl
+        populated.created_by = dashboard.created_by
+        populated.metadata = dashboard.metadata
+        populated.created_at = dashboard.created_at
+        populated.updated_at = dashboard.updated_at
+        populated.organization_id = dashboard.organization_id
+        populated.tags = dashboard.tags
+        populated.reference_metrics = dashboard.reference_metrics
         
-        # Process each tile
-        tiles = []
-        dashboard_error = None
-        
-        # Create a lookup map for dashboard reference metrics by type
-        dashboard_metrics_by_type = {metric.type.value: metric for metric in dashboard.reference_metrics}
-        
-        for tile_id in dashboard.tile_ids:
-            try:
-                # Get the tile to access its attributes
-                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
-                if not tile:
-                    logger.warning(f"Tile not found: {tile_id}")
-                    continue
-                
-                # Calculate reference metrics for this tile
-                reference_values = {}
-                
-                # Check which reference types are supported by this tile
-                supported_types = [metric.value for metric in tile.supported_reference_metrics]
-                
-                # Get current value and any needed historical values
-                current_result = None
-                day_historical_result = None
-                week_historical_result = None
-                month_historical_result = None
-                
-                # Always get current value
-                single_current_result = await dashboard_service.get_aggregated_value(
-                    tile.config,
-                    start_date,
-                    use_cache,
-                    refresh_cache
-                )
-                current_value, current_quality, error = single_current_result
-                
-                # Fetch historical day value if supported
-                if ReferenceMetricType.PREVIOUS_DAY.value in supported_types:
-                    day_result = await dashboard_service.get_aggregated_value(
-                        tile.config,
-                        day_historical_date,
-                        use_cache,
-                        refresh_cache,
-                        skip_quality=True  # Skip quality check for historical values
-                    )
-                    day_value, _, day_error = day_result 
-                    
-                    # Add previous day reference value
-                    if day_value is not None:
-                        change_percentage = None
-                        if not error and current_value is not None and day_value != 0:
-                            change_percentage = ((current_value - day_value) / abs(day_value)) * 100
-                        
-                        reference_values[ReferenceMetricType.PREVIOUS_DAY.value] = ReferenceValue(
-                            value=day_value,
-                            change_percentage=change_percentage
-                        )
-                
-                # Fetch historical week value if supported
-                if ReferenceMetricType.PREVIOUS_WEEK.value in supported_types:
-                    week_result = await dashboard_service.get_aggregated_value(
-                        tile.config,
-                        week_historical_date,
-                        use_cache,
-                        refresh_cache,
-                        skip_quality=True  # Skip quality check for historical values
-                    )
-                    week_value, _, week_error = week_result
-                    
-                    # Add previous week reference value
-                    if week_value is not None:
-                        change_percentage = None
-                        if not error and current_value is not None and week_value != 0:
-                            change_percentage = ((current_value - week_value) / abs(week_value)) * 100
-                        
-                        reference_values[ReferenceMetricType.PREVIOUS_WEEK.value] = ReferenceValue(
-                            value=week_value,
-                            change_percentage=change_percentage
-                        )
-                
-                # Fetch historical month value if supported
-                if ReferenceMetricType.PREVIOUS_MONTH.value in supported_types:
-                    month_result = await dashboard_service.get_aggregated_value(
-                        tile.config,
-                        month_historical_date,
-                        use_cache,
-                        refresh_cache,
-                        skip_quality=True  # Skip quality check for historical values
-                    )
-                    month_value, _, month_error = month_result
-                    
-                    # Add previous month reference value
-                    if month_value is not None:
-                        change_percentage = None
-                        if not error and current_value is not None and month_value != 0:
-                            change_percentage = ((current_value - month_value) / abs(month_value)) * 100
-                        
-                        reference_values[ReferenceMetricType.PREVIOUS_MONTH.value] = ReferenceValue(
-                            value=month_value,
-                            change_percentage=change_percentage
-                        )
-                
-                # Create a lookup map for tile reference metrics by type
-                tile_metrics_by_type = {metric.type.value: metric for metric in tile.reference_metrics}
-                
-                # Add other reference metrics (like targets)
-                for metric_type in tile.supported_reference_metrics:
-                    metric_type_value = metric_type.value
-                    # Skip the ones we've already added (previous day/week/month)
-                    if metric_type_value in reference_values:
-                        continue
-                    
-                    # For target metrics, only use the tile's target_value
-                    if metric_type == ReferenceMetricType.TARGET:
-                        # Only use tile's target_value 
-                        if tile.target_value is not None:
-                            target_value = tile.target_value
-                            
-                            # Calculate target reference value using helper
-                            target_ref_value = calculate_reference_value(
-                                metric_type=ReferenceMetricType.TARGET,
-                                current_value=current_value,
-                                reference_value=target_value,
-                                has_error=error
-                            )
-                            if target_ref_value:
-                                reference_values[metric_type_value] = target_ref_value
-                        # Skip dashboard-level TARGET reference metrics
-                        continue
-                    
-                    # First check if the tile has this reference metric (for non-target metrics)
-                    ref_metric = None
-                    if metric_type_value in tile_metrics_by_type:
-                        ref_metric = tile_metrics_by_type[metric_type_value]
-                    # Otherwise check if the dashboard has it
-                    elif metric_type_value in dashboard_metrics_by_type:
-                        ref_metric = dashboard_metrics_by_type[metric_type_value]
-                    
-                    # If we found a reference metric, apply it
-                    if ref_metric:
-                        # Handle specific reference metric types (not TARGET since we already handled that)
-                        if metric_type == ReferenceMetricType.MOVING_AVERAGE:
-                            # Get window size from params (default to 7 days if not specified)
-                            window_size = ref_metric.params.get("window_size", 7)
-                            
-                            # Calculate the moving average
-                            moving_avg_value = None
-                            
-                            try:
-                                # Fetch data for the moving average window
-                                end_date = start_date - timedelta(days=1)  # Start from yesterday
-                                start_window_date = end_date - timedelta(days=window_size-1)  # Go back window_size days
-                                
-                                # Get all values for the window period
-                                window_values = []
-                                
-                                # Loop through each day in the window
-                                for days_back in range(window_size):
-                                    window_date = end_date - timedelta(days=days_back)
-                                    
-                                    # Get value for this date
-                                    window_result = await dashboard_service.get_aggregated_value(
-                                        tile.config,
-                                        window_date,
-                                        use_cache=True,  # Always use cache for historical window values
-                                        refresh_cache=False,
-                                        skip_quality=True  # Skip quality check for historical window values
-                                    )
-                                    
-                                    window_value, _, window_error = window_result  # Ignore quality for historical values
-                                    
-                                    # Only include valid values in the average
-                                    if window_value is not None and not window_error:
-                                        window_values.append(window_value)
-                                
-                                # Calculate the average if we have values
-                                if window_values:
-                                    moving_avg_value = sum(window_values) / len(window_values)
-                                    
-                                    # Calculate change percentage
-                                    change_percentage = None
-                                    if not error and current_value is not None and moving_avg_value != 0:
-                                        change_percentage = ((current_value - moving_avg_value) / abs(moving_avg_value)) * 100
-                                    
-                                    # Add to reference values
-                                    reference_values[metric_type_value] = ReferenceValue(
-                                        value=moving_avg_value,
-                                        change_percentage=change_percentage
-                                    )
-                            except Exception as e:
-                                logger.error(f"Error calculating moving average: {e}")
-                                # Don't add the reference value if calculation failed
-                
-                # Create populated tile data
-                tile_data = PopulatedTileData(
-                    value=current_value,
-                    quality_score=current_quality,
-                    error=error,
-                    reference_values=reference_values,
-                    metadata={
-                        "time_resolution": time_resolution.value if hasattr(time_resolution, "value") else str(time_resolution),
-                        "start_date": start_date.isoformat(),
-                        "cached": use_cache and not refresh_cache,
-                        "is_derived": tile.is_derived,
-                        "dimension_value": tile.dimension_value if tile.is_derived else None
-                    },
-                    last_refresh=datetime.now(UTC)
-                )
-                
-                # Use product_name directly from the tile model if available,
-                # otherwise try to get it from config
-                product_name = tile.product_name
-                    
-                unit = tile.config.get("unit", "")
-                
-                # Create the populated tile with the name from the tile entity
-                # Also populate the supported_reference_metrics and target_value from the tile
-                populated_tile = PopulatedDashboardTile(
-                    tile_id=tile_id,
-                    name=tile.name,
-                    product_name=product_name,
-                    unit=unit,
-                    data=tile_data,
-                    supported_reference_metrics=tile.supported_reference_metrics,
-                    target_value=tile.target_value,
-                    change_direction=tile.change_direction,
-                    metadata=tile.metadata
-                )
-                tiles.append(populated_tile)
-                
-                # If this tile had an error, set the dashboard error
-                if error and not dashboard_error:
-                    dashboard_error = f"Some tiles failed to load: {error}"
-                
-            except (ValueError, InvalidId) as e:
-                logger.warning(f"Invalid tile ID format: {tile_id} - {e}")
-            except Exception as e:
-                error_msg = f"Error processing tile {tile_id}: {e}"
-                logger.error(error_msg)
-                if not dashboard_error:
-                    dashboard_error = error_msg
-        
-        populated.tiles = tiles
-        populated.error = dashboard_error
-        
+        # Set last refresh time
+        populated.last_refresh = datetime.now(UTC)
+
         return populated
         
     except (InvalidId, ValueError) as e:
         logger.error(f"Invalid dashboard ID format: {dashboard_id} - {e}")
         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
+    except HTTPException as e:
+        # Re-raise HTTP exceptions
+        raise e
     except Exception as e:
-        logger.error(f"Error populating dashboard: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error populating dashboard {dashboard_id}: {str(e)}")
+        # Return a populated dashboard structure with the error message
+        # Try to get dashboard details even on error
+        dashboard_details = {"id": dashboard_id, "name": "Unknown Dashboard"}
+        try:
+            db = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+            if db:
+                dashboard_details["name"] = db.name
+        except: pass
+        
+        return PopulatedDashboard(
+            id=dashboard_details["id"],
+            name=dashboard_details["name"],
+            error=f"Failed to populate dashboard: {str(e)}",
+            last_refresh=datetime.now(UTC)
+        )
 
 @router.get("/tiles/{tile_id}/dimensions", response_model=Dict[str, List[str]])
 async def get_tile_dimensions(

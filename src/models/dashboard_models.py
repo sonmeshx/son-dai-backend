@@ -6,6 +6,7 @@ from enum import Enum
 from bson import ObjectId
 import json
 from odmantic.field import ODMFieldInfo
+from models.prediction_table import PredictionTable
 
 
 class AggregationType(str, Enum):
@@ -39,6 +40,9 @@ class ReferenceMetricType(str, Enum):
     
     # Target types
     TARGET = "target"                       # Static target value
+
+    # Prediction type
+    PREDICTION = "prediction"               # Value from prediction table
 
 class ReferenceMetric(BaseModel):
     """A reference metric to compare the main tile value against"""
@@ -94,6 +98,7 @@ class Tile(Model):
     name: str
     description: Optional[str] = None
     config: Dict[str, Any]  # Store as Dict to avoid ODMFieldInfo serialization issues
+    prediction_table: Optional[PredictionTable] = None # Add optional prediction table
     refresh_interval: Optional[int] = None  # Global refresh interval in seconds
     product_name: Optional[str] = None  # Associated product name for reference and filtering
     supported_reference_metrics: List[ReferenceMetricType] = Field(default_factory=list)  # Types of reference metrics this tile supports

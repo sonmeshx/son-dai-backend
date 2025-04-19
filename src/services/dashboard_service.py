@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
 from typing import Optional, List, Dict, Any, Union, Tuple
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, 
@@ -270,19 +270,21 @@ class DashboardService:
         else:
             raise ValueError(f"Unsupported time resolution: {time_resolution}")
     
-    async def pre_populate_dashboard(self, dashboard: Dashboard, tiles: List[Tile], date: datetime) -> Dict[str, Any]:
+    async def pre_populate_dashboard(self, dashboard: Dashboard, tiles: List[Tile]) -> Dict[str, Any]:
         """
-        Pre-populate cache for all tiles in a dashboard
+        Pre-populate cache for all tiles in a dashboard.
+        Uses the current date implicitly.
         
         Args:
             dashboard: The dashboard to pre-populate
             tiles: List of tiles in the dashboard
-            date: The date to pre-populate for
             
         Returns:
             Dictionary with statistics about the pre-population
         """
-        logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id})")
+        # Use current date/time
+        date = datetime.now(UTC)
+        logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id}) for date {date.isoformat()}")
         
         stats = {
             "total_tiles": len(tiles),
@@ -380,7 +382,7 @@ class DashboardService:
                     logger.error(f"Error finding tile {tile_id}: {e}")
             
             # Pre-populate the dashboard
-            stats = await self.pre_populate_dashboard(dashboard, tiles, today)
+            stats = await self.pre_populate_dashboard(dashboard, tiles)
             results.append(stats)
         
         return results
@@ -733,6 +735,35 @@ class DashboardService:
                     # Calculate moving average if we have enough data
                     if values:
                         reference_values[ref_metric.name] = statistics.mean(values)
+
+                elif ref_metric.type == ReferenceMetricType.PREDICTION:
+                    # Prediction value from the prediction table for tomorrow
+                    if tile.prediction_table:
+                        prediction_date = current_date + timedelta(days=1)
+                        
+                        # Construct a config-like dict for the prediction query
+                        # Do not apply filters or aggregation from the main tile config
+                        pred_config = {
+                            "table_name": tile.prediction_table.table_name,
+                            "date_column": tile.prediction_table.date_column,
+                            "value_column": tile.prediction_table.value_column,
+                            "time_resolution": "day", # Assume daily predictions
+                            "catalog": config.get("catalog", "iceberg"), # Inherit catalog/schema if possible
+                            "db_schema": config.get("db_schema", "foundation"),
+                        }
+                        
+                        # Get prediction value - skip cache and quality
+                        pred_value, _, pred_error = await self.get_aggregated_value(
+                            pred_config,
+                            prediction_date,
+                            use_cache=True, # Enable caching for prediction values
+                            skip_quality=True
+                        )
+                        
+                        if pred_error is None and pred_value is not None:
+                            reference_values[ref_metric.name] = pred_value
+                    else:
+                        logger.warning(f"Tile {tile.id} requested prediction metric but has no prediction_table configured.")
             
             except Exception as e:
                 logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
@@ -769,125 +800,196 @@ class DashboardService:
             # For positive or neutral metrics, higher values are better or neutral
             return raw_change
 
-    async def populate_dashboard(self, dashboard: Dashboard, date: datetime) -> PopulatedDashboard:
-        """Populate dashboard with data for all tiles"""
-        populated_tiles = []
+    async def populate_dashboard(self, dashboard: Dashboard, use_cache: bool = True, refresh_cache: bool = False) -> PopulatedDashboard:
+        """Populate dashboard with data for all tiles, finding the latest available common date within the last 7 days."""
+        populated_tiles_final = []
         errors = []
-        
-        # Get all tiles for this dashboard
+        final_date = None
+        tile_results_by_date = {} # Cache results during date search: {date: {tile_id: (value, quality, error)}}
+        max_days_back = 7
+
+        logger.info(f"Populating dashboard {dashboard.id}. Searching for latest complete date within {max_days_back} days.")
+
+        # Get all tile objects first
         tiles = []
         for tile_id in dashboard.tile_ids:
             try:
                 tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
                 if tile:
                     tiles.append(tile)
+                else:
+                    logger.warning(f"Tile {tile_id} not found for dashboard {dashboard.id}")
+                    # Add a placeholder error tile if needed, or just skip
             except Exception as e:
-                logger.error(f"Error finding tile {tile_id}: {e}")
-                errors.append(f"Error finding tile {tile_id}: {str(e)}")
+                logger.error(f"Error fetching tile {tile_id}: {e}")
+                errors.append(f"Error fetching tile {tile_id}: {str(e)}")
+
+        # --- Find the latest date with complete data --- 
+        for days_back in range(max_days_back):
+            attempt_date = (datetime.now(UTC) - timedelta(days=days_back)).replace(hour=0, minute=0, second=0, microsecond=0)
+            logger.debug(f"Attempting date: {attempt_date.isoformat()} for dashboard {dashboard.id}")
+            
+            is_complete = True
+            current_date_results = {} # {tile_id: (value, quality, error)}
+            tile_results_by_date[attempt_date] = current_date_results
+
+            for tile in tiles:
+                tile_id_str = str(tile.id)
+                try:
+                    # Fetch value for this specific tile and date
+                    value, quality_score, error = await self.get_aggregated_value(
+                        tile.config, 
+                        attempt_date, 
+                        use_cache=use_cache, # Use cache during search
+                        refresh_cache=refresh_cache # Respect refresh flag
+                    )
+                    current_date_results[tile_id_str] = (value, quality_score, error)
+
+                    # Check for incompleteness (None value AND None error)
+                    if value is None and error is None:
+                        logger.debug(f"Incomplete data for tile {tile_id_str} on {attempt_date.isoformat()}")
+                        is_complete = False
+                        # No need to check other tiles for this date, move to previous day
+                        break 
+                except Exception as e:
+                    # Treat unexpected errors during fetch as incomplete for safety
+                    logger.error(f"Unexpected error fetching tile {tile_id_str} for date {attempt_date.isoformat()}: {e}")
+                    current_date_results[tile_id_str] = (None, None, f"Internal error fetching data: {str(e)}")
+                    is_complete = False
+                    break
+            
+            if is_complete:
+                logger.info(f"Found complete data for dashboard {dashboard.id} on date: {attempt_date.isoformat()}")
+                final_date = attempt_date
+                break # Found the date, exit the loop
+
+        # If loop finished without finding a complete date
+        if final_date is None:
+            final_date = (datetime.now(UTC) - timedelta(days=max_days_back - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            logger.warning(f"Could not find complete data within {max_days_back} days for dashboard {dashboard.id}. Using latest attempted date: {final_date.isoformat()}")
+        
+        # --- Populate tiles using the final determined date --- 
+        final_results = tile_results_by_date.get(final_date, {}) # Get results for the final date
 
         for tile in tiles:
+            tile_id_str = str(tile.id)
             try:
-                tile_id_str = str(tile.id)
-                
-                # Get aggregated value and history
-                value, quality_score, error = await self.get_aggregated_value(
-                    tile.config, date
-                )
-                
-                # Log the value for debugging
-                logger.debug(f"Value for tile {tile.name}: {value}")
-                
-                # Get historical value for comparison if available
-                historical_date = self._get_historical_date(date, tile.config.get("time_resolution", "day"))
-                hist_value = None
-                
-                if historical_date:
-                    hist_value, _, _ = await self.get_aggregated_value(
-                        tile.config, historical_date
+                # Get the result for this tile on the final date
+                # If not found in cache (e.g., loop exited early), fetch it again
+                if tile_id_str not in final_results:
+                     value, quality_score, error = await self.get_aggregated_value(
+                        tile.config, 
+                        final_date, 
+                        use_cache=use_cache,
+                        refresh_cache=refresh_cache 
                     )
+                else:
+                    value, quality_score, error = final_results[tile_id_str]
                 
-                # Calculate reference metrics based on dashboard configuration for this tile
+                # --- Calculate Reference Metrics based on final_date --- 
                 reference_values = {}
                 
-                # For PREVIOUS_DAY reference metric (for historical comparison)
-                if hist_value is not None and value is not None and hist_value != 0:
-                    change_percentage = ((value - hist_value) / hist_value) * 100
-                    reference_values["previous_period"] = ReferenceValue(
-                        value=hist_value,
-                        change_percentage=change_percentage
-                    )
-                
-                # For each reference metric defined at the dashboard level
+                # Calculate dashboard-level reference metrics
                 for ref_metric in dashboard.reference_metrics:
-                    # Only apply if the tile supports this reference metric type
                     if ref_metric.type in tile.supported_reference_metrics:
-                        # Calculate the reference metric value
                         ref_value = await self._calculate_single_reference_metric(
-                            ref_metric, tile.config, date, value
+                            tile, ref_metric, tile.config, final_date, value # Use final_date
                         )
                         if ref_value is not None:
-                            # Calculate change percentage
                             change_percentage = None
                             if value is not None and ref_value != 0:
                                 change_percentage = await self._calculate_change_percentage(
                                     value, ref_value, tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
                                 )
-                                
-                            # Store value and change percentage
-                            from models.dashboard_models import ReferenceValue
                             reference_values[ref_metric.name] = ReferenceValue(
                                 value=ref_value,
                                 change_percentage=change_percentage
                             )
-                    # Don't log warnings - it's normal for a dashboard to define reference metrics that only some tiles support
 
+                # Handle direct target value on the tile if supported
+                if ReferenceMetricType.TARGET in tile.supported_reference_metrics and tile.target_value is not None:
+                     target_value = tile.target_value
+                     change_percentage = None
+                     if value is not None and target_value != 0:
+                        change_percentage = await self._calculate_change_percentage(
+                            value, target_value, tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
+                        )
+                     reference_values[ReferenceMetricType.TARGET.value] = ReferenceValue( # Use TARGET enum value as key
+                         value=target_value,
+                         change_percentage=change_percentage
+                     )
+                     
                 # Create populated tile data
                 populated_data = PopulatedTileData(
                     value=value,
                     quality_score=quality_score,
                     reference_values=reference_values,
-                    error=error
+                    error=error,
+                    last_refresh=datetime.now(UTC) # Indicate when this specific population happened
                 )
 
                 # Get product name and unit from config dictionary
-                product_name = tile.config.get("product_name")
+                product_name = tile.product_name or tile.config.get("product_name")
                 unit = tile.config.get("unit", "")
-                
-                # Get change direction with POSITIVE as default
                 change_direction = tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
 
                 # Create populated tile with additional metadata
                 populated_tile = PopulatedDashboardTile(
                     tile_id=tile_id_str,
                     name=tile.name,
-                    description=tile.description,
                     product_name=product_name,
                     unit=unit,
                     data=populated_data,
                     supported_reference_metrics=tile.supported_reference_metrics,
-                    change_direction=change_direction
+                    target_value=tile.target_value,
+                    change_direction=change_direction,
+                    metadata=tile.metadata # Include tile metadata
                 )
-                populated_tiles.append(populated_tile)
+                populated_tiles_final.append(populated_tile)
 
             except Exception as e:
-                error_msg = f"Error populating tile {tile.id}: {str(e)}"
+                error_msg = f"Error populating tile {tile.id} for date {final_date.isoformat()}: {str(e)}"
                 logger.error(error_msg)
                 errors.append(error_msg)
+                # Optionally add a placeholder tile with the error
+                populated_tiles_final.append(PopulatedDashboardTile(
+                    tile_id=tile_id_str,
+                    name=tile.name if tile else "Unknown Tile",
+                    data=PopulatedTileData(error=error_msg, last_refresh=datetime.now(UTC))
+                ))
 
-        return PopulatedDashboard(
+        # Construct the final PopulatedDashboard object
+        populated_dashboard = PopulatedDashboard(
             id=str(dashboard.id),
             name=dashboard.name,
             description=dashboard.description,
-            tiles=populated_tiles,
-            error=errors[0] if errors else None,
-            organization_id=dashboard.organization_id
+            imageUrl=dashboard.imageUrl,
+            tiles=populated_tiles_final,
+            tile_ids=[str(tid) for tid in dashboard.tile_ids], # Ensure tile_ids are strings
+            is_public=dashboard.is_public,
+            created_by=dashboard.created_by,
+            metadata=dashboard.metadata,
+            created_at=dashboard.created_at,
+            updated_at=dashboard.updated_at,
+            organization_id=dashboard.organization_id,
+            tags=dashboard.tags,
+            reference_metrics=dashboard.reference_metrics,
+            last_refresh=datetime.now(UTC), # Overall dashboard refresh time
+            # Include the date for which the data was populated
+            # Add a field to PopulatedDashboard if you want to display this, e.g., `effective_date: Optional[datetime] = None`
+            error=errors[0] if errors else None
         )
+        # Optional: Add effective_date to the model and set it here
+        # populated_dashboard.effective_date = final_date 
+        
+        return populated_dashboard
 
-    async def _calculate_single_reference_metric(self, ref_metric: ReferenceMetric, config: Dict[str, Any], current_date: datetime, current_value: Optional[float]) -> Optional[float]:
+    async def _calculate_single_reference_metric(self, tile: Tile, ref_metric: ReferenceMetric, config: Dict[str, Any], current_date: datetime, current_value: Optional[float]) -> Optional[float]:
         """
         Calculate a single reference metric value
         
         Args:
+            tile: The Tile object this reference metric belongs to
             ref_metric: The reference metric configuration
             config: The tile configuration
             current_date: The current date
@@ -954,7 +1056,36 @@ class DashboardService:
                 # Calculate moving average if we have enough data
                 if values:
                     return statistics.mean(values)
-            
+
+            elif ref_metric.type == ReferenceMetricType.PREDICTION:
+                # Prediction value from the prediction table for tomorrow
+                if tile.prediction_table:
+                    prediction_date = current_date + timedelta(days=1)
+                    
+                    # Construct a config-like dict for the prediction query
+                    # Do not apply filters or aggregation from the main tile config
+                    pred_config = {
+                        "table_name": tile.prediction_table.table_name,
+                        "date_column": tile.prediction_table.date_column,
+                        "value_column": tile.prediction_table.value_column,
+                        "time_resolution": "day", # Assume daily predictions
+                        "catalog": config.get("catalog", "iceberg"), # Inherit catalog/schema if possible
+                        "db_schema": config.get("db_schema", "foundation"),
+                    }
+                    
+                    # Get prediction value - skip cache and quality
+                    pred_value, _, pred_error = await self.get_aggregated_value(
+                        pred_config,
+                        prediction_date,
+                        use_cache=True, # Enable caching for prediction values
+                        skip_quality=True
+                    )
+                    
+                    if pred_error is None and pred_value is not None:
+                        return pred_value
+                else:
+                    logger.warning(f"Tile {tile.id} requested prediction metric but has no prediction_table configured.")
+
             return None
             
         except Exception as e:
