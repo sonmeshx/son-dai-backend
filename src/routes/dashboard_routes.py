@@ -703,11 +703,21 @@ async def populate_dashboard(
         if not dashboard:
             raise HTTPException(status_code=404, detail="Dashboard not found")
             
-        # Organization check (if applicable)
-        if dashboard.organization_id and user.get("organization_id") != dashboard.organization_id:
-            raise HTTPException(status_code=403, detail="User does not belong to the dashboard's organization")
+        # --- Authorization Check --- 
+        if dashboard.organization_id: # Only check if dashboard belongs to an org
+            # Get the user's organization IDs
+            user_org_ids = await user_service.get_user_organization_ids(user)
+            
+            # Check if the dashboard's organization is in the user's list
+            if dashboard.organization_id not in user_org_ids:
+                logger.warning(f"User {user.get('sub')} attempted to access dashboard {dashboard_id} in org {dashboard.organization_id} but does not belong.")
+                raise HTTPException(
+                    status_code=403, 
+                    detail="User does not belong to the dashboard's organization"
+                )
+        # If dashboard.organization_id is None, assume it's accessible (or handle differently if needed)
         
-        # Call the service method (which no longer takes date/resolution)
+        # Call the service method to populate data
         populated = await dashboard_service.populate_dashboard(
             dashboard,
             use_cache=use_cache,
