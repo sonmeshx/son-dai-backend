@@ -68,36 +68,10 @@ router = APIRouter()
 async def create_dashboard(dashboard: Dashboard, user: dict = Depends(get_current_user)):
     """
     Create a new dashboard
-    
-    You can specify reference metrics in the reference_metrics list.
-    Each reference metric type will be applied only to tiles that support it.
-    Note: Target values should be set directly on tiles using the target_value field,
-    rather than using dashboard-level reference metrics.
-    
-    The dashboard will be associated with the user's organization automatically.
     """
-    # Validate reference metrics if present
-    if dashboard.reference_metrics:
-        for i, ref_metric in enumerate(dashboard.reference_metrics):
-            # Remove target value validation as we'll use tile's target_value instead
-            
-            # Ensure moving average has window_size
-            if ref_metric.type == ReferenceMetricType.MOVING_AVERAGE and "window_size" not in ref_metric.params:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Reference metric of type 'moving_average' at index {i} must have window_size in params"
-                )
-    
-    # Set creator information
-    dashboard.created_by = user.get("sub")
-    
-    # Get user's organization ID
-    if not dashboard.organization_id:
-        user_org_ids = await user_service.get_user_organization_ids(user)
-        if user_org_ids and len(user_org_ids) > 0:
-            dashboard.organization_id = user_org_ids[0]
-            logger.info(f"Setting organization_id {user_org_ids[0]} for new dashboard")
-    
+    # Assign user and org ID
+    # dashboard.created_by = user.get("sub") # Add if needed
+    # dashboard.organization_id = user.get("organization_id") # Get org from user service if needed
     return await engine.save(dashboard)
 
 @router.get("/dashboards", response_model=List[Dashboard])
@@ -303,42 +277,42 @@ async def populate_all_dashboards_cache(
     """Pre-populate cache for all dashboards to improve performance"""
     return await dashboard_service.pre_populate_all_dashboards()
 
-@router.post("/dashboards/{dashboard_id}/cache/populate", response_model=Dict[str, Any])
-async def populate_dashboard_cache(
-    dashboard_id: str,
-    date: Optional[datetime] = None,
-    dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
-):
-    """Pre-populate cache for a specific dashboard to improve performance"""
-    try:
-        # Get the dashboard
-        dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
-        if not dashboard:
-            raise HTTPException(status_code=404, detail="Dashboard not found")
+# @router.post("/dashboards/{dashboard_id}/cache/populate", response_model=Dict[str, Any])
+# async def populate_dashboard_cache(
+#     dashboard_id: str,
+#     date: Optional[datetime] = None,
+#     dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
+# ):
+#     """Pre-populate cache for a specific dashboard to improve performance"""
+#     try:
+#         # Get the dashboard
+#         dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+#         if not dashboard:
+#             raise HTTPException(status_code=404, detail="Dashboard not found")
         
-        # Get all tiles in this dashboard
-        tiles = []
-        for tile_id in dashboard.tile_ids:
-            try:
-                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
-                if tile:
-                    tiles.append(tile)
-            except (ValueError, InvalidId) as e:
-                logger.warning(f"Invalid tile ID format: {tile_id} - {e}")
-            except Exception as e:
-                logger.error(f"Error finding tile {tile_id}: {e}")
+#         # Get all tiles in this dashboard
+#         tiles = []
+#         for tile_id in dashboard.tile_ids:
+#             try:
+#                 tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+#                 if tile:
+#                     tiles.append(tile)
+#             except (ValueError, InvalidId) as e:
+#                 logger.warning(f"Invalid tile ID format: {tile_id} - {e}")
+#             except Exception as e:
+#                 logger.error(f"Error finding tile {tile_id}: {e}")
         
-        # Use provided date or current date
-        if date is None:
-            date = datetime.now()
+#         # Use provided date or current date
+#         if date is None:
+#             date = datetime.now()
         
-        # Pre-populate cache
-        return await dashboard_service.pre_populate_dashboard(dashboard, tiles, date)
-    except (InvalidId, ValueError):
-        raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
-    except Exception as e:
-        logger.error(f"Error populating cache: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+#         # Pre-populate cache
+#         return await dashboard_service.pre_populate_dashboard(dashboard, tiles, date)
+#     except (InvalidId, ValueError):
+#         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
+#     except Exception as e:
+#         logger.error(f"Error populating cache: {str(e)}")
+#         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/dashboards/cache/clear")
 async def clear_all_cache():
@@ -358,24 +332,52 @@ async def clear_expired_cache():
 @router.post("/tiles", response_model=Tile)
 async def create_tile(tile: Tile):
     """
-    Create a new dashboard tile
-    
-    You can specify which reference metric types this tile supports in the supported_reference_metrics field.
-    The actual reference metric configurations will be defined at the dashboard level.
-    You can also set a direct target_value on the tile for simpler setup.
+    Create a new dashboard tile.
+    Reference metrics are now defined directly in the `reference_metrics` list.
+    - TARGET metrics require {"value": float} in params.
+    - PREDICTION metrics require prediction_table_name, prediction_date_column, 
+      prediction_value_column fields, and optionally {"days_ahead": int} in params.
+    - MOVING_AVERAGE metrics require {"window_size": int} in params.
     """
-    # If target_value is provided, automatically add TARGET to supported reference metrics
-    if tile.target_value is not None and ReferenceMetricType.TARGET not in tile.supported_reference_metrics:
-        tile.supported_reference_metrics.append(ReferenceMetricType.TARGET)
-    
-    # Validate that supported_reference_metrics only contains valid types
-    for metric_type in tile.supported_reference_metrics:
-        if not isinstance(metric_type, ReferenceMetricType):
-            raise HTTPException(
+    # Validate reference metric types and their specific requirements
+    for metric in tile.reference_metrics:
+        if not isinstance(metric.type, ReferenceMetricType):
+             raise HTTPException(
                 status_code=400,
-                detail=f"Invalid reference metric type: {metric_type}"
+                detail=f"Invalid reference metric type in list: {metric.type}"
             )
-    
+        
+        # TARGET validation
+        if metric.type == ReferenceMetricType.TARGET:
+             if "value" not in metric.params or not isinstance(metric.params.get("value"), (int, float)):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"TARGET reference metric '{metric.name}' must have a numeric 'value' in its 'params' dictionary."
+                )
+                
+        # PREDICTION validation
+        elif metric.type == ReferenceMetricType.PREDICTION:
+            if not metric.prediction_table_name or \
+               not metric.prediction_date_column or \
+               not metric.prediction_value_column:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"PREDICTION reference metric '{metric.name}' must have prediction_table_name, prediction_date_column, and prediction_value_column defined."
+                )
+            if "days_ahead" in metric.params and not isinstance(metric.params.get("days_ahead"), int):
+                 raise HTTPException(
+                    status_code=400,
+                    detail=f"PREDICTION reference metric '{metric.name}' has non-integer 'days_ahead' param: {metric.params.get('days_ahead')}"
+                )
+                
+        # MOVING_AVERAGE validation
+        elif metric.type == ReferenceMetricType.MOVING_AVERAGE:
+            if "window_size" not in metric.params or not isinstance(metric.params.get("window_size"), int):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"MOVING_AVERAGE reference metric '{metric.name}' must have an integer 'window_size' in its 'params' dictionary."
+                )
+            
     return await engine.save(tile)
 
 @router.get("/tiles", response_model=List[Tile])
@@ -415,41 +417,67 @@ async def get_tile(tile_id: str):
 @router.put("/tiles/{tile_id}", response_model=Tile)
 async def update_tile(tile_id: str, tile_update: Tile):
     """
-    Update an existing dashboard tile
-    
-    You can update which reference metric types this tile supports in the supported_reference_metrics field.
-    You can also set a direct target_value on the tile for simpler setup.
+    Update an existing dashboard tile.
+    Reference metrics are defined directly in the `reference_metrics` list.
+    - TARGET metrics require {"value": float} in params.
+    - PREDICTION metrics require prediction_table_name, prediction_date_column, 
+      prediction_value_column fields, and optionally {"days_ahead": int} in params.
+    - MOVING_AVERAGE metrics require {"window_size": int} in params.
     """
     try:
         obj_id = ObjectId(tile_id)
     except InvalidId:
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
     
-    # If target_value is provided, automatically add TARGET to supported reference metrics
-    if tile_update.target_value is not None and ReferenceMetricType.TARGET not in tile_update.supported_reference_metrics:
-        tile_update.supported_reference_metrics.append(ReferenceMetricType.TARGET)
-        
-    # Validate that supported_reference_metrics only contains valid types
-    for metric_type in tile_update.supported_reference_metrics:
-        if not isinstance(metric_type, ReferenceMetricType):
-            raise HTTPException(
+    # Validate reference metric types and their specific requirements in the update
+    for metric in tile_update.reference_metrics:
+        if not isinstance(metric.type, ReferenceMetricType):
+             raise HTTPException(
                 status_code=400,
-                detail=f"Invalid reference metric type: {metric_type}"
+                detail=f"Invalid reference metric type in list: {metric.type}"
             )
-    
-    # Get existing tile
+
+        # TARGET validation
+        if metric.type == ReferenceMetricType.TARGET:
+            if "value" not in metric.params or not isinstance(metric.params.get("value"), (int, float)):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"TARGET reference metric '{metric.name}' must have a numeric 'value' in its 'params' dictionary."
+                )
+        
+        # PREDICTION validation
+        elif metric.type == ReferenceMetricType.PREDICTION:
+            if not metric.prediction_table_name or \
+               not metric.prediction_date_column or \
+               not metric.prediction_value_column:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"PREDICTION reference metric '{metric.name}' must have prediction_table_name, prediction_date_column, and prediction_value_column defined."
+                )
+            if "days_ahead" in metric.params and not isinstance(metric.params.get("days_ahead"), int):
+                 raise HTTPException(
+                    status_code=400,
+                    detail=f"PREDICTION reference metric '{metric.name}' has non-integer 'days_ahead' param: {metric.params.get('days_ahead')}"
+                )
+
+        # MOVING_AVERAGE validation
+        elif metric.type == ReferenceMetricType.MOVING_AVERAGE:
+            if "window_size" not in metric.params or not isinstance(metric.params.get("window_size"), int):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"MOVING_AVERAGE reference metric '{metric.name}' must have an integer 'window_size' in its 'params' dictionary."
+                )
+
     tile = await engine.find_one(Tile, Tile.id == obj_id)
     if not tile:
         raise HTTPException(status_code=404, detail="Tile not found")
         
-    # Update fields
-    for field, value in tile_update.model_dump(exclude={"id"}).items():
+    # Update fields using model_dump
+    update_data = tile_update.model_dump(exclude_unset=True, exclude={"id"})
+    for field, value in update_data.items():
         setattr(tile, field, value)
         
-    # Update the updated_at timestamp
     tile.updated_at = datetime.now(UTC)
-    
-    # Save the updated tile
     await engine.save(tile)
     return tile
 
@@ -737,7 +765,6 @@ async def populate_dashboard(
         populated.updated_at = dashboard.updated_at
         populated.organization_id = dashboard.organization_id
         populated.tags = dashboard.tags
-        populated.reference_metrics = dashboard.reference_metrics
         
         # Set last refresh time
         populated.last_refresh = datetime.now(UTC)
@@ -1002,19 +1029,12 @@ async def create_derived_tiles_bulk(
 @router.get("/examples/reference-tile", response_model=Tile)
 async def get_reference_tile_example():
     """
-    Get an example tile with reference metrics
-    
-    This endpoint returns a sample tile with three reference metrics:
-    - Yesterday's value (past observation with 1 day ago)
-    - 7-day moving average
-    - Target value (90% of target)
-    
-    You can use this as a template for creating tiles with reference metrics.
+    Get an example tile with reference metrics defined directly on the tile.
+    Demonstrates TARGET, MOVING_AVERAGE, and PREDICTION types.
     """
-    # Create an example tile with reference metrics
     sample_tile = Tile(
-        name="Example Tile with References",
-        description="This tile demonstrates reference metrics functionality",
+        name="Example Tile with All References",
+        description="Demonstrates TARGET, MOVING_AVG, and PREDICTION metrics",
         config={
             "table_name": "example_metrics",
             "catalog": "iceberg",
@@ -1027,19 +1047,33 @@ async def get_reference_tile_example():
         },
         reference_metrics=[
             ReferenceMetric(
-                type=ReferenceMetricType.PAST_OBSERVATION,
-                name="Yesterday",
-                params={"days_ago": 1}
+                type=ReferenceMetricType.TARGET,
+                name="Target 90%",
+                params={"value": 90.0}
             ),
             ReferenceMetric(
                 type=ReferenceMetricType.MOVING_AVERAGE,
                 name="7-day Average",
                 params={"window_size": 7}
+            ),
+            ReferenceMetric(
+                type=ReferenceMetricType.PREDICTION,
+                name="Tomorrow's Forecast",
+                params={"days_ahead": 1}, # Specify horizon
+                prediction_table_name="forecast_table", # Specify table/cols
+                prediction_date_column="forecast_date",
+                prediction_value_column="predicted_value"
+            ),
+            ReferenceMetric(
+                type=ReferenceMetricType.PREDICTION,
+                name="Next Week's Forecast",
+                params={"days_ahead": 7}, # Different horizon
+                prediction_table_name="forecast_table_weekly", # Potentially different table
+                prediction_date_column="forecast_week_start_date",
+                prediction_value_column="predicted_weekly_value"
             )
         ],
-        # Set target directly on the tile instead of in reference_metrics
-        target_value=90.0,
-        tags=["example", "reference"]
+        tags=["example", "reference", "prediction"]
     )
     
     return sample_tile
@@ -1047,91 +1081,44 @@ async def get_reference_tile_example():
 @router.get("/examples/dashboard-with-references", response_model=Dashboard)
 async def get_dashboard_with_references_example():
     """
-    Get an example dashboard with reference metrics
-    
-    This endpoint returns a sample dashboard that shows how to configure reference metrics
-    that will be applied to all tiles that support them.
-    
-    You can use this as a template for creating dashboards with reference metrics.
+    Get an example dashboard layout.
+    Reference metrics are now defined within each Tile, not on the Dashboard itself.
+    This endpoint returns the dashboard structure; tiles need separate creation.
     """
-    # First, create some sample tiles that support different reference metrics
-    sample_tile1 = Tile(
-        name="Example Tile 1",
-        description="Supports previous day and moving average",
-        config={
-            "table_name": "example_metrics1",
-            "catalog": "iceberg",
-            "db_schema": "foundation",
-            "value_column": "value",
-            "date_column": "date",
-            "aggregation": "sum",
-            "time_resolution": "day",
-            "unit": "%"
-        },
-        supported_reference_metrics=[
-            ReferenceMetricType.PREVIOUS_DAY,
-            ReferenceMetricType.MOVING_AVERAGE
-        ],
-        tags=["example"]
-    )
+    # Create example tile configurations first (optional, could be predefined)
+    tile1_config = {
+        "name": "Example Metric A",
+        "config": {"table_name": "table_a", "value_column": "col_a", "date_column": "dt"},
+        "reference_metrics": [
+            ReferenceMetric(type=ReferenceMetricType.PREVIOUS_DAY, name="Day Ago"),
+            ReferenceMetric(type=ReferenceMetricType.TARGET, name="Goal", params={"value": 100})
+        ]
+    }
+    tile2_config = {
+        "name": "Example Metric B",
+        "config": {"table_name": "table_b", "value_column": "col_b", "date_column": "dt"},
+        "reference_metrics": [
+            ReferenceMetric(type=ReferenceMetricType.PREVIOUS_WEEK, name="Week Ago")
+        ]
+    }
     
-    sample_tile2 = Tile(
-        name="Example Tile 2",
-        description="Supports previous week and target",
-        config={
-            "table_name": "example_metrics2",
-            "catalog": "iceberg",
-            "db_schema": "foundation",
-            "value_column": "value", 
-            "date_column": "date",
-            "aggregation": "avg",
-            "time_resolution": "day",
-            "unit": "$"
-        },
-        supported_reference_metrics=[
-            ReferenceMetricType.PREVIOUS_WEEK,
-            ReferenceMetricType.TARGET
-        ],
-        # Set target directly on the tile
-        target_value=95.0,
-        tags=["example"]
-    )
-    
-    # Save the tiles to get their IDs
-    tile1 = await engine.save(sample_tile1)
-    tile2 = await engine.save(sample_tile2)
-    
-    # Create a dashboard with global reference metrics
-    # Each tile will use only the metrics it supports
+    # Assume these tiles exist or create them (for a real scenario)
+    # For this example, we just need their IDs
+    # tile1 = await engine.save(Tile(**tile1_config)) # Example creation
+    # tile2 = await engine.save(Tile(**tile2_config)) # Example creation
+    example_tile_id_1 = "60c72b2f9b1e8a3f4c8e4a3a" # Placeholder ID
+    example_tile_id_2 = "60c72b2f9b1e8a3f4c8e4a3b" # Placeholder ID
+
     sample_dashboard = Dashboard(
-        name="Example Dashboard with References",
-        description="This dashboard demonstrates how to configure reference metrics",
-        tile_ids=[str(tile1.id), str(tile2.id)],
-        reference_metrics=[
-            # These reference metrics will be applied to all tiles that support them
-            ReferenceMetric(
-                type=ReferenceMetricType.PREVIOUS_DAY,
-                name="Yesterday",
-                params={}
-            ),
-            ReferenceMetric(
-                type=ReferenceMetricType.MOVING_AVERAGE,
-                name="7-day Average",
-                params={"window_size": 7}
-            ),
-            ReferenceMetric(
-                type=ReferenceMetricType.PREVIOUS_WEEK,
-                name="Last Week",
-                params={}
-            )
-            # Target values are set directly on tiles, not in dashboard reference_metrics
-        ],
+        name="Example Dashboard with Tile References",
+        description="Demonstrates dashboard structure. Reference metrics configured per tile.",
+        tile_ids=[example_tile_id_1, example_tile_id_2],
+        # reference_metrics=[], # REMOVED from dashboard
         is_public=True,
-        tags=["example", "reference"]
+        tags=["example"]
     )
     
-    dashboard = await engine.save(sample_dashboard)
-    return dashboard
+    return sample_dashboard
 
 def calculate_reference_value(
     metric_type: ReferenceMetricType,

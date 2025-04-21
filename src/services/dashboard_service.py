@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, UTC
-from typing import Optional, List, Dict, Any, Union, Tuple
+from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, 
     PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, 
@@ -737,34 +737,49 @@ class DashboardService:
                         reference_values[ref_metric.name] = statistics.mean(values)
 
                 elif ref_metric.type == ReferenceMetricType.PREDICTION:
-                    # Prediction value from the prediction table for tomorrow
-                    if tile.prediction_table:
-                        prediction_date = current_date + timedelta(days=1)
-                        
-                        # Construct a config-like dict for the prediction query
-                        # Do not apply filters or aggregation from the main tile config
-                        pred_config = {
-                            "table_name": tile.prediction_table.table_name,
-                            "date_column": tile.prediction_table.date_column,
-                            "value_column": tile.prediction_table.value_column,
-                            "time_resolution": "day", # Assume daily predictions
-                            "catalog": config.get("catalog", "iceberg"), # Inherit catalog/schema if possible
-                            "db_schema": config.get("db_schema", "foundation"),
-                        }
-                        
-                        # Get prediction value - skip cache and quality
-                        pred_value, _, pred_error = await self.get_aggregated_value(
-                            pred_config,
-                            prediction_date,
-                            use_cache=True, # Enable caching for prediction values
-                            skip_quality=True
-                        )
-                        
-                        if pred_error is None and pred_value is not None:
-                            reference_values[ref_metric.name] = pred_value
-                    else:
-                        logger.warning(f"Tile {tile.id} requested prediction metric but has no prediction_table configured.")
-            
+                    # Prediction value from details specified in the reference metric
+                    if not ref_metric.prediction_table_name or \
+                       not ref_metric.prediction_date_column or \
+                       not ref_metric.prediction_value_column:
+                        logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required fields (prediction_table_name, prediction_date_column, prediction_value_column)")
+                        return None
+
+                    # Get horizon from params, default to 1 day ahead
+                    try:
+                        days_ahead = int(ref_metric.params.get("days_ahead", 1))
+                    except (ValueError, TypeError):
+                        logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
+                        days_ahead = 1
+
+                    prediction_date = current_date + timedelta(days=days_ahead)
+                    
+                    # Construct config, inheriting catalog/schema from main tile config if available
+                    pred_config = {
+                        "table_name": ref_metric.prediction_table_name,
+                        "date_column": ref_metric.prediction_date_column,
+                        "value_column": ref_metric.prediction_value_column,
+                        "time_resolution": "day", # Assume daily predictions for simplicity
+                        "catalog": config.get("catalog", "iceberg"), 
+                        "db_schema": config.get("db_schema", "foundation"),
+                        # Predictions typically don't use main tile filters or aggregation
+                        # "aggregation": "sum", # Let get_aggregated_value use default
+                        # "filters": {} 
+                    }
+                    
+                    # Get prediction value
+                    pred_value, _, pred_error = await self.get_aggregated_value(
+                        pred_config,
+                        prediction_date,
+                        use_cache=True, 
+                        skip_quality=True # Skip quality for predictions
+                    )
+                    
+                    if pred_error is None and pred_value is not None:
+                        return pred_value
+                    elif pred_error:
+                         logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
+                    # else: value is None without error (data not found for date)
+
             except Exception as e:
                 logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
         
@@ -800,15 +815,100 @@ class DashboardService:
             # For positive or neutral metrics, higher values are better or neutral
             return raw_change
 
+    async def _get_latest_common_date(self, tiles: List[Tile], dashboard_id: str) -> datetime:
+        """
+        Find the latest date for which all tile tables likely have data.
+        Uses a UNION ALL query to get MAX(date) from all relevant tables.
+        Returns the minimum of those maximum dates.
+        Falls back to yesterday if no common date can be determined.
+        """
+        unique_tables: Set[Tuple[str, str, str, str]] = set()
+        cfg = None # Define cfg outside the loop for prediction fallback
+
+        # 1. Gather unique table configurations
+        for tile in tiles:
+            try:
+                # From main config
+                cfg = tile.config
+                if cfg and cfg.get("table_name") and cfg.get("date_column"):
+                    catalog = cfg.get("catalog", "iceberg")
+                    schema = cfg.get("db_schema", "foundation")
+                    table = cfg.get("table_name")
+                    date_col = cfg.get("date_column")
+                    unique_tables.add((catalog, schema, table, date_col))
+                
+                # From PREDICTION reference metrics
+                for ref_metric in tile.reference_metrics:
+                    if ref_metric.type == ReferenceMetricType.PREDICTION and \
+                       ref_metric.prediction_table_name and \
+                       ref_metric.prediction_date_column:
+                        
+                        # Assume prediction uses same catalog/schema as main tile if available
+                        # This might need adjustment if prediction tables live elsewhere
+                        pred_catalog = cfg.get("catalog", "iceberg") if cfg else "iceberg"
+                        pred_schema = cfg.get("db_schema", "foundation") if cfg else "foundation"
+                        pred_table = ref_metric.prediction_table_name
+                        pred_date_col = ref_metric.prediction_date_column
+                        unique_tables.add((pred_catalog, pred_schema, pred_table, pred_date_col))
+
+            except Exception as e:
+                logger.error(f"Error processing tile config for date finding (tile_id: {tile.id}): {e}")
+
+        if not unique_tables:
+            logger.warning(f"No tables found to determine latest common date for dashboard {dashboard_id}. Falling back to yesterday.")
+            return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+        # 2. Build UNION ALL Query
+        union_parts = []
+        for catalog, schema, table, date_col in unique_tables:
+            if not all(c.isalnum() or c in ('_', '-') for c in table) or \
+               not all(c.isalnum() or c in ('_', '-') for c in date_col):
+                 logger.warning(f"Skipping potentially unsafe table/column for date query: {catalog}.{schema}.{table}.{date_col}")
+                 continue
+            union_parts.append(f"SELECT MAX(\"{date_col}\") as max_date FROM \"{catalog}\".\"{schema}\".\"{table}\"")
+
+        if not union_parts:
+             logger.warning(f"No valid tables left after safety check for dashboard {dashboard_id}. Falling back to yesterday.")
+             return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+        full_query = "\nUNION ALL\n".join(union_parts)
+        logger.debug(f"Executing max date query for dashboard {dashboard_id}:\n{full_query}")
+
+        # 3. Execute Query
+        success, results = await self.trino_runner.execute_query(full_query)
+
+        # 4. Determine Final Date
+        final_date = (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0) # Default fallback
+
+        if success and results:
+            valid_max_dates = [row['max_date'] for row in results if row and row.get('max_date')]
+            
+            if valid_max_dates:
+                try:
+                    min_max_date = min(valid_max_dates)
+                    if isinstance(min_max_date, str):
+                         final_date = datetime.strptime(min_max_date, '%Y-%m-%d').replace(tzinfo=UTC)
+                    elif isinstance(min_max_date, datetime):
+                         final_date = min_max_date.replace(tzinfo=UTC) if min_max_date.tzinfo is None else min_max_date
+                    logger.info(f"Determined latest common date for dashboard {dashboard_id} as: {final_date.isoformat()}")
+                except Exception as e:
+                     logger.error(f"Error processing max dates for dashboard {dashboard_id}: {e}. Falling back to yesterday.")
+            else:
+                logger.warning(f"Max date query for dashboard {dashboard_id} returned no valid dates. Falling back to yesterday.")
+        else:
+            logger.error(f"Max date query failed for dashboard {dashboard_id}. Error: {results}. Falling back to yesterday.")
+
+        return final_date.replace(hour=0, minute=0, second=0, microsecond=0)
+
     async def populate_dashboard(self, dashboard: Dashboard, use_cache: bool = True, refresh_cache: bool = False) -> PopulatedDashboard:
-        """Populate dashboard with data for all tiles, finding the latest available common date within the last 7 days."""
+        """Populate dashboard with data for all tiles, using the latest common date determined by querying max dates."""
         populated_tiles_final = []
         errors = []
-        final_date = None
-        tile_results_by_date = {} # Cache results during date search: {date: {tile_id: (value, quality, error)}}
-        max_days_back = 7
+        # Remove old date finding logic
+        # tile_results_by_date = {} 
+        # max_days_back = 7
 
-        logger.info(f"Populating dashboard {dashboard.id}. Searching for latest complete date within {max_days_back} days.")
+        logger.info(f"Populating dashboard {dashboard.id}. Determining latest common date.")
 
         # Get all tile objects first
         tiles = []
@@ -819,131 +919,72 @@ class DashboardService:
                     tiles.append(tile)
                 else:
                     logger.warning(f"Tile {tile_id} not found for dashboard {dashboard.id}")
-                    # Add a placeholder error tile if needed, or just skip
             except Exception as e:
                 logger.error(f"Error fetching tile {tile_id}: {e}")
                 errors.append(f"Error fetching tile {tile_id}: {str(e)}")
 
-        # --- Find the latest date with complete data --- 
-        for days_back in range(max_days_back):
-            attempt_date = (datetime.now(UTC) - timedelta(days=days_back)).replace(hour=0, minute=0, second=0, microsecond=0)
-            logger.debug(f"Attempting date: {attempt_date.isoformat()} for dashboard {dashboard.id}")
-            
-            is_complete = True
-            current_date_results = {} # {tile_id: (value, quality, error)}
-            tile_results_by_date[attempt_date] = current_date_results
-
-            for tile in tiles:
-                tile_id_str = str(tile.id)
-                try:
-                    # Fetch value for this specific tile and date
-                    value, quality_score, error = await self.get_aggregated_value(
-                        tile.config, 
-                        attempt_date, 
-                        use_cache=use_cache, # Use cache during search
-                        refresh_cache=refresh_cache # Respect refresh flag
-                    )
-                    current_date_results[tile_id_str] = (value, quality_score, error)
-
-                    # Check for incompleteness (None value AND None error)
-                    if value is None and error is None:
-                        logger.debug(f"Incomplete data for tile {tile_id_str} on {attempt_date.isoformat()}")
-                        is_complete = False
-                        # No need to check other tiles for this date, move to previous day
-                        break 
-                except Exception as e:
-                    # Treat unexpected errors during fetch as incomplete for safety
-                    logger.error(f"Unexpected error fetching tile {tile_id_str} for date {attempt_date.isoformat()}: {e}")
-                    current_date_results[tile_id_str] = (None, None, f"Internal error fetching data: {str(e)}")
-                    is_complete = False
-                    break
-            
-            if is_complete:
-                logger.info(f"Found complete data for dashboard {dashboard.id} on date: {attempt_date.isoformat()}")
-                final_date = attempt_date
-                break # Found the date, exit the loop
-
-        # If loop finished without finding a complete date
-        if final_date is None:
-            final_date = (datetime.now(UTC) - timedelta(days=max_days_back - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
-            logger.warning(f"Could not find complete data within {max_days_back} days for dashboard {dashboard.id}. Using latest attempted date: {final_date.isoformat()}")
+        # Determine the date to use
+        final_date = await self._get_latest_common_date(tiles, str(dashboard.id))
         
         # --- Populate tiles using the final determined date --- 
-        final_results = tile_results_by_date.get(final_date, {}) # Get results for the final date
+        # Store results for the final date to avoid re-fetching if needed later (though not strictly necessary now)
+        final_results = {} 
 
         for tile in tiles:
             tile_id_str = str(tile.id)
             try:
-                # Get the result for this tile on the final date
-                # If not found in cache (e.g., loop exited early), fetch it again
-                if tile_id_str not in final_results:
-                     value, quality_score, error = await self.get_aggregated_value(
-                        tile.config, 
-                        final_date, 
-                        use_cache=use_cache,
-                        refresh_cache=refresh_cache 
-                    )
-                else:
-                    value, quality_score, error = final_results[tile_id_str]
-                
+                # Fetch the data for the final determined date
+                value, quality_score, error = await self.get_aggregated_value(
+                    tile.config, 
+                    final_date, 
+                    use_cache=use_cache,
+                    refresh_cache=refresh_cache 
+                )
+                final_results[tile_id_str] = (value, quality_score, error) # Store result
+
                 # --- Calculate Reference Metrics based on final_date --- 
                 reference_values = {}
                 
-                # Calculate dashboard-level reference metrics
-                for ref_metric in dashboard.reference_metrics:
-                    if ref_metric.type in tile.supported_reference_metrics:
-                        ref_value = await self._calculate_single_reference_metric(
-                            tile, ref_metric, tile.config, final_date, value # Use final_date
-                        )
-                        if ref_value is not None:
-                            change_percentage = None
-                            if value is not None and ref_value != 0:
-                                change_percentage = await self._calculate_change_percentage(
-                                    value, ref_value, tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
-                                )
-                            reference_values[ref_metric.name] = ReferenceValue(
-                                value=ref_value,
-                                change_percentage=change_percentage
+                # Calculate reference metrics DEFINED ON THE TILE
+                for ref_metric in tile.reference_metrics: # Iterate tile's metrics
+                    # No longer need to check supported_reference_metrics
+                    ref_value = await self._calculate_single_reference_metric(
+                        tile, ref_metric, tile.config, final_date, value 
+                    )
+                    if ref_value is not None:
+                        change_percentage = None
+                        if value is not None and ref_value != 0:
+                            change_percentage = await self._calculate_change_percentage(
+                                value, ref_value, tile.change_direction # Use tile's change direction
                             )
-
-                # Handle direct target value on the tile if supported
-                if ReferenceMetricType.TARGET in tile.supported_reference_metrics and tile.target_value is not None:
-                     target_value = tile.target_value
-                     change_percentage = None
-                     if value is not None and target_value != 0:
-                        change_percentage = await self._calculate_change_percentage(
-                            value, target_value, tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
+                        # Use ref_metric.name as the key
+                        reference_values[ref_metric.name] = ReferenceValue(
+                            value=ref_value,
+                            change_percentage=change_percentage
                         )
-                     reference_values[ReferenceMetricType.TARGET.value] = ReferenceValue( # Use TARGET enum value as key
-                         value=target_value,
-                         change_percentage=change_percentage
-                     )
-                     
+
                 # Create populated tile data
                 populated_data = PopulatedTileData(
                     value=value,
                     quality_score=quality_score,
                     reference_values=reference_values,
                     error=error,
-                    last_refresh=datetime.now(UTC) # Indicate when this specific population happened
-                )
+                    last_refresh=datetime.now(UTC),
+                    metadata={}
+                                                    )
 
                 # Get product name and unit from config dictionary
                 product_name = tile.product_name or tile.config.get("product_name")
                 unit = tile.config.get("unit", "")
-                change_direction = tile.change_direction if hasattr(tile, "change_direction") else ChangeDirection.POSITIVE
+                change_direction = tile.change_direction 
 
-                # Create populated tile with additional metadata
                 populated_tile = PopulatedDashboardTile(
                     tile_id=tile_id_str,
                     name=tile.name,
                     product_name=product_name,
                     unit=unit,
                     data=populated_data,
-                    supported_reference_metrics=tile.supported_reference_metrics,
-                    target_value=tile.target_value,
                     change_direction=change_direction,
-                    metadata=tile.metadata # Include tile metadata
                 )
                 populated_tiles_final.append(populated_tile)
 
@@ -951,7 +992,6 @@ class DashboardService:
                 error_msg = f"Error populating tile {tile.id} for date {final_date.isoformat()}: {str(e)}"
                 logger.error(error_msg)
                 errors.append(error_msg)
-                # Optionally add a placeholder tile with the error
                 populated_tiles_final.append(PopulatedDashboardTile(
                     tile_id=tile_id_str,
                     name=tile.name if tile else "Unknown Tile",
@@ -959,34 +999,33 @@ class DashboardService:
                 ))
 
         # Construct the final PopulatedDashboard object
+        # Explicitly handle datetime fields from the ODMantic model
+        dashboard_created_at = dashboard.created_at if hasattr(dashboard, 'created_at') and isinstance(dashboard.created_at, datetime) else None
+        dashboard_updated_at = dashboard.updated_at if hasattr(dashboard, 'updated_at') and isinstance(dashboard.updated_at, datetime) else None
+
         populated_dashboard = PopulatedDashboard(
-            id=str(dashboard.id),
-            name=dashboard.name,
-            description=dashboard.description,
-            imageUrl=dashboard.imageUrl,
-            tiles=populated_tiles_final,
-            tile_ids=[str(tid) for tid in dashboard.tile_ids], # Ensure tile_ids are strings
-            is_public=dashboard.is_public,
-            created_by=dashboard.created_by,
-            metadata=dashboard.metadata,
-            created_at=dashboard.created_at,
-            updated_at=dashboard.updated_at,
-            organization_id=dashboard.organization_id,
-            tags=dashboard.tags,
-            reference_metrics=dashboard.reference_metrics,
-            last_refresh=datetime.now(UTC), # Overall dashboard refresh time
-            # Include the date for which the data was populated
-            # Add a field to PopulatedDashboard if you want to display this, e.g., `effective_date: Optional[datetime] = None`
-            error=errors[0] if errors else None
-        )
-        # Optional: Add effective_date to the model and set it here
-        # populated_dashboard.effective_date = final_date 
+             id=str(dashboard.id),
+             name=dashboard.name,
+             description=dashboard.description,
+             imageUrl=dashboard.imageUrl,
+             tiles=populated_tiles_final,
+             tile_ids=[str(tid) for tid in dashboard.tile_ids], 
+             is_public=dashboard.is_public,
+             created_by=dashboard.created_by,
+             metadata=dashboard.metadata.copy() if dashboard.metadata else {},
+             created_at=dashboard_created_at, # Use explicitly handled value
+             updated_at=dashboard_updated_at, # Use explicitly handled value
+             organization_id=dashboard.organization_id,
+             tags=dashboard.tags.copy() if dashboard.tags else [],
+             last_refresh=datetime.now(UTC), # This is generated now, should be fine
+             error=errors[0] if errors else None
+         )
         
         return populated_dashboard
 
     async def _calculate_single_reference_metric(self, tile: Tile, ref_metric: ReferenceMetric, config: Dict[str, Any], current_date: datetime, current_value: Optional[float]) -> Optional[float]:
         """
-        Calculate a single reference metric value
+        Calculate a single reference metric value defined on a tile.
         
         Args:
             tile: The Tile object this reference metric belongs to
@@ -1000,8 +1039,16 @@ class DashboardService:
         """
         try:
             if ref_metric.type == ReferenceMetricType.TARGET:
-                # Target value is static and provided directly
-                return ref_metric.value
+                # Target value is now defined in params
+                target_val = ref_metric.params.get("value") 
+                if target_val is not None:
+                    try:
+                        return float(target_val)
+                    except (ValueError, TypeError):
+                         logger.warning(f"Invalid target value in params for tile {tile.id}, ref metric {ref_metric.name}: {target_val}")
+                else:
+                     logger.warning(f"Target metric defined for tile {tile.id} but no 'value' in params for metric {ref_metric.name}")
+                return None # Return None if value is missing or invalid
             
             elif ref_metric.type == ReferenceMetricType.PREVIOUS_DAY:
                 # Previous day (yesterday)
@@ -1026,9 +1073,8 @@ class DashboardService:
                 if current_date.month == 1:
                     historical_date = current_date.replace(year=current_date.year-1, month=12, day=min(current_date.day, 31))
                 else:
-                    # Get the last day of the previous month to avoid issues with different month lengths
                     last_day = 31 if current_date.month in [1, 3, 5, 7, 8, 10, 12] else 30
-                    if current_date.month == 3:  # Special case for February
+                    if current_date.month == 3: 
                         last_day = 29 if (current_date.year % 4 == 0 and (current_date.year % 100 != 0 or current_date.year % 400 == 0)) else 28
                     historical_date = current_date.replace(month=current_date.month-1, day=min(current_date.day, last_day))
                 
@@ -1042,54 +1088,64 @@ class DashboardService:
                 # Moving average over n days
                 window_size = ref_metric.params.get("window_size", 7)
                 values = []
-                
-                # Collect values for the window
                 for i in range(1, window_size + 1):
                     hist_date = current_date - timedelta(days=i)
                     hist_value, _, hist_error = await self.get_aggregated_value(
                         config, hist_date, use_cache=True
                     )
-                    
                     if hist_error is None and hist_value is not None:
                         values.append(hist_value)
-                
-                # Calculate moving average if we have enough data
                 if values:
                     return statistics.mean(values)
 
             elif ref_metric.type == ReferenceMetricType.PREDICTION:
-                # Prediction value from the prediction table for tomorrow
-                if tile.prediction_table:
-                    prediction_date = current_date + timedelta(days=1)
-                    
-                    # Construct a config-like dict for the prediction query
-                    # Do not apply filters or aggregation from the main tile config
-                    pred_config = {
-                        "table_name": tile.prediction_table.table_name,
-                        "date_column": tile.prediction_table.date_column,
-                        "value_column": tile.prediction_table.value_column,
-                        "time_resolution": "day", # Assume daily predictions
-                        "catalog": config.get("catalog", "iceberg"), # Inherit catalog/schema if possible
-                        "db_schema": config.get("db_schema", "foundation"),
-                    }
-                    
-                    # Get prediction value - skip cache and quality
-                    pred_value, _, pred_error = await self.get_aggregated_value(
-                        pred_config,
-                        prediction_date,
-                        use_cache=True, # Enable caching for prediction values
-                        skip_quality=True
-                    )
-                    
-                    if pred_error is None and pred_value is not None:
-                        return pred_value
-                else:
-                    logger.warning(f"Tile {tile.id} requested prediction metric but has no prediction_table configured.")
+                # Prediction value from details specified in the reference metric
+                if not ref_metric.prediction_table_name or \
+                   not ref_metric.prediction_date_column or \
+                   not ref_metric.prediction_value_column:
+                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required fields (prediction_table_name, prediction_date_column, prediction_value_column)")
+                    return None
 
-            return None
+                # Get horizon from params, default to 1 day ahead
+                try:
+                    days_ahead = int(ref_metric.params.get("days_ahead", 1))
+                except (ValueError, TypeError):
+                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
+                    days_ahead = 1
+
+                prediction_date = current_date + timedelta(days=days_ahead)
+                
+                # Construct config, inheriting catalog/schema from main tile config if available
+                pred_config = {
+                    "table_name": ref_metric.prediction_table_name,
+                    "date_column": ref_metric.prediction_date_column,
+                    "value_column": ref_metric.prediction_value_column,
+                    "time_resolution": "day", # Assume daily predictions for simplicity
+                    "catalog": config.get("catalog", "iceberg"), 
+                    "db_schema": config.get("db_schema", "foundation"),
+                    # Predictions typically don't use main tile filters or aggregation
+                    # "aggregation": "sum", # Let get_aggregated_value use default
+                    # "filters": {} 
+                }
+                
+                # Get prediction value
+                pred_value, _, pred_error = await self.get_aggregated_value(
+                    pred_config,
+                    prediction_date,
+                    use_cache=True, 
+                    skip_quality=True # Skip quality for predictions
+                )
+                
+                if pred_error is None and pred_value is not None:
+                    return pred_value
+                elif pred_error:
+                     logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
+                # else: value is None without error (data not found for date)
+
+            return None # Return None if type not handled or value not found/error
             
         except Exception as e:
-            logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
+            logger.error(f"Error calculating reference metric {ref_metric.name} for tile {tile.id}: {e}")
             return None
 
     def _get_historical_date(self, current_date: datetime, time_resolution: Union[str, TimeResolution]) -> Optional[datetime]:

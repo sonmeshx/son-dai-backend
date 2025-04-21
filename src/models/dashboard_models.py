@@ -4,9 +4,6 @@ from datetime import datetime, UTC
 from pydantic import BaseModel, field_serializer
 from enum import Enum
 from bson import ObjectId
-import json
-from odmantic.field import ODMFieldInfo
-from models.prediction_table import PredictionTable
 
 
 class AggregationType(str, Enum):
@@ -50,6 +47,16 @@ class ReferenceMetric(BaseModel):
     name: str  # Display name for the reference metric
     params: Dict[str, Any] = Field(default_factory=dict)
     # For moving_average, params should contain window_size (int)
+    # For TARGET, params must contain value (float)
+    # For PREDICTION, params should contain days_ahead (int, default 1)
+    
+    # Fields specific to PREDICTION type
+    prediction_table_name: Optional[str] = None
+    prediction_date_column: Optional[str] = None
+    prediction_value_column: Optional[str] = None
+
+    # TODO: Add validation (model_validator) to ensure prediction_* fields 
+    #       are present if type is PREDICTION, and params are correct for type.
 
 class ReferenceValue(BaseModel):
     """An actual reference value with comparison data"""
@@ -97,13 +104,10 @@ class Tile(Model):
     """A reusable tile that can be placed on multiple dashboards"""
     name: str
     description: Optional[str] = None
-    config: Dict[str, Any]  # Store as Dict to avoid ODMFieldInfo serialization issues
-    prediction_table: Optional[PredictionTable] = None # Add optional prediction table
+    config: Dict[str, Any]  # Store as Dict to serialization issues
     refresh_interval: Optional[int] = None  # Global refresh interval in seconds
     product_name: Optional[str] = None  # Associated product name for reference and filtering
-    supported_reference_metrics: List[ReferenceMetricType] = Field(default_factory=list)  # Types of reference metrics this tile supports
-    reference_metrics: List[ReferenceMetric] = Field(default_factory=list)  # Per-tile reference metrics
-    target_value: Optional[float] = None  # Direct target value for this tile
+    reference_metrics: List[ReferenceMetric] = [] # Field(default_factory=list)  # Reference metrics are now defined directly on the tile
     change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
 
     # Fields for derived tiles
@@ -112,11 +116,11 @@ class Tile(Model):
     dimension_value: Optional[str] = None  # Specific value of the dimension this derived tile represents
     
     created_by: Optional[str] = None  # user ID
-    metadata: Dict[str, Any] = Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
-    created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
-    updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(UTC))
+    metadata: Dict[str, Any] = {} # Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
+    created_at: Optional[datetime] = None # Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: Optional[datetime] = None # Field(default_factory=lambda: datetime.now(UTC))
     organization_id: Optional[str] = None  # Organization this belongs to
-    tags: Optional[List[str]] = Field(default_factory=list)  # Optional tags for categorization
+    tags: Optional[List[str]] = [] # Field(default_factory=list)  # Optional tags for categorization
     
     model_config = {
         "parse_doc_with_default_factories": True,
@@ -128,7 +132,6 @@ class Dashboard(Model):
     name: str
     description: Optional[str] = None
     tile_ids: List[str] = Field(default_factory=list)  # List of tile IDs in order
-    reference_metrics: List[ReferenceMetric] = Field(default_factory=list)  # List of reference metrics for tiles in this dashboard
     is_public: bool = False  # Whether the dashboard is publicly visible
     imageUrl: Optional[str] = None  # URL to a background image for the dashboard
 
@@ -167,10 +170,8 @@ class PopulatedDashboardTile(BaseModel):
     product_name: Optional[str] = None  # Associated product name
     unit: str = ""  # Unit of measurement
     data: PopulatedTileData
-    supported_reference_metrics: List[ReferenceMetricType] = []  # Types of reference metrics this tile supports
-    target_value: Optional[float] = None  # Direct target value for this tile
-    change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
-    metadata: Dict[str, Any] = Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
+    change_direction: ChangeDirection = ChangeDirection.POSITIVE
+    metadata: Dict[str, Any] = {} # Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
     
     model_config = {
         "populate_by_name": True,
@@ -192,8 +193,6 @@ class PopulatedDashboard(BaseModel):
     imageUrl: Optional[str] = None
     tiles: List["PopulatedDashboardTile"] = []
     last_refresh: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    time_period: TimePeriod = TimePeriod.DAY
-    start_date: datetime = Field(default_factory=lambda: datetime.now(UTC))
     error: Optional[str] = None
     created_by: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
@@ -201,14 +200,14 @@ class PopulatedDashboard(BaseModel):
     updated_at: Optional[datetime] = None
     organization_id: Optional[str] = None
     tags: Optional[List[str]] = None
-    reference_metrics: List[ReferenceMetric] = Field(default_factory=list)
     
     model_config = {
         "populate_by_name": True,
         "json_encoders": {
-            datetime: lambda dt: dt.isoformat() if dt else None,
+            datetime: lambda v: v.isoformat() if isinstance(v, datetime) else None,
             ReferenceMetricType: lambda t: t.value if hasattr(t, 'value') else str(t)
-        }
+        },
+        "arbitrary_types_allowed": True
     }
 
 class DashboardWithTiles(BaseModel):
@@ -219,5 +218,5 @@ class DashboardWithTiles(BaseModel):
     imageUrl: Optional[str] = None
     tiles: List[Tile] = []
     organization_id: Optional[str] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: Dict[str, Any] = {} #Field(default_factory=dict)
     
