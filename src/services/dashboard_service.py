@@ -711,7 +711,8 @@ class DashboardService:
                     hist_value, _, hist_error = await self.get_aggregated_value(
                         config,
                         historical_date,
-                        use_cache=True
+                        use_cache=True,
+                        skip_quality=True
                     )
                     
                     if hist_error is None and hist_value is not None:
@@ -726,7 +727,7 @@ class DashboardService:
                     for i in range(1, window_size + 1):
                         hist_date = current_date - timedelta(days=i)
                         hist_value, _, hist_error = await self.get_aggregated_value(
-                            config, hist_date, use_cache=True
+                            config, hist_date, use_cache=True, skip_quality=True
                         )
                         
                         if hist_error is None and hist_value is not None:
@@ -737,11 +738,13 @@ class DashboardService:
                         reference_values[ref_metric.name] = statistics.mean(values)
 
                 elif ref_metric.type == ReferenceMetricType.PREDICTION:
-                    # Prediction value from details specified in the reference metric
-                    if not ref_metric.prediction_table_name or \
-                       not ref_metric.prediction_date_column or \
-                       not ref_metric.prediction_value_column:
-                        logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required fields (prediction_table_name, prediction_date_column, prediction_value_column)")
+                    # Get prediction details from params
+                    pred_table = ref_metric.params.get("prediction_table_name")
+                    pred_date_col = ref_metric.params.get("prediction_date_column")
+                    pred_value_col = ref_metric.params.get("prediction_value_column")
+
+                    if not pred_table or not pred_date_col or not pred_value_col:
+                        logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
                         return None
 
                     # Get horizon from params, default to 1 day ahead
@@ -755,15 +758,12 @@ class DashboardService:
                     
                     # Construct config, inheriting catalog/schema from main tile config if available
                     pred_config = {
-                        "table_name": ref_metric.prediction_table_name,
-                        "date_column": ref_metric.prediction_date_column,
-                        "value_column": ref_metric.prediction_value_column,
+                        "table_name": pred_table,
+                        "date_column": pred_date_col,
+                        "value_column": pred_value_col,
                         "time_resolution": "day", # Assume daily predictions for simplicity
                         "catalog": config.get("catalog", "iceberg"), 
                         "db_schema": config.get("db_schema", "foundation"),
-                        # Predictions typically don't use main tile filters or aggregation
-                        # "aggregation": "sum", # Let get_aggregated_value use default
-                        # "filters": {} 
                     }
                     
                     # Get prediction value
@@ -778,42 +778,11 @@ class DashboardService:
                         return pred_value
                     elif pred_error:
                          logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
-                    # else: value is None without error (data not found for date)
 
             except Exception as e:
                 logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
         
         return reference_values
-
-    async def _calculate_change_percentage(self, current_value: float, reference_value: float, change_direction: ChangeDirection) -> float:
-        """
-        Calculate the percentage change between current and reference value
-        
-        Args:
-            current_value: The current value
-            reference_value: The reference value to compare against
-            change_direction: Whether higher values are better or worse
-            
-        Returns:
-            The percentage change (positive means improvement based on change_direction)
-        """
-        if reference_value == 0:
-            # Avoid division by zero
-            # If current is also 0, then no change (0%)
-            # If current is not 0, then 100% change
-            raw_change = 0 if current_value == 0 else 100
-        else:
-            # Calculate raw percentage change
-            raw_change = ((current_value - reference_value) / reference_value) * 100
-            
-        # Adjust sign based on change direction
-        if change_direction == ChangeDirection.NEGATIVE:
-            # For metrics like "errors" where lower is better, invert the sign
-            # so positive percentage means improvement
-            return -raw_change
-        else:
-            # For positive or neutral metrics, higher values are better or neutral
-            return raw_change
 
     async def _get_latest_common_date(self, tiles: List[Tile], dashboard_id: str) -> datetime:
         """
@@ -837,18 +806,19 @@ class DashboardService:
                     date_col = cfg.get("date_column")
                     unique_tables.add((catalog, schema, table, date_col))
                 
-                # From PREDICTION reference metrics
+                # From PREDICTION reference metrics (check params)
                 for ref_metric in tile.reference_metrics:
                     if ref_metric.type == ReferenceMetricType.PREDICTION and \
-                       ref_metric.prediction_table_name and \
-                       ref_metric.prediction_date_column:
+                       ref_metric.params.get("prediction_table_name") and \
+                       ref_metric.params.get("prediction_date_column"):
+                        
+                        pred_table = ref_metric.params["prediction_table_name"]
+                        pred_date_col = ref_metric.params["prediction_date_column"]
                         
                         # Assume prediction uses same catalog/schema as main tile if available
-                        # This might need adjustment if prediction tables live elsewhere
                         pred_catalog = cfg.get("catalog", "iceberg") if cfg else "iceberg"
                         pred_schema = cfg.get("db_schema", "foundation") if cfg else "foundation"
-                        pred_table = ref_metric.prediction_table_name
-                        pred_date_col = ref_metric.prediction_date_column
+                        
                         unique_tables.add((pred_catalog, pred_schema, pred_table, pred_date_col))
 
             except Exception as e:
@@ -943,35 +913,30 @@ class DashboardService:
                 final_results[tile_id_str] = (value, quality_score, error) # Store result
 
                 # --- Calculate Reference Metrics based on final_date --- 
-                reference_values = {}
+                reference_values = [] # Initialize as list
                 
                 # Calculate reference metrics DEFINED ON THE TILE
                 for ref_metric in tile.reference_metrics: # Iterate tile's metrics
-                    # No longer need to check supported_reference_metrics
                     ref_value = await self._calculate_single_reference_metric(
                         tile, ref_metric, tile.config, final_date, value 
                     )
                     if ref_value is not None:
-                        change_percentage = None
-                        if value is not None and ref_value != 0:
-                            change_percentage = await self._calculate_change_percentage(
-                                value, ref_value, tile.change_direction # Use tile's change direction
-                            )
-                        # Use ref_metric.name as the key
-                        reference_values[ref_metric.name] = ReferenceValue(
+                        # Create ReferenceValue object without change_percentage, but with type
+                        reference_values.append(ReferenceValue(
+                            name=ref_metric.name, 
+                            type=ref_metric.type, # Add the type
                             value=ref_value,
-                            change_percentage=change_percentage
-                        )
+                        ))
 
                 # Create populated tile data
                 populated_data = PopulatedTileData(
                     value=value,
                     quality_score=quality_score,
-                    reference_values=reference_values,
+                    reference_values=reference_values, # Pass the list
                     error=error,
                     last_refresh=datetime.now(UTC),
-                    metadata={}
-                                                    )
+                    metadata={} # Initialize metadata
+                )
 
                 # Get product name and unit from config dictionary
                 product_name = tile.product_name or tile.config.get("product_name")
@@ -1051,25 +1016,22 @@ class DashboardService:
                 return None # Return None if value is missing or invalid
             
             elif ref_metric.type == ReferenceMetricType.PREVIOUS_DAY:
-                # Previous day (yesterday)
                 historical_date = current_date - timedelta(days=1)
                 hist_value, _, hist_error = await self.get_aggregated_value(
-                    config, historical_date, use_cache=True
+                    config, historical_date, use_cache=True, skip_quality=True
                 )
                 if hist_error is None and hist_value is not None:
                     return hist_value
                 
             elif ref_metric.type == ReferenceMetricType.PREVIOUS_WEEK:
-                # Same day last week
                 historical_date = current_date - timedelta(days=7)
                 hist_value, _, hist_error = await self.get_aggregated_value(
-                    config, historical_date, use_cache=True
+                    config, historical_date, use_cache=True, skip_quality=True
                 )
                 if hist_error is None and hist_value is not None:
                     return hist_value
                 
             elif ref_metric.type == ReferenceMetricType.PREVIOUS_MONTH:
-                # Same date last month
                 if current_date.month == 1:
                     historical_date = current_date.replace(year=current_date.year-1, month=12, day=min(current_date.day, 31))
                 else:
@@ -1079,19 +1041,18 @@ class DashboardService:
                     historical_date = current_date.replace(month=current_date.month-1, day=min(current_date.day, last_day))
                 
                 hist_value, _, hist_error = await self.get_aggregated_value(
-                    config, historical_date, use_cache=True
+                    config, historical_date, use_cache=True, skip_quality=True
                 )
                 if hist_error is None and hist_value is not None:
                     return hist_value
                 
             elif ref_metric.type == ReferenceMetricType.MOVING_AVERAGE:
-                # Moving average over n days
                 window_size = ref_metric.params.get("window_size", 7)
                 values = []
                 for i in range(1, window_size + 1):
                     hist_date = current_date - timedelta(days=i)
                     hist_value, _, hist_error = await self.get_aggregated_value(
-                        config, hist_date, use_cache=True
+                        config, hist_date, use_cache=True, skip_quality=True
                     )
                     if hist_error is None and hist_value is not None:
                         values.append(hist_value)
@@ -1099,11 +1060,13 @@ class DashboardService:
                     return statistics.mean(values)
 
             elif ref_metric.type == ReferenceMetricType.PREDICTION:
-                # Prediction value from details specified in the reference metric
-                if not ref_metric.prediction_table_name or \
-                   not ref_metric.prediction_date_column or \
-                   not ref_metric.prediction_value_column:
-                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required fields (prediction_table_name, prediction_date_column, prediction_value_column)")
+                # Get prediction details from params
+                pred_table = ref_metric.params.get("prediction_table_name")
+                pred_date_col = ref_metric.params.get("prediction_date_column")
+                pred_value_col = ref_metric.params.get("prediction_value_column")
+
+                if not pred_table or not pred_date_col or not pred_value_col:
+                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
                     return None
 
                 # Get horizon from params, default to 1 day ahead
@@ -1117,15 +1080,12 @@ class DashboardService:
                 
                 # Construct config, inheriting catalog/schema from main tile config if available
                 pred_config = {
-                    "table_name": ref_metric.prediction_table_name,
-                    "date_column": ref_metric.prediction_date_column,
-                    "value_column": ref_metric.prediction_value_column,
+                    "table_name": pred_table,
+                    "date_column": pred_date_col,
+                    "value_column": pred_value_col,
                     "time_resolution": "day", # Assume daily predictions for simplicity
                     "catalog": config.get("catalog", "iceberg"), 
                     "db_schema": config.get("db_schema", "foundation"),
-                    # Predictions typically don't use main tile filters or aggregation
-                    # "aggregation": "sum", # Let get_aggregated_value use default
-                    # "filters": {} 
                 }
                 
                 # Get prediction value
@@ -1133,14 +1093,13 @@ class DashboardService:
                     pred_config,
                     prediction_date,
                     use_cache=True, 
-                    skip_quality=True # Skip quality for predictions
+                    skip_quality=True # Already skipping quality here, ensured
                 )
                 
                 if pred_error is None and pred_value is not None:
                     return pred_value
                 elif pred_error:
                      logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
-                # else: value is None without error (data not found for date)
 
             return None # Return None if type not handled or value not found/error
             

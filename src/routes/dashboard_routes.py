@@ -333,11 +333,12 @@ async def clear_expired_cache():
 async def create_tile(tile: Tile):
     """
     Create a new dashboard tile.
-    Reference metrics are now defined directly in the `reference_metrics` list.
-    - TARGET metrics require {"value": float} in params.
-    - PREDICTION metrics require prediction_table_name, prediction_date_column, 
-      prediction_value_column fields, and optionally {"days_ahead": int} in params.
-    - MOVING_AVERAGE metrics require {"window_size": int} in params.
+    Reference metrics are defined directly in the `reference_metrics` list.
+    - TARGET requires `params`: {"value": float}
+    - PREDICTION requires `params`: {"prediction_table_name": str, 
+      "prediction_date_column": str, "prediction_value_column": str, 
+      "days_ahead": Optional[int]}
+    - MOVING_AVERAGE requires `params`: {"window_size": int}
     """
     # Validate reference metric types and their specific requirements
     for metric in tile.reference_metrics:
@@ -355,15 +356,22 @@ async def create_tile(tile: Tile):
                     detail=f"TARGET reference metric '{metric.name}' must have a numeric 'value' in its 'params' dictionary."
                 )
                 
-        # PREDICTION validation
+        # PREDICTION validation (check params)
         elif metric.type == ReferenceMetricType.PREDICTION:
-            if not metric.prediction_table_name or \
-               not metric.prediction_date_column or \
-               not metric.prediction_value_column:
+            required_keys = ["prediction_table_name", "prediction_date_column", "prediction_value_column"]
+            missing_keys = [key for key in required_keys if key not in metric.params]
+            if missing_keys:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"PREDICTION reference metric '{metric.name}' must have prediction_table_name, prediction_date_column, and prediction_value_column defined."
+                    detail=f"PREDICTION reference metric '{metric.name}' is missing required keys in 'params': {', '.join(missing_keys)}"
                 )
+            # Check types (basic check)
+            for key in required_keys:
+                 if not isinstance(metric.params.get(key), str):
+                     raise HTTPException(
+                        status_code=400,
+                        detail=f"PREDICTION reference metric '{metric.name}' has non-string value for param '{key}'."
+                    )
             if "days_ahead" in metric.params and not isinstance(metric.params.get("days_ahead"), int):
                  raise HTTPException(
                     status_code=400,
@@ -419,10 +427,11 @@ async def update_tile(tile_id: str, tile_update: Tile):
     """
     Update an existing dashboard tile.
     Reference metrics are defined directly in the `reference_metrics` list.
-    - TARGET metrics require {"value": float} in params.
-    - PREDICTION metrics require prediction_table_name, prediction_date_column, 
-      prediction_value_column fields, and optionally {"days_ahead": int} in params.
-    - MOVING_AVERAGE metrics require {"window_size": int} in params.
+    - TARGET requires `params`: {"value": float}
+    - PREDICTION requires `params`: {"prediction_table_name": str, 
+      "prediction_date_column": str, "prediction_value_column": str, 
+      "days_ahead": Optional[int]}
+    - MOVING_AVERAGE requires `params`: {"window_size": int}
     """
     try:
         obj_id = ObjectId(tile_id)
@@ -445,15 +454,22 @@ async def update_tile(tile_id: str, tile_update: Tile):
                     detail=f"TARGET reference metric '{metric.name}' must have a numeric 'value' in its 'params' dictionary."
                 )
         
-        # PREDICTION validation
+        # PREDICTION validation (check params)
         elif metric.type == ReferenceMetricType.PREDICTION:
-            if not metric.prediction_table_name or \
-               not metric.prediction_date_column or \
-               not metric.prediction_value_column:
+            required_keys = ["prediction_table_name", "prediction_date_column", "prediction_value_column"]
+            missing_keys = [key for key in required_keys if key not in metric.params]
+            if missing_keys:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"PREDICTION reference metric '{metric.name}' must have prediction_table_name, prediction_date_column, and prediction_value_column defined."
+                    detail=f"PREDICTION reference metric '{metric.name}' is missing required keys in 'params': {', '.join(missing_keys)}"
                 )
+            # Check types (basic check)
+            for key in required_keys:
+                 if not isinstance(metric.params.get(key), str):
+                     raise HTTPException(
+                        status_code=400,
+                        detail=f"PREDICTION reference metric '{metric.name}' has non-string value for param '{key}'."
+                    )
             if "days_ahead" in metric.params and not isinstance(metric.params.get("days_ahead"), int):
                  raise HTTPException(
                     status_code=400,
@@ -497,20 +513,17 @@ async def delete_tile(tile_id: str):
 async def get_derived_tile_data(
     tile_id: str,
     dimension_value: str,
-    time_resolution: TimeResolution,
-    start_date: datetime,
     use_cache: bool = True,
     refresh_cache: bool = False,
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep)
 ):
     """
-    Get data for a derived tile based on a specific dimension value
+    Get data for a derived tile based on a specific dimension value.
+    Determines the latest date automatically.
     
     Args:
         tile_id: ID of the base tile
         dimension_value: Value of the secondary dimension to filter by
-        time_resolution: Time resolution to use
-        start_date: Date to get data for
         use_cache: Whether to use the cache
         refresh_cache: Whether to force a refresh of the cache
     """
@@ -524,169 +537,50 @@ async def get_derived_tile_data(
         secondary_dimension = tile.config.get("secondary_dimension")
         if not secondary_dimension:
             raise HTTPException(status_code=400, detail="This tile does not support derived data")
-            
-        # Generate historical date based on time resolution
-        historical_date = None
-        if time_resolution == TimeResolution.DAY:
-            historical_date = start_date - timedelta(days=1)
-        elif time_resolution == TimeResolution.WEEK:
-            # For "previous week", use the same day of last week (not just 7 days ago)
-            historical_date = start_date - timedelta(days=7)
-        elif time_resolution == TimeResolution.MONTH:
-            # Use the first day of the previous month
-            if start_date.month == 1:
-                historical_date = start_date.replace(year=start_date.year-1, month=12, day=1)
-            else:
-                historical_date = start_date.replace(month=start_date.month-1, day=1)
+        
+        # Determine the latest common date for this tile (can reuse the service method)
+        # We pass the single tile in a list
+        final_date = await dashboard_service._get_latest_common_date([tile], tile_id)
         
         # Clone the config and add dimension filter
         modified_config = tile.config.copy()
-        
-        # Add the dimension filter if not already present
         if "filters" not in modified_config:
             modified_config["filters"] = {}
-        if dimension_value not in modified_config["filters"].get(secondary_dimension, ""):
-            modified_config["filters"][secondary_dimension] = dimension_value
+        # Only add the filter if it's not already part of the base config
+        # (Though derived tile creation usually adds it)
+        if modified_config["filters"].get(secondary_dimension) != dimension_value:
+             modified_config["filters"][secondary_dimension] = dimension_value
         
-        # Get current and historical values in a single query
-        current_result, historical_result = await dashboard_service.get_aggregated_values_with_history(
-            modified_config,
-            start_date,
-            historical_date,
+        # Get current value for the determined final_date
+        current_value, current_quality, error = await dashboard_service.get_aggregated_value(
+            modified_config, 
+            final_date, 
             use_cache,
             refresh_cache
         )
         
-        current_value, current_quality, error = current_result
-        historical_value, _, _ = historical_result if historical_result else (None, None, None)
-        
-        # Create reference_values dictionary
-        reference_values = {}
-        
-        # Add time-based reference metrics first (previous day/week/month)
-        if historical_value is not None:
-            # Calculate change percentage
-            change_percentage = None
-            if current_value is not None and historical_value != 0:
-                change_percentage = ((current_value - historical_value) / abs(historical_value)) * 100
-            
-            # Use enum types as keys and ReferenceValue objects as values
-            if time_resolution == TimeResolution.DAY:
-                reference_values[ReferenceMetricType.PREVIOUS_DAY.value] = ReferenceValue(
-                    value=historical_value,
-                    change_percentage=change_percentage
-                )
-            elif time_resolution == TimeResolution.WEEK:
-                reference_values[ReferenceMetricType.PREVIOUS_WEEK.value] = ReferenceValue(
-                    value=historical_value,
-                    change_percentage=change_percentage
-                )
-            elif time_resolution == TimeResolution.MONTH:
-                reference_values[ReferenceMetricType.PREVIOUS_MONTH.value] = ReferenceValue(
-                    value=historical_value,
-                    change_percentage=change_percentage
-                )
-        
-        # Create a lookup map for reference metrics defined directly on the tile
-        tile_metrics_by_type = {metric.type.value: metric for metric in tile.reference_metrics}
-        
-        # Add other reference metrics (like targets)
-        for metric_type in tile.supported_reference_metrics:
-            metric_type_value = metric_type.value
-            # Skip the ones we've already added (previous day/week/month)
-            if metric_type_value in reference_values:
-                continue
-            
-            # For target metrics, only use the tile's target_value
-            if metric_type == ReferenceMetricType.TARGET:
-                # Only use tile's target_value 
-                if tile.target_value is not None:
-                    target_value = tile.target_value
-                    
-                    # Calculate target reference value using helper
-                    target_ref_value = calculate_reference_value(
-                        metric_type=ReferenceMetricType.TARGET,
-                        current_value=current_value,
-                        reference_value=target_value,
-                        has_error=error
-                    )
-                    if target_ref_value:
-                        reference_values[metric_type_value] = target_ref_value
-                # Skip dashboard-level TARGET reference metrics
-                continue
-            
-            # First check if the tile has this reference metric (for non-target metrics)
-            ref_metric = None
-            if metric_type_value in tile_metrics_by_type:
-                ref_metric = tile_metrics_by_type[metric_type_value]
-            # Otherwise check if the dashboard has it
-            elif metric_type_value in dashboard_metrics_by_type:
-                ref_metric = dashboard_metrics_by_type[metric_type_value]
-            
-            # If we found a reference metric, apply it
-            if ref_metric:
-                # Handle specific reference metric types (not TARGET since we already handled that)
-                if metric_type == ReferenceMetricType.MOVING_AVERAGE:
-                    # Get window size from params (default to 7 days if not specified)
-                    window_size = ref_metric.params.get("window_size", 7)
-                    
-                    # Calculate the moving average
-                    moving_avg_value = None
-                    
-                    try:
-                        # Fetch data for the moving average window
-                        end_date = start_date - timedelta(days=1)  # Start from yesterday
-                        start_window_date = end_date - timedelta(days=window_size-1)  # Go back window_size days
-                        
-                        # Get all values for the window period
-                        window_values = []
-                        
-                        # Loop through each day in the window
-                        for days_back in range(window_size):
-                            window_date = end_date - timedelta(days=days_back)
-                            
-                            # Get value for this date
-                            window_result = await dashboard_service.get_aggregated_value(
-                                tile.config,
-                                window_date,
-                                use_cache=True,  # Always use cache for historical window values
-                                refresh_cache=False,
-                                skip_quality=True  # Skip quality check for historical window values
-                            )
-                            
-                            window_value, _, window_error = window_result  # Ignore quality for historical values
-                            
-                            # Only include valid values in the average
-                            if window_value is not None and not window_error:
-                                window_values.append(window_value)
-                        
-                        # Calculate the average if we have values
-                        if window_values:
-                            moving_avg_value = sum(window_values) / len(window_values)
-                            
-                            # Calculate change percentage
-                            change_percentage = None
-                            if not error and current_value is not None and moving_avg_value != 0:
-                                change_percentage = ((current_value - moving_avg_value) / abs(moving_avg_value)) * 100
-                            
-                            # Add to reference values
-                            reference_values[metric_type_value] = ReferenceValue(
-                                value=moving_avg_value,
-                                change_percentage=change_percentage
-                            )
-                    except Exception as e:
-                        logger.error(f"Error calculating moving average: {e}")
-                        # Don't add the reference value if calculation failed
-            
-        # Create populated tile data (now using Pydantic model)
+        # Calculate reference metrics based on the tile's definition and final_date
+        reference_values_list = [] # Initialize as list
+        for ref_metric in tile.reference_metrics:
+            ref_value = await dashboard_service._calculate_single_reference_metric(
+                tile, ref_metric, modified_config, final_date, current_value
+            )
+            if ref_value is not None:
+                reference_values_list.append(ReferenceValue(
+                    name=ref_metric.name, 
+                    type=ref_metric.type,
+                    value=ref_value,
+                ))
+
+        # Create populated tile data
         return PopulatedTileData(
             value=current_value,
             quality_score=current_quality,
             error=error,
-            reference_values=reference_values,
+            reference_values=reference_values_list, # Pass the list
             metadata={
-                "time_resolution": time_resolution.value if hasattr(time_resolution, "value") else str(time_resolution),
-                "start_date": start_date.isoformat(),
+                # Include relevant metadata if needed
+                "effective_date": final_date.isoformat(),
                 "cached": use_cache and not refresh_cache,
                 "dimension": secondary_dimension,
                 "dimension_value": dimension_value
@@ -1059,18 +953,22 @@ async def get_reference_tile_example():
             ReferenceMetric(
                 type=ReferenceMetricType.PREDICTION,
                 name="Tomorrow's Forecast",
-                params={"days_ahead": 1}, # Specify horizon
-                prediction_table_name="forecast_table", # Specify table/cols
-                prediction_date_column="forecast_date",
-                prediction_value_column="predicted_value"
+                params={
+                    "days_ahead": 1, 
+                    "prediction_table_name": "forecast_table", 
+                    "prediction_date_column": "forecast_date",
+                    "prediction_value_column": "predicted_value"
+                 }
             ),
             ReferenceMetric(
                 type=ReferenceMetricType.PREDICTION,
                 name="Next Week's Forecast",
-                params={"days_ahead": 7}, # Different horizon
-                prediction_table_name="forecast_table_weekly", # Potentially different table
-                prediction_date_column="forecast_week_start_date",
-                prediction_value_column="predicted_weekly_value"
+                params={
+                    "days_ahead": 7, 
+                    "prediction_table_name": "forecast_table_weekly", 
+                    "prediction_date_column": "forecast_week_start_date",
+                    "prediction_value_column": "predicted_weekly_value"
+                }
             )
         ],
         tags=["example", "reference", "prediction"]

@@ -45,23 +45,25 @@ class ReferenceMetric(BaseModel):
     """A reference metric to compare the main tile value against"""
     type: ReferenceMetricType
     name: str  # Display name for the reference metric
-    params: Dict[str, Any] = Field(default_factory=dict)
-    # For moving_average, params should contain window_size (int)
-    # For TARGET, params must contain value (float)
-    # For PREDICTION, params should contain days_ahead (int, default 1)
+    params: Dict[str, Any] = {} # Field(default_factory=dict)
+    # For MOVING_AVERAGE, params must contain `window_size` (int).
+    # For TARGET, params must contain `value` (float).
+    # For PREDICTION, params must contain `prediction_table_name` (str),
+    #   `prediction_date_column` (str), `prediction_value_column` (str),
+    #   and optionally `days_ahead` (int, default 1).
     
-    # Fields specific to PREDICTION type
-    prediction_table_name: Optional[str] = None
-    prediction_date_column: Optional[str] = None
-    prediction_value_column: Optional[str] = None
+    # REMOVED Fields specific to PREDICTION type (moved to params)
+    # prediction_table_name: Optional[str] = None
+    # prediction_date_column: Optional[str] = None
+    # prediction_value_column: Optional[str] = None
 
-    # TODO: Add validation (model_validator) to ensure prediction_* fields 
-    #       are present if type is PREDICTION, and params are correct for type.
+    # TODO: Add validation (model_validator) to ensure correct params are present for type.
 
 class ReferenceValue(BaseModel):
     """An actual reference value with comparison data"""
+    name: str # Name of the reference metric (e.g., "Yesterday", "Target 90%")
+    type: Optional[ReferenceMetricType] = None # Type of the reference metric
     value: Optional[float] = None  # The reference value
-    change_percentage: Optional[float] = None  # Percentage change compared to current value
     
     model_config = {
         "populate_by_name": True,
@@ -154,7 +156,7 @@ class PopulatedTileData(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
     error: Optional[str] = None  # Error message if the tile failed to load
     last_refresh: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    reference_values: Dict[str, ReferenceValue] = Field(default_factory=dict)  # Reference values and change percentages
+    reference_values: List[ReferenceValue] = Field(default_factory=list)  # Reference values and change percentages
     
     model_config = {
         "populate_by_name": True,
