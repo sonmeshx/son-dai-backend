@@ -1096,7 +1096,7 @@ class DashboardService:
                     skip_quality=True # Already skipping quality here, ensured
                 )
                 
-                if pred_error is None and pred_value is not None:
+                if pred_error is None:
                     return pred_value
                 elif pred_error:
                      logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")

@@ -223,18 +223,7 @@ async def update_dashboard(dashboard_id: str, dashboard_update: Dashboard):
     if not dashboard:
         raise HTTPException(status_code=404, detail="Dashboard not found")
     
-    # Validate reference metrics if present
-    if dashboard_update.reference_metrics:
-        for i, ref_metric in enumerate(dashboard_update.reference_metrics):
-            # Remove target value validation as we'll use tile's target_value instead
-            
-            # Ensure moving average has window_size
-            if ref_metric.type == ReferenceMetricType.MOVING_AVERAGE and "window_size" not in ref_metric.params:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Reference metric of type 'moving_average' at index {i} must have window_size in params"
-                )
-    
+
     # Update fields
     for field, value in dashboard_update.model_dump(exclude={"id"}).items():
         setattr(dashboard, field, value)
