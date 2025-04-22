@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, UTC, date
 from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
-    TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, 
+    TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, TileChartDataPoint, TileChartData,
     PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, 
     ReferenceMetricType, ChangeDirection, ReferenceValue
 )
@@ -12,6 +12,7 @@ from async_mongo_client import engine
 from bson import ObjectId
 import logging
 import statistics
+import asyncio
 
 logger = logging.getLogger(__name__)
 
@@ -1428,3 +1429,155 @@ class DashboardService:
             for value in results:
                 results[value] = (None, None, "Database error occurred while retrieving metrics")
             return results 
+        
+
+    async def _query_historical_range(self, tile_config: Dict[str, Any], start_date: date, end_date: date) -> Dict[date, float]:
+        """Queries aggregated daily values for a given date range."""
+        results_map: Dict[date, float] = {}
+        try:
+            catalog = tile_config.get("catalog", "iceberg")
+            db_schema = tile_config.get("db_schema", "foundation")
+            table_name = tile_config.get("table_name")
+            date_column = tile_config.get("date_column")
+            value_column = tile_config.get("value_column")
+            filters = tile_config.get("filters", {})
+            daily_aggregation = tile_config.get("aggregation", "sum")
+
+            if not all([table_name, date_column, value_column, daily_aggregation]):
+                logger.error(f"Tile config missing required fields for historical range query.")
+                return results_map
+
+            # Build filter clause
+            filter_conditions = [
+                f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
+            ]
+            if filters:
+                for key, value in filters.items():
+                    filter_conditions.append(f"\"{key}\" = '{str(value).replace("'", "''")}'")
+            filter_clause = " AND ".join(filter_conditions)
+
+            # Construct the query to get daily aggregates
+            query = f"""
+            SELECT
+                CAST(\"{date_column}\" AS DATE) as metric_date,
+                CAST({daily_aggregation}(\"{value_column}\") AS DOUBLE) as daily_value
+            FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+            WHERE {filter_clause}
+            GROUP BY CAST(\"{date_column}\" AS DATE)
+            ORDER BY metric_date
+            """
+            logger.debug(f"Executing Historical Range query:\n{query}")
+
+            success, results = await self.trino_runner.execute_query(query)
+
+            if success and results:
+                for row in results:
+                    metric_date = row.get('metric_date')
+                    daily_value = row.get('daily_value')
+                    if metric_date and daily_value is not None:
+                         # Ensure metric_date is a date object
+                        if isinstance(metric_date, str):
+                            try:
+                                metric_date = date.fromisoformat(metric_date)
+                            except ValueError: continue # Skip if date is invalid
+                        elif isinstance(metric_date, datetime):
+                             metric_date = metric_date.date()
+                        elif not isinstance(metric_date, date):
+                            continue # Skip if not a date type
+
+                        results_map[metric_date] = float(daily_value)
+            elif not success:
+                 logger.error(f"Historical range query failed. Error: {results}")
+
+        except Exception as e:
+            logger.error(f"Error querying historical range: {e}", exc_info=True)
+
+        return results_map
+
+    async def get_tile_chart_data(self, tile: Tile, days_historical: int = 30, days_prediction: int = 3) -> TileChartData:
+        """Fetches historical and prediction data for a tile chart."""
+        chart_data = TileChartData()
+
+        # 1. Determine Date for Historical Data
+        # Use the latest common date as the end date for historical series
+        hist_end_date = await self._get_latest_common_date([tile], str(tile.id))
+        hist_start_date = hist_end_date - timedelta(days=days_historical - 1) # Inclusive range
+
+        # 2. Fetch Historical Data (using single query)
+        logger.info(f"Fetching {days_historical} days historical data for tile {tile.id} ending {hist_end_date.date()}")
+        historical_values = await self._query_historical_range(
+            tile.config, hist_start_date.date(), hist_end_date.date()
+        )
+        # Convert to list of objects, ensuring all dates in range are present (even if null)
+        current_date = hist_start_date.date()
+        while current_date <= hist_end_date.date():
+             chart_data.data.append(TileChartDataPoint(
+                 date=current_date,
+                 value=historical_values.get(current_date) # Will be None if missing
+             ))
+             current_date += timedelta(days=1)
+
+
+        # 3. Fetch Prediction Data
+        prediction_metrics = [m for m in tile.reference_metrics if m.type == ReferenceMetricType.PREDICTION]
+        if prediction_metrics:
+            logger.info(f"Fetching {days_prediction} days prediction data for tile {tile.id}")
+            actual_now_date = datetime.now(UTC).date()
+            prediction_tasks = []
+            prediction_dates = []
+
+            for i in range(1, days_prediction + 1):
+                prediction_target_date = actual_now_date + timedelta(days=i)
+                prediction_dates.append(prediction_target_date)
+
+                for pred_metric in prediction_metrics:
+                    pred_table = pred_metric.params.get("prediction_table_name")
+                    pred_date_col = pred_metric.params.get("prediction_date_column")
+                    pred_value_col = pred_metric.params.get("prediction_value_column")
+
+                    if pred_table and pred_date_col and pred_value_col:
+                        pred_config = {
+                            "table_name": pred_table,
+                            "date_column": pred_date_col,
+                            "value_column": pred_value_col,
+                            "time_resolution": "day",
+                            "catalog": tile.config.get("catalog", "iceberg"),
+                            "db_schema": tile.config.get("db_schema", "foundation"),
+                        }
+                        # Create task to fetch prediction for this specific date and metric config
+                        # Pass the target date as datetime for get_aggregated_value
+                        prediction_dt = datetime.combine(prediction_target_date, datetime.min.time(), tzinfo=UTC)
+                        task = self.get_aggregated_value(pred_config, prediction_dt, use_cache=True, skip_quality=True)
+                        prediction_tasks.append(task)
+                    else:
+                         logger.warning(f"Skipping prediction metric '{pred_metric.name}' due to missing params.")
+
+
+            if prediction_tasks:
+                try:
+                    prediction_results = await asyncio.gather(*prediction_tasks)
+                    # Process results - associate them back to dates
+                    # We assume order is preserved, but let's refine later if multiple metrics exist
+                    temp_prediction_map: Dict[date, float] = {}
+                    result_index = 0
+                    for target_date in prediction_dates:
+                         # This simplistic loop assumes one prediction metric or takes the first valid one per day
+                         # If multiple metrics predict for the same day, this needs adjustment
+                         while result_index < len(prediction_results):
+                             value, _, error = prediction_results[result_index]
+                             result_index += 1
+                             if error is None and value is not None:
+                                 if target_date not in temp_prediction_map: # Take first non-null value for the date
+                                     temp_prediction_map[target_date] = float(value)
+                                     break # Move to next date once we have a value
+                             elif error:
+                                 logger.error(f"Error fetching prediction for {target_date}: {error}")
+                                 # Potentially break or continue depending on desired error handling
+                    # Format into list
+                    for dt in sorted(temp_prediction_map.keys()):
+                         chart_data.prediction.append(TileChartDataPoint(date=dt, value=temp_prediction_map[dt]))
+
+                except Exception as gather_err:
+                     logger.error(f"Error gathering prediction results for tile {tile.id}: {gather_err}")
+
+        return chart_data        

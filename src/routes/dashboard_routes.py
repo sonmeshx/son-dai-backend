@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends
-from models.dashboard_models import Dashboard, Tile, PopulatedDashboard, TimeResolution, TileConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod, ReferenceMetricType, ReferenceMetric, ReferenceValue
+from models.dashboard_models import Dashboard, Tile, PopulatedDashboard, TimeResolution, TileConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod, ReferenceMetricType, ReferenceMetric, ReferenceValue, TileChartData
 from typing import List, Dict, Optional, Any
 from bson import ObjectId
 from datetime import datetime, timedelta, UTC
@@ -1060,3 +1060,48 @@ async def get_user_info(user: dict = Depends(get_current_user)):
     except Exception as e:
         logger.error(f"Error retrieving user info: {e}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+    
+@router.get("/tiles/{tile_id}/chart-data", response_model=TileChartData)
+async def get_tile_chart_data_endpoint(
+    tile_id: str,
+    days_historical: Optional[int] = 30, # Optional query params for flexibility
+    days_prediction: Optional[int] = 3,
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
+    user: dict = Depends(get_current_user),
+):
+    """
+    Get historical and prediction data for rendering a tile chart.
+    Fetches the last 'days_historical' (default 30) days of data based on latest available date.
+    Fetches 'days_prediction' (default 3) days of future predictions based on current time.
+    """
+    try:
+        # 1. Fetch Tile
+        tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # 2. Authorization Check (example - adapt as needed)
+        if tile.organization_id:
+            user_org_ids = await user_service.get_user_organization_ids(user)
+            if tile.organization_id not in user_org_ids:
+                 raise HTTPException(
+                    status_code=403,
+                    detail="User does not belong to the tile's organization"
+                )
+        # Add other access checks if necessary (e.g., public tiles)
+
+        # 3. Call Service Method
+        chart_data = await dashboard_service.get_tile_chart_data(
+            tile,
+            days_historical=days_historical,
+            days_prediction=days_prediction
+        )
+        return chart_data
+
+    except InvalidId:
+        raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    except HTTPException as http_exc:
+         raise http_exc # Re-raise HTTP exceptions (like 403, 404)
+    except Exception as e:
+        logger.error(f"Error getting chart data for tile {tile_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Internal server error fetching chart data")

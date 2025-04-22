@@ -4,6 +4,7 @@ from datetime import datetime, UTC
 from pydantic import BaseModel, field_serializer
 from enum import Enum
 from bson import ObjectId
+from datetime import date # Import date if not already there
 
 
 class AggregationType(str, Enum):
@@ -222,3 +223,18 @@ class DashboardWithTiles(BaseModel):
     organization_id: Optional[str] = None
     metadata: Dict[str, Any] = {} #Field(default_factory=dict)
     
+
+class TileChartDataPoint(BaseModel):
+    # Using date type for cleaner charting on the frontend potentially
+    # Pydantic/FastAPI will serialize this to "YYYY-MM-DD" string
+    date: date
+    value: Optional[float]
+
+class TileChartData(BaseModel):
+    """Data structure for tile chart visualization"""
+    data: List[TileChartDataPoint] = []
+    prediction: List[TileChartDataPoint] = []
+
+    model_config = {
+        "populate_by_name": True,
+    }    
