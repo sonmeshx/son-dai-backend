@@ -1581,3 +1581,69 @@ class DashboardService:
                      logger.error(f"Error gathering prediction results for tile {tile.id}: {gather_err}")
 
         return chart_data        
+
+    # --- Add new method for single tile data ---
+    async def get_populated_tile_data(self, tile: Tile, use_cache: bool = True, refresh_cache: bool = False) -> PopulatedDashboardTile:
+        """Fetches the main value and calculates reference metrics for a single tile."""
+        tile_id_str = str(tile.id)
+        logger.info(f"Populating single tile data for tile ID: {tile_id_str}")
+
+        try:
+            # 1. Determine Date
+            final_date = await self._get_latest_common_date([tile], tile_id_str)
+
+            # 2. Fetch Main Value
+            value, quality_score, error = await self.get_aggregated_value(
+                tile.config,
+                final_date,
+                use_cache=use_cache,
+                refresh_cache=refresh_cache
+            )
+
+            # 3. Calculate Reference Metrics
+            reference_values = []
+            for ref_metric in tile.reference_metrics:
+                ref_value = await self._calculate_single_reference_metric(
+                    tile, ref_metric, tile.config, final_date, value
+                )
+                reference_values.append(ReferenceValue(
+                    name=ref_metric.name,
+                    type=ref_metric.type,
+                    value=ref_value, # Append even if None (indicates not calculated/found)
+                ))
+            
+            # 4. Construct PopulatedTileData
+            populated_data = PopulatedTileData(
+                value=value,
+                quality_score=quality_score,
+                reference_values=reference_values,
+                error=error,
+                effective_date=final_date,
+                metadata={} # Add specific metadata if needed
+            )
+
+            # 5. Construct PopulatedDashboardTile (Response)
+            product_name = tile.product_name or tile.config.get("product_name")
+            unit = tile.config.get("unit", "")
+            change_direction = tile.change_direction
+
+            populated_tile = PopulatedDashboardTile(
+                tile_id=tile_id_str,
+                name=tile.name,
+                product_name=product_name,
+                unit=unit,
+                data=populated_data,
+                change_direction=change_direction,
+                metadata=tile.metadata.copy() if tile.metadata else {}
+            )
+            return populated_tile
+
+        except Exception as e:
+            error_msg = f"Error populating single tile {tile_id_str}: {str(e)}"
+            logger.error(error_msg, exc_info=True)
+            # Return a populated tile structure with the error
+            return PopulatedDashboardTile(
+                tile_id=tile_id_str,
+                name=tile.name if tile else "Unknown Tile",
+                data=PopulatedTileData(error=error_msg)
+            )        

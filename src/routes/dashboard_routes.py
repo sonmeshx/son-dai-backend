@@ -1061,6 +1061,52 @@ async def get_user_info(user: dict = Depends(get_current_user)):
         logger.error(f"Error retrieving user info: {e}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
     
+@router.get("/tiles/{tile_id}/data", response_model=PopulatedDashboardTile)
+async def get_single_tile_populated_data(
+    tile_id: str,
+    use_cache: bool = True, # Allow cache control via query params
+    refresh_cache: bool = False,
+    dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
+    user: dict = Depends(get_current_user),
+    # Assuming user_service is globally available or injectable if needed for auth
+):
+    """
+    Get populated data for a single tile, including its main value and reference metrics.
+    Determines the appropriate date for historical data automatically.
+    """
+    try:
+        # 1. Fetch Tile
+        tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # 2. Authorization Check (reuse logic from other GET tile endpoint)
+        if tile.organization_id:
+             # Ensure user_service is imported/available
+             user_org_ids = await user_service.get_user_organization_ids(user)
+             if tile.organization_id not in user_org_ids:
+                 raise HTTPException(
+                     status_code=403,
+                     detail="User does not belong to the tile's organization"
+                 )
+        # Add check for public tiles if applicable based on your rules
+
+        # 3. Call Service Method
+        populated_tile_data = await dashboard_service.get_populated_tile_data(
+            tile,
+            use_cache=use_cache,
+            refresh_cache=refresh_cache
+        )
+        return populated_tile_data
+
+    except InvalidId:
+        raise HTTPException(status_code=400, detail="Invalid tile ID format")
+    except HTTPException as http_exc:
+         raise http_exc # Re-raise HTTP exceptions (like 403, 404)
+    except Exception as e:
+        logger.error(f"Error getting populated data for tile {tile_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Internal server error fetching tile data")
+
 @router.get("/tiles/{tile_id}/chart-data", response_model=TileChartData)
 async def get_tile_chart_data_endpoint(
     tile_id: str,
