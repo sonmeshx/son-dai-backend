@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta, UTC, date
 from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, 
@@ -874,78 +874,67 @@ class DashboardService:
             logger.warning(f"No tables found to determine latest common date for dashboard {dashboard_id}. Falling back to yesterday.")
             return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
-        # 2. Build UNION ALL Query (using only main config tables in unique_tables)
+        # 2. Build UNION ALL Query parts
         union_parts = []
         for catalog, schema, table, date_col in unique_tables:
-             # ... (safety check) ...
+             # ... (Safety check) ...
              if not all(c.isalnum() or c in ('_', '-') for c in table) or \
                 not all(c.isalnum() or c in ('_', '-') for c in date_col):
                   logger.warning(f"Skipping potentially unsafe table/column for date query: {catalog}.{schema}.{table}.{date_col}")
                   continue
-             # Use MAX(<date_col>) directly as CAST was removed before
-             union_parts.append(f"SELECT MAX(\"{date_col}\") as max_date FROM \"{catalog}\".\"{schema}\".\"{table}\"")
+             # Cast to DATE for consistent comparison, handle potential timestamp columns
+             union_parts.append(f"SELECT MAX(CAST(\"{date_col}\" AS DATE)) as max_date FROM \"{catalog}\".\"{schema}\".\"{table}\"")
 
         if not union_parts:
-             # ... (fallback logic) ...
+             # ... (Fallback logic) ...
              return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
-        full_query = "\nUNION ALL\n".join(union_parts)
-        logger.debug(f"Executing max date query for dashboard {dashboard_id} (main tables only):\n{full_query}")
+        # Wrap the UNION ALL in a SELECT MIN()
+        subquery = "\nUNION ALL\n".join(union_parts)
+        full_query = f"SELECT MIN(max_date) as final_common_date FROM ({subquery}) all_max_dates"
+        
+        logger.debug(f"Executing Min(Max) date query for dashboard {dashboard_id}:")
+        logger.debug(f"{full_query}")
 
         # 3. Execute Query
         success, results = await self.trino_runner.execute_query(full_query)
 
         # 4. Determine Final Date
-        # Default fallback date (yesterday)
         fallback_date = (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         final_date = fallback_date 
 
-        if success and results:
-            valid_max_dates = []
-            for row in results:
-                 if row and row.get('max_date') is not None:
-                     max_date_val = row['max_date']
-                     parsed_date = None
-                     try:
-                         # Handle datetime objects directly (safer)
-                         if isinstance(max_date_val, datetime):
-                             parsed_date = max_date_val.replace(tzinfo=UTC) if max_date_val.tzinfo is None else max_date_val
-                         # Handle date objects (less likely if query uses MAX directly, but safe)
-                         elif isinstance(max_date_val, date) and not isinstance(max_date_val, datetime):
-                              parsed_date = datetime.combine(max_date_val, datetime.min.time(), tzinfo=UTC)
-                         # Handle strings - try ISO format first, then YYYY-MM-DD
-                         elif isinstance(max_date_val, str):
-                             try:
-                                 parsed_date = datetime.fromisoformat(max_date_val.replace(' ', 'T')).replace(tzinfo=UTC) # Handle space separator from Trino
-                             except ValueError:
-                                 try:
-                                     parsed_date = datetime.strptime(max_date_val, '%Y-%m-%d').replace(tzinfo=UTC)
-                                 except ValueError:
-                                     logger.warning(f"Could not parse date string: {max_date_val}")
-                         
-                         if parsed_date:
-                             valid_max_dates.append(parsed_date)
-                         else:
-                              logger.warning(f"Could not interpret max_date value: {max_date_val} (type: {type(max_date_val)}) for dashboard {dashboard_id}")
-
-                     except Exception as parse_err:
-                           logger.warning(f"Error parsing date value {max_date_val}: {parse_err} for dashboard {dashboard_id}")
-
-            if valid_max_dates:
+        if success and results and len(results) > 0:
+            min_max_date_val = results[0].get('final_common_date')
+            if min_max_date_val is not None:
                 try:
-                    # Use the minimum of the maximum dates (latest common date)
-                    determined_date = min(valid_max_dates)
-                    final_date = determined_date 
-                    logger.info(f"Determined latest common date for dashboard {dashboard_id} as: {final_date.isoformat()} (Min of Maxes: {[d.isoformat() for d in valid_max_dates]})")
-                except Exception as e:
-                     logger.error(f"Error processing max dates for dashboard {dashboard_id}: {e}. Using fallback: {fallback_date.isoformat()}")
-                     final_date = fallback_date # Explicitly use fallback on error
+                    # Handle datetime, date, or string from Trino
+                    # Check string first
+                    if isinstance(min_max_date_val, str):
+                        try:
+                            parsed_date = datetime.fromisoformat(min_max_date_val.replace(' ', 'T')).replace(tzinfo=UTC)
+                        except ValueError:
+                            try:
+                                parsed_date = datetime.strptime(min_max_date_val, '%Y-%m-%d').replace(tzinfo=UTC)
+                            except ValueError:
+                                logger.warning(f"Could not parse date string from Min(Max) query: {min_max_date_val}")
+                    # Check datetime (important: check before date as datetime is subclass of date)
+                    elif isinstance(min_max_date_val, datetime):
+                        parsed_date = min_max_date_val.replace(tzinfo=UTC) if min_max_date_val.tzinfo is None else min_max_date_val
+                    # Check date
+                    elif isinstance(min_max_date_val, date):
+                         parsed_date = datetime.combine(min_max_date_val, datetime.min.time(), tzinfo=UTC)
+                    
+                    if parsed_date:
+                        final_date = parsed_date
+                        logger.info(f"Determined latest common date for dashboard {dashboard_id} as: {final_date.isoformat()}")
+                    else:
+                         logger.warning(f"Could not interpret final_common_date value: {min_max_date_val} (type: {type(min_max_date_val)}). Using fallback: {fallback_date.isoformat()}")
+                except Exception as parse_err:
+                      logger.error(f"Error parsing final_common_date value {min_max_date_val}: {parse_err}. Using fallback: {fallback_date.isoformat()}")
             else:
-                logger.warning(f"Max date query for dashboard {dashboard_id} returned no valid dates. Using fallback: {fallback_date.isoformat()}")
-                # final_date already equals fallback_date
+                logger.warning(f"Min(Max) date query for dashboard {dashboard_id} returned NULL. Using fallback: {fallback_date.isoformat()}")
         else:
-            logger.error(f"Max date query failed for dashboard {dashboard_id}. Error: {results}. Using fallback: {fallback_date.isoformat()}")
-            # final_date already equals fallback_date
+            logger.error(f"Min(Max) date query failed for dashboard {dashboard_id}. Error: {results}. Using fallback: {fallback_date.isoformat()}")
 
         return final_date.replace(hour=0, minute=0, second=0, microsecond=0)
 
