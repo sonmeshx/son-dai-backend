@@ -719,23 +719,76 @@ class DashboardService:
                         reference_values[ref_metric.name] = hist_value
                     
                 elif ref_metric.type == ReferenceMetricType.MOVING_AVERAGE:
-                    # Moving average needs data for multiple days
-                    window_size = ref_metric.params.get("window_size", 7)
-                    values = []
-                    
-                    # Collect values for the window
-                    for i in range(1, window_size + 1):
-                        hist_date = current_date - timedelta(days=i)
-                        hist_value, _, hist_error = await self.get_aggregated_value(
-                            config, hist_date, use_cache=True, skip_quality=True
-                        )
+                    # Calculate moving average using a single Trino query
+                    try:
+                        window_size = int(ref_metric.params.get("window_size", 7))
+                        if window_size <= 0:
+                            logger.warning(f"Invalid window_size {window_size} for moving average on tile {tile.id}. Must be > 0.")
+                            return None
+
+                        # Determine date range (ends yesterday, goes back window_size days)
+                        end_date = (current_date - timedelta(days=1))
+                        start_date = (end_date - timedelta(days=window_size - 1))
                         
-                        if hist_error is None and hist_value is not None:
-                            values.append(hist_value)
-                    
-                    # Calculate moving average if we have enough data
-                    if values:
-                        reference_values[ref_metric.name] = statistics.mean(values)
+                        # Extract config needed for query
+                        catalog = config.get("catalog", "iceberg")
+                        db_schema = config.get("db_schema", "foundation")
+                        table_name = config.get("table_name")
+                        date_column = config.get("date_column")
+                        value_column = config.get("value_column")
+                        filters = config.get("filters", {})
+                        # Use aggregation from tile config (e.g., SUM, AVG applied daily)
+                        daily_aggregation = config.get("aggregation", "sum") 
+
+                        if not all([table_name, date_column, value_column, daily_aggregation]):
+                            logger.error(f"Tile {tile.id} config missing required fields for moving average query.")
+                            return None
+
+                        # Build filter clause
+                        filter_conditions = [
+                            f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
+                        ]
+                        if filters:
+                            for key, value in filters.items():
+                                # Basic quoting/escaping, adjust if needed for complex values
+                                filter_conditions.append(f"\"{key}\" = '{str(value).replace("'", "''")}'") 
+                        filter_clause = " AND ".join(filter_conditions)
+
+                        # Construct the single query
+                        # Note: Assumes date_column can be cast to DATE. Adjust if it's already DATE.
+                        # Using double quotes for identifiers assuming standard SQL/Trino behavior
+                        query = f"""
+                        SELECT CAST(AVG(daily_value) AS DOUBLE) as moving_average
+                        FROM (
+                            SELECT 
+                                CAST({daily_aggregation}(\"{value_column}\") AS DOUBLE) as daily_value
+                            FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+                            WHERE {filter_clause}
+                            GROUP BY CAST(\"{date_column}\" AS DATE)
+                        ) daily_aggregates
+                        """
+                        logger.debug(f"Executing Moving Average query for tile {tile.id}:\n{query}")
+
+                        # Execute the query
+                        success, results = await self.trino_runner.execute_query(query)
+
+                        if success and results and len(results) > 0:
+                            moving_avg = results[0].get('moving_average')
+                            if moving_avg is not None:
+                                 logger.debug(f"Moving average for tile {tile.id} ({window_size} days) = {moving_avg}")
+                                 return float(moving_avg)
+                            else:
+                                 logger.warning(f"Moving average query for tile {tile.id} returned NULL.")
+                        elif not success:
+                             logger.error(f"Moving average query failed for tile {tile.id}. Error: {results}")
+                        else:
+                            logger.warning(f"Moving average query for tile {tile.id} returned no results.")
+                            
+                            return None # Return None if query failed or returned no/null data
+
+                    except Exception as e:
+                         logger.error(f"Error calculating moving average for tile {tile.id}, metric '{ref_metric.name}': {e}")
+                         return None
 
                 elif ref_metric.type == ReferenceMetricType.PREDICTION:
                     # Get prediction details from params
@@ -754,14 +807,18 @@ class DashboardService:
                         logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
                         days_ahead = 1
 
-                    prediction_date = current_date + timedelta(days=days_ahead)
+                    # --- Calculate prediction date based on ACTUAL current time, NOT the historical 'current_date' parameter --- 
+                    actual_now = datetime.now(UTC)
+                    prediction_date = actual_now + timedelta(days=days_ahead)
+                    logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on actual time {actual_now.isoformat()} + {days_ahead} days = {prediction_date.isoformat()}")
+                    # --- End change ---
                     
                     # Construct config, inheriting catalog/schema from main tile config if available
                     pred_config = {
                         "table_name": pred_table,
                         "date_column": pred_date_col,
                         "value_column": pred_value_col,
-                        "time_resolution": "day", # Assume daily predictions for simplicity
+                        "time_resolution": "day", 
                         "catalog": config.get("catalog", "iceberg"), 
                         "db_schema": config.get("db_schema", "foundation"),
                     }
@@ -771,11 +828,13 @@ class DashboardService:
                         pred_config,
                         prediction_date,
                         use_cache=True, 
-                        skip_quality=True # Skip quality for predictions
+                        skip_quality=True 
                     )
                     
-                    if pred_error is None and pred_value is not None:
-                        return pred_value
+                    # Return value if successful, log errors
+                    if pred_error is None:
+                         # Even if value is None (no prediction found for that date), return it
+                        return pred_value 
                     elif pred_error:
                          logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
 
@@ -786,15 +845,16 @@ class DashboardService:
 
     async def _get_latest_common_date(self, tiles: List[Tile], dashboard_id: str) -> datetime:
         """
-        Find the latest date for which all tile tables likely have data.
-        Uses a UNION ALL query to get MAX(date) from all relevant tables.
+        Find the latest date for which all main tile data tables likely have data.
+        Uses a UNION ALL query to get MAX(date) from the main config tables.
+        Ignores prediction tables.
         Returns the minimum of those maximum dates.
         Falls back to yesterday if no common date can be determined.
         """
         unique_tables: Set[Tuple[str, str, str, str]] = set()
-        cfg = None # Define cfg outside the loop for prediction fallback
+        cfg = None
 
-        # 1. Gather unique table configurations
+        # 1. Gather unique table configurations from MAIN tile config ONLY
         for tile in tiles:
             try:
                 # From main config
@@ -805,21 +865,7 @@ class DashboardService:
                     table = cfg.get("table_name")
                     date_col = cfg.get("date_column")
                     unique_tables.add((catalog, schema, table, date_col))
-                
-                # From PREDICTION reference metrics (check params)
-                for ref_metric in tile.reference_metrics:
-                    if ref_metric.type == ReferenceMetricType.PREDICTION and \
-                       ref_metric.params.get("prediction_table_name") and \
-                       ref_metric.params.get("prediction_date_column"):
-                        
-                        pred_table = ref_metric.params["prediction_table_name"]
-                        pred_date_col = ref_metric.params["prediction_date_column"]
-                        
-                        # Assume prediction uses same catalog/schema as main tile if available
-                        pred_catalog = cfg.get("catalog", "iceberg") if cfg else "iceberg"
-                        pred_schema = cfg.get("db_schema", "foundation") if cfg else "foundation"
-                        
-                        unique_tables.add((pred_catalog, pred_schema, pred_table, pred_date_col))
+                # --- REMOVED logic to check reference_metrics for prediction tables --- 
 
             except Exception as e:
                 logger.error(f"Error processing tile config for date finding (tile_id: {tile.id}): {e}")
@@ -828,45 +874,78 @@ class DashboardService:
             logger.warning(f"No tables found to determine latest common date for dashboard {dashboard_id}. Falling back to yesterday.")
             return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
-        # 2. Build UNION ALL Query
+        # 2. Build UNION ALL Query (using only main config tables in unique_tables)
         union_parts = []
         for catalog, schema, table, date_col in unique_tables:
-            if not all(c.isalnum() or c in ('_', '-') for c in table) or \
-               not all(c.isalnum() or c in ('_', '-') for c in date_col):
-                 logger.warning(f"Skipping potentially unsafe table/column for date query: {catalog}.{schema}.{table}.{date_col}")
-                 continue
-            union_parts.append(f"SELECT MAX(\"{date_col}\") as max_date FROM \"{catalog}\".\"{schema}\".\"{table}\"")
+             # ... (safety check) ...
+             if not all(c.isalnum() or c in ('_', '-') for c in table) or \
+                not all(c.isalnum() or c in ('_', '-') for c in date_col):
+                  logger.warning(f"Skipping potentially unsafe table/column for date query: {catalog}.{schema}.{table}.{date_col}")
+                  continue
+             # Use MAX(<date_col>) directly as CAST was removed before
+             union_parts.append(f"SELECT MAX(\"{date_col}\") as max_date FROM \"{catalog}\".\"{schema}\".\"{table}\"")
 
         if not union_parts:
-             logger.warning(f"No valid tables left after safety check for dashboard {dashboard_id}. Falling back to yesterday.")
+             # ... (fallback logic) ...
              return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
         full_query = "\nUNION ALL\n".join(union_parts)
-        logger.debug(f"Executing max date query for dashboard {dashboard_id}:\n{full_query}")
+        logger.debug(f"Executing max date query for dashboard {dashboard_id} (main tables only):\n{full_query}")
 
         # 3. Execute Query
         success, results = await self.trino_runner.execute_query(full_query)
 
         # 4. Determine Final Date
-        final_date = (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0) # Default fallback
+        # Default fallback date (yesterday)
+        fallback_date = (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        final_date = fallback_date 
 
         if success and results:
-            valid_max_dates = [row['max_date'] for row in results if row and row.get('max_date')]
-            
+            valid_max_dates = []
+            for row in results:
+                 if row and row.get('max_date') is not None:
+                     max_date_val = row['max_date']
+                     parsed_date = None
+                     try:
+                         # Handle datetime objects directly (safer)
+                         if isinstance(max_date_val, datetime):
+                             parsed_date = max_date_val.replace(tzinfo=UTC) if max_date_val.tzinfo is None else max_date_val
+                         # Handle date objects (less likely if query uses MAX directly, but safe)
+                         elif isinstance(max_date_val, date) and not isinstance(max_date_val, datetime):
+                              parsed_date = datetime.combine(max_date_val, datetime.min.time(), tzinfo=UTC)
+                         # Handle strings - try ISO format first, then YYYY-MM-DD
+                         elif isinstance(max_date_val, str):
+                             try:
+                                 parsed_date = datetime.fromisoformat(max_date_val.replace(' ', 'T')).replace(tzinfo=UTC) # Handle space separator from Trino
+                             except ValueError:
+                                 try:
+                                     parsed_date = datetime.strptime(max_date_val, '%Y-%m-%d').replace(tzinfo=UTC)
+                                 except ValueError:
+                                     logger.warning(f"Could not parse date string: {max_date_val}")
+                         
+                         if parsed_date:
+                             valid_max_dates.append(parsed_date)
+                         else:
+                              logger.warning(f"Could not interpret max_date value: {max_date_val} (type: {type(max_date_val)}) for dashboard {dashboard_id}")
+
+                     except Exception as parse_err:
+                           logger.warning(f"Error parsing date value {max_date_val}: {parse_err} for dashboard {dashboard_id}")
+
             if valid_max_dates:
                 try:
-                    min_max_date = min(valid_max_dates)
-                    if isinstance(min_max_date, str):
-                         final_date = datetime.strptime(min_max_date, '%Y-%m-%d').replace(tzinfo=UTC)
-                    elif isinstance(min_max_date, datetime):
-                         final_date = min_max_date.replace(tzinfo=UTC) if min_max_date.tzinfo is None else min_max_date
-                    logger.info(f"Determined latest common date for dashboard {dashboard_id} as: {final_date.isoformat()}")
+                    # Use the minimum of the maximum dates (latest common date)
+                    determined_date = min(valid_max_dates)
+                    final_date = determined_date 
+                    logger.info(f"Determined latest common date for dashboard {dashboard_id} as: {final_date.isoformat()} (Min of Maxes: {[d.isoformat() for d in valid_max_dates]})")
                 except Exception as e:
-                     logger.error(f"Error processing max dates for dashboard {dashboard_id}: {e}. Falling back to yesterday.")
+                     logger.error(f"Error processing max dates for dashboard {dashboard_id}: {e}. Using fallback: {fallback_date.isoformat()}")
+                     final_date = fallback_date # Explicitly use fallback on error
             else:
-                logger.warning(f"Max date query for dashboard {dashboard_id} returned no valid dates. Falling back to yesterday.")
+                logger.warning(f"Max date query for dashboard {dashboard_id} returned no valid dates. Using fallback: {fallback_date.isoformat()}")
+                # final_date already equals fallback_date
         else:
-            logger.error(f"Max date query failed for dashboard {dashboard_id}. Error: {results}. Falling back to yesterday.")
+            logger.error(f"Max date query failed for dashboard {dashboard_id}. Error: {results}. Using fallback: {fallback_date.isoformat()}")
+            # final_date already equals fallback_date
 
         return final_date.replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -920,13 +999,12 @@ class DashboardService:
                     ref_value = await self._calculate_single_reference_metric(
                         tile, ref_metric, tile.config, final_date, value 
                     )
-                    if ref_value is not None:
                         # Create ReferenceValue object without change_percentage, but with type
-                        reference_values.append(ReferenceValue(
-                            name=ref_metric.name, 
-                            type=ref_metric.type, # Add the type
-                            value=ref_value,
-                        ))
+                    reference_values.append(ReferenceValue(
+                        name=ref_metric.name, 
+                        type=ref_metric.type, # Add the type
+                        value=ref_value,
+                    ))
 
                 # Create populated tile data
                 populated_data = PopulatedTileData(
@@ -934,7 +1012,7 @@ class DashboardService:
                     quality_score=quality_score,
                     reference_values=reference_values, # Pass the list
                     error=error,
-                    last_refresh=datetime.now(UTC),
+                    effective_date=final_date, # Use the date data was fetched for
                     metadata={} # Initialize metadata
                 )
 
@@ -1002,36 +1080,42 @@ class DashboardService:
         Returns:
             The calculated reference value or None if it couldn't be calculated
         """
+        metric_type = ref_metric.type
+        metric_name = ref_metric.name
+        tile_id = tile.id
+        return_value = None # Default return value
         try:
-            if ref_metric.type == ReferenceMetricType.TARGET:
-                # Target value is now defined in params
+            if metric_type == ReferenceMetricType.TARGET:
+                # Target value is static and provided directly
                 target_val = ref_metric.params.get("value") 
                 if target_val is not None:
                     try:
-                        return float(target_val)
+                        return_value = float(target_val)
                     except (ValueError, TypeError):
-                         logger.warning(f"Invalid target value in params for tile {tile.id}, ref metric {ref_metric.name}: {target_val}")
+                         logger.warning(f"Invalid target value... Tile {tile_id}, Metric {metric_name}")
                 else:
-                     logger.warning(f"Target metric defined for tile {tile.id} but no 'value' in params for metric {ref_metric.name}")
-                return None # Return None if value is missing or invalid
+                     logger.warning(f"Target metric defined but no value... Tile {tile_id}, Metric {metric_name}")
             
-            elif ref_metric.type == ReferenceMetricType.PREVIOUS_DAY:
+            elif metric_type == ReferenceMetricType.PREVIOUS_DAY:
+                # Past observation needs historical data
                 historical_date = current_date - timedelta(days=1)
                 hist_value, _, hist_error = await self.get_aggregated_value(
                     config, historical_date, use_cache=True, skip_quality=True
                 )
                 if hist_error is None and hist_value is not None:
-                    return hist_value
+                    return_value = hist_value
                 
-            elif ref_metric.type == ReferenceMetricType.PREVIOUS_WEEK:
+            elif metric_type == ReferenceMetricType.PREVIOUS_WEEK:
+                # Past observation needs historical data
                 historical_date = current_date - timedelta(days=7)
                 hist_value, _, hist_error = await self.get_aggregated_value(
                     config, historical_date, use_cache=True, skip_quality=True
                 )
                 if hist_error is None and hist_value is not None:
-                    return hist_value
+                    return_value = hist_value
                 
-            elif ref_metric.type == ReferenceMetricType.PREVIOUS_MONTH:
+            elif metric_type == ReferenceMetricType.PREVIOUS_MONTH:
+                # Past observation needs historical data
                 if current_date.month == 1:
                     historical_date = current_date.replace(year=current_date.year-1, month=12, day=min(current_date.day, 31))
                 else:
@@ -1044,46 +1128,109 @@ class DashboardService:
                     config, historical_date, use_cache=True, skip_quality=True
                 )
                 if hist_error is None and hist_value is not None:
-                    return hist_value
+                    return_value = hist_value
                 
-            elif ref_metric.type == ReferenceMetricType.MOVING_AVERAGE:
-                window_size = ref_metric.params.get("window_size", 7)
-                values = []
-                for i in range(1, window_size + 1):
-                    hist_date = current_date - timedelta(days=i)
-                    hist_value, _, hist_error = await self.get_aggregated_value(
-                        config, hist_date, use_cache=True, skip_quality=True
-                    )
-                    if hist_error is None and hist_value is not None:
-                        values.append(hist_value)
-                if values:
-                    return statistics.mean(values)
+            elif metric_type == ReferenceMetricType.MOVING_AVERAGE:
+                # Calculate moving average using a single Trino query
+                try:
+                    window_size = int(ref_metric.params.get("window_size", 7))
+                    if window_size <= 0:
+                        logger.warning(f"Invalid window_size {window_size} for moving average on tile {tile.id}. Must be > 0.")
+                        return None
 
-            elif ref_metric.type == ReferenceMetricType.PREDICTION:
+                    # Determine date range (ends yesterday, goes back window_size days)
+                    end_date = (current_date - timedelta(days=1))
+                    start_date = (end_date - timedelta(days=window_size - 1))
+                    
+                    # Extract config needed for query
+                    catalog = config.get("catalog", "iceberg")
+                    db_schema = config.get("db_schema", "foundation")
+                    table_name = config.get("table_name")
+                    date_column = config.get("date_column")
+                    value_column = config.get("value_column")
+                    filters = config.get("filters", {})
+                    # Use aggregation from tile config (e.g., SUM, AVG applied daily)
+                    daily_aggregation = config.get("aggregation", "sum") 
+
+                    if not all([table_name, date_column, value_column, daily_aggregation]):
+                        logger.error(f"Tile {tile.id} config missing required fields for moving average query.")
+                        return None
+
+                    # Build filter clause
+                    filter_conditions = [
+                        f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
+                    ]
+                    if filters:
+                        for key, value in filters.items():
+                            # Basic quoting/escaping, adjust if needed for complex values
+                            filter_conditions.append(f"\"{key}\" = '{str(value).replace("'", "''")}'") 
+                    filter_clause = " AND ".join(filter_conditions)
+
+                    # Construct the single query
+                    # Note: Assumes date_column can be cast to DATE. Adjust if it's already DATE.
+                    # Using double quotes for identifiers assuming standard SQL/Trino behavior
+                    query = f"""
+                    SELECT CAST(AVG(daily_value) AS DOUBLE) as moving_average
+                    FROM (
+                        SELECT 
+                            CAST({daily_aggregation}(\"{value_column}\") AS DOUBLE) as daily_value
+                        FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+                        WHERE {filter_clause}
+                        GROUP BY CAST(\"{date_column}\" AS DATE)
+                    ) daily_aggregates
+                    """
+                    logger.debug(f"Executing Moving Average query for tile {tile.id}:\n{query}")
+
+                    # Execute the query
+                    success, results = await self.trino_runner.execute_query(query)
+
+                    if success and results and len(results) > 0:
+                        moving_avg = results[0].get('moving_average')
+                        if moving_avg is not None:
+                             logger.debug(f"Moving average for tile {tile.id} ({window_size} days) = {moving_avg}")
+                             return_value = float(moving_avg)
+                        else:
+                             logger.warning(f"Moving average query for tile {tile.id} returned NULL.")
+                    elif not success:
+                         logger.error(f"Moving average query failed for tile {tile.id}. Error: {results}")
+                    else:
+                        logger.warning(f"Moving average query for tile {tile.id} returned no results.")
+                        
+                        return None # Return None if query failed or returned no/null data
+
+                except Exception as e:
+                     logger.error(f"Error calculating moving average for tile {tile.id}, metric '{metric_name}': {e}")
+                     return None
+
+            elif metric_type == ReferenceMetricType.PREDICTION:
                 # Get prediction details from params
                 pred_table = ref_metric.params.get("prediction_table_name")
                 pred_date_col = ref_metric.params.get("prediction_date_column")
                 pred_value_col = ref_metric.params.get("prediction_value_column")
 
                 if not pred_table or not pred_date_col or not pred_value_col:
-                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
+                    logger.warning(f"Tile {tile.id}, metric '{metric_name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
                     return None
 
                 # Get horizon from params, default to 1 day ahead
                 try:
                     days_ahead = int(ref_metric.params.get("days_ahead", 1))
                 except (ValueError, TypeError):
-                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
+                    logger.warning(f"Tile {tile.id}, metric '{metric_name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
                     days_ahead = 1
 
-                prediction_date = current_date + timedelta(days=days_ahead)
+                # --- Calculate prediction date based on ACTUAL current time, NOT the historical 'current_date' parameter --- 
+                actual_now = datetime.now(UTC)
+                prediction_date = actual_now + timedelta(days=days_ahead)
+                logger.debug(f"Tile {tile.id}, metric '{metric_name}': Calculating prediction date based on actual time {actual_now.isoformat()} + {days_ahead} days = {prediction_date.isoformat()}")
+                # --- End change ---
                 
                 # Construct config, inheriting catalog/schema from main tile config if available
                 pred_config = {
                     "table_name": pred_table,
                     "date_column": pred_date_col,
                     "value_column": pred_value_col,
-                    "time_resolution": "day", # Assume daily predictions for simplicity
+                    "time_resolution": "day", 
                     "catalog": config.get("catalog", "iceberg"), 
                     "db_schema": config.get("db_schema", "foundation"),
                 }
@@ -1093,18 +1240,24 @@ class DashboardService:
                     pred_config,
                     prediction_date,
                     use_cache=True, 
-                    skip_quality=True # Already skipping quality here, ensured
+                    skip_quality=True 
                 )
                 
+                # Return value if successful, log errors
                 if pred_error is None:
-                    return pred_value
+                     # Even if value is None (no prediction found for that date), return it
+                    return_value = pred_value 
                 elif pred_error:
-                     logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
-
-            return None # Return None if type not handled or value not found/error
+                     logger.error(f"Tile {tile.id}, metric '{metric_name}': Error fetching prediction: {pred_error}")
+            
+            # Log the value being returned before exiting the try block
+            logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning: {return_value} (Type: {type(return_value)})" )
+            return return_value
             
         except Exception as e:
-            logger.error(f"Error calculating reference metric {ref_metric.name} for tile {tile.id}: {e}")
+            logger.error(f"Error calculating reference metric {metric_name} for tile {tile_id}: {e}")
+            # Ensure we log what's returned in case of top-level exception
+            logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning None due to error.")
             return None
 
     def _get_historical_date(self, current_date: datetime, time_resolution: Union[str, TimeResolution]) -> Optional[datetime]:

@@ -567,14 +567,15 @@ async def get_derived_tile_data(
             quality_score=current_quality,
             error=error,
             reference_values=reference_values_list, # Pass the list
+            effective_date=final_date, # Use the date data was fetched for
             metadata={
                 # Include relevant metadata if needed
-                "effective_date": final_date.isoformat(),
+                # "effective_date": final_date.isoformat(), # No longer needed in metadata
                 "cached": use_cache and not refresh_cache,
                 "dimension": secondary_dimension,
                 "dimension_value": dimension_value
             },
-            last_refresh=datetime.now(UTC)
+            # last_refresh=datetime.now(UTC) # REMOVED
         )
         
     except (InvalidId, ValueError) as e:

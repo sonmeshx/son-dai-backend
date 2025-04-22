@@ -155,7 +155,7 @@ class PopulatedTileData(BaseModel):
     quality_score: Optional[float] = None  # Quality score from validation table
     metadata: Dict[str, Any] = Field(default_factory=dict)
     error: Optional[str] = None  # Error message if the tile failed to load
-    last_refresh: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    effective_date: Optional[datetime] = None # Date for which the value was fetched
     reference_values: List[ReferenceValue] = Field(default_factory=list)  # Reference values and change percentages
     
     model_config = {
