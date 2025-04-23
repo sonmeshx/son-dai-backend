@@ -1,7 +1,7 @@
 from typing import List, Optional, Dict, Any, Union
 from odmantic import Model, Field, Reference
 from datetime import datetime, UTC
-from pydantic import BaseModel, field_serializer
+from pydantic import BaseModel, field_serializer, computed_field
 from enum import Enum
 from bson import ObjectId
 from datetime import date # Import date if not already there
@@ -203,6 +203,17 @@ class PopulatedDashboard(BaseModel):
     updated_at: Optional[datetime] = None
     organization_id: Optional[str] = None
     tags: Optional[List[str]] = None
+
+    @computed_field
+    @property
+    def effective_date(self) -> Optional[datetime]:
+        """The latest effective_date among all tiles in the dashboard."""
+        latest_date: Optional[datetime] = None
+        for tile in self.tiles:
+            if tile.data and tile.data.effective_date:
+                if latest_date is None or tile.data.effective_date > latest_date:
+                    latest_date = tile.data.effective_date
+        return latest_date
     
     model_config = {
         "populate_by_name": True,
