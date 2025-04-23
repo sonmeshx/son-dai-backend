@@ -5,6 +5,7 @@ from fastapi import FastAPI, Depends, HTTPException, status, Request, Background
 from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service
 from routes.text2sql import router as text2sql_router
 from routes.user_routes import router as user_router
+from routes.feedback import router as feedback_router
 from contextlib import asynccontextmanager  
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt
@@ -145,9 +146,11 @@ app.include_router(dashboard_router, tags=["Dashboard"], dependencies=[Depends(g
 # Include user router
 app.include_router(user_router, tags=["User"], dependencies=[Depends(get_current_user)])
 
-# Include text2sql router without authentication for public access
-#app.include_router(text2sql_router)
+# Include text2sql router 
 app.include_router(text2sql_router, tags=["text2sql"], dependencies=[Depends(get_current_user)])
+
+# Include feedback router
+app.include_router(feedback_router, tags=["feedback"], dependencies=[Depends(get_current_user)])
 
 @app.get("/")
 async def read_root(user: dict = Depends(get_current_user)):

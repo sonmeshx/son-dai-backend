@@ -2,6 +2,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from odmantic import AIOEngine
 from config import config
 import logging
+from bson.codec_options import UuidRepresentation
 
 logger = logging.getLogger(__name__)
 
@@ -9,7 +10,7 @@ mongo_uri = config.mongo_uri
 
 # Create a new client and engine
 def create_client_and_engine():
-    client = AsyncIOMotorClient(mongo_uri)
+    client = AsyncIOMotorClient(mongo_uri, uuidRepresentation='standard')
     engine = AIOEngine(client=client, database=config.mongo_database)
     return client, engine
 
