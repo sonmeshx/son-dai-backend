@@ -108,6 +108,13 @@ class Config(pydantic_settings.BaseSettings):
     enable_cache_prepopulation: bool = pydantic.Field(default=False)
     cache_prepopulation_interval: int = pydantic.Field(default=1200)  # 20 minutes in seconds
 
+    # -- S3 Configuration --
+    s3_bucket_name: str = pydantic.Field(default="")
+    s3_region: str = pydantic.Field(default="us-east-1") # Default region
+    # Optional: Credentials (better to use IAM roles or environment variables)
+    aws_access_key_id: str | None = pydantic.Field(default=None)
+    aws_secret_access_key: str | None = pydantic.Field(default=None)
+
     @classmethod
     def load(cls: "type[Config]") -> "Config":
         return cls()
