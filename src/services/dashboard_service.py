@@ -807,11 +807,14 @@ class DashboardService:
                     except (ValueError, TypeError):
                         logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
                         days_ahead = 1
-
-                    # --- Calculate prediction date based on ACTUAL current time, NOT the historical 'current_date' parameter --- 
-                    actual_now = datetime.now(UTC)
-                    prediction_date = actual_now + timedelta(days=days_ahead)
-                    logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on actual time {actual_now.isoformat()} + {days_ahead} days = {prediction_date.isoformat()}")
+                    
+                    # --- Calculate prediction date: effective_date + 1 day --- 
+                    # The 'current_date' parameter represents the effective_date for the main metric
+                    prediction_date = current_date + timedelta(days=1)
+                    logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on effective_date {current_date.isoformat()} + 1 day = {prediction_date.isoformat()}")
+                    # Log a warning if days_ahead param was set but is being ignored for date calculation
+                    if "days_ahead" in ref_metric.params and days_ahead != 1:
+                         logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': 'days_ahead' parameter ({days_ahead}) is ignored. Prediction is always fetched for effective_date + 1 day.")
                     # --- End change ---
                     
                     # Construct config, inheriting catalog/schema from main tile config if available
@@ -1199,20 +1202,23 @@ class DashboardService:
                 pred_value_col = ref_metric.params.get("prediction_value_column")
 
                 if not pred_table or not pred_date_col or not pred_value_col:
-                    logger.warning(f"Tile {tile.id}, metric '{metric_name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
+                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
                     return None
 
                 # Get horizon from params, default to 1 day ahead
                 try:
                     days_ahead = int(ref_metric.params.get("days_ahead", 1))
                 except (ValueError, TypeError):
-                    logger.warning(f"Tile {tile.id}, metric '{metric_name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
+                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': Invalid 'days_ahead' param for PREDICTION. Using default 1.")
                     days_ahead = 1
-
-                # --- Calculate prediction date based on ACTUAL current time, NOT the historical 'current_date' parameter --- 
-                actual_now = datetime.now(UTC)
-                prediction_date = actual_now + timedelta(days=days_ahead)
-                logger.debug(f"Tile {tile.id}, metric '{metric_name}': Calculating prediction date based on actual time {actual_now.isoformat()} + {days_ahead} days = {prediction_date.isoformat()}")
+                
+                # --- Calculate prediction date: effective_date + 1 day --- 
+                # The 'current_date' parameter represents the effective_date for the main metric
+                prediction_date = current_date + timedelta(days=1)
+                logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on effective_date {current_date.isoformat()} + 1 day = {prediction_date.isoformat()}")
+                # Log a warning if days_ahead param was set but is being ignored for date calculation
+                if "days_ahead" in ref_metric.params and days_ahead != 1:
+                     logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': 'days_ahead' parameter ({days_ahead}) is ignored. Prediction is always fetched for effective_date + 1 day.")
                 # --- End change ---
                 
                 # Construct config, inheriting catalog/schema from main tile config if available
@@ -1238,7 +1244,7 @@ class DashboardService:
                      # Even if value is None (no prediction found for that date), return it
                     return_value = pred_value 
                 elif pred_error:
-                     logger.error(f"Tile {tile.id}, metric '{metric_name}': Error fetching prediction: {pred_error}")
+                     logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
             
             # Log the value being returned before exiting the try block
             logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning: {return_value} (Type: {type(return_value)})" )
