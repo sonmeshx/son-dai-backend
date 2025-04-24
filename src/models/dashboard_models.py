@@ -162,7 +162,6 @@ class PopulatedTileData(BaseModel):
     error: Optional[str] = None  # Error message if the tile failed to load
     effective_date: Optional[datetime] = None # Date for which the value was fetched
     reference_values: List[ReferenceValue] = Field(default_factory=list)  # Reference values and change percentages
-    prediction_series: List["TileChartDataPoint"] = Field(default_factory=list) # Added field for predictions
     
     model_config = {
         "populate_by_name": True,

@@ -793,6 +793,57 @@ class DashboardService:
                          logger.error(f"Error calculating moving average for tile {tile.id}, metric '{ref_metric.name}': {e}")
                          return None
 
+                # --- RESTORE PREDICTION BLOCK --- 
+                elif ref_metric.type == ReferenceMetricType.PREDICTION:
+                    # Get prediction details from params
+                    pred_table = ref_metric.params.get("prediction_table_name")
+                    pred_date_col = ref_metric.params.get("prediction_date_column")
+                    pred_value_col = ref_metric.params.get("prediction_value_column")
+
+                    if not pred_table or not pred_date_col or not pred_value_col:
+                        logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
+                        return None
+
+                    # Get horizon from params, default to 1 day ahead - needed for warning log
+                    try:
+                        days_ahead = int(ref_metric.params.get("days_ahead", 1))
+                    except (ValueError, TypeError):
+                        # Don't need to log warning here again if default is used
+                        days_ahead = 1
+                    
+                    # Calculate prediction date: effective_date + 1 day 
+                    prediction_date = current_date + timedelta(days=1)
+                    logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on effective_date {current_date.isoformat()} + 1 day = {prediction_date.isoformat()}")
+                    # Log a warning if days_ahead param was set but is being ignored for date calculation
+                    if "days_ahead" in ref_metric.params and days_ahead != 1:
+                         logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': 'days_ahead' parameter ({days_ahead}) is ignored. Prediction is always fetched for effective_date + 1 day.")
+
+                    # Construct config, inheriting catalog/schema from main tile config if available
+                    pred_config = {
+                        "table_name": pred_table,
+                        "date_column": pred_date_col,
+                        "value_column": pred_value_col,
+                        "time_resolution": "day", 
+                        "catalog": config.get("catalog", "iceberg"), 
+                        "db_schema": config.get("db_schema", "foundation"),
+                    }
+                    
+                    # Get prediction value
+                    pred_value, _, pred_error = await self.get_aggregated_value(
+                        pred_config,
+                        prediction_date,
+                        use_cache=True, 
+                        skip_quality=True 
+                    )
+                    
+                    # Return value if successful, log errors
+                    if pred_error is None:
+                         # Even if value is None (no prediction found for that date), return it
+                        reference_values[ref_metric.name] = pred_value 
+                    elif pred_error:
+                         logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
+                # --- END RESTORED BLOCK --- 
+
             except Exception as e:
                 logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
         
@@ -1250,6 +1301,57 @@ class DashboardService:
                      logger.error(f"Error calculating moving average for tile {tile.id}, metric '{metric_name}': {e}")
                      return None
 
+            # --- RESTORE PREDICTION BLOCK --- 
+            elif metric_type == ReferenceMetricType.PREDICTION:
+                # Get prediction details from params
+                pred_table = ref_metric.params.get("prediction_table_name")
+                pred_date_col = ref_metric.params.get("prediction_date_column")
+                pred_value_col = ref_metric.params.get("prediction_value_column")
+
+                if not pred_table or not pred_date_col or not pred_value_col:
+                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
+                    return None
+
+                # Get horizon from params, default to 1 day ahead - needed for warning log
+                try:
+                    days_ahead = int(ref_metric.params.get("days_ahead", 1))
+                except (ValueError, TypeError):
+                    # Don't need to log warning here again if default is used
+                    days_ahead = 1
+                
+                # Calculate prediction date: effective_date + 1 day 
+                prediction_date = current_date + timedelta(days=1)
+                logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on effective_date {current_date.isoformat()} + 1 day = {prediction_date.isoformat()}")
+                # Log a warning if days_ahead param was set but is being ignored for date calculation
+                if "days_ahead" in ref_metric.params and days_ahead != 1:
+                     logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': 'days_ahead' parameter ({days_ahead}) is ignored. Prediction is always fetched for effective_date + 1 day.")
+
+                # Construct config, inheriting catalog/schema from main tile config if available
+                pred_config = {
+                    "table_name": pred_table,
+                    "date_column": pred_date_col,
+                    "value_column": pred_value_col,
+                    "time_resolution": "day", 
+                    "catalog": config.get("catalog", "iceberg"), 
+                    "db_schema": config.get("db_schema", "foundation"),
+                }
+                
+                # Get prediction value
+                pred_value, _, pred_error = await self.get_aggregated_value(
+                    pred_config,
+                    prediction_date,
+                    use_cache=True, 
+                    skip_quality=True 
+                )
+                
+                # Return value if successful, log errors
+                if pred_error is None:
+                     # Even if value is None (no prediction found for that date), return it
+                    return_value = pred_value 
+                elif pred_error:
+                     logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
+            # --- END RESTORED BLOCK --- 
+
             # Log the value being returned before exiting the try block
             logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning: {return_value} (Type: {type(return_value)})" )
             return return_value
@@ -1592,29 +1694,9 @@ class DashboardService:
                 refresh_cache=refresh_cache
             )
 
-            # 3. Calculate Reference Metrics (excluding predictions)
+            # 3. Calculate Reference Metrics (including predictions now)
             reference_values = []
-            prediction_config = None # To store prediction config if found
             for ref_metric in tile.reference_metrics:
-                if ref_metric.type == ReferenceMetricType.PREDICTION:
-                    # Store config if valid, but don't calculate value here
-                    pred_table = ref_metric.params.get("prediction_table_name")
-                    pred_date_col = ref_metric.params.get("prediction_date_column")
-                    pred_value_col = ref_metric.params.get("prediction_value_column")
-                    if pred_table and pred_date_col and pred_value_col:
-                        if not prediction_config: # Take the first valid one
-                             prediction_config = {
-                                "table_name": pred_table,
-                                "date_column": pred_date_col,
-                                "value_column": pred_value_col,
-                                "time_resolution": "day",
-                                "aggregation": "sum", # Assume prediction tables have pre-aggregated values
-                                "catalog": tile.config.get("catalog", "iceberg"),
-                                "db_schema": tile.config.get("db_schema", "foundation"),
-                                "filters": {} # Assume no extra filters for prediction table
-                            }
-                    continue # Skip calculation for prediction type
-
                 ref_value = await self._calculate_single_reference_metric(
                     tile, ref_metric, tile.config, final_date, value
                 )
@@ -1624,37 +1706,17 @@ class DashboardService:
                     value=ref_value, 
                 ))
             
-            # 4. Fetch Prediction Series (if config found)
-            prediction_series = []
-            if prediction_config:
-                pred_start_date = final_date.date() + timedelta(days=1)
-                pred_end_date = pred_start_date + timedelta(days=9) # 10 days total
-                logger.info(f"Fetching prediction series for tile {tile_id_str} from {pred_start_date} to {pred_end_date}")
-                prediction_values = await self._query_historical_range(
-                    prediction_config, pred_start_date, pred_end_date
-                )
-                # Populate series, only including dates with values
-                # Sort by date to ensure correct order
-                for pred_date in sorted(prediction_values.keys()):
-                     value = prediction_values.get(pred_date)
-                     if value is not None:
-                          prediction_series.append(TileChartDataPoint(
-                              date=pred_date,
-                              value=value
-                          ))
-
-            # 5. Construct PopulatedTileData
+            # 4. Construct PopulatedTileData (without prediction_series)
             populated_data = PopulatedTileData(
                 value=value,
                 quality_score=quality_score,
                 reference_values=reference_values,
-                prediction_series=prediction_series, # Add the fetched series
                 error=error,
                 effective_date=final_date,
                 metadata={} # Add specific metadata if needed
             )
 
-            # 6. Construct PopulatedDashboardTile (Response)
+            # 5. Construct PopulatedDashboardTile (Response)
             product_name = tile.product_name or tile.config.get("product_name")
             unit = tile.config.get("unit", "")
             change_direction = tile.change_direction
