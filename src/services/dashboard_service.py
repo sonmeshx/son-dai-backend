@@ -1056,7 +1056,6 @@ class DashboardService:
                     reference_values=reference_values,
                     error=error,
                     effective_date=final_date,
-                    prediction_series=[], # Initialize empty
                     metadata={} 
                 )
                 product_name = tile.product_name or tile.config.get("product_name")
@@ -1110,32 +1109,6 @@ class DashboardService:
                 # Mark all predictions as errored if gather fails
                 for tile_id_str in prediction_tasks_map:
                     prediction_results_map[tile_id_str] = [(None, None, "Failed to gather prediction results")] * len(prediction_tasks_map[tile_id_str])
-
-        # --- Third pass: Update populated_tiles_final with prediction series --- 
-        for i, populated_tile in enumerate(populated_tiles_final):
-            tile_id_str = populated_tile.tile_id
-            if tile_id_str in prediction_results_map:
-                prediction_series = []
-                dates_for_tile = prediction_dates_map.get(tile_id_str, [])
-                results_for_tile = prediction_results_map.get(tile_id_str, [])
-                
-                for date_idx, target_date in enumerate(dates_for_tile):
-                    if date_idx < len(results_for_tile):
-                        value, _, error = results_for_tile[date_idx]
-                        if error:
-                            # Optionally log error here again or just skip/add null point
-                            logger.debug(f"Prediction error for tile {tile_id_str} on {target_date}: {error}")
-                            prediction_series.append(TileChartDataPoint(date=target_date, value=None))
-                        else:
-                             # value can be None if prediction wasn't found for that date
-                            prediction_series.append(TileChartDataPoint(date=target_date, value=value))
-                    else:
-                        # Should not happen if logic is correct, but handle defensively
-                        prediction_series.append(TileChartDataPoint(date=target_date, value=None))
-                
-                # Update the existing PopulatedTileData object
-                populated_tiles_final[i].data.prediction_series = prediction_series
-
 
         # Construct the final PopulatedDashboard object
         # Explicitly handle datetime fields from the ODMantic model
