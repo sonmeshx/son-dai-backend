@@ -14,6 +14,7 @@ def create_client_and_engine():
     engine = AIOEngine(client=client, database=config.mongo_database)
     return client, engine
 
+
 # Initialize the client and engine
 client, engine = create_client_and_engine()
 
