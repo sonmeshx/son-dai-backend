@@ -41,6 +41,10 @@ class DashboardService:
         Returns:
             Tuple of (value, quality_score, error)
         """
+        # --- ADD TRACING LOG --- 
+        table_name = config.get("table_name", "unknown")
+        logger.info(f"TRACE: get_aggregated_value called for table '{table_name}', date '{date.isoformat()}'")
+        # --- END TRACING LOG ---
         try:
             # Convert config dict to TileConfig object for cache methods
             if use_cache and not refresh_cache:
@@ -720,7 +724,7 @@ class DashboardService:
                         reference_values[ref_metric.name] = hist_value
                     
                 elif ref_metric.type == ReferenceMetricType.MOVING_AVERAGE:
-                    # Calculate moving average using a single Trino query
+                    # Calculate moving average using a single optimized Trino query
                     try:
                         window_size = int(ref_metric.params.get("window_size", 7))
                         if window_size <= 0:
@@ -728,7 +732,8 @@ class DashboardService:
                             return None
 
                         # Determine date range (ends yesterday, goes back window_size days)
-                        end_date = (current_date - timedelta(days=1))
+                        # The window ends the day *before* the current_date
+                        end_date = current_date - timedelta(days=1) 
                         start_date = (end_date - timedelta(days=window_size - 1))
                         
                         # Extract config needed for query
@@ -738,26 +743,29 @@ class DashboardService:
                         date_column = config.get("date_column")
                         value_column = config.get("value_column")
                         filters = config.get("filters", {})
-                        # Use aggregation from tile config (e.g., SUM, AVG applied daily)
-                        daily_aggregation = config.get("aggregation", "sum") 
+                        # This is the aggregation to apply *per day* before averaging
+                        daily_aggregation = config.get("aggregation", "sum")
 
                         if not all([table_name, date_column, value_column, daily_aggregation]):
                             logger.error(f"Tile {tile.id} config missing required fields for moving average query.")
                             return None
 
                         # Build filter clause
+                        # Ensure dates are formatted correctly for Trino DATE comparison
                         filter_conditions = [
                             f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
                         ]
                         if filters:
                             for key, value in filters.items():
-                                # Basic quoting/escaping, adjust if needed for complex values
-                                filter_conditions.append(f"\"{key}\" = '{str(value).replace("'", "''")}'") 
+                                # Ensure quotes are handled correctly for different value types if necessary
+                                escaped_value = str(value).replace("'", "''")
+                                filter_conditions.append(f"\"{key}\" = '{escaped_value}'")
                         filter_clause = " AND ".join(filter_conditions)
 
                         # Construct the single query
                         # Note: Assumes date_column can be cast to DATE. Adjust if it's already DATE.
                         # Using double quotes for identifiers assuming standard SQL/Trino behavior
+                        # Calculates the AVG of the daily aggregated values within the window
                         query = f"""
                         SELECT CAST(AVG(daily_value) AS DOUBLE) as moving_average
                         FROM (
@@ -785,64 +793,63 @@ class DashboardService:
                         else:
                             logger.warning(f"Moving average query for tile {tile.id} returned no results.")
                             
-                            # Return None if query failed or returned no/null data
                             # Ensure return_value remains None if moving_avg is None or query fails
-                            return None 
+                            if return_value is None: 
+                                return None # Explicitly return None here
 
                     except Exception as e:
-                         logger.error(f"Error calculating moving average for tile {tile.id}, metric '{ref_metric.name}': {e}")
-                         return None
+                         logger.error(f"Error calculating moving average for tile {tile.id}, metric '{ref_metric.name}': {e}", exc_info=True)
+                         # return_value remains None
 
-                # --- RESTORE PREDICTION BLOCK --- 
                 elif ref_metric.type == ReferenceMetricType.PREDICTION:
-                    # Get prediction details from params
                     pred_table = ref_metric.params.get("prediction_table_name")
                     pred_date_col = ref_metric.params.get("prediction_date_column")
                     pred_value_col = ref_metric.params.get("prediction_value_column")
 
+                    # --- ADD DIAGNOSTIC LOG --- 
+                    logger.info(f"DIAGNOSTIC - Tile={tile.id}, Metric='{ref_metric.name}', Params Check: table='{pred_table}', date_col='{pred_date_col}', value_col='{pred_value_col}'")
+                    # --- END DIAGNOSTIC LOG --- 
+
                     if not pred_table or not pred_date_col or not pred_value_col:
-                        logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
+                        logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params at runtime.") # Updated log message
                         return None
 
-                    # Get horizon from params, default to 1 day ahead - needed for warning log
-                    try:
-                        days_ahead = int(ref_metric.params.get("days_ahead", 1))
-                    except (ValueError, TypeError):
-                        # Don't need to log warning here again if default is used
-                        days_ahead = 1
-                    
                     # Calculate prediction date: effective_date + 1 day 
                     prediction_date = current_date + timedelta(days=1)
-                    logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on effective_date {current_date.isoformat()} + 1 day = {prediction_date.isoformat()}")
-                    # Log a warning if days_ahead param was set but is being ignored for date calculation
-                    if "days_ahead" in ref_metric.params and days_ahead != 1:
-                         logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': 'days_ahead' parameter ({days_ahead}) is ignored. Prediction is always fetched for effective_date + 1 day.")
-
-                    # Construct config, inheriting catalog/schema from main tile config if available
+                    
+                    # --- ADD LOG BEFORE FETCH --- 
+                    logger.info(f"TRACE - Tile={tile.id}, Metric='{ref_metric.name}', PRE-FETCHING prediction for {prediction_date.isoformat()}")
+                    # --- END LOG BEFORE FETCH --- 
+                    
                     pred_config = {
                         "table_name": pred_table,
                         "date_column": pred_date_col,
                         "value_column": pred_value_col,
                         "time_resolution": "day", 
-                        "catalog": config.get("catalog", "iceberg"), 
+                        "aggregation": "sum", # Assume predictions are pre-aggregated
+                        "catalog": config.get("catalog", "iceberg"),
                         "db_schema": config.get("db_schema", "foundation"),
+                        "filters": {} # Assume no extra filters needed
                     }
                     
-                    # Get prediction value
                     pred_value, _, pred_error = await self.get_aggregated_value(
                         pred_config,
                         prediction_date,
-                        use_cache=True, 
+                        # --- Temporarily disable cache for prediction fetch --- 
+                        use_cache=False, # Changed from True 
+                        # --- End change --- 
                         skip_quality=True 
                     )
                     
-                    # Return value if successful, log errors
+                    # --- ADD LOG AFTER FETCH (Optional but good) --- 
+                    logger.info(f"TRACE - Tile={tile.id}, Metric='{ref_metric.name}', POST-FETCHED prediction. Error: {pred_error}, Value: {pred_value}")
+                    # --- END LOG AFTER FETCH --- 
+
                     if pred_error is None:
-                         # Even if value is None (no prediction found for that date), return it
-                        reference_values[ref_metric.name] = pred_value 
-                    elif pred_error:
-                         logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
-                # --- END RESTORED BLOCK --- 
+                        return_value = pred_value # Can be None if no prediction found
+                    else:
+                        logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
+                        # return_value remains None
 
             except Exception as e:
                 logger.error(f"Error calculating reference metric {ref_metric.name}: {e}")
@@ -945,192 +952,139 @@ class DashboardService:
         return final_date.replace(hour=0, minute=0, second=0, microsecond=0)
 
     async def populate_dashboard(self, dashboard: Dashboard, use_cache: bool = True, refresh_cache: bool = False) -> PopulatedDashboard:
-        """Populate dashboard with data for all tiles, using the latest common date determined by querying max dates."""
-        populated_tiles_final = []
+        """Populate dashboard with data for all tiles concurrently, using the latest common date determined by querying max dates."""
+        dashboard_id_str = str(dashboard.id)
+        logger.info(f"Populating dashboard {dashboard_id_str}. Determining latest common date.")
+
+        # 1. Fetch all Tile objects first
+        tiles_map: Dict[str, Tile] = {}
         errors = []
-        # Remove old date finding logic
-        # tile_results_by_date = {} 
-        # max_days_back = 7
-
-        logger.info(f"Populating dashboard {dashboard.id}. Determining latest common date.")
-
-        # Get all tile objects first
-        tiles = []
-        for tile_id in dashboard.tile_ids:
+        tile_fetch_tasks = []
+        async def fetch_tile(tile_id_str):
             try:
-                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id_str))
                 if tile:
-                    tiles.append(tile)
+                    return tile_id_str, tile
                 else:
-                    logger.warning(f"Tile {tile_id} not found for dashboard {dashboard.id}")
+                    logger.warning(f"Tile {tile_id_str} not found for dashboard {dashboard_id_str}")
+                    return tile_id_str, None
             except Exception as e:
-                logger.error(f"Error fetching tile {tile_id}: {e}")
-                errors.append(f"Error fetching tile {tile_id}: {str(e)}")
-
-        # Determine the date to use
-        final_date = await self._get_latest_common_date(tiles, str(dashboard.id))
+                logger.error(f"Error fetching tile object {tile_id_str}: {e}")
+                errors.append(f"Error fetching tile object {tile_id_str}: {str(e)}")
+                return tile_id_str, f"Error fetching tile object: {str(e)}" # Return error indication
         
-        # Store results for the final date to avoid re-fetching if needed later (though not strictly necessary now)
-        final_results = {} 
-        # Store prediction tasks and results
-        prediction_tasks_map: Dict[str, List[asyncio.Task]] = {}
-        prediction_dates_map: Dict[str, List[date]] = {}
-        prediction_results_map: Dict[str, List[Tuple[Optional[float], Optional[float], Optional[str]]]] = {}
-
-        # --- First pass: Fetch main value and reference metrics (excluding predictions) --- 
-        for tile in tiles:
-            tile_id_str = str(tile.id)
-            try:
-                # Fetch the data for the final determined date
-                value, quality_score, error = await self.get_aggregated_value(
-                    tile.config, 
-                    final_date, 
-                    use_cache=use_cache,
-                    refresh_cache=refresh_cache 
-                )
-                final_results[tile_id_str] = (value, quality_score, error) # Store main result
-
-                # --- Calculate Reference Metrics (excluding predictions now) --- 
-                reference_values = [] # Initialize as list
-                
-                # Calculate reference metrics DEFINED ON THE TILE
-                for ref_metric in tile.reference_metrics: # Iterate tile's metrics
-                    # Skip prediction type here, will be handled later
-                    if ref_metric.type == ReferenceMetricType.PREDICTION:
-                        continue 
-
-                    ref_value = await self._calculate_single_reference_metric(
-                        tile, ref_metric, tile.config, final_date, value 
-                    )
-                    reference_values.append(ReferenceValue(
-                        name=ref_metric.name, 
-                        type=ref_metric.type, # Add the type
-                        value=ref_value,
-                    ))
-
-                # --- Prepare Prediction Fetching Tasks (if applicable) --- 
-                prediction_config = None
-                prediction_ref_metric = None
-                for ref_metric in tile.reference_metrics:
-                    if ref_metric.type == ReferenceMetricType.PREDICTION:
-                        pred_table = ref_metric.params.get("prediction_table_name")
-                        pred_date_col = ref_metric.params.get("prediction_date_column")
-                        pred_value_col = ref_metric.params.get("prediction_value_column")
-                        if pred_table and pred_date_col and pred_value_col:
-                            prediction_config = {
-                                "table_name": pred_table,
-                                "date_column": pred_date_col,
-                                "value_column": pred_value_col,
-                                "time_resolution": "day",
-                                "catalog": tile.config.get("catalog", "iceberg"),
-                                "db_schema": tile.config.get("db_schema", "foundation"),
-                            }
-                            prediction_ref_metric = ref_metric # Store the metric config itself
-                            break # Assuming only one prediction config per tile for now
-                        else:
-                            logger.warning(f"Tile {tile_id_str}, metric '{ref_metric.name}': Skipping PREDICTION due to missing params.")
-                
-                if prediction_config:
-                    logger.info(f"Preparing 10 day prediction fetch for tile {tile_id_str}")
-                    tile_prediction_tasks = []
-                    tile_prediction_dates = []
-                    for i in range(1, 11): # 1 to 10 days ahead
-                        prediction_target_date = final_date.date() + timedelta(days=i)
-                        prediction_dt = datetime.combine(prediction_target_date, datetime.min.time(), tzinfo=UTC)
-                        tile_prediction_dates.append(prediction_target_date)
-                        task = self.get_aggregated_value(
-                            prediction_config, 
-                            prediction_dt, 
-                            use_cache=True, # Use cache for predictions
-                            skip_quality=True
-                        )
-                        tile_prediction_tasks.append(task)
-                    
-                    prediction_tasks_map[tile_id_str] = tile_prediction_tasks
-                    prediction_dates_map[tile_id_str] = tile_prediction_dates
-
-                # Store intermediate results (without predictions yet)
-                populated_data = PopulatedTileData(
-                    value=value,
-                    quality_score=quality_score,
-                    reference_values=reference_values,
-                    error=error,
-                    effective_date=final_date,
-                    metadata={} 
-                )
-                product_name = tile.product_name or tile.config.get("product_name")
-                unit = tile.config.get("unit", "")
-                change_direction = tile.change_direction 
-                populated_tile = PopulatedDashboardTile(
-                    tile_id=tile_id_str,
-                    name=tile.name,
-                    product_name=product_name,
-                    unit=unit,
-                    data=populated_data,
-                    change_direction=change_direction,
-                )
-                populated_tiles_final.append(populated_tile)
-
-            except Exception as e:
-                # Handle errors during main value/reference metric fetching
-                error_msg = f"Error processing tile {tile.id} (main data): {str(e)}"
-                logger.error(error_msg, exc_info=True)
-                errors.append(error_msg)
-                populated_tiles_final.append(PopulatedDashboardTile(
-                    tile_id=tile_id_str,
-                    name=tile.name if tile else "Unknown Tile",
-                    data=PopulatedTileData(error=error_msg)
-                ))
+        for tid in dashboard.tile_ids:
+             tile_fetch_tasks.append(asyncio.create_task(fetch_tile(str(tid))))
         
-        # --- Second pass: Gather and process prediction results --- 
-        if prediction_tasks_map:
-            all_prediction_tasks = [task for tasks in prediction_tasks_map.values() for task in tasks]
-            logger.info(f"Gathering results for {len(all_prediction_tasks)} prediction tasks...")
-            try:
-                all_prediction_results = await asyncio.gather(*all_prediction_tasks, return_exceptions=True)
-                logger.info("Finished gathering prediction results.")
-                
-                # Map results back to tiles
-                current_index = 0
-                for tile_id_str, tasks in prediction_tasks_map.items():
-                    num_tasks = len(tasks)
-                    results_for_tile = all_prediction_results[current_index : current_index + num_tasks]
-                    prediction_results_map[tile_id_str] = []
-                    for result in results_for_tile:
-                         if isinstance(result, Exception):
-                              logger.error(f"Error fetching prediction for tile {tile_id_str}: {result}")
-                              prediction_results_map[tile_id_str].append((None, None, str(result)))
-                         else:
-                              prediction_results_map[tile_id_str].append(result)
-                    current_index += num_tasks
+        fetched_tile_results = await asyncio.gather(*tile_fetch_tasks)
+        
+        tiles = []
+        for tile_id_str, result in fetched_tile_results:
+             if isinstance(result, Tile):
+                  tiles_map[tile_id_str] = result
+                  tiles.append(result)
+             elif result is None: # Tile not found
+                  pass # Already logged warning
+             else: # Error occurred
+                  # Error already added to errors list
+                  pass 
 
-            except Exception as gather_err:
-                logger.error(f"Error gathering prediction results: {gather_err}", exc_info=True)
-                # Mark all predictions as errored if gather fails
-                for tile_id_str in prediction_tasks_map:
-                    prediction_results_map[tile_id_str] = [(None, None, "Failed to gather prediction results")] * len(prediction_tasks_map[tile_id_str])
+        if not tiles:
+            logger.warning(f"No valid tiles found or fetched for dashboard {dashboard_id_str}. Returning empty dashboard.")
+            # Construct an empty but valid PopulatedDashboard structure
+            return PopulatedDashboard(
+                 id=dashboard_id_str, name=dashboard.name, description=dashboard.description,
+                 imageUrl=dashboard.imageUrl, tiles=[], tile_ids=[str(tid) for tid in dashboard.tile_ids],
+                 is_public=dashboard.is_public, created_by=dashboard.created_by,
+                 metadata=dashboard.metadata.copy() if dashboard.metadata else {},
+                 created_at=dashboard.created_at, updated_at=dashboard.updated_at, 
+                 organization_id=dashboard.organization_id, tags=dashboard.tags.copy() if dashboard.tags else [],
+                 last_refresh=datetime.now(UTC), error="No valid tiles found or fetched."
+            )
+
+        # 2. Determine the common date to use for all tiles
+        final_date = await self._get_latest_common_date(tiles, dashboard_id_str)
+        logger.info(f"Using common effective date: {final_date.isoformat()} for dashboard {dashboard_id_str}")
+        
+        # 3. Create concurrent tasks for populating each tile's data
+        populate_tasks = []
+        original_tile_order = [str(tid) for tid in dashboard.tile_ids] # Preserve original order
+
+        for tile_id_str, tile in tiles_map.items():
+            # Create task using get_populated_tile_data, passing the common date
+            task = asyncio.create_task(self.get_populated_tile_data(
+                tile=tile,
+                use_cache=use_cache,
+                refresh_cache=refresh_cache,
+                effective_date_override=final_date # Pass the common date
+            ), name=f"populate_tile_{tile_id_str}") # Optional task name for debugging
+            populate_tasks.append(task)
+
+        # 4. Gather results concurrently
+        logger.info(f"Gathering populated data for {len(populate_tasks)} tiles concurrently...")
+        populated_tile_results = await asyncio.gather(*populate_tasks, return_exceptions=True)
+        logger.info("Finished gathering populated tile data.")
+
+        # 5. Assemble the final dashboard, preserving original order and handling errors
+        populated_tiles_final_map = {}
+        for result in populated_tile_results:
+            if isinstance(result, Exception):
+                 # Attempt to get tile_id from task name if possible
+                 task_name = asyncio.current_task().get_name() if asyncio.current_task() else "unknown_task"
+                 tile_id_from_task = task_name.split('_')[-1] if task_name.startswith("populate_tile_") else "unknown"
+                 error_msg = f"Error populating tile {tile_id_from_task}: {str(result)}"
+                 logger.error(error_msg, exc_info=result) 
+                 errors.append(error_msg)
+                 # Store error marker? Need tile_id mapping.
+                 # We might need to map tasks back to tile_ids more robustly if exceptions occur.
+                 # For now, we might lose the tile if the task fails badly.
+                 # A safer way is to wrap the gather call or process results carefully. 
+                 # TODO: Improve error handling for gather exceptions to map back to tile_id
+            elif isinstance(result, PopulatedDashboardTile):
+                 populated_tiles_final_map[result.tile_id] = result
+            else:
+                 logger.error(f"Unexpected result type from gather: {type(result)}")
+                 errors.append(f"Unexpected result type: {type(result)}")
+
+        # Build final list in original order
+        ordered_populated_tiles = []
+        for tile_id_str in original_tile_order:
+             if tile_id_str in populated_tiles_final_map:
+                  ordered_populated_tiles.append(populated_tiles_final_map[tile_id_str])
+             else:
+                  # Tile might be missing due to fetch error or population error
+                  logger.warning(f"Tile {tile_id_str} missing from final populated results.")
+                  # Optionally add a placeholder error tile
+                  if tile_id_str in tiles_map: # Check if we have the tile object
+                       tile_name = tiles_map[tile_id_str].name
+                  else:
+                       tile_name = "Unknown Tile"
+                  ordered_populated_tiles.append(PopulatedDashboardTile(
+                      tile_id=tile_id_str,
+                      name=tile_name,
+                      data=PopulatedTileData(error=f"Failed to populate tile data for {tile_id_str}.") # Generic error
+                  ))
 
         # Construct the final PopulatedDashboard object
-        # Explicitly handle datetime fields from the ODMantic model
         dashboard_created_at = dashboard.created_at if hasattr(dashboard, 'created_at') and isinstance(dashboard.created_at, datetime) else None
         dashboard_updated_at = dashboard.updated_at if hasattr(dashboard, 'updated_at') and isinstance(dashboard.updated_at, datetime) else None
 
         populated_dashboard = PopulatedDashboard(
-             id=str(dashboard.id),
+             id=dashboard_id_str,
              name=dashboard.name,
              description=dashboard.description,
              imageUrl=dashboard.imageUrl,
-             tiles=populated_tiles_final,
+             tiles=ordered_populated_tiles, # Use ordered list
              tile_ids=[str(tid) for tid in dashboard.tile_ids], 
              is_public=dashboard.is_public,
              created_by=dashboard.created_by,
              metadata=dashboard.metadata.copy() if dashboard.metadata else {},
-             created_at=dashboard_created_at, # Use explicitly handled value
-             updated_at=dashboard_updated_at, # Use explicitly handled value
+             created_at=dashboard_created_at, 
+             updated_at=dashboard_updated_at, 
              organization_id=dashboard.organization_id,
              tags=dashboard.tags.copy() if dashboard.tags else [],
-             last_refresh=datetime.now(UTC), # This is generated now, should be fine
-             error=errors[0] if errors else None
+             last_refresh=datetime.now(UTC), 
+             error=" | ".join(errors) if errors else None # Combine errors
          )
         
         return populated_dashboard
@@ -1143,8 +1097,8 @@ class DashboardService:
             tile: The Tile object this reference metric belongs to
             ref_metric: The reference metric configuration
             config: The tile configuration
-            current_date: The current date
-            current_value: The current value of the metric
+            current_date: The current date (effective_date for the main metric)
+            current_value: The current value of the metric (not used currently, but passed in)
             
         Returns:
             The calculated reference value or None if it couldn't be calculated
@@ -1152,21 +1106,23 @@ class DashboardService:
         metric_type = ref_metric.type
         metric_name = ref_metric.name
         tile_id = tile.id
+        # --- ADD TRACING LOG --- 
+        logger.info(f"TRACE: _calculate_single_reference_metric called for tile '{tile_id}', metric '{metric_name}', type '{metric_type}', date '{current_date.isoformat()}'")
+        # --- END TRACING LOG ---
         return_value = None # Default return value
+        
         try:
             if metric_type == ReferenceMetricType.TARGET:
-                # Target value is static and provided directly
                 target_val = ref_metric.params.get("value") 
                 if target_val is not None:
                     try:
                         return_value = float(target_val)
                     except (ValueError, TypeError):
-                         logger.warning(f"Invalid target value... Tile {tile_id}, Metric {metric_name}")
+                        logger.warning(f"Invalid target value... Tile {tile_id}, Metric {metric_name}")
                 else:
-                     logger.warning(f"Target metric defined but no value... Tile {tile_id}, Metric {metric_name}")
+                    logger.warning(f"Target metric defined but no value... Tile {tile_id}, Metric {metric_name}")
             
             elif metric_type == ReferenceMetricType.PREVIOUS_DAY:
-                # Past observation needs historical data
                 historical_date = current_date - timedelta(days=1)
                 hist_value, _, hist_error = await self.get_aggregated_value(
                     config, historical_date, use_cache=True, skip_quality=True
@@ -1175,7 +1131,6 @@ class DashboardService:
                     return_value = hist_value
                 
             elif metric_type == ReferenceMetricType.PREVIOUS_WEEK:
-                # Past observation needs historical data
                 historical_date = current_date - timedelta(days=7)
                 hist_value, _, hist_error = await self.get_aggregated_value(
                     config, historical_date, use_cache=True, skip_quality=True
@@ -1184,15 +1139,14 @@ class DashboardService:
                     return_value = hist_value
                 
             elif metric_type == ReferenceMetricType.PREVIOUS_MONTH:
-                # Past observation needs historical data
                 if current_date.month == 1:
                     historical_date = current_date.replace(year=current_date.year-1, month=12, day=min(current_date.day, 31))
                 else:
-                    last_day = 31 if current_date.month in [1, 3, 5, 7, 8, 10, 12] else 30
-                    if current_date.month == 3: 
-                        last_day = 29 if (current_date.year % 4 == 0 and (current_date.year % 100 != 0 or current_date.year % 400 == 0)) else 28
-                    historical_date = current_date.replace(month=current_date.month-1, day=min(current_date.day, last_day))
-                
+                    # Find last day of previous month correctly
+                    first_day_of_current_month = current_date.replace(day=1)
+                    last_day_of_previous_month = first_day_of_current_month - timedelta(days=1)
+                    historical_date = last_day_of_previous_month.replace(day=min(current_date.day, last_day_of_previous_month.day))
+
                 hist_value, _, hist_error = await self.get_aggregated_value(
                     config, historical_date, use_cache=True, skip_quality=True
                 )
@@ -1200,26 +1154,23 @@ class DashboardService:
                     return_value = hist_value
                 
             elif metric_type == ReferenceMetricType.MOVING_AVERAGE:
-                # Calculate moving average using a single Trino query
                 try:
                     window_size = int(ref_metric.params.get("window_size", 7))
                     if window_size <= 0:
                         logger.warning(f"Invalid window_size {window_size} for moving average on tile {tile.id}. Must be > 0.")
                         return None
 
-                    # Determine date range (ends yesterday, goes back window_size days)
-                    end_date = (current_date - timedelta(days=1))
-                    start_date = (end_date - timedelta(days=window_size - 1))
+                    # The window ends the day *before* the current_date
+                    end_date = current_date - timedelta(days=1) 
+                    start_date = end_date - timedelta(days=window_size - 1)
                     
-                    # Extract config needed for query
                     catalog = config.get("catalog", "iceberg")
                     db_schema = config.get("db_schema", "foundation")
                     table_name = config.get("table_name")
                     date_column = config.get("date_column")
                     value_column = config.get("value_column")
                     filters = config.get("filters", {})
-                    # Use aggregation from tile config (e.g., SUM, AVG applied daily)
-                    daily_aggregation = config.get("aggregation", "sum") 
+                    daily_aggregation = config.get("aggregation", "sum") # Aggregation per day
 
                     if not all([table_name, date_column, value_column, daily_aggregation]):
                         logger.error(f"Tile {tile.id} config missing required fields for moving average query.")
@@ -1227,113 +1178,103 @@ class DashboardService:
 
                     # Build filter clause
                     filter_conditions = [
-                        f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
+                        f'CAST("{date_column}" AS DATE) BETWEEN DATE \'{start_date.strftime("%Y-%m-%d")}\' AND DATE \'{end_date.strftime("%Y-%m-%d")}\''
                     ]
                     if filters:
                         for key, value in filters.items():
-                            # Basic quoting/escaping, adjust if needed for complex values
-                            filter_conditions.append(f"\"{key}\" = '{str(value).replace("'", "''")}'") 
+                            escaped_value = str(value).replace("'", "''")
+                            filter_conditions.append(f'"{key}" = \'{escaped_value}\'')
                     filter_clause = " AND ".join(filter_conditions)
 
-                    # Construct the single query
-                    # Note: Assumes date_column can be cast to DATE. Adjust if it's already DATE.
-                    # Using double quotes for identifiers assuming standard SQL/Trino behavior
+                    # Construct the single query to average the daily aggregates
                     query = f"""
                     SELECT CAST(AVG(daily_value) AS DOUBLE) as moving_average
                     FROM (
                         SELECT 
-                            CAST({daily_aggregation}(\"{value_column}\") AS DOUBLE) as daily_value
-                        FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+                            CAST({daily_aggregation}("{value_column}\") AS DOUBLE) as daily_value
+                        FROM "{catalog}"."{db_schema}"."{table_name}"
                         WHERE {filter_clause}
-                        GROUP BY CAST(\"{date_column}\" AS DATE)
+                        GROUP BY CAST("{date_column}" AS DATE)
                     ) daily_aggregates
                     """
-                    logger.debug(f"Executing Moving Average query for tile {tile.id}:\n{query}")
+                    logger.debug(f"Executing Moving Average query for tile {tile.id}:\\n{query}")
 
-                    # Execute the query
                     success, results = await self.trino_runner.execute_query(query)
 
                     if success and results and len(results) > 0:
                         moving_avg = results[0].get('moving_average')
                         if moving_avg is not None:
-                             logger.debug(f"Moving average for tile {tile.id} ({window_size} days) = {moving_avg}")
-                             return_value = float(moving_avg)
+                            logger.debug(f"Moving average for tile {tile.id} ({window_size} days) = {moving_avg}")
+                            return_value = float(moving_avg)
                         else:
-                             logger.warning(f"Moving average query for tile {tile.id} returned NULL.")
+                            logger.warning(f"Moving average query for tile {tile.id} returned NULL.")
                     elif not success:
-                         logger.error(f"Moving average query failed for tile {tile.id}. Error: {results}")
+                        logger.error(f"Moving average query failed for tile {tile.id}. Error: {results}")
                     else:
                         logger.warning(f"Moving average query for tile {tile.id} returned no results.")
-                        
-                        # Return None if query failed or returned no/null data
-                        # Ensure return_value remains None if moving_avg is None or query fails
-                        if return_value is None:
-                            return None 
+                        # return_value remains None
 
                 except Exception as e:
-                     logger.error(f"Error calculating moving average for tile {tile.id}, metric '{metric_name}': {e}")
-                     return None
+                    logger.error(f"Error calculating moving average for tile {tile.id}, metric '{metric_name}': {e}", exc_info=True)
+                    # return_value remains None
 
-            # --- RESTORE PREDICTION BLOCK --- 
             elif metric_type == ReferenceMetricType.PREDICTION:
-                # Get prediction details from params
                 pred_table = ref_metric.params.get("prediction_table_name")
                 pred_date_col = ref_metric.params.get("prediction_date_column")
                 pred_value_col = ref_metric.params.get("prediction_value_column")
 
+                # --- ADD DIAGNOSTIC LOG --- 
+                logger.info(f"DIAGNOSTIC - Tile={tile_id}, Metric='{metric_name}', Params Check: table='{pred_table}', date_col='{pred_date_col}', value_col='{pred_value_col}'")
+                # --- END DIAGNOSTIC LOG --- 
+
                 if not pred_table or not pred_date_col or not pred_value_col:
-                    logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': PREDICTION type missing required params (prediction_table_name, prediction_date_column, prediction_value_column)")
+                    logger.warning(f"Tile {tile_id}, metric '{metric_name}': PREDICTION type missing required params at runtime.") # Updated log message
                     return None
 
-                # Get horizon from params, default to 1 day ahead - needed for warning log
-                try:
-                    days_ahead = int(ref_metric.params.get("days_ahead", 1))
-                except (ValueError, TypeError):
-                    # Don't need to log warning here again if default is used
-                    days_ahead = 1
-                
                 # Calculate prediction date: effective_date + 1 day 
                 prediction_date = current_date + timedelta(days=1)
-                logger.debug(f"Tile {tile.id}, metric '{ref_metric.name}': Calculating prediction date based on effective_date {current_date.isoformat()} + 1 day = {prediction_date.isoformat()}")
-                # Log a warning if days_ahead param was set but is being ignored for date calculation
-                if "days_ahead" in ref_metric.params and days_ahead != 1:
-                     logger.warning(f"Tile {tile.id}, metric '{ref_metric.name}': 'days_ahead' parameter ({days_ahead}) is ignored. Prediction is always fetched for effective_date + 1 day.")
-
-                # Construct config, inheriting catalog/schema from main tile config if available
+                
+                # --- ADD LOG BEFORE FETCH --- 
+                logger.info(f"TRACE - Tile={tile_id}, Metric='{metric_name}', PRE-FETCHING prediction for {prediction_date.isoformat()}")
+                # --- END LOG BEFORE FETCH --- 
+                
                 pred_config = {
                     "table_name": pred_table,
                     "date_column": pred_date_col,
                     "value_column": pred_value_col,
                     "time_resolution": "day", 
-                    "catalog": config.get("catalog", "iceberg"), 
+                    "aggregation": "sum", # Assume predictions are pre-aggregated
+                    "catalog": config.get("catalog", "iceberg"),
                     "db_schema": config.get("db_schema", "foundation"),
+                    "filters": {} # Assume no extra filters needed
                 }
                 
-                # Get prediction value
                 pred_value, _, pred_error = await self.get_aggregated_value(
                     pred_config,
                     prediction_date,
-                    use_cache=True, 
+                    # --- Temporarily disable cache for prediction fetch --- 
+                    use_cache=False, # Changed from True 
+                    # --- End change --- 
                     skip_quality=True 
                 )
                 
-                # Return value if successful, log errors
-                if pred_error is None:
-                     # Even if value is None (no prediction found for that date), return it
-                    return_value = pred_value 
-                elif pred_error:
-                     logger.error(f"Tile {tile.id}, metric '{ref_metric.name}': Error fetching prediction: {pred_error}")
-            # --- END RESTORED BLOCK --- 
+                # --- ADD LOG AFTER FETCH (Optional but good) --- 
+                logger.info(f"TRACE - Tile={tile_id}, Metric='{metric_name}', POST-FETCHED prediction. Error: {pred_error}, Value: {pred_value}")
+                # --- END LOG AFTER FETCH --- 
 
-            # Log the value being returned before exiting the try block
-            logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning: {return_value} (Type: {type(return_value)})" )
-            return return_value
-            
+                if pred_error is None:
+                    return_value = pred_value # Can be None if no prediction found
+                else:
+                    logger.error(f"Tile {tile_id}, metric '{metric_name}': Error fetching prediction: {pred_error}")
+                    # return_value remains None
+
         except Exception as e:
-            logger.error(f"Error calculating reference metric {metric_name} for tile {tile_id}: {e}")
-            # Ensure we log what's returned in case of top-level exception
-            logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning None due to error.")
-            return None
+            logger.error(f"Unexpected error calculating reference metric {metric_name} for tile {tile_id}: {e}", exc_info=True)
+            # return_value remains None
+
+        # Log final value before returning
+        logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning: {return_value} (Type: {type(return_value)})" )
+        return return_value
 
     def _get_historical_date(self, current_date: datetime, time_resolution: Union[str, TimeResolution]) -> Optional[datetime]:
         """
@@ -1350,7 +1291,7 @@ class DashboardService:
         resolution_value = time_resolution
         if isinstance(time_resolution, TimeResolution):
             resolution_value = time_resolution.value
-            
+        
         if resolution_value == "day":
             return current_date - timedelta(days=1)
         elif resolution_value == "week":
@@ -1584,24 +1525,22 @@ class DashboardService:
         chart_data = TileChartData()
 
         # 1. Determine Date for Historical Data
-        # Use the latest common date as the end date for historical series
         hist_end_date = await self._get_latest_common_date([tile], str(tile.id))
-        hist_start_date = hist_end_date - timedelta(days=days_historical - 1) # Inclusive range
+        hist_start_date = hist_end_date - timedelta(days=days_historical - 1)
 
         # 2. Fetch Historical Data (using single query)
         logger.info(f"Fetching {days_historical} days historical data for tile {tile.id} ending {hist_end_date.date()}")
         historical_values = await self._query_historical_range(
             tile.config, hist_start_date.date(), hist_end_date.date()
         )
-        # Convert to list of objects, ensuring all dates in range are present (even if null)
-        current_date = hist_start_date.date()
-        while current_date <= hist_end_date.date():
-             chart_data.data.append(TileChartDataPoint(
-                 date=current_date,
-                 value=historical_values.get(current_date) # Will be None if missing
-             ))
-             current_date += timedelta(days=1)
-
+        # Convert to list of objects, only including dates with values
+        for hist_date in sorted(historical_values.keys()):
+             value = historical_values.get(hist_date)
+             if value is not None:
+                  chart_data.data.append(TileChartDataPoint(
+                      date=hist_date,
+                      value=value
+                  ))
 
         # 3. Fetch Prediction Data (using range query)
         prediction_config = None
@@ -1615,9 +1554,8 @@ class DashboardService:
                             "table_name": pred_table,
                             "date_column": pred_date_col,
                             "value_column": pred_value_col,
-                            # Assume prediction tables have daily granularity and pre-aggregated values
                             "time_resolution": "day", 
-                            "aggregation": "sum", 
+                            "aggregation": "sum", # Assume predictions are pre-aggregated
                             "catalog": tile.config.get("catalog", "iceberg"),
                             "db_schema": tile.config.get("db_schema", "foundation"),
                             "filters": {} # Assume no extra filters needed
@@ -1628,15 +1566,20 @@ class DashboardService:
 
         if prediction_config:
             pred_start_date = hist_end_date.date() + timedelta(days=1)
-            pred_end_date = pred_start_date + timedelta(days=days_prediction -1) # days_prediction includes start day
+            pred_end_date = pred_start_date + timedelta(days=days_prediction - 1)
             logger.info(f"Fetching {days_prediction} days prediction data for tile {tile.id} from {pred_start_date} to {pred_end_date}")
             
+            # --- ADD TRACING LOGS --- 
+            logger.info(f"TRACE: get_tile_chart_data attempting range query for predictions: {pred_start_date} to {pred_end_date}")
+            # --- END TRACING LOG ---
             prediction_values = await self._query_historical_range(
                 prediction_config, pred_start_date, pred_end_date
             )
+            # --- ADD TRACING LOGS --- 
+            logger.info(f"TRACE: get_tile_chart_data finished range query for predictions. Result keys: {list(prediction_values.keys())}")
+            # --- END TRACING LOG ---
             
             # Populate prediction list, only including dates with values
-            # Sort by date to ensure correct order
             for pred_date in sorted(prediction_values.keys()):
                  value = prediction_values.get(pred_date)
                  if value is not None:
@@ -1647,17 +1590,30 @@ class DashboardService:
         else:
              logger.info(f"No valid prediction configuration found for tile {tile.id}, skipping prediction fetch.")
 
-        return chart_data        
+        return chart_data
 
     # --- Add new method for single tile data ---
-    async def get_populated_tile_data(self, tile: Tile, use_cache: bool = True, refresh_cache: bool = False) -> PopulatedDashboardTile:
-        """Fetches the main value and calculates reference metrics for a single tile."""
+    async def get_populated_tile_data(
+        self, 
+        tile: Tile, 
+        use_cache: bool = True, 
+        refresh_cache: bool = False, 
+        days_prediction: int = 10,
+        effective_date_override: Optional[datetime] = None # Added parameter
+    ) -> PopulatedDashboardTile:
+        """Fetches the main value and calculates all reference metrics (including prediction) for a single tile, using a specific effective date if provided.""" 
         tile_id_str = str(tile.id)
         logger.info(f"Populating single tile data for tile ID: {tile_id_str}")
 
         try:
             # 1. Determine Date
-            final_date = await self._get_latest_common_date([tile], tile_id_str)
+            if effective_date_override:
+                final_date = effective_date_override
+                logger.info(f"Using effective_date_override: {final_date.isoformat()} for tile {tile_id_str}")
+            else:
+                # Fallback to calculating latest date for the single tile if no override
+                final_date = await self._get_latest_common_date([tile], tile_id_str)
+                logger.info(f"Calculated latest date: {final_date.isoformat()} for tile {tile_id_str}")
 
             # 2. Fetch Main Value
             value, quality_score, error = await self.get_aggregated_value(
@@ -1667,9 +1623,10 @@ class DashboardService:
                 refresh_cache=refresh_cache
             )
 
-            # 3. Calculate Reference Metrics (including predictions now)
+            # 3. Calculate ALL Reference Metrics (including predictions)
             reference_values = []
             for ref_metric in tile.reference_metrics:
+                # Call the metric calculation function which now handles predictions
                 ref_value = await self._calculate_single_reference_metric(
                     tile, ref_metric, tile.config, final_date, value
                 )
@@ -1683,10 +1640,10 @@ class DashboardService:
             populated_data = PopulatedTileData(
                 value=value,
                 quality_score=quality_score,
-                reference_values=reference_values,
+                reference_values=reference_values, # Now includes prediction value
                 error=error,
                 effective_date=final_date,
-                metadata={} # Add specific metadata if needed
+                metadata={} 
             )
 
             # 5. Construct PopulatedDashboardTile (Response)
@@ -1713,4 +1670,4 @@ class DashboardService:
                 tile_id=tile_id_str,
                 name=tile.name if tile else "Unknown Tile",
                 data=PopulatedTileData(error=error_msg)
-            )        
+            )
