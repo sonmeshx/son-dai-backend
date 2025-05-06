@@ -278,7 +278,7 @@ class DashboardService:
     async def pre_populate_dashboard(self, dashboard: Dashboard, tiles: List[Tile]) -> Dict[str, Any]:
         """
         Pre-populate cache for all tiles in a dashboard.
-        Uses the current date implicitly.
+        Uses the latest common date across all tiles.
         
         Args:
             dashboard: The dashboard to pre-populate
@@ -287,8 +287,8 @@ class DashboardService:
         Returns:
             Dictionary with statistics about the pre-population
         """
-        # Use current date/time
-        date = datetime.now(UTC)
+        # Get the latest common date instead of using current date
+        date = await self._get_latest_common_date(tiles, str(dashboard.id))
         logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id}) for date {date.isoformat()}")
         
         stats = {

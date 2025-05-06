@@ -67,7 +67,7 @@ async def refresh_dashboard_cache(dashboard_id: Optional[str] = None):
                         logger.error(f"Error finding tile {tile_id}: {e}")
                 
                 # Refresh dashboard
-                result = await dashboard_service.pre_populate_dashboard(dashboard, tiles, datetime.now())
+                result = await dashboard_service.pre_populate_dashboard(dashboard, tiles)
                 logger.info(f"Refreshed cache for dashboard {dashboard.name}: {result['populated_tiles']}/{result['total_tiles']} tiles populated")
             except Exception as e:
                 logger.error(f"Error processing dashboard {dashboard_id}: {e}")
