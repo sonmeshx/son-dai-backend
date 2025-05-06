@@ -307,8 +307,27 @@ async def populate_all_dashboards_cache(
 async def clear_all_cache():
     """Clear the entire cache for all dashboards"""
     from services.cache import metric_cache
+    
+    # Get a count of cache entries before clearing
+    dashboard_count = 0
+    metric_count = 0
+    
+    async with metric_cache._lock:
+        for key in list(metric_cache._cache.keys()):
+            if key.startswith("dashboard:"):
+                dashboard_count += 1
+            else:
+                metric_count += 1
+    
+    # Clear all caches
     await metric_cache.clear()
-    return {"message": "Cache cleared successfully"}
+    
+    logger.info(f"Cleared cache: {dashboard_count} dashboard caches and {metric_count} metric caches")
+    return {
+        "message": "Cache cleared successfully",
+        "dashboards_cleared": dashboard_count,
+        "metrics_cleared": metric_count
+    }
 
 @router.post("/dashboards/cache/clear-expired")
 async def clear_expired_cache():
@@ -316,6 +335,26 @@ async def clear_expired_cache():
     from services.cache import metric_cache
     removed = await metric_cache.clear_expired()
     return {"message": f"Cleared {removed} expired cache entries"}
+
+@router.post("/dashboards/{dashboard_id}/cache/clear")
+async def clear_dashboard_cache(dashboard_id: str):
+    """Clear cache for a specific dashboard only"""
+    from services.cache import metric_cache
+    
+    dashboard_cache_key = f"dashboard:{dashboard_id}"
+    
+    # Check if the dashboard cache exists
+    cache_exists = False
+    async with metric_cache._lock:
+        if dashboard_cache_key in metric_cache._cache:
+            del metric_cache._cache[dashboard_cache_key]
+            cache_exists = True
+    
+    logger.info(f"Cleared cache for dashboard {dashboard_id}")
+    return {
+        "message": f"Cache for dashboard {dashboard_id} cleared successfully",
+        "cache_found": cache_exists
+    }
 
 # Tile endpoints
 @router.post("/tiles", response_model=Tile)

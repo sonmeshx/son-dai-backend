@@ -954,7 +954,18 @@ class DashboardService:
     async def populate_dashboard(self, dashboard: Dashboard, use_cache: bool = True, refresh_cache: bool = False) -> PopulatedDashboard:
         """Populate dashboard with data for all tiles concurrently, using the latest common date determined by querying max dates."""
         dashboard_id_str = str(dashboard.id)
-        logger.info(f"Populating dashboard {dashboard_id_str}. Determining latest common date.")
+        logger.info(f"Populating dashboard {dashboard_id_str}. Use cache: {use_cache}, Refresh cache: {refresh_cache}")
+        
+        # First, check if we have a cached dashboard that can be returned
+        if use_cache and not refresh_cache:
+            dashboard_cache_key = f"dashboard:{dashboard_id_str}"
+            cached_dashboard = await metric_cache.get_raw(dashboard_cache_key)
+            if cached_dashboard:
+                logger.info(f"Cache hit for dashboard {dashboard_id_str}")
+                return cached_dashboard
+        
+        # Continue with the existing logic if no cache hit
+        logger.info(f"Cache miss or refresh requested for dashboard {dashboard_id_str}. Determining latest common date.")
 
         # 1. Fetch all Tile objects first
         tiles_map: Dict[str, Tile] = {}
@@ -1086,6 +1097,12 @@ class DashboardService:
              last_refresh=datetime.now(UTC), 
              error=" | ".join(errors) if errors else None # Combine errors
          )
+        
+        # Cache the entire populated dashboard
+        if use_cache:
+            dashboard_cache_key = f"dashboard:{dashboard_id_str}"
+            await metric_cache.set_raw(dashboard_cache_key, populated_dashboard)
+            logger.info(f"Cached dashboard {dashboard_id_str}")
         
         return populated_dashboard
 
