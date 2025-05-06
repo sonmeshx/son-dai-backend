@@ -27,6 +27,52 @@ The JWT token contains the following information:
 
 Some endpoints require specific scopes (permissions). For example, to create a new organization, you need the `admin` scope.
 
+## Auth0 Integration
+
+The application supports Auth0 as an identity provider, using the official Auth0 Python SDKs (`authlib` and `auth0-python`). To configure Auth0 integration:
+
+1. Create an Auth0 account at https://auth0.com/
+2. Set up a new application in the Auth0 dashboard
+3. Set up the following environment variables:
+
+```
+MX_AUTH0_ENABLED=true
+MX_AUTH0_DOMAIN=your-tenant.auth0.com
+MX_AUTH0_CLIENT_ID=your-client-id
+MX_AUTH0_CLIENT_SECRET=your-client-secret
+MX_AUTH0_AUDIENCE=your-api-audience
+MX_AUTH0_REDIRECT_URI=http://localhost:8000/auth/callback
+```
+
+### Requirements
+
+To use Auth0 integration, install the required Python packages:
+
+```bash
+pip install authlib auth0-python python-jose
+```
+
+### Multi-Organization Support
+
+Auth0 Organizations can be used to implement multi-tenant features:
+
+1. Set up Organizations in your Auth0 account
+2. Invite users to organizations
+3. Configure your Auth0 application to use organizations
+
+The application will automatically map Auth0 organizations to organizations in your database.
+
+### Auth0 Login Flow
+
+1. Redirect users to `/auth/login` to initiate the Auth0 login flow
+2. After authentication, Auth0 will redirect to `/auth/callback`
+3. Access tokens can be obtained from the callback response
+4. Use the access token in the Authorization header for API requests
+
+### Logout
+
+To log out a user, redirect them to `/auth/logout`. This will terminate their session and redirect to the Auth0 logout endpoint.
+
 ## Error Handling
 
 The API will return appropriate error responses when authentication fails:

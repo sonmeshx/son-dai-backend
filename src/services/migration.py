@@ -128,6 +128,41 @@ async def _migrate_tile_reference_metrics():
     
     logger.info("Finished Tile reference metrics migration.")
 
+# --- Auth0 User Migration Function ---
+async def _add_auth0_id_column():
+    """Add auth0_id column to the user table"""
+    logger.info("Starting Auth0 user ID column migration...")
+    
+    from services.postgres_service import postgres_service
+    
+    if postgres_service._pool is None:
+        await postgres_service.init_pool()
+        
+    try:
+        # Check if the column exists
+        query = """
+        SELECT column_name 
+        FROM information_schema.columns 
+        WHERE table_name = 'user' AND column_name = 'auth0_id'
+        """
+        
+        async with postgres_service._pool.acquire() as conn:
+            # Check if column exists
+            exists = await conn.fetchval(query)
+            
+            if not exists:
+                # Add the column
+                logger.info("Adding auth0_id column to user table")
+                add_column_query = """
+                ALTER TABLE public."user" ADD COLUMN IF NOT EXISTS auth0_id VARCHAR(255) UNIQUE;
+                """
+                await conn.execute(add_column_query)
+                logger.info("Successfully added auth0_id column to user table")
+            else:
+                logger.info("auth0_id column already exists in user table")
+    except Exception as e:
+        logger.error(f"Error adding auth0_id column: {e}")
+        raise
 
 class MigrationService:
     """Service for managing database migrations"""
@@ -139,17 +174,44 @@ class MigrationService:
                 "description": "Initial migration - cleanup",
                 "up": self._tile_cleanup,
                 "down": self._pass
+            },
+            {
+                "version": "20240801_000000",
+                "description": "Add Auth0 ID column to user table",
+                "up": _add_auth0_id_column,
+                "down": self._remove_auth0_id_column
             }
         ]
     
     async def _tile_cleanup(self):        
         await engine.client.get_database(engine.database.name).drop_collection("tile")
 
-    
     async def _pass(self):
         pass
-        
     
+    async def _remove_auth0_id_column(self):
+        """Remove auth0_id column from user table"""
+        logger.info("Removing auth0_id column from user table")
+        
+        from services.postgres_service import postgres_service
+        
+        if postgres_service._pool is None:
+            await postgres_service.init_pool()
+            
+        try:
+            # Drop the column
+            drop_column_query = """
+            ALTER TABLE public."user" DROP COLUMN IF EXISTS auth0_id;
+            """
+            
+            async with postgres_service._pool.acquire() as conn:
+                await conn.execute(drop_column_query)
+                
+            logger.info("Successfully removed auth0_id column from user table")
+        except Exception as e:
+            logger.error(f"Error removing auth0_id column: {e}")
+            raise
+        
     async def get_applied_migrations(self) -> List[str]:
         """Get list of already applied migrations"""
         migrations = await engine.find(MigrationRecord)
