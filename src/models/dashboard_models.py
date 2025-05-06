@@ -88,18 +88,18 @@ class TileConfig(BaseModel):
     value_column: str
     quality_table_suffix: str = "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
     aggregation: AggregationType
-    filters: Dict[str, Any] = Field(default_factory=dict)  # Additional filters for the query
+    filters: Dict[str, Any] = {}  # Additional filters for the query
     
     # Field for derived tiles functionality
     secondary_dimension: Optional[str] = None  # Secondary dimension to group by (for derived tiles)
-    derived_values: List[str] = Field(default_factory=list)  # Values of secondary dimension to create derived tiles for
+    derived_values: List[str] = []  # Values of secondary dimension to create derived tiles for
     
     # Metric configuration properties
     time_resolution: TimeResolution = TimeResolution.DAY
     format: str = "number"
     unit: str = ""
     change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
-    options: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    options: Optional[Dict[str, Any]] = {}
     
     model_config = {
         "populate_by_name": True,
@@ -138,7 +138,7 @@ class Dashboard(Model):
     """A dashboard containing multiple tiles in a linear layout"""
     name: str
     description: Optional[str] = None
-    tile_ids: List[str] = Field(default_factory=list)  # List of tile IDs in order
+    tile_ids: List[str] = []  # List of tile IDs in order
     is_public: bool = False  # Whether the dashboard is publicly visible
     imageUrl: Optional[str] = None  # URL to a background image for the dashboard
 
@@ -158,10 +158,10 @@ class PopulatedTileData(BaseModel):
     """Data populated for a tile when rendering"""
     value: Optional[float] = None
     quality_score: Optional[float] = None  # Quality score from validation table
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: Dict[str, Any] = {}
     error: Optional[str] = None  # Error message if the tile failed to load
     effective_date: Optional[datetime] = None # Date for which the value was fetched
-    reference_values: List[ReferenceValue] = Field(default_factory=list)  # Reference values and change percentages
+    reference_values: List[ReferenceValue] = []  # Reference values and change percentages
     
     model_config = {
         "populate_by_name": True,

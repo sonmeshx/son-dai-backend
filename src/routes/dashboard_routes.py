@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from models.dashboard_models import Dashboard, Tile, PopulatedDashboard, TimeResolution, TileConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod, ReferenceMetricType, ReferenceMetric, ReferenceValue, TileChartData
 from typing import List, Dict, Optional, Any
 from bson import ObjectId
@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 # Service dependencies
 _trino_runner: Optional[TrinoRunner] = None
 _dashboard_service: Optional[DashboardService] = None
+_llm_query_service = None
 
 def get_dashboard_service() -> DashboardService:
     """Get or create the dashboard service with shared Trino runner"""
@@ -29,6 +30,19 @@ def get_dashboard_service() -> DashboardService:
         _trino_runner = TrinoRunner(query_timeout=config.trino_query_timeout)
         _dashboard_service = DashboardService(_trino_runner)
     return _dashboard_service
+
+def get_llm_query_service():
+    """Get or create the LLM query service"""
+    global _llm_query_service, _dashboard_service
+    if _llm_query_service is None:
+        from services.data_product_service import DataProductService
+        from services.llm_query_service import LLMQueryService
+        
+        dashboard_service = get_dashboard_service()
+        data_product_service = DataProductService()
+        _llm_query_service = LLMQueryService(dashboard_service, data_product_service)
+        
+    return _llm_query_service
 
 async def get_trino_runner():
     """FastAPI dependency that provides access to the shared Trino runner"""
@@ -93,24 +107,17 @@ async def list_dashboards(organization_id: Optional[str] = None, user: dict = De
         # If specific organization_id is provided, check if user belongs to it
         if organization_id:
             if organization_id in user_org_ids:
-                # Find dashboards for this specific organization only
-                dashboards = await engine.find(Dashboard, Dashboard.organization_id == organization_id)
+                # Create a single-item list for specific organization filter
+                org_filter = [organization_id]
+                dashboards = await get_dashboard_service().get_all_dashboards(organization_ids=org_filter)
                 logger.info(f"Found {len(dashboards)} dashboards for specified organization {organization_id}")
             else:
                 # User does not belong to this organization, return empty list
                 logger.warning(f"User {user.get('sub')} attempted to access organization {organization_id} but does not belong to it")
                 return []
         else:
-            # Create query for all user's organizations
-            query = None
-            for org_id in user_org_ids:
-                if query is None:
-                    query = (Dashboard.organization_id == org_id)
-                else:
-                    query = query | (Dashboard.organization_id == org_id)
-                
-            # Find dashboards for all of the user's organizations
-            dashboards = await engine.find(Dashboard, query)
+            # Use all user's organizations for filtering at the database level
+            dashboards = await get_dashboard_service().get_all_dashboards(organization_ids=user_org_ids)
             logger.info(f"Found {len(dashboards)} dashboards for user's organizations {user_org_ids}")
         
         return dashboards
@@ -1151,3 +1158,66 @@ async def get_tile_chart_data_endpoint(
     except Exception as e:
         logger.error(f"Error getting chart data for tile {tile_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error fetching chart data")
+
+@router.get("/search/dashboards")
+async def search_dashboards(
+    query: str = Query(..., description="Natural language search query"),
+    user: dict = Depends(get_current_user)
+):
+    """
+    Search dashboards using natural language query
+    """
+    try:
+        # Get user's organization IDs
+        user_org_ids = await user_service.get_user_organization_ids(user)
+        
+        # Filter at the database level with organization IDs
+        llm_service = get_llm_query_service()
+        results = await llm_service.search_dashboards(query, organization_ids=user_org_ids)
+        
+        return results
+    except Exception as e:
+        logger.error(f"Error searching dashboards: {e}")
+        raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
+
+@router.get("/search/tiles")
+async def search_tiles(
+    query: str = Query(..., description="Natural language search query"),
+    user: dict = Depends(get_current_user)
+):
+    """
+    Search tiles using natural language query
+    """
+    try:
+        # Get user's organization IDs
+        user_org_ids = await user_service.get_user_organization_ids(user)
+        
+        # Filter at the database level with organization IDs
+        llm_service = get_llm_query_service()
+        results = await llm_service.search_tiles(query, organization_ids=user_org_ids)
+        
+        return results
+    except Exception as e:
+        logger.error(f"Error searching tiles: {e}")
+        raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
+
+@router.get("/search/products")
+async def search_data_products(
+    query: str = Query(..., description="Natural language search query"),
+    user: dict = Depends(get_current_user)
+):
+    """
+    Search data products using natural language query
+    """
+    try:
+        # Get user's organization IDs
+        user_org_ids = await user_service.get_user_organization_ids(user)
+        
+        # Filter at the database level with organization IDs
+        llm_service = get_llm_query_service()
+        results = await llm_service.search_data_products(query, organization_ids=user_org_ids)
+        
+        return results
+    except Exception as e:
+        logger.error(f"Error searching data products: {e}")
+        raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")

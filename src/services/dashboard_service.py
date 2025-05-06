@@ -1,9 +1,9 @@
-from datetime import datetime, timedelta, UTC, date
+from datetime import datetime, timedelta, UTC, date, timezone
 from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, TileChartDataPoint, TileChartData,
     PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, 
-    ReferenceMetricType, ChangeDirection, ReferenceValue
+    ReferenceMetricType, ChangeDirection, ReferenceValue, TimePeriod
 )
 from services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
@@ -13,11 +13,16 @@ from bson import ObjectId
 import logging
 import statistics
 import asyncio
+import json
+from uuid import UUID
+from config import config
+import re
+from itertools import cycle
 
 logger = logging.getLogger(__name__)
 
 class DashboardService:
-    def __init__(self, trino_runner: TrinoRunner):
+    def __init__(self, trino_runner: Optional[TrinoRunner] = None):
         self.trino_runner = trino_runner
 
     async def get_aggregated_value(
@@ -1671,3 +1676,174 @@ class DashboardService:
                 name=tile.name if tile else "Unknown Tile",
                 data=PopulatedTileData(error=error_msg)
             )
+
+    async def get_all_dashboards(self, organization_ids: Optional[List[str]] = None):
+        """
+        Get all dashboards from the database, with optional organization filtering
+        
+        Args:
+            organization_ids: Optional list of organization IDs to filter by
+            
+        Returns:
+            List of Dashboard objects that match the organization filter
+        """
+        try:
+            if not organization_ids:
+                # If no organization filter is provided, return all dashboards
+                return await engine.find(Dashboard)
+            
+            # If organization_ids is provided, create a query to filter by those organizations
+            # This is more efficient than fetching all and filtering afterward
+            query = None
+            for org_id in organization_ids:
+                if query is None:
+                    query = (Dashboard.organization_id == org_id)
+                else:
+                    query = query | (Dashboard.organization_id == org_id)
+            
+            # Also include dashboards with no organization (public dashboards) if appropriate
+            # Uncomment the following line if you want to include dashboards with no organization
+            # query = query | (Dashboard.organization_id == None)
+            
+            # Execute the query
+            return await engine.find(Dashboard, query)
+            
+        except Exception as e:
+            logger.error(f"Error retrieving dashboards with organization filter: {e}")
+            # Return empty list on error to avoid breaking callers
+            return []
+        
+    async def get_tile(self, tile_id):
+        """
+        Get a tile by ID
+        
+        Args:
+            tile_id: The ID of the tile to retrieve
+            
+        Returns:
+            Tile object or None if not found
+        """
+        try:
+            return await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+        except Exception as e:
+            logging.error(f"Error retrieving tile {tile_id}: {e}")
+            return None
+            
+    async def get_all_tiles(self, organization_ids: Optional[List[str]] = None):
+        """
+        Get all tiles from the database, with optional organization filtering
+        
+        Args:
+            organization_ids: Optional list of organization IDs to filter by
+            
+        Returns:
+            List of Tile objects that match the organization filter
+        """
+        try:
+            if not organization_ids:
+                # If no organization filter is provided, return all tiles
+                return await engine.find(Tile)
+            
+            # If organization_ids is provided, create a query to filter by those organizations
+            query = None
+            for org_id in organization_ids:
+                if query is None:
+                    query = (Tile.organization_id == org_id)
+                else:
+                    query = query | (Tile.organization_id == org_id)
+            
+            # Execute the query
+            return await engine.find(Tile, query)
+        
+        except Exception as e:
+            logger.error(f"Error retrieving tiles with organization filter: {e}")
+            # Return empty list on error to avoid breaking callers
+            return []
+        
+    async def get_dashboards_for_tile(self, tile_id):
+        """
+        Get dashboards that contain a specific tile
+        
+        Args:
+            tile_id: The ID of the tile to find dashboards for
+            
+        Returns:
+            List of Dashboard objects
+        """
+        try:
+            # Convert string ID to ObjectId if needed
+            tile_obj_id = ObjectId(tile_id) if isinstance(tile_id, str) else tile_id
+            
+            # Use MongoDB query operator $in for array membership
+            return await engine.find(Dashboard, {"tile_ids": {"$in": [tile_obj_id]}})
+        except Exception as e:
+            logger.error(f"Error finding dashboards for tile {tile_id}: {e}")
+            return []
+
+    async def text_search_dashboards(self, query: str, organization_ids: Optional[List[str]] = None) -> List[Dashboard]:
+        """
+        Search for dashboards using MongoDB text search
+        
+        Args:
+            query: The search query
+            organization_ids: Optional list of organization IDs to filter by
+            
+        Returns:
+            List of matching Dashboard objects
+        """
+        try:
+            # Create a MongoDB text search query
+            text_query = {"$text": {"$search": query}}
+            
+            # Add organization filter if provided
+            if organization_ids:
+                org_query = {"organization_id": {"$in": organization_ids}}
+                # Combine queries
+                final_query = {"$and": [text_query, org_query]}
+            else:
+                final_query = text_query
+            
+            # Execute query with text search
+            results = await engine.get_collection(Dashboard).find(final_query).sort([("score", {"$meta": "textScore"})]).to_list(length=None)
+            
+            # Convert results back to Dashboard objects
+            dashboards = [Dashboard.model_validate(doc) for doc in results]
+            
+            return dashboards
+        except Exception as e:
+            logger.error(f"Error performing text search on dashboards: {e}")
+            return []
+    
+    async def text_search_tiles(self, query: str, organization_ids: Optional[List[str]] = None) -> List[Tile]:
+        """
+        Search for tiles using MongoDB text search
+        
+        Args:
+            query: The search query
+            organization_ids: Optional list of organization IDs to filter by
+            
+        Returns:
+            List of matching Tile objects
+        """
+        try:
+            # Create a MongoDB text search query
+            text_query = {"$text": {"$search": query}}
+            
+            # Add organization filter if provided
+            if organization_ids:
+                org_query = {"organization_id": {"$in": organization_ids}}
+                # Combine queries
+                final_query = {"$and": [text_query, org_query]}
+            else:
+                final_query = text_query
+            
+            # Execute query with text search
+            results = await engine.get_collection(Tile).find(final_query).sort([("score", {"$meta": "textScore"})]).to_list(length=None)
+            
+            # Convert results back to Tile objects
+            tiles = [Tile.model_validate(doc) for doc in results]
+            
+            return tiles
+        except Exception as e:
+            logger.error(f"Error performing text search on tiles: {e}")
+            return []
