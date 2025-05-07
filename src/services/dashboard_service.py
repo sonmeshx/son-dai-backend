@@ -1653,7 +1653,7 @@ class DashboardService:
         if prediction_config:
             pred_start_date = hist_end_date.date() + timedelta(days=1)
             pred_end_date = pred_start_date + timedelta(days=days_prediction - 1)
-            logger.info(f"Fetching {days_prediction} days prediction data for tile {tile.id} from {pred_start_date} to {pred_end_date}")
+            logger.info(f"Fetching prediction data for tile {tile.id} from {pred_start_date} to {pred_end_date}")
             
             # --- ADD TRACING LOGS --- 
             logger.info(f"TRACE: get_tile_chart_data attempting range query for predictions: {pred_start_date} to {pred_end_date}")
