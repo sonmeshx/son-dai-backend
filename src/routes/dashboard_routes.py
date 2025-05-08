@@ -1150,7 +1150,7 @@ async def get_single_tile_populated_data(
 async def get_tile_chart_data_endpoint(
     tile_id: str,
     days_historical: Optional[int] = 30, # Optional query params for flexibility
-    days_prediction: Optional[int] = 30,
+    days_prediction: Optional[int] = 15,
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
     user: dict = Depends(get_current_user),
 ):
