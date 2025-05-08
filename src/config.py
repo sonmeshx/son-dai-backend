@@ -115,11 +115,6 @@ class Config(pydantic_settings.BaseSettings):
     aws_access_key_id: str | None = pydantic.Field(default=None)
     aws_secret_access_key: str | None = pydantic.Field(default=None)
 
-    # Zendesk settings
-    ZENDESK_BASE_URL: str = ""
-    ZENDESK_API_TOKEN: str = ""
-    ZENDESK_EMAIL: str = ""
-
     @classmethod
     def load(cls: "type[Config]") -> "Config":
         return cls()

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Depends, HTTPException, status, Request, Background
 from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service
 from routes.text2sql import router as text2sql_router
 from routes.user_routes import router as user_router
-from src.routes.feedback_routes import router as feedback_router
+from routes.feedback import router as feedback_router
 from contextlib import asynccontextmanager  
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from jose import JWTError, jwt

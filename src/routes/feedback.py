@@ -3,7 +3,7 @@ sys.dont_write_bytecode = True
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query
 from pydantic import HttpUrl
-from typing import Optional, List, Dict, Any
+from typing import Optional, List
 import logging
 import os
 import uuid # For generating screenshot filenames
@@ -14,7 +14,6 @@ from auth import get_current_user
 import boto3 # Import boto3
 from botocore.exceptions import ClientError # Import ClientError for handling S3 errors
 from config import config # Import config
-from services.zendesk_service import zendesk_service
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -53,64 +52,82 @@ router = APIRouter(
     responses={404: {"description": "Not found"}},
 )
 
-@router.post("/")
+@router.post("/", status_code=201, response_model=Feedback)
 async def submit_feedback(
     page_url: HttpUrl = Form(...),
     rating: bool = Form(...), # True for thumbs up, False for thumbs down
-    comments: str = Form(...),
+    comments: Optional[str] = Form(None),
     screenshot: Optional[UploadFile] = File(None),
-    current_user: Optional[Dict[str, Any]] = Depends(get_current_user)
+    # user: dict = Depends(get_current_user) # Uncomment to get user info if auth is added
 ):
     """
-    Submit feedback directly to Zendesk without local storage.
+    Receives user feedback, stores metadata in DB, and uploads screenshot to S3.
     """
-    try:
-        # Prepare ticket data
-        subject = f"Feedback: {'👍' if rating else '👎'}"
+    screenshot_filename = None
+    s3_upload_successful = False
+
+    if screenshot:
+        if not s3_client:
+            raise HTTPException(status_code=501, detail="S3 storage is not configured or available.")
+        if not config.s3_bucket_name:
+             raise HTTPException(status_code=501, detail="S3 bucket name not configured.")
+
+        # Generate a unique filename (use as S3 object key)
+        _, ext = os.path.splitext(screenshot.filename)
+        allowed_extensions = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+        if ext.lower() not in allowed_extensions:
+            raise HTTPException(status_code=400, detail=f"Invalid file type. Allowed types: {', '.join(allowed_extensions)}")
+            
+        screenshot_filename = f"{uuid.uuid4()}{ext}" # This is the S3 object key
         
-        # Build description with all available information
-        description = f"""
-Feedback: {comments}
-Page URL: {page_url}
-Rating: {'👍' if rating else '👎'}
-"""
-        if current_user:
-            description += f"\nUser Information:"
-            description += f"\n- User ID: {current_user.get('id')}"
-            if current_user.get('email'):
-                description += f"\n- Email: {current_user.get('email')}"
-            if current_user.get('name'):
-                description += f"\n- Name: {current_user.get('name')}"
-            if current_user.get('organization_id'):
-                description += f"\n- Organization ID: {current_user.get('organization_id')}"
+        try:
+            contents = await screenshot.read()
+            # Consider adding file size limit check here before reading
+            
+            s3_client.put_object(
+                Bucket=config.s3_bucket_name,
+                Key=screenshot_filename, 
+                Body=contents,
+                ContentType=screenshot.content_type # Use content type from upload
+            )
+            s3_upload_successful = True
+            logger.info(f"Successfully uploaded screenshot to S3: {config.s3_bucket_name}/{screenshot_filename}")
+        except ClientError as e:
+            logger.error(f"Failed to upload screenshot {screenshot_filename} to S3: {e}")
+            screenshot_filename = None # Ensure filename is None if upload fails
+            raise HTTPException(status_code=500, detail="Failed to upload screenshot file to S3.")
+        except Exception as e:
+            logger.error(f"An unexpected error occurred during S3 upload: {e}")
+            screenshot_filename = None
+            raise HTTPException(status_code=500, detail="An unexpected error occurred during file upload.")
+        finally:
+             if screenshot: # Ensure screenshot object exists before closing
+                 await screenshot.close()
 
-        # Create Zendesk ticket with screenshot if provided
-        attachments = [screenshot] if screenshot else None
-        ticket = await zendesk_service.create_ticket(
-            subject=subject,
-            description=description,
-            requester_email=current_user.get('email') if current_user else None,
-            requester_name=current_user.get('name') if current_user else None,
-            priority="normal",
-            tags=["feedback", "thumbs_up" if rating else "thumbs_down"],
-            custom_fields={
-                "page_url": str(page_url),
-                "rating": "positive" if rating else "negative",
-                "user_id": str(current_user.get('id')) if current_user else None,
-                "organization_id": str(current_user.get('organization_id')) if current_user and current_user.get('organization_id') else None
-            },
-            attachments=attachments
-        )
+    # Create DB entry (even if no screenshot)
+    feedback_entry = Feedback(
+        page_url=page_url,
+        rating=rating,
+        comments=comments,
+        screenshot_filename=screenshot_filename, # Store S3 object key
+        # user_identifier=user.get("sub") # Get user identifier if auth is enabled
+    )
 
-        if not ticket:
-            logger.error("Failed to create Zendesk ticket")
-            raise HTTPException(status_code=500, detail="Failed to create support ticket")
-
-        return {"message": "Feedback submitted successfully", "ticket_id": ticket["id"]}
-
+    try:
+        await engine.save(feedback_entry)
+        logger.info(f"Saved feedback: {feedback_entry.id}")
     except Exception as e:
-        logger.error(f"Error submitting feedback: {str(e)}")
-        raise HTTPException(status_code=500, detail="Failed to submit feedback")
+        logger.error(f"Failed to save feedback to database: {e}")
+        # If DB save fails *after* successful S3 upload, attempt to delete the orphaned S3 object
+        if s3_upload_successful and screenshot_filename and s3_client:
+             try:
+                 s3_client.delete_object(Bucket=config.s3_bucket_name, Key=screenshot_filename)
+                 logger.info(f"Removed orphaned S3 object due to DB error: {screenshot_filename}")
+             except ClientError as s3_err:
+                 logger.error(f"Error removing orphaned S3 object {screenshot_filename}: {s3_err}")
+        raise HTTPException(status_code=500, detail="Failed to store feedback metadata.")
+
+    return feedback_entry
 
 
 @router.get("/", response_model=List[Feedback])
