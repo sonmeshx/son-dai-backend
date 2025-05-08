@@ -158,10 +158,10 @@ class PopulatedTileData(BaseModel):
     """Data populated for a tile when rendering"""
     value: Optional[float] = None
     quality_score: Optional[float] = None  # Quality score from validation table
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: Dict[str, Any] = {}
     error: Optional[str] = None  # Error message if the tile failed to load
     effective_date: Optional[datetime] = None # Date for which the value was fetched
-    reference_values: List[ReferenceValue] = Field(default_factory=list)  # Reference values and change percentages
+    reference_values: List[ReferenceValue] = []  # Reference values and change percentages
     
     model_config = {
         "populate_by_name": True,

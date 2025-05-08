@@ -278,7 +278,7 @@ class DashboardService:
     async def pre_populate_dashboard(self, dashboard: Dashboard, tiles: List[Tile]) -> Dict[str, Any]:
         """
         Pre-populate cache for all tiles in a dashboard.
-        Uses the current date implicitly.
+        Uses the latest common date across all tiles.
         
         Args:
             dashboard: The dashboard to pre-populate
@@ -287,8 +287,8 @@ class DashboardService:
         Returns:
             Dictionary with statistics about the pre-population
         """
-        # Use current date/time
-        date = datetime.now(UTC)
+        # Get the latest common date instead of using current date
+        date = await self._get_latest_common_date(tiles, str(dashboard.id))
         logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id}) for date {date.isoformat()}")
         
         stats = {
@@ -300,6 +300,9 @@ class DashboardService:
             "dashboard_name": dashboard.name,
             "date": date.isoformat()
         }
+
+        # Store populated tiles for dashboard caching
+        populated_tiles = []
         
         for tile in tiles:
             try:
@@ -316,13 +319,42 @@ class DashboardService:
                     # Count as an error
                     stats["errors"] += 1
                     logger.error(f"Error in tile {tile.name} ({tile.id}): {error}")
+                    # Add error tile to populated tiles
+                    populated_tiles.append(PopulatedDashboardTile(
+                        tile_id=str(tile.id),
+                        name=tile.name,
+                        data=PopulatedTileData(error=error)
+                    ))
                 # Count as populated if we got a value without error
                 elif value is not None:
                     stats["populated_tiles"] += 1
+                    # Add populated tile to list
+                    populated_tiles.append(PopulatedDashboardTile(
+                        tile_id=str(tile.id),
+                        name=tile.name,
+                        product_name=tile.product_name or tile.config.get("product_name"),
+                        unit=tile.config.get("unit", ""),
+                        data=PopulatedTileData(
+                            value=value,
+                            quality_score=quality_score,
+                            effective_date=date
+                        ),
+                        change_direction=tile.change_direction,
+                        metadata=tile.metadata.copy() if tile.metadata else {}
+                    ))
                 else:
                     # This is not an error, just missing data
                     stats["missing_data"] += 1
                     logger.info(f"No data available for tile {tile.name} ({tile.id}) on {date}")
+                    # Add tile with missing data
+                    populated_tiles.append(PopulatedDashboardTile(
+                        tile_id=str(tile.id),
+                        name=tile.name,
+                        data=PopulatedTileData(
+                            error="No data available",
+                            effective_date=date
+                        )
+                    ))
                 
                 # Also pre-compute historical value if date allows
                 if date.day > 1:
@@ -356,6 +388,35 @@ class DashboardService:
             except Exception as e:
                 logger.error(f"Error pre-populating tile {tile.name} ({tile.id}): {e}")
                 stats["errors"] += 1
+                # Add error tile to populated tiles
+                populated_tiles.append(PopulatedDashboardTile(
+                    tile_id=str(tile.id),
+                    name=tile.name,
+                    data=PopulatedTileData(error=str(e))
+                ))
+
+        # Cache the complete populated dashboard
+        populated_dashboard = PopulatedDashboard(
+            id=str(dashboard.id),
+            name=dashboard.name,
+            description=dashboard.description,
+            imageUrl=dashboard.imageUrl,
+            tiles=populated_tiles,
+            tile_ids=[str(tid) for tid in dashboard.tile_ids],
+            is_public=dashboard.is_public,
+            created_by=dashboard.created_by,
+            metadata=dashboard.metadata.copy() if dashboard.metadata else {},
+            created_at=dashboard.created_at,
+            updated_at=dashboard.updated_at,
+            organization_id=dashboard.organization_id,
+            tags=dashboard.tags.copy() if dashboard.tags else [],
+            last_refresh=datetime.now(UTC)
+        )
+        
+        # Cache the complete dashboard
+        dashboard_cache_key = f"dashboard:{dashboard.id}"
+        await metric_cache.set_raw(dashboard_cache_key, populated_dashboard)
+        logger.info(f"Cached complete dashboard {dashboard.id}")
         
         logger.info(f"Pre-population complete: {stats['populated_tiles']}/{stats['total_tiles']} tiles populated, {stats['missing_data']} missing data, {stats['errors']} errors")
         return stats
@@ -863,6 +924,7 @@ class DashboardService:
         Ignores prediction tables.
         Returns the minimum of those maximum dates.
         Falls back to yesterday if no common date can be determined.
+        Ensures the returned date is not greater than today.
         """
         unique_tables: Set[Tuple[str, str, str, str]] = set()
         cfg = None
@@ -889,6 +951,8 @@ class DashboardService:
 
         # 2. Build UNION ALL Query parts
         union_parts = []
+        today_str = datetime.now(UTC).strftime('%Y-%m-%d')
+        
         for catalog, schema, table, date_col in unique_tables:
              # ... (Safety check) ...
              if not all(c.isalnum() or c in ('_', '-') for c in table) or \
@@ -896,7 +960,12 @@ class DashboardService:
                   logger.warning(f"Skipping potentially unsafe table/column for date query: {catalog}.{schema}.{table}.{date_col}")
                   continue
              # Cast to DATE for consistent comparison, handle potential timestamp columns
-             union_parts.append(f"SELECT MAX(CAST(\"{date_col}\" AS DATE)) as max_date FROM \"{catalog}\".\"{schema}\".\"{table}\"")
+             # Add condition to ensure date is not greater than today
+             union_parts.append(f"""
+                SELECT MAX(CAST(\"{date_col}\" AS DATE)) as max_date 
+                FROM \"{catalog}\".\"{schema}\".\"{table}\"
+                WHERE CAST(\"{date_col}\" AS DATE) <= DATE '{today_str}'
+             """)
 
         if not union_parts:
              # ... (Fallback logic) ...
@@ -1461,7 +1530,7 @@ class DashboardService:
                     # Note the quality score error, but keep the values
                     for key, (value, _, error) in results.items():
                         if value is not None and not error:
-                            results[key] = (value, None, "Invalid quality score format")
+                            results[key] = (value, quality_score, error)
             
             return results
             
@@ -1584,7 +1653,7 @@ class DashboardService:
         if prediction_config:
             pred_start_date = hist_end_date.date() + timedelta(days=1)
             pred_end_date = pred_start_date + timedelta(days=days_prediction - 1)
-            logger.info(f"Fetching {days_prediction} days prediction data for tile {tile.id} from {pred_start_date} to {pred_end_date}")
+            logger.info(f"Fetching prediction data for tile {tile.id} from {pred_start_date} to {pred_end_date}")
             
             # --- ADD TRACING LOGS --- 
             logger.info(f"TRACE: get_tile_chart_data attempting range query for predictions: {pred_start_date} to {pred_end_date}")
