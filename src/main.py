@@ -1,15 +1,15 @@
 import sys 
 sys.dont_write_bytecode = True
 
-from fastapi import FastAPI, Depends, HTTPException, status, Request, BackgroundTasks
+from fastapi import FastAPI, Depends, status, Request
 from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service
 from routes.text2sql import router as text2sql_router
 from routes.user_routes import router as user_router
 from src.routes.feedback_routes import router as feedback_router
+from routes.feedback_routes import router as feedback_router
+from routes.auth import router as auth_router
 from contextlib import asynccontextmanager  
-from fastapi.security import OAuth2AuthorizationCodeBearer
-from jose import JWTError, jwt
-from fastapi.responses import RedirectResponse, JSONResponse
+from fastapi.responses import JSONResponse
 import logging
 from tasks.dashboard_cache import start_cache_tasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +19,8 @@ from auth import get_current_user
 from tokens import AuthorizationRequiredError, InvalidAuthorizationError, ExpiredAuthorizationError, InsufficientPermissionsError
 from services.postgres_service import postgres_service
 from text2sql.text2sql import cleanup_global_converter
+from starlette.middleware.sessions import SessionMiddleware
+from config import config
 
 # Configure logging
 logging.basicConfig(
@@ -75,6 +77,14 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+# Add session middleware for Auth0 authentication
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=config.secret_key,
+    session_cookie="meshx_session",
+    max_age=3600  # 1 hour
 )
 
 # # Keycloak configuration
@@ -151,6 +161,9 @@ app.include_router(text2sql_router, tags=["text2sql"], dependencies=[Depends(get
 
 # Include feedback router
 app.include_router(feedback_router, tags=["feedback"], dependencies=[Depends(get_current_user)])
+
+# Include Auth0 router - no authentication required for these endpoints
+app.include_router(auth_router)
 
 @app.get("/")
 async def read_root(user: dict = Depends(get_current_user)):

@@ -8,6 +8,8 @@ from fastapi_problem.error import (
     UnauthorisedProblem,
     UnprocessableProblem,
 )
+from config import config
+from services.auth0_service import auth0_service
 
 class InvalidResourceFormatError(BadRequestProblem):
     title = "Resource has invalid format."
@@ -81,7 +83,31 @@ class TokenIntrospector:
         """Convert authorization token to introspected token.
 
         Useful to validate that a user token is still active.
+        If Auth0 is enabled, it will validate using Auth0 SDK.
+        Otherwise, it will validate using the local secret key.
         """
+        # Try Auth0 token validation if enabled
+        if config.auth0_enabled:
+            auth0_payload = await auth0_service.validate_token(token)
+            if auth0_payload:
+                # Map Auth0 claims to our standard format
+                # Extract permissions/scopes from Auth0 token
+                scopes = auth0_payload.get("permissions", [])
+                
+                # Create standardized token payload
+                return {
+                    "sub": auth0_payload.get("sub"),
+                    "scopes": scopes,
+                    "exp": auth0_payload.get("exp"),
+                    "iat": auth0_payload.get("iat"),
+                    # Add any other custom fields needed
+                    "auth0": True,  # Flag to indicate this is an Auth0 token
+                    "email": auth0_payload.get("email"),
+                    "name": auth0_payload.get("name")
+                }
+            # If Auth0 validation fails, continue with local validation
+            
+        # Local JWT validation as fallback
         try:
             data = jwt.decode(token, self.secret_key, algorithms=algorithms or ["HS256"], issuer="fndtn")
         except jwt.ExpiredSignatureError:

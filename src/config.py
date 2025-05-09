@@ -14,12 +14,16 @@ class Config(pydantic_settings.BaseSettings):
         extra="ignore",
     )
 
-    name: str = "common"
-    admin_password: str = pydantic.Field(default="admin")
-
     # -- auth
 
     auth_service_url: str = pydantic.Field(default="https://api.meshx.dev/api/iam/login")
+
+    # -- Auth0 Configuration
+    auth0_enabled: bool = pydantic.Field(default=False)
+    auth0_domain: str | None = pydantic.Field(default=None)
+    auth0_client_id: str | None = pydantic.Field(default=None)
+    auth0_client_secret: str | None = pydantic.Field(default=None)
+    auth0_audience: str | None = pydantic.Field(default=None)
 
     # -- OLLAMA
 
