@@ -12,6 +12,7 @@ from config import config as app_config
 from uuid import UUID
 import jwt
 from jwt.jwks_client import PyJWKClient
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -25,10 +26,6 @@ class Auth0Service:
         self.audience = app_config.auth0_audience
         
         if app_config.auth0_enabled and self.domain:
-            # Initialize JWT validation
-            self.jwks_url = f"https://{self.domain}/.well-known/jwks.json"
-            self.jwks_client = PyJWKClient(self.jwks_url)
-            
             # Initialize Auth0 API clients
             self.auth_client = GetToken(self.domain, self.client_id)
             self.mgmt_api = None  # Lazily initialized when needed
@@ -77,31 +74,50 @@ class Auth0Service:
     
     async def validate_token(self, token: str) -> Optional[Dict[str, Any]]:
         """
-        Validate an Auth0 JWT token using JWKS
+        Validate an Auth0 token using the introspection endpoint
         
         Args:
-            token: The JWT token to validate
+            token: The access token to validate
             
         Returns:
-            The decoded token payload if valid, None otherwise
+            The token payload if valid, None otherwise
         """
         if not app_config.auth0_enabled:
             return None
             
         try:
-            # Get the signing key from JWKS
-            signing_key = self.jwks_client.get_signing_key_from_jwt(token)
-            
-            # Decode and validate the token
-            payload = jwt.decode(
-                token,
-                signing_key.key,
-                algorithms=["RS256"],
-                audience=self.audience,
-                issuer=f"https://{self.domain}/"
-            )
-            
-            return payload
+            # Use Auth0's introspection endpoint
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    f"https://{self.domain}/oauth/introspect",
+                    data={
+                        "token": token,
+                        "client_id": self.client_id,
+                        "client_secret": self.client_secret
+                    }
+                )
+                
+                if response.status_code != 200:
+                    logger.error(f"Token introspection failed: {response.text}")
+                    return None
+                    
+                data = response.json()
+                
+                # Check if token is active
+                if not data.get("active", False):
+                    logger.warning("Token is not active")
+                    return None
+                
+                # Return the token data
+                return {
+                    "sub": data.get("sub"),
+                    "scope": data.get("scope", "").split(),
+                    "exp": data.get("exp"),
+                    "iat": data.get("iat"),
+                    "aud": data.get("aud"),
+                    "iss": data.get("iss")
+                }
+                
         except Exception as e:
             logger.error(f"Token validation error: {e}")
             return None
