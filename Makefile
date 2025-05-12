@@ -28,20 +28,20 @@ test:
 
 
 development:
- cat ./flux/infrastructure/dev/dai-${APP}.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
- git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
- sed -i "s/${VERSION}/${NEWVERSION}/g" flux/infrastructure/dev/dai-${APP}.yaml
- sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
+	cat ./flux/infrastructure/dev/dai-${APP}.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+ 	git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
+ 	sed -i "s/${VERSION}/${NEWVERSION}/g" flux/infrastructure/dev/dai-${APP}.yaml
+ 	sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
 
 staging:
- cat ./flux/infrastructure/staging/dai-${APP}.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
- git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
- sed -i "s/${VERSION}/${NEWVERSION}/g" flux/infrastructure/staging/dai-${APP}.yaml
- sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
+ 	cat ./flux/infrastructure/staging/dai-${APP}.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+ 	git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
+ 	sed -i "s/${VERSION}/${NEWVERSION}/g" flux/infrastructure/staging/dai-${APP}.yaml
+ 	sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
 
 demo:
- cat ./flux/clusters/foundation-demo/dai/backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
- git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
- sed -i "s/${VERSION}/${NEWVERSION}/g" flux/clusters/foundation-demo/demo/${APP}.yaml
- sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
+ 	cat ./flux/clusters/foundation-demo/dai/backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+ 	git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
+ 	sed -i "s/${VERSION}/${NEWVERSION}/g" flux/clusters/foundation-demo/demo/${APP}.yaml
+ 	sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
 
