@@ -253,7 +253,7 @@ steps:
   commands:
     - cat ./flux/infrastructure/dev/dai-backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
     - git fetch --prune --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
-    - make demo
+    - make development
 
 - name: push commit flux
   image: meshxdev/drone-git-push
