@@ -167,5 +167,5 @@ app.include_router(auth_router)
 
 @app.get("/")
 async def read_root(user: dict = Depends(get_current_user)):
-    return {"message": f"Hello, {user['sub']}"}
+    return {"message": f"Hello, {user['sub']}, we're at version 2025-05-12"}
 
