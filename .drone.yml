@@ -1,4 +1,3 @@
-
 kind: pipeline
 name: test
 
@@ -14,9 +13,9 @@ services:
   image: postgres:15-alpine
   pull: if-not-exists
   environment:
-    POSTGRES_USER: fndtn_test
-    POSTGRES_PASSWORD: fndtn_test
-    POSTGRES_DB: unit_playground
+    POSTGRES_USER: dai_test
+    POSTGRES_PASSWORD: dai_test
+    POSTGRES_DB: unit_backend
 
 - name: kafka
   pull: if-not-exists
@@ -62,55 +61,6 @@ steps:
 - name: netrc
   image: plugins/ecr
   commands:
-    - cat /root/.netrc > /drone/src/.netrc
-
-- name: slim
-  depends_on:
-    - netrc
-  image: meshxlab/slim
-  privileged: true
-  environment:
-    AWS_ACCESS_KEY_ID:
-      from_secret: ECR_USER
-    AWS_SECRET_ACCESS_KEY:
-      from_secret: ECR_TOKEN
-  settings:
-    registry: 676206939231.dkr.ecr.me-central-1.amazonaws.com
-    region: me-central-1
-    repo: dai/backend.latest
-    tags:
-      - latest
-    secret: id=netrc,src=/drone/src/.netrc
-    access_key:
-      from_secret: ECR_USER
-    secret_key:
-      from_secret: ECR_TOKEN
-  commands:
-    - /usr/local/bin/dockerd-entrypoint.sh /bin/drone-ecr
-    - aws ecr get-login-password --region me-central-1 | docker login --username AWS --password-stdin 676206939231.dkr.ecr.me-central-1.amazonaws.com
-    - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest"
-    - slim build --http-probe=false --include-bin="/bin/ls" --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/app/migrations" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest:slim" "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest"
-    - docker push "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend.latest:slim"
-
-
-trigger:
-  event:
-    exclude:
-    - tag
-    - promote
-    - pull_request
-
----
-kind: pipeline
-name: build release tag
-depends_on:
-  - test
-
-
-steps:
-- name: netrc
-  image: plugins/ecr
-  commands:
     - cat /root/.netrc > .netrc
 
 - name: push
@@ -127,7 +77,7 @@ steps:
     region: me-central-1
     repo: dai/backend
     tags:
-      - ${DRONE_TAG}
+      - ${DRONE_COMMIT_SHA:0:8}
     dockerfile: Dockerfile
     access_key:
       from_secret: ECR_USER
@@ -136,8 +86,8 @@ steps:
   commands:
     - /usr/local/bin/dockerd-entrypoint.sh /bin/drone-ecr
     - aws ecr get-login-password --region me-central-1 | docker login --username AWS --password-stdin 676206939231.dkr.ecr.me-central-1.amazonaws.com
-    - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_TAG}"
-    - slim build --http-probe=false --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_TAG}" "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_TAG}"
+    - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}"
+    - slim build --http-probe=false --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}" "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}"
 
 trigger:
   event:
@@ -145,38 +95,53 @@ trigger:
     - pull_request
     include:
     - tag
+    - push
 
 ---
 kind: pipeline
 type: docker
-name: rollout
+name: rollout to dev
 depends_on:
   - build
 
 steps:
 
-- name: rollout
-  image: meshxdev/drone-kubectl
-  settings:
-    kubernetes_server:
-      from_secret: k8s_server
-    kubernetes_cert:
-      from_secret: k8s_cert
-    kubernetes_token:
-      from_secret: k8s_token
+- name: flux
+  image: docker:git
+  pull: if-not-exists
   commands:
-  - kubectl rollout restart -n foundation deployment/dai-backend
+    - git clone https://github.com/meshxdata/flux.git ./flux
+    - git clone https://github.com/meshxdata/dai-charts.git ./dai-charts
 
+- name: version bump flux
+  pull: if-not-exists
+  image: meshxdev/drone-helm3
+  commands:
+    - cat ./flux/infrastructure/dev/dai-backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+    - echo "${DRONE_COMMIT_SHA:0:8}" > NEWVERSION
+    - make development
 
-trigger:
-  event:
-    exclude:
-    - promote
-    - tag
-    - pull_request
-  ref:
-    exclude:
-    - refs/heads/local
+- name: push commit flux
+  image: meshxdev/drone-git-push
+  pull: if-not-exists
+  settings:
+    remote_name: origin
+    branch: main
+    force: true
+    commit: true
+    path: flux/
+    commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
+
+- name: push commit helm
+  image: meshxdev/drone-git-push
+  pull: if-not-exists
+  settings:
+    remote_name: origin
+    branch: main
+    force: true
+    commit: true
+    path: dai-charts/
+    commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
 
 ---
 
@@ -199,8 +164,8 @@ steps:
   pull: if-not-exists
   image: meshxdev/drone-helm3
   commands:
-    - cat ./flux/clusters/foundation-demo-me/dai/backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
-    - git fetch --prune --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
+    - cat ./flux/clusters/dai-demo-me/demo/backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+    - echo "${DRONE_COMMIT_SHA:0:8}" > NEWVERSION
     - make demo
 
 - name: push commit flux
@@ -232,6 +197,60 @@ trigger:
   target:
   - demo
 ---
+
+kind: pipeline
+type: docker
+name: promotion to staging
+depends_on:
+  - build
+
+steps:
+
+- name: flux
+  image: docker:git
+  pull: if-not-exists
+  commands:
+    - git clone https://github.com/meshxdata/flux.git ./flux
+    - git clone https://github.com/meshxdata/dai-charts.git ./dai-charts
+
+- name: version bump flux
+  pull: if-not-exists
+  image: meshxdev/drone-helm3
+  commands:
+    - cat ./flux/infrastructure/staging/dai-backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+    - echo "${DRONE_COMMIT_SHA:0:8}" > NEWVERSION
+    - make staging
+
+- name: push commit flux
+  image: meshxdev/drone-git-push
+  pull: if-not-exists
+  settings:
+    remote_name: origin
+    branch: main
+    force: true
+    commit: true
+    path: flux/
+    commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
+
+- name: push commit helm
+  image: meshxdev/drone-git-push
+  pull: if-not-exists
+  settings:
+    remote_name: origin
+    branch: main
+    force: true
+    commit: true
+    path: dai-charts/
+    commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
+
+
+trigger:
+  event:
+  - promote
+  target:
+  - staging
+---
+
 kind: pipeline
 type: docker
 name: promotion to development
@@ -252,7 +271,7 @@ steps:
   image: meshxdev/drone-helm3
   commands:
     - cat ./flux/infrastructure/dev/dai-backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
-    - git fetch --prune --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
+    - echo "${DRONE_COMMIT_SHA:0:8}" > NEWVERSION
     - make development
 
 - name: push commit flux
