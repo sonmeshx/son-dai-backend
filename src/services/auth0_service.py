@@ -13,6 +13,7 @@ from uuid import UUID
 import jwt
 from jwt.jwks_client import PyJWKClient
 import httpx
+from services.user_mapping_service import user_mapping_service
 
 logger = logging.getLogger(__name__)
 
@@ -74,13 +75,13 @@ class Auth0Service:
     
     async def validate_token(self, token: str) -> Optional[Dict[str, Any]]:
         """
-        Validate an Auth0 token using the introspection endpoint
+        Validate an Auth0 token using introspection and map to PostgreSQL user
         
         Args:
             token: The access token to validate
             
         Returns:
-            The token payload if valid, None otherwise
+            Dict containing token claims and pg_user_id if valid, None otherwise
         """
         if not app_config.auth0_enabled:
             return None
@@ -108,9 +109,22 @@ class Auth0Service:
                     logger.warning("Token is not active")
                     return None
                 
-                # Return the token data
+                # Get Auth0 user ID from token
+                auth0_id = data.get("sub")
+                if not auth0_id:
+                    logger.error("No subject claim in token")
+                    return None
+                    
+                # Map Auth0 user to PostgreSQL user
+                pg_user_id = await user_mapping_service.get_pg_user_id(auth0_id, token)
+                if not pg_user_id:
+                    logger.error(f"Could not map Auth0 user {auth0_id} to PostgreSQL user")
+                    return None
+                    
+                # Return token data with PostgreSQL user ID
                 return {
-                    "sub": data.get("sub"),
+                    "sub": auth0_id,
+                    "pg_user_id": pg_user_id,
                     "scope": data.get("scope", "").split(),
                     "exp": data.get("exp"),
                     "iat": data.get("iat"),
