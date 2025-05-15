@@ -3,7 +3,7 @@ from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, TileChartDataPoint, TileChartData,
     PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, 
-    ReferenceMetricType, ChangeDirection, ReferenceValue
+    ReferenceMetricType, ChangeDirection, ReferenceValue, Filter, FilterOperator
 )
 from services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
@@ -13,12 +13,56 @@ from bson import ObjectId
 import logging
 import statistics
 import asyncio
+from fastapi import HTTPException
+from utils.sql_validation import validate_table_name, validate_column_name
 
 logger = logging.getLogger(__name__)
 
 class DashboardService:
     def __init__(self, trino_runner: TrinoRunner):
         self.trino_runner = trino_runner
+
+    def _validate_tile_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Validate and sanitize SQL identifiers in tile configuration
+        
+        Args:
+            config: The tile configuration to validate
+            
+        Returns:
+            Validated configuration
+            
+        Raises:
+            HTTPException: If any required identifier is invalid
+        """
+        # Validate table name
+        table_name = config.get("table_name")
+        if table_name:
+            validated_table = validate_table_name(table_name)
+            if not validated_table:
+                raise HTTPException(status_code=400, detail=f"Invalid table name: {table_name}")
+            config["table_name"] = validated_table
+            
+        # Validate column names
+        for col_key in ["date_column", "value_column", "secondary_dimension"]:
+            col_name = config.get(col_key)
+            if col_name:
+                validated_col = validate_column_name(col_name)
+                if not validated_col:
+                    raise HTTPException(status_code=400, detail=f"Invalid column name for {col_key}: {col_name}")
+                config[col_key] = validated_col
+                
+        # Validate filter column names
+        filters = config.get("filters", {})
+        validated_filters = {}
+        for key, value in filters.items():
+            validated_key = validate_column_name(key)
+            if not validated_key:
+                raise HTTPException(status_code=400, detail=f"Invalid filter column name: {key}")
+            validated_filters[validated_key] = value
+        config["filters"] = validated_filters
+        
+        return config
 
     async def get_aggregated_value(
         self, 
@@ -160,7 +204,7 @@ class DashboardService:
         date_filter: str,
         value_column: str,
         aggregation: str,
-        filters: Dict[str, Any]
+        filters: Dict[str, Filter]
     ) -> List[Dict[str, Any]]:
         """
         Execute a query to get an aggregated value
@@ -172,7 +216,7 @@ class DashboardService:
             date_filter: The date filter condition
             value_column: The column to aggregate
             aggregation: The aggregation function (e.g., 'sum', 'avg')
-            filters: Additional filters to apply
+            filters: Dictionary mapping column names to Filter objects
             
         Returns:
             List of query results
@@ -181,8 +225,13 @@ class DashboardService:
         filter_conditions = [date_filter]
         
         # Add additional filters
-        for key, value in filters.items():
-            filter_conditions.append(f"{key} = '{value}'")
+        for column, filter_obj in filters.items():
+            try:
+                condition = self._build_filter_condition(column, filter_obj)
+                filter_conditions.append(condition)
+            except ValueError as e:
+                logger.error(f"Error building filter condition: {e}")
+                continue
         
         # Combine all filters
         where_clause = " AND ".join(filter_conditions)
@@ -1406,6 +1455,9 @@ class DashboardService:
         if not isinstance(config, dict):
             config = config.dict()
             
+        # Validate configuration
+        config = self._validate_tile_config(config)
+        
         # Get configuration values with defaults
         time_resolution = config.get("time_resolution", "day")
         date_column = config.get("date_column", "")
@@ -1431,10 +1483,15 @@ class DashboardService:
         # Create filter conditions
         filter_conditions = [date_filter]  # Start with date filter
         
-        for key, value in filters.items():
+        for column, filter_obj in filters.items():
             # Skip the secondary dimension, we'll handle it differently
-            if key != secondary_dimension:
-                filter_conditions.append(f"{key} = '{value}'")
+            if column != secondary_dimension:
+                try:
+                    condition = self._build_filter_condition(column, filter_obj)
+                    filter_conditions.append(condition)
+                except ValueError as e:
+                    logger.error(f"Error building filter condition: {e}")
+                    continue
         
         filter_clause = " AND ".join(filter_conditions)
         
@@ -1545,6 +1602,9 @@ class DashboardService:
 
     async def _query_historical_range(self, tile_config: Dict[str, Any], start_date: date, end_date: date) -> Dict[date, float]:
         """Queries aggregated daily values for a given date range."""
+        # Validate configuration
+        tile_config = self._validate_tile_config(tile_config)
+        
         results_map: Dict[date, float] = {}
         try:
             catalog = tile_config.get("catalog", "iceberg")
@@ -1563,9 +1623,16 @@ class DashboardService:
             filter_conditions = [
                 f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
             ]
-            if filters:
-                for key, value in filters.items():
-                    filter_conditions.append(f"\"{key}\" = '{str(value).replace("'", "''")}'")
+            
+            # Add additional filters
+            for column, filter_obj in filters.items():
+                try:
+                    condition = self._build_filter_condition(column, filter_obj)
+                    filter_conditions.append(condition)
+                except ValueError as e:
+                    logger.error(f"Error building filter condition: {e}")
+                    continue
+                
             filter_clause = " AND ".join(filter_conditions)
 
             # Construct the query to get daily aggregates
@@ -1757,3 +1824,65 @@ class DashboardService:
                 name=tile.name if tile else "Unknown Tile",
                 data=PopulatedTileData(error=error_msg)
             )
+
+    def _build_filter_condition(self, column: str, filter_obj: Filter) -> str:
+        """
+        Build a SQL filter condition based on the filter operator and value
+        
+        Args:
+            column: The column name to filter on
+            filter_obj: The Filter object containing operator and value
+            
+        Returns:
+            SQL condition string
+        """
+        operator = filter_obj.operator
+        value = filter_obj.value
+        
+        # Handle NULL checks first
+        if operator == FilterOperator.IS_NULL:
+            return f'"{column}" IS NULL'
+        elif operator == FilterOperator.IS_NOT_NULL:
+            return f'"{column}" IS NOT NULL'
+        
+        # Handle list-based operators
+        if operator in [FilterOperator.IN, FilterOperator.NOT_IN]:
+            if not isinstance(value, (list, tuple)):
+                value = [value]
+            # Escape single quotes in values
+            values_str = ", ".join(f"'{str(v).replace("'", "''")}'" for v in value)
+            return f'"{column}" {"IN" if operator == FilterOperator.IN else "NOT IN"} ({values_str})'
+        
+        # Handle string pattern matching
+        if operator in [FilterOperator.CONTAINS, FilterOperator.NOT_CONTAINS, FilterOperator.STARTS_WITH, FilterOperator.ENDS_WITH]:
+            escaped_value = str(value).replace("'", "''")
+            if operator == FilterOperator.CONTAINS:
+                return f'"{column}" LIKE \'%{escaped_value}%\''
+            elif operator == FilterOperator.NOT_CONTAINS:
+                return f'"{column}" NOT LIKE \'%{escaped_value}%\''
+            elif operator == FilterOperator.STARTS_WITH:
+                return f'"{column}" LIKE \'{escaped_value}%\''
+            else:  # ENDS_WITH
+                return f'"{column}" LIKE \'%{escaped_value}\''
+        
+        # Handle comparison operators
+        operator_map = {
+            FilterOperator.EQUALS: "=",
+            FilterOperator.NOT_EQUALS: "!=",
+            FilterOperator.GREATER_THAN: ">",
+            FilterOperator.GREATER_THAN_EQUALS: ">=",
+            FilterOperator.LESS_THAN: "<",
+            FilterOperator.LESS_THAN_EQUALS: "<="
+        }
+        
+        sql_operator = operator_map.get(operator)
+        if sql_operator:
+            # Escape single quotes in string values
+            if isinstance(value, str):
+                value = f"'{value.replace("'", "''")}'"
+            else:
+                value = str(value)
+            return f'"{column}" {sql_operator} {value}'
+        
+        # Fallback for unknown operators
+        raise ValueError(f"Unsupported filter operator: {operator}")

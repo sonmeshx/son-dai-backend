@@ -13,6 +13,8 @@ import uuid
 import asyncio
 import json
 from collections import defaultdict
+from utils.sql_validation import validate_table_name, validate_column_name
+from fastapi import HTTPException
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -635,51 +637,37 @@ Please provide a corrected query that addresses this error."""
 
     async def get_distinct_values(self, table_name: str, column_name: str, limit: int = DISTINCT_VALUES_LIMIT) -> Tuple[List[str], bool]:
         """
-        Get distinct values for a specific column in a table
+        Get distinct values for a column in a table
         
         Args:
-            table_name: The name of the table (can include schema)
-            column_name: The name of the column
-            limit: Maximum number of distinct values to return
+            table_name: Name of the table
+            column_name: Name of the column
+            limit: Maximum number of values to return
             
         Returns:
-            Tuple containing:
-            - List of distinct values as strings (up to the limit)
-            - Boolean indicating if there are more values than the limit
+            Tuple of (list of distinct values, boolean indicating if there are more values)
+            
+        Raises:
+            HTTPException: If table or column name is invalid
         """
-        logger.info(f"Getting distinct values for {table_name}.{column_name} (limit: {limit})")
-        
-        # Clean up expired cache entries periodically
-        if len(self.distinct_values_cache) > 20:  # Only clean up if cache has grown significantly
-            self._cleanup_cache()
+        # Validate table and column names
+        safe_table_name = validate_table_name(table_name)
+        if not safe_table_name:
+            raise HTTPException(status_code=400, detail=f"Invalid table name: {table_name}")
             
-        # Create a cache key
-        cache_key = f"{table_name}.{column_name}.{limit}"
-        
-        # Check if we have a cached result that's still valid
-        if cache_key in self.distinct_values_cache:
-            cache_entry = self.distinct_values_cache[cache_key]
-            cache_time = cache_entry['time']
-            current_time = time.time()
-            
-            # If the cache entry is still valid
-            if current_time - cache_time < DISTINCT_VALUES_CACHE_TTL:
-                logger.info(f"Using cached distinct values for {table_name}.{column_name} (age: {current_time - cache_time:.1f}s)")
-                return cache_entry['values'], cache_entry['has_more']
-            else:
-                logger.info(f"Cached distinct values for {table_name}.{column_name} expired (age: {current_time - cache_time:.1f}s)")
+        safe_column_name = validate_column_name(column_name)
+        if not safe_column_name:
+            raise HTTPException(status_code=400, detail=f"Invalid column name: {column_name}")
         
         try:
-            # Handle quoted identifiers properly
-            # For table_name, we keep it as is since it might include schema qualifiers
-            safe_table_name = table_name
-            
-            # Get the short column name without schema qualifiers
-            short_column_name = column_name.split('.')[-1]
-            
             # Build and execute the query - request one more than limit to check if there are more
-            # We select the column directly as it appears in the result set to avoid ambiguity
-            query = f"SELECT DISTINCT {short_column_name} FROM {safe_table_name} WHERE {short_column_name} IS NOT NULL ORDER BY {short_column_name} LIMIT {limit + 1}"
+            query = f"""
+            SELECT DISTINCT "{safe_column_name}" 
+            FROM {safe_table_name} 
+            WHERE "{safe_column_name}" IS NOT NULL 
+            ORDER BY "{safe_column_name}" 
+            LIMIT {limit + 1}
+            """
             logger.info(f"Distinct values query: {query}")
             
             try:
@@ -709,11 +697,11 @@ Please provide a corrected query that addresses this error."""
                     value = None
                     
                     # Try with the short column name first
-                    if short_column_name in row and row[short_column_name] is not None:
-                        value = row[short_column_name]
+                    if safe_column_name in row and row[safe_column_name] is not None:
+                        value = row[safe_column_name]
                     # Try with lowercase column name
-                    elif short_column_name.lower() in row and row[short_column_name.lower()] is not None:
-                        value = row[short_column_name.lower()]
+                    elif safe_column_name.lower() in row and row[safe_column_name.lower()] is not None:
+                        value = row[safe_column_name.lower()]
                     # Try with the full column name if provided
                     elif column_name in row and row[column_name] is not None:
                         value = row[column_name]
@@ -734,7 +722,7 @@ Please provide a corrected query that addresses this error."""
                 logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name} (has_more: {has_more})")
                 
                 # Store in cache
-                self.distinct_values_cache[cache_key] = {
+                self.distinct_values_cache[f"{safe_table_name}.{safe_column_name}.{limit}"] = {
                     'values': values,
                     'has_more': has_more,
                     'time': time.time()

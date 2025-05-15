@@ -2,7 +2,7 @@ from typing import Dict, Any, Optional, Tuple
 from datetime import datetime, timedelta
 import asyncio
 import logging
-from models.dashboard_models import TileConfig
+from models.dashboard_models import TileConfig, TimeResolution, Filter, FilterOperator
 import pickle
 import json
 
@@ -15,22 +15,45 @@ class MetricCache:
         self._cache: Dict[str, Tuple[Any, datetime]] = {}
         self._lock = asyncio.Lock()
     
-    def _get_cache_key(self, config: TileConfig, date: datetime) -> str:
-        """Generate a unique cache key for the metric configuration and date"""
-        date_str = date.strftime("%Y-%m-%d")
-        table_name = config.table_name
-        product_name = config.product_name or ""
-        filters = "&".join([f"{k}={v}" for k, v in config.filters.items()]) if config.filters else ""
+    def _generate_cache_key(self, config: TileConfig, date: datetime) -> str:
+        """Generate a cache key for a metric configuration and date"""
+        # Get the basic components
+        table = config.table_name
+        column = config.value_column
+        agg = config.aggregation
+        resolution = config.time_resolution
         
-        return (
-            f"{table_name}:{product_name}:{config.value_column}:"
-            f"{config.aggregation.value}:{config.time_resolution.value}:"
-            f"{date_str}:{filters}"
-        )
+        # Format filters into a stable string
+        filters = []
+        for column_name, filter_obj in sorted(config.filters.items()):
+            filters.append(f"{column_name}:{filter_obj.operator}:{filter_obj.value}")
+        filters_str = "&".join(filters) if filters else ""
+        
+        # Format date based on resolution
+        if resolution == TimeResolution.DAY:
+            date_str = date.strftime("%Y-%m-%d")
+        elif resolution == TimeResolution.WEEK:
+            # Get the start of the week
+            start_of_week = date - timedelta(days=date.weekday())
+            date_str = start_of_week.strftime("%Y-%m-%d")
+        else:  # MONTH
+            date_str = date.strftime("%Y-%m")
+        
+        # Combine all parts into a key
+        key_parts = [
+            table,
+            column,
+            str(agg),
+            str(resolution),
+            filters_str,
+            date_str
+        ]
+        
+        return ":".join(key_parts)
     
     async def get(self, config: TileConfig, date: datetime) -> Optional[Tuple[float, Optional[float]]]:
         """Get a value and quality score from the cache, return None if not found or expired"""
-        cache_key = self._get_cache_key(config, date)
+        cache_key = self._generate_cache_key(config, date)
         
         async with self._lock:
             if cache_key not in self._cache:
@@ -49,7 +72,7 @@ class MetricCache:
     
     async def set(self, config: TileConfig, date: datetime, value_tuple: Tuple[float, Optional[float]], ttl_seconds: int = 3600):
         """Set a value and quality score in the cache with expiry"""
-        cache_key = self._get_cache_key(config, date)
+        cache_key = self._generate_cache_key(config, date)
         expiry = datetime.now() + timedelta(seconds=ttl_seconds)
         
         async with self._lock:

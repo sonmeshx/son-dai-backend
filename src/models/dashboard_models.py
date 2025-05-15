@@ -74,6 +74,32 @@ class ReferenceValue(BaseModel):
         "populate_by_name": True,
     }
 
+class FilterOperator(str, Enum):
+    """Operators available for filtering data"""
+    EQUALS = "equals"
+    NOT_EQUALS = "not_equals"
+    GREATER_THAN = "greater_than"
+    GREATER_THAN_EQUALS = "greater_than_equals"
+    LESS_THAN = "less_than"
+    LESS_THAN_EQUALS = "less_than_equals"
+    CONTAINS = "contains"
+    NOT_CONTAINS = "not_contains"
+    IN = "in"
+    NOT_IN = "not_in"
+    IS_NULL = "is_null"
+    IS_NOT_NULL = "is_not_null"
+    STARTS_WITH = "starts_with"
+    ENDS_WITH = "ends_with"
+
+class Filter(BaseModel):
+    """Filter configuration for a tile metric"""
+    operator: FilterOperator = FilterOperator.EQUALS
+    value: Any
+    
+    model_config = {
+        "populate_by_name": True,
+    }
+
 class TileConfig(BaseModel):
     """
     Configuration for a tile metric, directly embedded in the Tile model.
@@ -88,7 +114,7 @@ class TileConfig(BaseModel):
     value_column: str
     quality_table_suffix: str = "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
     aggregation: AggregationType
-    filters: Dict[str, Any] = Field(default_factory=dict)  # Additional filters for the query
+    filters: Dict[str, Filter] = Field(default_factory=dict)  # Column name -> Filter mapping
     
     # Field for derived tiles functionality
     secondary_dimension: Optional[str] = None  # Secondary dimension to group by (for derived tiles)
