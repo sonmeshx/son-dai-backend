@@ -9,6 +9,7 @@ from text2sql.text2sql import TextToSQL, get_text2sql_converter, DISTINCT_VALUES
 from services.conversation_service import conversation_service
 from models.user_conversations import MessageRole, FeedbackType
 from bson import ObjectId
+from auth import get_current_user
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -22,8 +23,6 @@ class TextToSQLRequest(BaseModel):
     reset_chat: bool = True
     max_retries: int = 2
     dashboard_id: Optional[str] = None
-    user_id: Optional[str] = None  # Add user_id field
-    conversation_id: Optional[str] = None  # Add conversation_id field
 
 class ExecutionResult(BaseModel):
     result_type: str  # "single_value", "multiple_rows", or "error"
@@ -49,7 +48,6 @@ class FeedbackRequest(BaseModel):
     """Request model for submitting feedback"""
     conversation_id: str
     message_id: str
-    user_id: str
     feedback_type: FeedbackType
     comment: Optional[str] = None
 
@@ -84,7 +82,7 @@ async def get_converter(dashboard_id: Optional[str] = None, user_id: Optional[st
     return await get_text2sql_converter(dashboard_id, user_id)
 
 @router.post("/text2sql", response_model=TextToSQLResponse)
-async def generate_sql_api(request: TextToSQLRequest):
+async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_current_user)):
     """
     Generate SQL from natural language query and execute it
     
@@ -95,32 +93,32 @@ async def generate_sql_api(request: TextToSQLRequest):
     4. Returning results in a structured format
     
     When dashboard_id is provided, only the schema for products used in that dashboard will be available.
-    When user_id is provided, a user-specific converter will be used to maintain conversation context.
     """
     logger.info(f"Received text-to-SQL request: {request.query}")
     
     # Start timing the request processing
     start_time = time.time()
     
-    # Get converter with dashboard_id and user_id from request
-    converter = await get_converter(dashboard_id=request.dashboard_id, user_id=request.user_id)
+    # Get user ID from the authenticated user
+    user_id = user.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="User not authenticated")
     
-    # Handle conversation persistence
-    user_id = request.user_id or "anonymous"
-    conversation_id = request.conversation_id
-
-    # Create a new conversation if needed
-    if not conversation_id:
-        conversation = await conversation_service.create_conversation(
-            user_id=user_id,
-            dashboard_id=request.dashboard_id
-        )
-        conversation_id = str(conversation.id)
-        # Increment conversation count for this user
-        await conversation_service.increment_conversation_count(
-            user_id=user_id,
-            date=datetime.now()
-        )
+    # Get converter with dashboard_id and user_id
+    converter = await get_converter(dashboard_id=request.dashboard_id, user_id=user_id)
+    
+    # Create a new conversation
+    conversation = await conversation_service.create_conversation(
+        user_id=user_id,
+        dashboard_id=request.dashboard_id
+    )
+    conversation_id = str(conversation.id)
+    
+    # Increment conversation count for this user
+    await conversation_service.increment_conversation_count(
+        user_id=user_id,
+        date=datetime.now()
+    )
     
     # Store user query in conversation history
     user_message = await conversation_service.add_message(
@@ -230,17 +228,21 @@ async def generate_sql_api(request: TextToSQLRequest):
         }
 
 @router.post("/feedback")
-async def add_feedback(request: FeedbackRequest):
+async def add_feedback(request: FeedbackRequest, user: dict = Depends(get_current_user)):
     """
     Add user feedback for a specific message
     
     This feedback helps improve the system and track user satisfaction.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
         feedback = await conversation_service.add_feedback(
             conversation_id=request.conversation_id,
             message_id=request.message_id,
-            user_id=request.user_id,
+            user_id=user_id,
             feedback_type=request.feedback_type,
             comment=request.comment
         )
@@ -254,14 +256,18 @@ async def add_feedback(request: FeedbackRequest):
         logger.error(f"Error recording feedback: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to record feedback: {str(e)}")
 
-@router.get("/conversations/{user_id}")
-async def get_user_conversations(user_id: str, active_only: bool = False):
+@router.get("/conversations", response_model=ConversationListResponse)
+async def get_user_conversations(user: dict = Depends(get_current_user), active_only: bool = False):
     """
-    Get all conversations for a specific user
+    Get all conversations for the current user
     
     Returns a list of conversations with their metadata.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
         conversations = await conversation_service.get_user_conversations(user_id, active_only)
         
         # Convert to serializable format
@@ -281,14 +287,23 @@ async def get_user_conversations(user_id: str, active_only: bool = False):
         logger.error(f"Error getting conversations for user {user_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to get conversations: {str(e)}")
 
-@router.get("/conversation/{conversation_id}/messages")
-async def get_conversation_messages(conversation_id: str, limit: int = 100, offset: int = 0):
+@router.get("/conversation/{conversation_id}/messages", response_model=MessageListResponse)
+async def get_conversation_messages(conversation_id: str, user: dict = Depends(get_current_user), limit: int = 100, offset: int = 0):
     """
     Get all messages for a specific conversation
     
     Returns messages in chronological order.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
+        # Verify user has access to this conversation
+        conversation = await conversation_service.get_conversation(conversation_id)
+        if not conversation or conversation.user_id != user_id:
+            raise HTTPException(status_code=403, detail="You don't have access to this conversation")
+            
         messages = await conversation_service.get_conversation_messages(conversation_id, limit, offset)
         
         # Convert to serializable format
@@ -312,13 +327,22 @@ async def get_conversation_messages(conversation_id: str, limit: int = 100, offs
         raise HTTPException(status_code=500, detail=f"Failed to get messages: {str(e)}")
 
 @router.post("/conversation/{conversation_id}/update")
-async def update_conversation(conversation_id: str, title: str):
+async def update_conversation(conversation_id: str, title: str, user: dict = Depends(get_current_user)):
     """
     Update a conversation's metadata
     
     Currently supports updating the title.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
+        # Verify user has access to this conversation
+        conversation = await conversation_service.get_conversation(conversation_id)
+        if not conversation or conversation.user_id != user_id:
+            raise HTTPException(status_code=403, detail="You don't have access to this conversation")
+            
         success = await conversation_service.update_conversation_title(conversation_id, title)
         if not success:
             raise HTTPException(status_code=404, detail=f"Conversation not found: {conversation_id}")
@@ -331,13 +355,22 @@ async def update_conversation(conversation_id: str, title: str):
         raise HTTPException(status_code=500, detail=f"Failed to update conversation: {str(e)}")
 
 @router.post("/conversation/{conversation_id}/archive")
-async def archive_conversation(conversation_id: str):
+async def archive_conversation(conversation_id: str, user: dict = Depends(get_current_user)):
     """
     Archive a conversation
     
     Marks the conversation as inactive.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
+        # Verify user has access to this conversation
+        conversation = await conversation_service.get_conversation(conversation_id)
+        if not conversation or conversation.user_id != user_id:
+            raise HTTPException(status_code=403, detail="You don't have access to this conversation")
+            
         success = await conversation_service.mark_conversation_inactive(conversation_id)
         if not success:
             raise HTTPException(status_code=404, detail=f"Conversation not found: {conversation_id}")
@@ -349,14 +382,18 @@ async def archive_conversation(conversation_id: str):
         logger.error(f"Error archiving conversation {conversation_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to archive conversation: {str(e)}")
 
-@router.get("/user/{user_id}/stats")
-async def get_user_statistics(user_id: str, days: int = 30):
+@router.get("/stats", response_model=UserStatsResponse)
+async def get_user_statistics(user: dict = Depends(get_current_user), days: int = 30):
     """
-    Get activity statistics for a user
+    Get activity statistics for the current user
     
     Returns daily activity stats and a summary.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
         # Get daily stats
         stats = await conversation_service.get_user_stats(user_id, days)
         
@@ -457,13 +494,17 @@ async def get_sample_queries():
     return samples
 
 @router.post("/reset_chat")
-async def reset_chat(dashboard_id: Optional[str] = None, user_id: Optional[str] = None):
+async def reset_chat(dashboard_id: Optional[str] = None, user: dict = Depends(get_current_user)):
     """
     Reset the chat history for the text-to-SQL converter
     
     Use this when starting a new conversation
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
         converter = await get_converter(dashboard_id, user_id)
         converter.reset_chat()
         return {"success": True, "message": "Chat history reset successfully"}
@@ -600,7 +641,7 @@ async def get_cache_stats(dashboard_id: Optional[str] = None):
         raise HTTPException(status_code=500, detail=f"Failed to get cache statistics: {str(e)}")
 
 @router.post("/execute_sql")
-async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None, user_id: Optional[str] = None):
+async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None, user: dict = Depends(get_current_user)):
     """
     Execute a raw SQL query (for development and testing)
     
@@ -608,6 +649,10 @@ async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None, user_id:
     without going through the text-to-SQL conversion.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
         # Get converter with dashboard_id and user_id
         converter = await get_converter(dashboard_id, user_id)
         return await _execute_sql_internal(sql, converter)
@@ -620,14 +665,18 @@ async def execute_sql_api(sql: str, dashboard_id: Optional[str] = None, user_id:
         }
 
 @router.post("/cleanup")
-async def cleanup_user(user_id: str):
+async def cleanup_user(user: dict = Depends(get_current_user)):
     """
-    Clean up resources for a specific user
+    Clean up resources for the current user
     
     This endpoint should be called when a user is done with their session
     to free up resources.
     """
     try:
+        user_id = user.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="User not authenticated")
+            
         await cleanup_user_converter(user_id)
         return {"status": "success", "message": f"Cleaned up resources for user {user_id}"}
     except Exception as e:
