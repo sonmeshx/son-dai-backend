@@ -84,7 +84,7 @@ async def list_dashboards(organization_id: Optional[str] = None, user: dict = De
     """
     try:
         # Get all user's organization IDs
-        user_org_ids = await user_service.get_user_organization_ids(user)
+        user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
         
         if not user_org_ids:
             logger.warning(f"No organizations found for user {user.get('sub')}")
@@ -141,7 +141,7 @@ async def get_dashboard(dashboard_id: str, user: dict = Depends(get_current_user
         return dashboard
         
     # Check user's organizations
-    user_org_ids = await user_service.get_user_organization_ids(user)
+    user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
     if dashboard.organization_id in user_org_ids:
         return dashboard
     
@@ -165,7 +165,7 @@ async def get_dashboard_landscape(dashboard_id: str, user: dict = Depends(get_cu
         # Check if user has access to this dashboard
         if not dashboard.is_public:
             # Check user's organizations
-            user_org_ids = await user_service.get_user_organization_ids(user)
+            user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
             if dashboard.organization_id not in user_org_ids:
                 # User does not have access to this dashboard
                 raise HTTPException(status_code=403, detail="You don't have access to this dashboard")
@@ -248,7 +248,7 @@ async def delete_dashboard(dashboard_id: str, user: dict = Depends(get_current_u
             raise HTTPException(status_code=404, detail="Dashboard not found")
         
         # Check if user has access to delete this dashboard
-        user_org_ids = await user_service.get_user_organization_ids(user)
+        user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
         if dashboard.organization_id not in user_org_ids:
             # User does not have permission to delete this dashboard
             raise HTTPException(status_code=403, detail="You don't have permission to delete this dashboard")
@@ -657,7 +657,7 @@ async def populate_dashboard(
         # --- Authorization Check --- 
         if dashboard.organization_id: # Only check if dashboard belongs to an org
             # Get the user's organization IDs
-            user_org_ids = await user_service.get_user_organization_ids(user)
+            user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
             
             # Check if the dashboard's organization is in the user's list
             if dashboard.organization_id not in user_org_ids:
@@ -1107,7 +1107,6 @@ async def get_single_tile_populated_data(
     refresh_cache: bool = False,
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
     user: dict = Depends(get_current_user),
-    # Assuming user_service is globally available or injectable if needed for auth
 ):
     """
     Get populated data for a single tile, including its main value and reference metrics.
@@ -1122,7 +1121,7 @@ async def get_single_tile_populated_data(
         # 2. Authorization Check (reuse logic from other GET tile endpoint)
         if tile.organization_id:
              # Ensure user_service is imported/available
-             user_org_ids = await user_service.get_user_organization_ids(user)
+             user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
              if tile.organization_id not in user_org_ids:
                  raise HTTPException(
                      status_code=403,
@@ -1167,7 +1166,7 @@ async def get_tile_chart_data_endpoint(
 
         # 2. Authorization Check (example - adapt as needed)
         if tile.organization_id:
-            user_org_ids = await user_service.get_user_organization_ids(user)
+            user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
             if tile.organization_id not in user_org_ids:
                  raise HTTPException(
                     status_code=403,

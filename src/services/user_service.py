@@ -2,18 +2,20 @@ import logging
 from typing import List, Dict, Any
 from uuid import UUID
 from services.postgres_service import postgres_service
+from services.user_mapping_service import user_mapping_service
 
 logger = logging.getLogger(__name__)
 
 class UserService:
     """Service for user-related operations"""
     
-    async def get_user_organization_ids(self, user: dict) -> List[str]:
+    async def get_user_organization_ids(self, user: dict, access_token: str = None) -> List[str]:
         """
         Get all organization IDs (accounts) for the current user
         
         Args:
             user: User object from the JWT token
+            access_token: Auth0 access token (optional)
             
         Returns:
             List of organization IDs the user belongs to
@@ -23,6 +25,12 @@ class UserService:
             if not user_id:
                 logger.warning("No user_id (sub) found in token")
                 return []
+            
+            # If we have an access token, try to get the PostgreSQL user ID from Auth0 mapping
+            if access_token:
+                pg_user_id = await user_mapping_service.get_pg_user_id(user_id, access_token)
+                if pg_user_id:
+                    user_id = pg_user_id
                 
             # Get all organization IDs (account IDs) from user identifier
             user_uuid = UUID(user_id)
@@ -39,12 +47,13 @@ class UserService:
             logger.error(f"Unexpected error getting organization IDs: {e}")
             return []
     
-    async def get_user_details_with_organizations(self, user: dict) -> Dict[str, Any]:
+    async def get_user_details_with_organizations(self, user: dict, access_token: str = None) -> Dict[str, Any]:
         """
         Get comprehensive user information including personal details and organizations
         
         Args:
             user: User object from the JWT token
+            access_token: Auth0 access token (optional)
             
         Returns:
             Dictionary with user details and organizations
@@ -54,6 +63,12 @@ class UserService:
             if not user_id:
                 logger.warning("No user_id (sub) found in token")
                 return {"user_id": None, "organizations": []}
+            
+            # If we have an access token, try to get the PostgreSQL user ID from Auth0 mapping
+            if access_token:
+                pg_user_id = await user_mapping_service.get_pg_user_id(user_id, access_token)
+                if pg_user_id:
+                    user_id = pg_user_id
                 
             # Create the response dict with user_id
             user_info = {

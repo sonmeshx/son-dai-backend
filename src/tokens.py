@@ -99,13 +99,17 @@ class TokenIntrospector:
                     "auth0": True,  # Flag to indicate this is an Auth0 token
                     "email": auth0_payload.get("email"),
                     "name": auth0_payload.get("name"),
-                    "pg_user_id": auth0_payload.get("pg_user_id")  # Include PostgreSQL user ID
+                    "pg_user_id": auth0_payload.get("pg_user_id"),  # Include PostgreSQL user ID
+                    "access_token": token  # Include the access token
                 }
             # If Auth0 validation fails, continue with local validation
             
         # Local JWT validation as fallback
         try:
             data = jwt.decode(token, self.secret_key, algorithms=algorithms or ["HS256"], issuer="fndtn")
+            # Add access token to local JWT data as well
+            data["access_token"] = token
+            return data
         except jwt.ExpiredSignatureError:
             raise ExpiredAuthorizationError("Token has expired")
         except jwt.InvalidSignatureError:
@@ -116,5 +120,3 @@ class TokenIntrospector:
             raise InvalidAuthorizationError("Invalid token")
         except Exception as e:
             raise InvalidAuthorizationError(f"Problem with token: {str(e)}")
-
-        return data
