@@ -9,7 +9,7 @@ import os
 from odmantic import AIOEngine
 
 import pytest
-from src.main import app
+from main import app
 from httpx import AsyncClient
 @pytest.fixture(scope="session")
 def anyio_backend():

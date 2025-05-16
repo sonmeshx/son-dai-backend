@@ -82,8 +82,8 @@ class TokenIntrospector:
     async def introspect_token(self, token: str, algorithms: list[str] | None = None) -> dict:
         """Convert authorization token to introspected token.
 
-        Useful to validate that a user token is still active.
-        If Auth0 is enabled, it will validate using Auth0 SDK.
+        Validates the token using either Auth0 JWKS validation or local secret key validation.
+        If Auth0 is enabled, it will validate using Auth0's JWKS endpoint.
         Otherwise, it will validate using the local secret key.
         """
         # Try Auth0 token validation if enabled
@@ -91,19 +91,15 @@ class TokenIntrospector:
             auth0_payload = await auth0_service.validate_token(token)
             if auth0_payload:
                 # Map Auth0 claims to our standard format
-                # Extract permissions/scopes from Auth0 token
-                scopes = auth0_payload.get("permissions", [])
-                
-                # Create standardized token payload
                 return {
                     "sub": auth0_payload.get("sub"),
-                    "scopes": scopes,
+                    "scopes": auth0_payload.get("permissions", []),  # Use permissions from Auth0
                     "exp": auth0_payload.get("exp"),
                     "iat": auth0_payload.get("iat"),
-                    # Add any other custom fields needed
                     "auth0": True,  # Flag to indicate this is an Auth0 token
                     "email": auth0_payload.get("email"),
-                    "name": auth0_payload.get("name")
+                    "name": auth0_payload.get("name"),
+                    "pg_user_id": auth0_payload.get("pg_user_id")  # Include PostgreSQL user ID
                 }
             # If Auth0 validation fails, continue with local validation
             

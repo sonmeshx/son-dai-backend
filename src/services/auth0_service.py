@@ -14,6 +14,7 @@ import jwt
 from jwt.jwks_client import PyJWKClient
 import httpx
 from services.user_mapping_service import user_mapping_service
+from services.postgres_service import postgres_service
 
 logger = logging.getLogger(__name__)
 
@@ -30,108 +31,73 @@ class Auth0Service:
             # Initialize Auth0 API clients
             self.auth_client = GetToken(self.domain, self.client_id)
             self.mgmt_api = None  # Lazily initialized when needed
-    
-    async def get_management_api(self):
-        """
-        Get the Auth0 Management API client
-        
-        Lazily initializes and caches the client with a valid token
-        """
-        if not app_config.auth0_enabled:
-            return None
-            
-        if self.mgmt_api is None:
-            # Get a token for the Management API
-            token = await self.get_management_token()
-            if token:
-                try:
-                    self.mgmt_api = Auth0(self.domain, token)
-                except Exception as e:
-                    logger.error(f"Error initializing Auth0 Management API client: {e}")
-                    return None
-            else:
-                return None
-                
-        return self.mgmt_api
-    
-    async def get_management_token(self) -> Optional[str]:
-        """
-        Get a token for the Auth0 Management API
-        """
-        if not app_config.auth0_enabled:
-            return None
-            
-        try:
-            # Use the Client Credentials grant to get a token
-            token_data = self.auth_client.client_credentials(
-                client_id=self.client_id,
-                client_secret=self.client_secret,
-                audience=f'https://{self.domain}/api/v2/'
-            )
-            return token_data.get('access_token')
-        except Exception as e:
-            logger.error(f"Error getting Auth0 Management API token: {e}")
-            return None
+            # Initialize JWKS client
+            self.jwks_client = PyJWKClient(f"https://{self.domain}/.well-known/jwks.json")
     
     async def validate_token(self, token: str) -> Optional[Dict[str, Any]]:
         """
-        Validate an Auth0 token using introspection and map to PostgreSQL user
+        Validate an Auth0 token using JWKS and map to a local user ID.
+        If no mapping exists, create one.
         
         Args:
             token: The access token to validate
             
         Returns:
-            Dict containing token claims and pg_user_id if valid, None otherwise
+            Dict containing token claims and local user ID if valid, None otherwise
         """
         if not app_config.auth0_enabled:
             return None
             
         try:
-            # Use Auth0's introspection endpoint
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    f"https://{self.domain}/oauth/introspect",
-                    data={
-                        "token": token,
-                        "client_id": self.client_id,
-                        "client_secret": self.client_secret
-                    }
-                )
+            # Get the signing key from JWKS
+            signing_key = self.jwks_client.get_signing_key_from_jwt(token).key
+            
+            # Decode and verify the token
+            payload = jwt.decode(
+                token,
+                signing_key,
+                algorithms=["RS256"],
+                audience=self.audience,
+                issuer=f"https://{self.domain}/"
+            )
+            
+            # Get Auth0 user ID from token
+            auth0_id = payload.get("sub")
+            if not auth0_id:
+                logger.error("No subject claim in token")
+                return None
                 
-                if response.status_code != 200:
-                    logger.error(f"Token introspection failed: {response.text}")
-                    return None
-                    
-                data = response.json()
+            # Try to get existing mapping
+            local_user_id = await user_mapping_service.get_pg_user_id(auth0_id, token)
+            
+            # If no mapping exists, create one
+            if not local_user_id:
+                logger.info(f"No mapping found for Auth0 user {auth0_id}, creating new mapping")
+                # Create a new mapping using the Auth0 ID as the local ID
+                local_user_id = auth0_id
+                # Store the mapping
+                await user_mapping_service.get_pg_user_id(auth0_id, token)  # This will create the mapping
                 
-                # Check if token is active
-                if not data.get("active", False):
-                    logger.warning("Token is not active")
-                    return None
+            # Return token data with local user ID
+            return {
+                "sub": auth0_id,
+                "pg_user_id": local_user_id,  # Using the same ID for now
+                "scope": payload.get("scope", "").split(),
+                "exp": payload.get("exp"),
+                "iat": payload.get("iat"),
+                "aud": payload.get("aud"),
+                "iss": payload.get("iss"),
+                "permissions": payload.get("permissions", []),
+                "email": payload.get("email"),
+                "name": payload.get("name")
+            }
                 
-                # Get Auth0 user ID from token
-                auth0_id = data.get("sub")
-                if not auth0_id:
-                    logger.error("No subject claim in token")
-                    return None
-                    
-                # Map Auth0 user to PostgreSQL user
-                pg_user_id = await user_mapping_service.get_pg_user_id(auth0_id, token)
-                if not pg_user_id:
-                    logger.error(f"Could not map Auth0 user {auth0_id} to PostgreSQL user")
-                    return None
-                    
-                # Return token data with PostgreSQL user ID
-                return {
-                    "sub": auth0_id,
-                    "pg_user_id": pg_user_id,
-                    "scope": data.get("scope", "").split(),
-                    "exp": data.get("exp"),
-                    "iat": data.get("iat"),
-                    "aud": data.get("aud"),
-                    "iss": data.get("iss")
-                }
-                
+        except jwt.ExpiredSignatureError:
+            logger.warning("Token has expired")
+            return None
+        except jwt.InvalidTokenError as e:
+            logger.error(f"Invalid token: {e}")
+            return None
         except Exception as e:
             logger.error(f"Token validation error: {e}")
             return None
@@ -195,30 +161,6 @@ class Auth0Service:
             logger.error(f"Error getting user organizations: {e}")
             return []
     
-    async def refresh_token(self, refresh_token: str) -> Dict[str, Any]:
-        """
-        Refresh an access token using a refresh token
-        
-        Args:
-            refresh_token: The refresh token
-            
-        Returns:
-            Dictionary with new tokens
-        """
-        if not app_config.auth0_enabled:
-            return {}
-            
-        try:
-            # Use the Auth0 SDK to refresh the token
-            refresh_data = self.auth_client.refresh_token(
-                client_id=self.client_id,
-                client_secret=self.client_secret,
-                refresh_token=refresh_token
-            )
-            return refresh_data
-        except Exception as e:
-            logger.error(f"Error refreshing token: {e}")
-            return {}
 
 # Create a singleton instance
 auth0_service = Auth0Service() 

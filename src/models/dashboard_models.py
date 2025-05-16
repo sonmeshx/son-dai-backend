@@ -57,10 +57,6 @@ class ReferenceMetric(BaseModel):
     #   `prediction_date_column` (str), `prediction_value_column` (str),
     #   and optionally `days_ahead` (int, default 1).
     
-    # REMOVED Fields specific to PREDICTION type (moved to params)
-    # prediction_table_name: Optional[str] = None
-    # prediction_date_column: Optional[str] = None
-    # prediction_value_column: Optional[str] = None
 
     # TODO: Add validation (model_validator) to ensure correct params are present for type.
 
