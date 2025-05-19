@@ -287,7 +287,7 @@ async def get_user_conversations(user: dict = Depends(get_current_user), active_
         logger.error(f"Error getting conversations for user {user_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to get conversations: {str(e)}")
 
-@router.get("/conversation/{conversation_id}/messages", response_model=MessageListResponse)
+@router.get("/conversations/{conversation_id}/messages", response_model=MessageListResponse)
 async def get_conversation_messages(conversation_id: str, user: dict = Depends(get_current_user), limit: int = 100, offset: int = 0):
     """
     Get all messages for a specific conversation
@@ -326,7 +326,7 @@ async def get_conversation_messages(conversation_id: str, user: dict = Depends(g
         logger.error(f"Error getting messages for conversation {conversation_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to get messages: {str(e)}")
 
-@router.post("/conversation/{conversation_id}/update")
+@router.post("/conversations/{conversation_id}/update")
 async def update_conversation(conversation_id: str, title: str, user: dict = Depends(get_current_user)):
     """
     Update a conversation's metadata
@@ -354,7 +354,7 @@ async def update_conversation(conversation_id: str, title: str, user: dict = Dep
         logger.error(f"Error updating conversation {conversation_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to update conversation: {str(e)}")
 
-@router.post("/conversation/{conversation_id}/archive")
+@router.post("/conversations/{conversation_id}/archive")
 async def archive_conversation(conversation_id: str, user: dict = Depends(get_current_user)):
     """
     Archive a conversation
