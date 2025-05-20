@@ -1384,3 +1384,91 @@ class DashboardService:
             return_value = None
 
         return return_value
+
+    async def populate_dashboard(
+        self,
+        dashboard: Dashboard,
+        use_cache: bool = True,
+        refresh_cache: bool = False,
+        hide_future: bool = False
+    ) -> PopulatedDashboard:
+        """
+        Populate dashboard data for a specific dashboard.
+        Data is fetched based on each tile's individual configuration (time resolution).
+        The dashboard shows the latest available data for each tile.
+        
+        Args:
+            dashboard: The dashboard to populate
+            use_cache: Whether to use cached data (default: True)
+            refresh_cache: Whether to force refresh the cache (default: False)
+            hide_future: Whether to hide future dates (default: False)
+            
+        Returns:
+            PopulatedDashboard with all tile data
+        """
+        logger.info(f"Populating dashboard {dashboard.id} data. Use cache: {use_cache}, Refresh cache: {refresh_cache}, Hide future: {hide_future}")
+        
+        # Try to get from dashboard cache first
+        if use_cache and not refresh_cache:
+            dashboard_cache_key = f"dashboard:{dashboard.id}"
+            cached_dashboard = await metric_cache.get_raw(dashboard_cache_key)
+            if cached_dashboard:
+                logger.debug(f"Cache hit for dashboard {dashboard.id}")
+                return cached_dashboard
+        
+        # Get all tiles for this dashboard
+        tiles = []
+        for tile_id in dashboard.tile_ids:
+            try:
+                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                if tile:
+                    tiles.append(tile)
+            except Exception as e:
+                logger.error(f"Error finding tile {tile_id}: {e}")
+        
+        # Get populated data for each tile
+        populated_tiles = []
+        for tile in tiles:
+            try:
+                populated_tile = await self.get_populated_tile_data(
+                    tile,
+                    use_cache=use_cache,
+                    refresh_cache=refresh_cache,
+                    hide_future=hide_future
+                )
+                populated_tiles.append(populated_tile)
+            except Exception as e:
+                logger.error(f"Error populating tile {tile.id}: {e}")
+                # Add error tile to populated tiles
+                populated_tiles.append(PopulatedDashboardTile(
+                    tile_id=str(tile.id),
+                    name=tile.name,
+                    data=PopulatedTileData(error=str(e))
+                ))
+        
+        # Create populated dashboard
+        populated_dashboard = PopulatedDashboard(
+            id=str(dashboard.id),
+            name=dashboard.name,
+            description=dashboard.description,
+            imageUrl=dashboard.imageUrl,
+            tiles=populated_tiles,
+            tile_ids=[str(tid) for tid in dashboard.tile_ids],
+            is_public=dashboard.is_public,
+            created_by=dashboard.created_by,
+            metadata=dashboard.metadata.copy() if dashboard.metadata else {},
+            created_at=dashboard.created_at,
+            updated_at=dashboard.updated_at,
+            organization_id=dashboard.organization_id,
+            tags=dashboard.tags.copy() if dashboard.tags else [],
+            last_refresh=datetime.now(UTC),
+            date_visibility=DateVisibility.HIDE_FUTURE if hide_future else DateVisibility.SHOW_ALL
+        )
+        
+        # Cache the populated dashboard
+        if use_cache:
+            dashboard_cache_key = f"dashboard:{dashboard.id}"
+            await metric_cache.set_raw(dashboard_cache_key, populated_dashboard)
+            logger.debug(f"Cached dashboard {dashboard.id}")
+        
+        return populated_dashboard
