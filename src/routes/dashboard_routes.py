@@ -11,9 +11,9 @@ from bson.errors import InvalidId
 from config import config
 from services.postgres_service import postgres_service
 from services.user_service import user_service
-from auth import get_current_user
 from uuid import UUID
 import logging
+from auth import get_current_user
 
 logger = logging.getLogger(__name__)
 

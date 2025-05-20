@@ -7,8 +7,8 @@ import logging
 from config import config
 from services.auth0_service import auth0_service
 from services.postgres_service import postgres_service
-from auth import get_current_user
 from uuid import UUID
+from auth import get_current_user
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 logger = logging.getLogger(__name__)
