@@ -3,7 +3,7 @@ from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, TileChartDataPoint, TileChartData,
     PopulatedTileData, PopulatedDashboardTile, ReferenceMetric, 
-    ReferenceMetricType, ChangeDirection, ReferenceValue, Filter, FilterOperator
+    ReferenceMetricType, ChangeDirection, ReferenceValue, Filter, FilterOperator, DateVisibility
 )
 from services.trino_runner import TrinoRunner
 from odmantic import AIOEngine
@@ -327,7 +327,6 @@ class DashboardService:
     async def pre_populate_dashboard(self, dashboard: Dashboard, tiles: List[Tile]) -> Dict[str, Any]:
         """
         Pre-populate cache for all tiles in a dashboard.
-        Uses the latest common date across all tiles.
         
         Args:
             dashboard: The dashboard to pre-populate
@@ -336,8 +335,8 @@ class DashboardService:
         Returns:
             Dictionary with statistics about the pre-population
         """
-        # Get the latest common date instead of using current date
-        date = await self._get_latest_common_date(tiles, str(dashboard.id))
+        # Get today's date since we're pre-populating
+        date = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id}) for date {date.isoformat()}")
         
         stats = {
@@ -966,263 +965,254 @@ class DashboardService:
         
         return reference_values
 
-    async def _get_latest_common_date(self, tiles: List[Tile], dashboard_id: str) -> datetime:
+    async def _get_latest_date_for_tile(self, tile: Tile, hide_future: bool = False) -> datetime:
         """
-        Find the latest date for which all main tile data tables likely have data.
-        Uses a UNION ALL query to get MAX(date) from the main config tables.
-        Ignores prediction tables.
-        Returns the minimum of those maximum dates.
-        Falls back to yesterday if no common date can be determined.
-        Ensures the returned date is not greater than today.
+        Get the latest date available for a tile's data source.
+        If hide_future is True, returns today's date.
+        Otherwise returns the latest date in the data source.
+        
+        Args:
+            tile: The tile to get the latest date for
+            hide_future: Whether to hide future dates
+            
+        Returns:
+            The latest date available in the data source
         """
-        unique_tables: Set[Tuple[str, str, str, str]] = set()
-        cfg = None
-
-        # 1. Gather unique table configurations from MAIN tile config ONLY
-        for tile in tiles:
-            try:
-                # From main config
-                cfg = tile.config
-                if cfg and cfg.get("table_name") and cfg.get("date_column"):
-                    catalog = cfg.get("catalog", "iceberg")
-                    schema = cfg.get("db_schema", "foundation")
-                    table = cfg.get("table_name")
-                    date_col = cfg.get("date_column")
-                    unique_tables.add((catalog, schema, table, date_col))
-                # --- REMOVED logic to check reference_metrics for prediction tables --- 
-
-            except Exception as e:
-                logger.error(f"Error processing tile config for date finding (tile_id: {tile.id}): {e}")
-
-        if not unique_tables:
-            logger.warning(f"No tables found to determine latest common date for dashboard {dashboard_id}. Falling back to yesterday.")
-            return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-
-        # 2. Build UNION ALL Query parts
-        union_parts = []
-        today_str = datetime.now(UTC).strftime('%Y-%m-%d')
-        
-        for catalog, schema, table, date_col in unique_tables:
-             # ... (Safety check) ...
-             if not all(c.isalnum() or c in ('_', '-') for c in table) or \
-                not all(c.isalnum() or c in ('_', '-') for c in date_col):
-                  logger.warning(f"Skipping potentially unsafe table/column for date query: {catalog}.{schema}.{table}.{date_col}")
-                  continue
-             # Cast to DATE for consistent comparison, handle potential timestamp columns
-             # Add condition to ensure date is not greater than today
-             union_parts.append(f"""
-                SELECT MAX(CAST(\"{date_col}\" AS DATE)) as max_date 
-                FROM \"{catalog}\".\"{schema}\".\"{table}\"
-                WHERE CAST(\"{date_col}\" AS DATE) <= DATE '{today_str}'
-             """)
-
-        if not union_parts:
-             # ... (Fallback logic) ...
-             return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-
-        # Wrap the UNION ALL in a SELECT MIN()
-        subquery = "\nUNION ALL\n".join(union_parts)
-        full_query = f"SELECT MIN(max_date) as final_common_date FROM ({subquery}) all_max_dates"
-        
-        logger.debug(f"Executing Min(Max) date query for dashboard {dashboard_id}:")
-        logger.debug(f"{full_query}")
-
-        # 3. Execute Query
-        success, results = await self.trino_runner.execute_query(full_query)
-
-        # 4. Determine Final Date
-        fallback_date = (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-        final_date = fallback_date 
-
-        if success and results and len(results) > 0:
-            min_max_date_val = results[0].get('final_common_date')
-            if min_max_date_val is not None:
-                try:
-                    # Handle datetime, date, or string from Trino
-                    # Check string first
-                    if isinstance(min_max_date_val, str):
+        if hide_future:
+            return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            
+        try:
+            # Extract config values
+            catalog = tile.config.get("catalog", "iceberg")
+            db_schema = tile.config.get("db_schema", "foundation")
+            table_name = tile.config.get("table_name")
+            date_column = tile.config.get("date_column")
+            
+            if not all([table_name, date_column]):
+                logger.error(f"Tile {tile.id} config missing required fields for date query")
+                return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            
+            # Build the query to get the latest date
+            query = f"""
+            SELECT MAX(CAST(\"{date_column}\" AS DATE)) as max_date
+            FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+            """
+            
+            # Execute the query
+            success, results = await self.trino_runner.execute_query(query)
+            
+            if success and results and len(results) > 0:
+                max_date = results[0].get('max_date')
+                if max_date is not None:
+                    # Handle different date formats from Trino
+                    if isinstance(max_date, str):
                         try:
-                            parsed_date = datetime.fromisoformat(min_max_date_val.replace(' ', 'T')).replace(tzinfo=UTC)
+                            return datetime.fromisoformat(max_date.replace(' ', 'T')).replace(tzinfo=UTC)
                         except ValueError:
                             try:
-                                parsed_date = datetime.strptime(min_max_date_val, '%Y-%m-%d').replace(tzinfo=UTC)
+                                return datetime.strptime(max_date, '%Y-%m-%d').replace(tzinfo=UTC)
                             except ValueError:
-                                logger.warning(f"Could not parse date string from Min(Max) query: {min_max_date_val}")
-                    # Check datetime (important: check before date as datetime is subclass of date)
-                    elif isinstance(min_max_date_val, datetime):
-                        parsed_date = min_max_date_val.replace(tzinfo=UTC) if min_max_date_val.tzinfo is None else min_max_date_val
-                    # Check date
-                    elif isinstance(min_max_date_val, date):
-                         parsed_date = datetime.combine(min_max_date_val, datetime.min.time(), tzinfo=UTC)
-                    
-                    if parsed_date:
-                        final_date = parsed_date
-                        logger.info(f"Determined latest common date for dashboard {dashboard_id} as: {final_date.isoformat()}")
-                    else:
-                         logger.warning(f"Could not interpret final_common_date value: {min_max_date_val} (type: {type(min_max_date_val)}). Using fallback: {fallback_date.isoformat()}")
-                except Exception as parse_err:
-                      logger.error(f"Error parsing final_common_date value {min_max_date_val}: {parse_err}. Using fallback: {fallback_date.isoformat()}")
-            else:
-                logger.warning(f"Min(Max) date query for dashboard {dashboard_id} returned NULL. Using fallback: {fallback_date.isoformat()}")
-        else:
-            logger.error(f"Min(Max) date query failed for dashboard {dashboard_id}. Error: {results}. Using fallback: {fallback_date.isoformat()}")
+                                logger.warning(f"Could not parse date string: {max_date}")
+                    elif isinstance(max_date, datetime):
+                        return max_date.replace(tzinfo=UTC) if max_date.tzinfo is None else max_date
+                    elif isinstance(max_date, date):
+                        return datetime.combine(max_date, datetime.min.time(), tzinfo=UTC)
+            
+            # Fallback to yesterday if no date found
+            return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            
+        except Exception as e:
+            logger.error(f"Error getting latest date for tile {tile.id}: {e}")
+            # Fallback to yesterday
+            return (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
-        return final_date.replace(hour=0, minute=0, second=0, microsecond=0)
+    async def get_populated_tile_data(
+        self, 
+        tile: Tile, 
+        use_cache: bool = True, 
+        refresh_cache: bool = False, 
+        days_prediction: int = 10,
+        hide_future: bool = False
+    ) -> PopulatedDashboardTile:
+        """Fetches the main value and calculates all reference metrics for a single tile."""
+        tile_id_str = str(tile.id)
+        logger.info(f"Populating single tile data for tile ID: {tile_id_str}")
 
-    async def populate_dashboard(self, dashboard: Dashboard, use_cache: bool = True, refresh_cache: bool = False) -> PopulatedDashboard:
-        """Populate dashboard with data for all tiles concurrently, using the latest common date determined by querying max dates."""
-        dashboard_id_str = str(dashboard.id)
-        logger.info(f"Populating dashboard {dashboard_id_str}. Use cache: {use_cache}, Refresh cache: {refresh_cache}")
-        
-        # First, check if we have a cached dashboard that can be returned
-        if use_cache and not refresh_cache:
-            dashboard_cache_key = f"dashboard:{dashboard_id_str}"
-            cached_dashboard = await metric_cache.get_raw(dashboard_cache_key)
-            if cached_dashboard:
-                logger.info(f"Cache hit for dashboard {dashboard_id_str}")
-                return cached_dashboard
-        
-        # Continue with the existing logic if no cache hit
-        logger.info(f"Cache miss or refresh requested for dashboard {dashboard_id_str}. Determining latest common date.")
+        try:
+            # Get the latest date for this tile
+            final_date = await self._get_latest_date_for_tile(tile, hide_future)
+            logger.info(f"Using latest date: {final_date.isoformat()} for tile {tile_id_str}")
 
-        # 1. Fetch all Tile objects first
-        tiles_map: Dict[str, Tile] = {}
-        errors = []
-        tile_fetch_tasks = []
-        async def fetch_tile(tile_id_str):
-            try:
-                tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id_str))
-                if tile:
-                    return tile_id_str, tile
-                else:
-                    logger.warning(f"Tile {tile_id_str} not found for dashboard {dashboard_id_str}")
-                    return tile_id_str, None
-            except Exception as e:
-                logger.error(f"Error fetching tile object {tile_id_str}: {e}")
-                errors.append(f"Error fetching tile object {tile_id_str}: {str(e)}")
-                return tile_id_str, f"Error fetching tile object: {str(e)}" # Return error indication
-        
-        for tid in dashboard.tile_ids:
-             tile_fetch_tasks.append(asyncio.create_task(fetch_tile(str(tid))))
-        
-        fetched_tile_results = await asyncio.gather(*tile_fetch_tasks)
-        
-        tiles = []
-        for tile_id_str, result in fetched_tile_results:
-             if isinstance(result, Tile):
-                  tiles_map[tile_id_str] = result
-                  tiles.append(result)
-             elif result is None: # Tile not found
-                  pass # Already logged warning
-             else: # Error occurred
-                  # Error already added to errors list
-                  pass 
-
-        if not tiles:
-            logger.warning(f"No valid tiles found or fetched for dashboard {dashboard_id_str}. Returning empty dashboard.")
-            # Construct an empty but valid PopulatedDashboard structure
-            return PopulatedDashboard(
-                 id=dashboard_id_str, name=dashboard.name, description=dashboard.description,
-                 imageUrl=dashboard.imageUrl, tiles=[], tile_ids=[str(tid) for tid in dashboard.tile_ids],
-                 is_public=dashboard.is_public, created_by=dashboard.created_by,
-                 metadata=dashboard.metadata.copy() if dashboard.metadata else {},
-                 created_at=dashboard.created_at, updated_at=dashboard.updated_at, 
-                 organization_id=dashboard.organization_id, tags=dashboard.tags.copy() if dashboard.tags else [],
-                 last_refresh=datetime.now(UTC), error="No valid tiles found or fetched."
+            # Fetch Main Value
+            value, quality_score, error = await self.get_aggregated_value(
+                tile.config,
+                final_date,
+                use_cache=use_cache,
+                refresh_cache=refresh_cache
             )
 
-        # 2. Determine the common date to use for all tiles
-        final_date = await self._get_latest_common_date(tiles, dashboard_id_str)
-        logger.info(f"Using common effective date: {final_date.isoformat()} for dashboard {dashboard_id_str}")
+            # Calculate Reference Metrics
+            reference_values = []
+            for ref_metric in tile.reference_metrics:
+                ref_value = await self._calculate_single_reference_metric(
+                    tile, ref_metric, tile.config, final_date, value
+                )
+                reference_values.append(ReferenceValue(
+                    name=ref_metric.name,
+                    type=ref_metric.type,
+                    value=ref_value, 
+                ))
+            
+            # Construct PopulatedTileData
+            populated_data = PopulatedTileData(
+                value=value,
+                quality_score=quality_score,
+                reference_values=reference_values,
+                error=error,
+                effective_date=final_date,
+                metadata={} 
+            )
+
+            # Construct PopulatedDashboardTile
+            product_name = tile.product_name or tile.config.get("product_name")
+            unit = tile.config.get("unit", "")
+            change_direction = tile.change_direction
+
+            populated_tile = PopulatedDashboardTile(
+                tile_id=tile_id_str,
+                name=tile.name,
+                product_name=product_name,
+                unit=unit,
+                data=populated_data,
+                change_direction=change_direction,
+                metadata=tile.metadata.copy() if tile.metadata else {}
+            )
+            return populated_tile
+
+        except Exception as e:
+            error_msg = f"Error populating single tile {tile_id_str}: {str(e)}"
+            logger.error(error_msg, exc_info=True)
+            return PopulatedDashboardTile(
+                tile_id=tile_id_str,
+                name=tile.name if tile else "Unknown Tile",
+                data=PopulatedTileData(error=error_msg)
+            )
+
+    def _build_filter_condition(self, column: str, filter_obj: Dict[str, Any]) -> str:
+        """
+        Build a SQL filter condition from a filter object.
         
-        # 3. Create concurrent tasks for populating each tile's data
-        populate_tasks = []
-        original_tile_order = [str(tid) for tid in dashboard.tile_ids] # Preserve original order
-
-        for tile_id_str, tile in tiles_map.items():
-            # Create task using get_populated_tile_data, passing the common date
-            task = asyncio.create_task(self.get_populated_tile_data(
-                tile=tile,
-                use_cache=use_cache,
-                refresh_cache=refresh_cache,
-                effective_date_override=final_date # Pass the common date
-            ), name=f"populate_tile_{tile_id_str}") # Optional task name for debugging
-            populate_tasks.append(task)
-
-        # 4. Gather results concurrently
-        logger.info(f"Gathering populated data for {len(populate_tasks)} tiles concurrently...")
-        populated_tile_results = await asyncio.gather(*populate_tasks, return_exceptions=True)
-        logger.info("Finished gathering populated tile data.")
-
-        # 5. Assemble the final dashboard, preserving original order and handling errors
-        populated_tiles_final_map = {}
-        for result in populated_tile_results:
-            if isinstance(result, Exception):
-                 # Attempt to get tile_id from task name if possible
-                 task_name = asyncio.current_task().get_name() if asyncio.current_task() else "unknown_task"
-                 tile_id_from_task = task_name.split('_')[-1] if task_name.startswith("populate_tile_") else "unknown"
-                 error_msg = f"Error populating tile {tile_id_from_task}: {str(result)}"
-                 logger.error(error_msg, exc_info=result) 
-                 errors.append(error_msg)
-                 # Store error marker? Need tile_id mapping.
-                 # We might need to map tasks back to tile_ids more robustly if exceptions occur.
-                 # For now, we might lose the tile if the task fails badly.
-                 # A safer way is to wrap the gather call or process results carefully. 
-                 # TODO: Improve error handling for gather exceptions to map back to tile_id
-            elif isinstance(result, PopulatedDashboardTile):
-                 populated_tiles_final_map[result.tile_id] = result
+        Args:
+            column: The column name to filter on
+            filter_obj: The filter object containing operator and value
+            
+        Returns:
+            A SQL condition string
+            
+        Raises:
+            ValueError: If the filter operator is not supported or values are invalid
+        """
+        try:
+            # Validate operator
+            operator = filter_obj.get("operator", "=")
+            if not isinstance(operator, str):
+                raise ValueError(f"Invalid operator type: {type(operator)}")
+            
+            # Convert operator to lowercase for comparison
+            operator = operator.lower()
+            
+            # Validate operator against allowed values
+            valid_operators = {
+                "=", "!=", ">", ">=", "<", "<=", 
+                "like", "not like", "in", "not in",
+                "is null", "is not null"
+            }
+            if operator not in valid_operators:
+                raise ValueError(f"Unsupported filter operator: {operator}")
+            
+            value = filter_obj.get("value")
+            
+            # Handle NULL checks
+            if value is None:
+                if operator not in ["is null", "is not null"]:
+                    raise ValueError(f"NULL value can only be used with IS NULL or IS NOT NULL operators")
+                return f'"{column}" IS NULL' if operator == "is null" else f'"{column}" IS NOT NULL'
+            
+            # Handle different value types
+            if isinstance(value, str):
+                # Check string length limit (e.g., 1000 characters)
+                if len(value) > 1000:
+                    raise ValueError(f"String value exceeds maximum length of 1000 characters")
+                # Escape single quotes
+                escaped_value = value.replace("'", "''")
+                value_str = f"'{escaped_value}'"
+            elif isinstance(value, (int, float)):
+                # For numeric values, try to convert to float first to handle both int and float
+                try:
+                    value_str = str(float(value))
+                except (ValueError, TypeError):
+                    # If conversion fails, treat as string
+                    escaped_value = str(value).replace("'", "''")
+                    value_str = f"'{escaped_value}'"
+            elif isinstance(value, bool):
+                value_str = str(value).lower()
+            elif isinstance(value, list):
+                # Check list size limit (e.g., 100 items)
+                if len(value) > 100:
+                    raise ValueError(f"List value exceeds maximum size of 100 items")
+                
+                # For IN/NOT IN operators, handle each value in the list
+                if operator in ["in", "not in"]:
+                    values = []
+                    for v in value:
+                        if isinstance(v, (int, float)):
+                            try:
+                                values.append(str(float(v)))
+                            except (ValueError, TypeError):
+                                values.append(f"'{str(v).replace("'", "''")}'")
+                        elif isinstance(v, str):
+                            # Check string length limit for each item
+                            if len(v) > 1000:
+                                raise ValueError(f"String value in list exceeds maximum length of 1000 characters")
+                            values.append(f"'{str(v).replace("'", "''")}'")
+                        elif isinstance(v, bool):
+                            values.append(str(v).lower())
+                        else:
+                            values.append(f"'{str(v).replace("'", "''")}'")
+                    values_str = ", ".join(values)
+                    return f'"{column}" {"IN" if operator == "in" else "NOT IN"} ({values_str})'
+                else:
+                    # For non-IN operators with list, join with commas and treat as string
+                    escaped_value = ", ".join(str(v).replace("'", "''") for v in value)
+                    value_str = f"'{escaped_value}'"
             else:
-                 logger.error(f"Unexpected result type from gather: {type(result)}")
-                 errors.append(f"Unexpected result type: {type(result)}")
-
-        # Build final list in original order
-        ordered_populated_tiles = []
-        for tile_id_str in original_tile_order:
-             if tile_id_str in populated_tiles_final_map:
-                  ordered_populated_tiles.append(populated_tiles_final_map[tile_id_str])
-             else:
-                  # Tile might be missing due to fetch error or population error
-                  logger.warning(f"Tile {tile_id_str} missing from final populated results.")
-                  # Optionally add a placeholder error tile
-                  if tile_id_str in tiles_map: # Check if we have the tile object
-                       tile_name = tiles_map[tile_id_str].name
-                  else:
-                       tile_name = "Unknown Tile"
-                  ordered_populated_tiles.append(PopulatedDashboardTile(
-                      tile_id=tile_id_str,
-                      name=tile_name,
-                      data=PopulatedTileData(error=f"Failed to populate tile data for {tile_id_str}.") # Generic error
-                  ))
-
-        # Construct the final PopulatedDashboard object
-        dashboard_created_at = dashboard.created_at if hasattr(dashboard, 'created_at') and isinstance(dashboard.created_at, datetime) else None
-        dashboard_updated_at = dashboard.updated_at if hasattr(dashboard, 'updated_at') and isinstance(dashboard.updated_at, datetime) else None
-
-        populated_dashboard = PopulatedDashboard(
-             id=dashboard_id_str,
-             name=dashboard.name,
-             description=dashboard.description,
-             imageUrl=dashboard.imageUrl,
-             tiles=ordered_populated_tiles, # Use ordered list
-             tile_ids=[str(tid) for tid in dashboard.tile_ids], 
-             is_public=dashboard.is_public,
-             created_by=dashboard.created_by,
-             metadata=dashboard.metadata.copy() if dashboard.metadata else {},
-             created_at=dashboard_created_at, 
-             updated_at=dashboard_updated_at, 
-             organization_id=dashboard.organization_id,
-             tags=dashboard.tags.copy() if dashboard.tags else [],
-             last_refresh=datetime.now(UTC), 
-             error=" | ".join(errors) if errors else None # Combine errors
-         )
-        
-        # Cache the entire populated dashboard
-        if use_cache:
-            dashboard_cache_key = f"dashboard:{dashboard_id_str}"
-            await metric_cache.set_raw(dashboard_cache_key, populated_dashboard)
-            logger.info(f"Cached dashboard {dashboard_id_str}")
-        
-        return populated_dashboard
+                # For any other type, convert to string and escape
+                escaped_value = str(value).replace("'", "''")
+                value_str = f"'{escaped_value}'"
+                
+            # Build condition based on operator
+            if operator == "=":
+                return f'"{column}" = {value_str}'
+            elif operator == "!=":
+                return f'"{column}" != {value_str}'
+            elif operator == ">":
+                return f'"{column}" > {value_str}'
+            elif operator == ">=":
+                return f'"{column}" >= {value_str}'
+            elif operator == "<":
+                return f'"{column}" < {value_str}'
+            elif operator == "<=":
+                return f'"{column}" <= {value_str}'
+            elif operator == "like":
+                return f'"{column}" LIKE {value_str}'
+            elif operator == "not like":
+                return f'"{column}" NOT LIKE {value_str}'
+            else:
+                raise ValueError(f"Unsupported filter operator: {operator}")
+                
+        except Exception as e:
+            logger.error(f"Error building filter condition for column {column}: {e}")
+            raise ValueError(f"Error building filter condition: {str(e)}")
 
     async def _calculate_single_reference_metric(self, tile: Tile, ref_metric: ReferenceMetric, config: Dict[str, Any], current_date: datetime, current_value: Optional[float]) -> Optional[float]:
         """
@@ -1299,13 +1289,14 @@ class DashboardService:
                     end_date = current_date - timedelta(days=1) 
                     start_date = end_date - timedelta(days=window_size - 1)
                     
+                    # Extract config needed for query
                     catalog = config.get("catalog", "iceberg")
                     db_schema = config.get("db_schema", "foundation")
                     table_name = config.get("table_name")
                     date_column = config.get("date_column")
                     value_column = config.get("value_column")
                     filters = config.get("filters", {})
-                    daily_aggregation = config.get("aggregation", "sum") # Aggregation per day
+                    daily_aggregation = config.get("aggregation", "sum")
 
                     if not all([table_name, date_column, value_column, daily_aggregation]):
                         logger.error(f"Tile {tile.id} config missing required fields for moving average query.")
@@ -1313,26 +1304,26 @@ class DashboardService:
 
                     # Build filter clause
                     filter_conditions = [
-                        f'CAST("{date_column}" AS DATE) BETWEEN DATE \'{start_date.strftime("%Y-%m-%d")}\' AND DATE \'{end_date.strftime("%Y-%m-%d")}\''
+                        f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
                     ]
                     if filters:
                         for key, value in filters.items():
                             escaped_value = str(value).replace("'", "''")
-                            filter_conditions.append(f'"{key}" = \'{escaped_value}\'')
+                            filter_conditions.append(f"\"{key}\" = '{escaped_value}'")
                     filter_clause = " AND ".join(filter_conditions)
 
-                    # Construct the single query to average the daily aggregates
+                    # Construct the query to get daily aggregates and average them
                     query = f"""
                     SELECT CAST(AVG(daily_value) AS DOUBLE) as moving_average
                     FROM (
                         SELECT 
-                            CAST({daily_aggregation}("{value_column}\") AS DOUBLE) as daily_value
-                        FROM "{catalog}"."{db_schema}"."{table_name}"
+                            CAST({daily_aggregation}(\"{value_column}\") AS DOUBLE) as daily_value
+                        FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
                         WHERE {filter_clause}
-                        GROUP BY CAST("{date_column}" AS DATE)
+                        GROUP BY CAST(\"{date_column}\" AS DATE)
                     ) daily_aggregates
                     """
-                    logger.debug(f"Executing Moving Average query for tile {tile.id}:\\n{query}")
+                    logger.debug(f"Executing Moving Average query for tile {tile.id}:\n{query}")
 
                     success, results = await self.trino_runner.execute_query(query)
 
@@ -1347,31 +1338,22 @@ class DashboardService:
                         logger.error(f"Moving average query failed for tile {tile.id}. Error: {results}")
                     else:
                         logger.warning(f"Moving average query for tile {tile.id} returned no results.")
-                        # return_value remains None
 
                 except Exception as e:
                     logger.error(f"Error calculating moving average for tile {tile.id}, metric '{metric_name}': {e}", exc_info=True)
-                    # return_value remains None
+                    return_value = None
 
             elif metric_type == ReferenceMetricType.PREDICTION:
                 pred_table = ref_metric.params.get("prediction_table_name")
                 pred_date_col = ref_metric.params.get("prediction_date_column")
                 pred_value_col = ref_metric.params.get("prediction_value_column")
 
-                # --- ADD DIAGNOSTIC LOG --- 
-                logger.info(f"DIAGNOSTIC - Tile={tile_id}, Metric='{metric_name}', Params Check: table='{pred_table}', date_col='{pred_date_col}', value_col='{pred_value_col}'")
-                # --- END DIAGNOSTIC LOG --- 
-
                 if not pred_table or not pred_date_col or not pred_value_col:
-                    logger.warning(f"Tile {tile_id}, metric '{metric_name}': PREDICTION type missing required params at runtime.") # Updated log message
+                    logger.warning(f"Tile {tile.id}, metric '{metric_name}': PREDICTION type missing required params at runtime.")
                     return None
 
                 # Calculate prediction date: effective_date + 1 day 
                 prediction_date = current_date + timedelta(days=1)
-                
-                # --- ADD LOG BEFORE FETCH --- 
-                logger.info(f"TRACE - Tile={tile_id}, Metric='{metric_name}', PRE-FETCHING prediction for {prediction_date.isoformat()}")
-                # --- END LOG BEFORE FETCH --- 
                 
                 pred_config = {
                     "table_name": pred_table,
@@ -1387,502 +1369,18 @@ class DashboardService:
                 pred_value, _, pred_error = await self.get_aggregated_value(
                     pred_config,
                     prediction_date,
-                    # --- Temporarily disable cache for prediction fetch --- 
-                    use_cache=False, # Changed from True 
-                    # --- End change --- 
+                    use_cache=False, # Disable cache for predictions
                     skip_quality=True 
                 )
-                
-                # --- ADD LOG AFTER FETCH (Optional but good) --- 
-                logger.info(f"TRACE - Tile={tile_id}, Metric='{metric_name}', POST-FETCHED prediction. Error: {pred_error}, Value: {pred_value}")
-                # --- END LOG AFTER FETCH --- 
 
                 if pred_error is None:
                     return_value = pred_value # Can be None if no prediction found
                 else:
-                    logger.error(f"Tile {tile_id}, metric '{metric_name}': Error fetching prediction: {pred_error}")
-                    # return_value remains None
+                    logger.error(f"Tile {tile.id}, metric '{metric_name}': Error fetching prediction: {pred_error}")
+                    return_value = None
 
         except Exception as e:
-            logger.error(f"Unexpected error calculating reference metric {metric_name} for tile {tile_id}: {e}", exc_info=True)
-            # return_value remains None
+            logger.error(f"Error calculating reference metric {metric_name} for tile {tile_id}: {e}", exc_info=True)
+            return_value = None
 
-        # Log final value before returning
-        logger.debug(f"_calculate_single_reference_metric Tile={tile_id}, Metric='{metric_name}', Type={metric_type} -> Returning: {return_value} (Type: {type(return_value)})" )
         return return_value
-
-    def _get_historical_date(self, current_date: datetime, time_resolution: Union[str, TimeResolution]) -> Optional[datetime]:
-        """
-        Get the appropriate historical date based on time resolution
-        
-        Args:
-            current_date: The current date
-            time_resolution: The time resolution (day, week, month)
-            
-        Returns:
-            The historical date to compare against, or None if not applicable
-        """
-        # Handle string or enum input for time_resolution
-        resolution_value = time_resolution
-        if isinstance(time_resolution, TimeResolution):
-            resolution_value = time_resolution.value
-        
-        if resolution_value == "day":
-            return current_date - timedelta(days=1)
-        elif resolution_value == "week":
-            return current_date - timedelta(days=7)
-        elif resolution_value == "month":
-            # Use the first day of the previous month
-            if current_date.month == 1:
-                return current_date.replace(year=current_date.year-1, month=12, day=1)
-            else:
-                return current_date.replace(month=current_date.month-1, day=1)
-        else:
-            return None 
-
-    async def _query_derived_values(self, config: Union[Dict[str, Any], TileConfig], date: datetime) -> Dict[str, tuple[Optional[float], Optional[float], Optional[str]]]:
-        """
-        Query values for a derived tile (with multiple dimensions)
-        
-        Args:
-            config: The tile configuration to use (as a dictionary or TileConfig)
-            date: The date to query for
-            
-        Returns:
-            Dictionary with dimension values as keys and (value, quality_score, error) tuples as values
-        """
-        # Convert to dict if it's a TileConfig
-        if not isinstance(config, dict):
-            config = config.dict()
-            
-        # Validate configuration
-        config = self._validate_tile_config(config)
-        
-        # Get configuration values with defaults
-        time_resolution = config.get("time_resolution", "day")
-        date_column = config.get("date_column", "")
-        value_column = config.get("value_column", "")
-        aggregation = config.get("aggregation", "sum")
-        catalog = config.get("catalog", "iceberg")
-        db_schema = config.get("db_schema", "foundation")
-        table_name = config.get("table_name", "")
-        quality_table_suffix = config.get("quality_table_suffix", "_validations")
-        filters = config.get("filters", {}).copy()
-        secondary_dimension = config.get("secondary_dimension", "")
-        derived_values = config.get("derived_values", [])
-        
-        if not secondary_dimension or not derived_values:
-            return {"__main__": (None, None, "Tile configuration missing derived dimensions")}
-        
-        # Build the date filter
-        date_filter = self._get_date_filter(time_resolution, date, date_column)
-        
-        # Prepare the base query parts
-        from_clause = f"FROM {catalog}.{db_schema}.{table_name}"
-        
-        # Create filter conditions
-        filter_conditions = [date_filter]  # Start with date filter
-        
-        for column, filter_obj in filters.items():
-            # Skip the secondary dimension, we'll handle it differently
-            if column != secondary_dimension:
-                try:
-                    condition = self._build_filter_condition(column, filter_obj)
-                    filter_conditions.append(condition)
-                except ValueError as e:
-                    logger.error(f"Error building filter condition: {e}")
-                    continue
-        
-        filter_clause = " AND ".join(filter_conditions)
-        
-        # Build a query that gets the aggregation for each value of the dimension
-        query = f"""
-        SELECT 
-            {secondary_dimension},
-            CAST({aggregation}({value_column}) AS DOUBLE) as value
-        {from_clause}
-        WHERE {filter_clause}
-        GROUP BY {secondary_dimension}
-        """
-        
-        # Initialize results with all derived values
-        results = {"__main__": (None, None, None)}  # For the overall total
-        for value in derived_values:
-            results[value] = (None, None, None)
-        
-        try:
-            # Execute the query
-            success, query_results = await self.trino_runner.execute_query(query)
-            
-            if not success:
-                error_msg = f"Error executing derived query: {query_results}"
-                logger.error(error_msg)
-                # Set error for all values
-                for value in results:
-                    results[value] = (None, None, f"Error querying derived data for {table_name}")
-                return results
-            
-            # Process results
-            # First get a total (for __main__)
-            total_value = 0.0
-            count = 0
-            
-            for row in query_results:
-                if secondary_dimension not in row or "value" not in row:
-                    continue
-                    
-                dim_value = str(row[secondary_dimension])
-                value = row["value"]
-                
-                if value is None:
-                    continue
-                    
-                try:
-                    value = float(value)
-                    # Add to total
-                    total_value += value
-                    count += 1
-                    
-                    # Store individual value if it's in our derived values
-                    if dim_value in results:
-                        results[dim_value] = (value, None, None)  # Set quality score later
-                except (TypeError, ValueError) as e:
-                    error_msg = f"Could not convert value to float for {dim_value}: {value} - {e}"
-                    logger.error(error_msg)
-                    if dim_value in results:
-                        results[dim_value] = (None, None, "Invalid data format in query result")
-            
-            # Set the main total if we have any values
-            if count > 0:
-                results["__main__"] = (total_value, None, None)  # Set quality score later
-            
-            # Get quality score (shared by all)
-            quality_table = f"{catalog}.{db_schema}._{table_name}{quality_table_suffix}"
-            # Only get the latest quality score regardless of date
-            quality_query = f"""
-            SELECT CAST(success_percent AS DOUBLE) as quality_score
-            FROM {quality_table}
-            WHERE created_at = (
-                SELECT MAX(created_at)
-                FROM {quality_table}
-            )
-            """
-            
-            success, quality_result = await self.trino_runner.execute_query(quality_query)
-            
-            if success and quality_result and len(quality_result) > 0:
-                try:
-                    quality_score = quality_result[0].get("quality_score")
-                    if quality_score is not None:
-                        quality_score = float(quality_score)
-                        
-                        # Update quality scores for values we have
-                        for key, (value, _, error) in results.items():
-                            if value is not None:
-                                results[key] = (value, quality_score, error)
-                except (TypeError, ValueError) as e:
-                    error_msg = f"Could not convert quality score to float: {quality_score} - {e}"
-                    logger.error(error_msg)
-                    
-                    # Note the quality score error, but keep the values
-                    for key, (value, _, error) in results.items():
-                        if value is not None and not error:
-                            results[key] = (value, quality_score, error)
-            
-            return results
-            
-        except Exception as e:
-            error_msg = f"Error executing derived queries: {e}"
-            logger.error(error_msg)
-            # Set error for all values
-            for value in results:
-                results[value] = (None, None, "Database error occurred while retrieving metrics")
-            return results 
-        
-
-    async def _query_historical_range(self, tile_config: Dict[str, Any], start_date: date, end_date: date) -> Dict[date, float]:
-        """Queries aggregated daily values for a given date range."""
-        # Validate configuration
-        tile_config = self._validate_tile_config(tile_config)
-        
-        results_map: Dict[date, float] = {}
-        try:
-            catalog = tile_config.get("catalog", "iceberg")
-            db_schema = tile_config.get("db_schema", "foundation")
-            table_name = tile_config.get("table_name")
-            date_column = tile_config.get("date_column")
-            value_column = tile_config.get("value_column")
-            filters = tile_config.get("filters", {})
-            daily_aggregation = tile_config.get("aggregation", "sum")
-
-            if not all([table_name, date_column, value_column, daily_aggregation]):
-                logger.error(f"Tile config missing required fields for historical range query.")
-                return results_map
-
-            # Build filter clause
-            filter_conditions = [
-                f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
-            ]
-            
-            # Add additional filters
-            for column, filter_obj in filters.items():
-                try:
-                    condition = self._build_filter_condition(column, filter_obj)
-                    filter_conditions.append(condition)
-                except ValueError as e:
-                    logger.error(f"Error building filter condition: {e}")
-                    continue
-                
-            filter_clause = " AND ".join(filter_conditions)
-
-            # Construct the query to get daily aggregates
-            query = f"""
-            SELECT
-                CAST(\"{date_column}\" AS DATE) as metric_date,
-                CAST({daily_aggregation}(\"{value_column}\") AS DOUBLE) as daily_value
-            FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
-            WHERE {filter_clause}
-            GROUP BY CAST(\"{date_column}\" AS DATE)
-            ORDER BY metric_date
-            """
-            logger.debug(f"Executing Historical Range query:\n{query}")
-
-            success, results = await self.trino_runner.execute_query(query)
-
-            if success and results:
-                for row in results:
-                    metric_date = row.get('metric_date')
-                    daily_value = row.get('daily_value')
-                    if metric_date and daily_value is not None:
-                         # Ensure metric_date is a date object
-                        if isinstance(metric_date, str):
-                            try:
-                                metric_date = date.fromisoformat(metric_date)
-                            except ValueError: continue # Skip if date is invalid
-                        elif isinstance(metric_date, datetime):
-                             metric_date = metric_date.date()
-                        elif not isinstance(metric_date, date):
-                            continue # Skip if not a date type
-
-                        results_map[metric_date] = float(daily_value)
-            elif not success:
-                 logger.error(f"Historical range query failed. Error: {results}")
-
-        except Exception as e:
-            logger.error(f"Error querying historical range: {e}", exc_info=True)
-
-        return results_map
-
-    async def get_tile_chart_data(self, tile: Tile, days_historical: int = 30, days_prediction: int = 10) -> TileChartData:
-        """Fetches historical and prediction data for a tile chart."""
-        chart_data = TileChartData()
-
-        # 1. Determine Date for Historical Data
-        hist_end_date = await self._get_latest_common_date([tile], str(tile.id))
-        hist_start_date = hist_end_date - timedelta(days=days_historical - 1)
-
-        # 2. Fetch Historical Data (using single query)
-        logger.info(f"Fetching {days_historical} days historical data for tile {tile.id} ending {hist_end_date.date()}")
-        historical_values = await self._query_historical_range(
-            tile.config, hist_start_date.date(), hist_end_date.date()
-        )
-        # Convert to list of objects, only including dates with values
-        for hist_date in sorted(historical_values.keys()):
-             value = historical_values.get(hist_date)
-             if value is not None:
-                  chart_data.data.append(TileChartDataPoint(
-                      date=hist_date,
-                      value=value
-                  ))
-
-        # 3. Fetch Prediction Data (using range query)
-        prediction_config = None
-        for metric in tile.reference_metrics:
-             if metric.type == ReferenceMetricType.PREDICTION:
-                  pred_table = metric.params.get("prediction_table_name")
-                  pred_date_col = metric.params.get("prediction_date_column")
-                  pred_value_col = metric.params.get("prediction_value_column")
-                  if pred_table and pred_date_col and pred_value_col:
-                        prediction_config = {
-                            "table_name": pred_table,
-                            "date_column": pred_date_col,
-                            "value_column": pred_value_col,
-                            "time_resolution": "day", 
-                            "aggregation": "sum", # Assume predictions are pre-aggregated
-                            "catalog": tile.config.get("catalog", "iceberg"),
-                            "db_schema": tile.config.get("db_schema", "foundation"),
-                            "filters": {} # Assume no extra filters needed
-                        }
-                        break # Use the first valid prediction config found
-                  else:
-                       logger.warning(f"Skipping prediction metric '{metric.name}' due to missing params in get_tile_chart_data.")
-
-        if prediction_config:
-            pred_start_date = hist_end_date.date() + timedelta(days=1)
-            pred_end_date = pred_start_date + timedelta(days=days_prediction - 1)
-            logger.info(f"Fetching prediction data for tile {tile.id} from {pred_start_date} to {pred_end_date}")
-            
-            # --- ADD TRACING LOGS --- 
-            logger.info(f"TRACE: get_tile_chart_data attempting range query for predictions: {pred_start_date} to {pred_end_date}")
-            # --- END TRACING LOG ---
-            prediction_values = await self._query_historical_range(
-                prediction_config, pred_start_date, pred_end_date
-            )
-            # --- ADD TRACING LOGS --- 
-            logger.info(f"TRACE: get_tile_chart_data finished range query for predictions. Result keys: {list(prediction_values.keys())}")
-            # --- END TRACING LOG ---
-            
-            # Populate prediction list, only including dates with values
-            for pred_date in sorted(prediction_values.keys()):
-                 value = prediction_values.get(pred_date)
-                 if value is not None:
-                      chart_data.prediction.append(TileChartDataPoint(
-                          date=pred_date,
-                          value=value
-                      ))
-        else:
-             logger.info(f"No valid prediction configuration found for tile {tile.id}, skipping prediction fetch.")
-
-        return chart_data
-
-    # --- Add new method for single tile data ---
-    async def get_populated_tile_data(
-        self, 
-        tile: Tile, 
-        use_cache: bool = True, 
-        refresh_cache: bool = False, 
-        days_prediction: int = 10,
-        effective_date_override: Optional[datetime] = None # Added parameter
-    ) -> PopulatedDashboardTile:
-        """Fetches the main value and calculates all reference metrics (including prediction) for a single tile, using a specific effective date if provided.""" 
-        tile_id_str = str(tile.id)
-        logger.info(f"Populating single tile data for tile ID: {tile_id_str}")
-
-        try:
-            # 1. Determine Date
-            if effective_date_override:
-                final_date = effective_date_override
-                logger.info(f"Using effective_date_override: {final_date.isoformat()} for tile {tile_id_str}")
-            else:
-                # Fallback to calculating latest date for the single tile if no override
-                final_date = await self._get_latest_common_date([tile], tile_id_str)
-                logger.info(f"Calculated latest date: {final_date.isoformat()} for tile {tile_id_str}")
-
-            # 2. Fetch Main Value
-            value, quality_score, error = await self.get_aggregated_value(
-                tile.config,
-                final_date,
-                use_cache=use_cache,
-                refresh_cache=refresh_cache
-            )
-
-            # 3. Calculate ALL Reference Metrics (including predictions)
-            reference_values = []
-            for ref_metric in tile.reference_metrics:
-                # Call the metric calculation function which now handles predictions
-                ref_value = await self._calculate_single_reference_metric(
-                    tile, ref_metric, tile.config, final_date, value
-                )
-                reference_values.append(ReferenceValue(
-                    name=ref_metric.name,
-                    type=ref_metric.type,
-                    value=ref_value, 
-                ))
-            
-            # 4. Construct PopulatedTileData (without prediction_series)
-            populated_data = PopulatedTileData(
-                value=value,
-                quality_score=quality_score,
-                reference_values=reference_values, # Now includes prediction value
-                error=error,
-                effective_date=final_date,
-                metadata={} 
-            )
-
-            # 5. Construct PopulatedDashboardTile (Response)
-            product_name = tile.product_name or tile.config.get("product_name")
-            unit = tile.config.get("unit", "")
-            change_direction = tile.change_direction
-
-            populated_tile = PopulatedDashboardTile(
-                tile_id=tile_id_str,
-                name=tile.name,
-                product_name=product_name,
-                unit=unit,
-                data=populated_data,
-                change_direction=change_direction,
-                metadata=tile.metadata.copy() if tile.metadata else {}
-            )
-            return populated_tile
-
-        except Exception as e:
-            error_msg = f"Error populating single tile {tile_id_str}: {str(e)}"
-            logger.error(error_msg, exc_info=True)
-            # Return a populated tile structure with the error
-            return PopulatedDashboardTile(
-                tile_id=tile_id_str,
-                name=tile.name if tile else "Unknown Tile",
-                data=PopulatedTileData(error=error_msg)
-            )
-
-    def _build_filter_condition(self, column: str, filter_obj: Filter) -> str:
-        """
-        Build a SQL filter condition based on the filter operator and value
-        
-        Args:
-            column: The column name to filter on
-            filter_obj: The Filter object containing operator and value
-            
-        Returns:
-            SQL condition string
-        """
-        operator = filter_obj.operator
-        value = filter_obj.value
-        
-        # Handle NULL checks first
-        if operator == FilterOperator.IS_NULL:
-            return f'"{column}" IS NULL'
-        elif operator == FilterOperator.IS_NOT_NULL:
-            return f'"{column}" IS NOT NULL'
-        
-        # Handle list-based operators
-        if operator in [FilterOperator.IN, FilterOperator.NOT_IN]:
-            if not isinstance(value, (list, tuple)):
-                value = [value]
-            # Escape single quotes in values
-            values_str = ", ".join(f"'{str(v).replace("'", "''")}'" for v in value)
-            return f'"{column}" {"IN" if operator == FilterOperator.IN else "NOT IN"} ({values_str})'
-        
-        # Handle string pattern matching
-        if operator in [FilterOperator.CONTAINS, FilterOperator.NOT_CONTAINS, FilterOperator.STARTS_WITH, FilterOperator.ENDS_WITH]:
-            escaped_value = str(value).replace("'", "''")
-            if operator == FilterOperator.CONTAINS:
-                return f'"{column}" LIKE \'%{escaped_value}%\''
-            elif operator == FilterOperator.NOT_CONTAINS:
-                return f'"{column}" NOT LIKE \'%{escaped_value}%\''
-            elif operator == FilterOperator.STARTS_WITH:
-                return f'"{column}" LIKE \'{escaped_value}%\''
-            else:  # ENDS_WITH
-                return f'"{column}" LIKE \'%{escaped_value}\''
-        
-        # Handle comparison operators
-        operator_map = {
-            FilterOperator.EQUALS: "=",
-            FilterOperator.NOT_EQUALS: "!=",
-            FilterOperator.GREATER_THAN: ">",
-            FilterOperator.GREATER_THAN_EQUALS: ">=",
-            FilterOperator.LESS_THAN: "<",
-            FilterOperator.LESS_THAN_EQUALS: "<="
-        }
-        
-        sql_operator = operator_map.get(operator)
-        if sql_operator:
-            # Escape single quotes in string values
-            if isinstance(value, str):
-                value = f"'{value.replace("'", "''")}'"
-            else:
-                value = str(value)
-            return f'"{column}" {sql_operator} {value}'
-        
-        # Fallback for unknown operators
-        raise ValueError(f"Unsupported filter operator: {operator}")

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends
-from models.dashboard_models import Dashboard, Tile, PopulatedDashboard, TimeResolution, TileConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod, ReferenceMetricType, ReferenceMetric, ReferenceValue, TileChartData
+from models.dashboard_models import Dashboard, Tile, PopulatedDashboard, TimeResolution, TileConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod, ReferenceMetricType, ReferenceMetric, ReferenceValue, TileChartData, DateVisibility
 from typing import List, Dict, Optional, Any
 from bson import ObjectId
 from datetime import datetime, timedelta, UTC
@@ -629,22 +629,24 @@ async def populate_dashboard(
     dashboard_id: str,
     use_cache: bool = True, 
     refresh_cache: bool = False,
+    date_visibility: DateVisibility = DateVisibility.SHOW_ALL,
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
     user: dict = Depends(get_current_user)
 ):
     """
     Populate dashboard data for a specific dashboard.
     Data is fetched based on each tile's individual configuration (time resolution).
-    The dashboard implicitly shows the latest available data.
+    The dashboard shows the latest available data for each tile.
     
     Args:
         dashboard_id: The ID of the dashboard to populate.
         use_cache: Whether to use cached data (default: True).
         refresh_cache: Whether to force refresh the cache (default: False).
+        date_visibility: Whether to show future dates (default: show_all).
         dashboard_service: Injected DashboardService dependency.
         user: Authenticated user information.
     """
-    logger.info(f"Populating dashboard {dashboard_id} data. Use cache: {use_cache}, Refresh cache: {refresh_cache}")
+    logger.info(f"Populating dashboard {dashboard_id} data. Use cache: {use_cache}, Refresh cache: {refresh_cache}, Date visibility: {date_visibility}")
     
     try:
         # Get the dashboard definition
@@ -666,57 +668,25 @@ async def populate_dashboard(
                     status_code=403, 
                     detail="User does not belong to the dashboard's organization"
                 )
-        # If dashboard.organization_id is None, assume it's accessible (or handle differently if needed)
         
         # Call the service method to populate data
         populated = await dashboard_service.populate_dashboard(
             dashboard,
             use_cache=use_cache,
-            refresh_cache=refresh_cache
+            refresh_cache=refresh_cache,
+            hide_future=(date_visibility == DateVisibility.HIDE_FUTURE)
         )
         
-        # Populate dashboard metadata
-        populated.id = str(dashboard.id)
-        populated.name = dashboard.name
-        populated.description = dashboard.description
-        populated.tile_ids = [str(tid) for tid in dashboard.tile_ids]
-        populated.is_public = dashboard.is_public
-        populated.imageUrl = dashboard.imageUrl
-        populated.created_by = dashboard.created_by
-        populated.metadata = dashboard.metadata
-        populated.created_at = dashboard.created_at
-        populated.updated_at = dashboard.updated_at
-        populated.organization_id = dashboard.organization_id
-        populated.tags = dashboard.tags
-        
-        # Set last refresh time
-        populated.last_refresh = datetime.now(UTC)
-
         return populated
-        
+
     except (InvalidId, ValueError) as e:
         logger.error(f"Invalid dashboard ID format: {dashboard_id} - {e}")
         raise HTTPException(status_code=400, detail="Invalid dashboard ID format")
-    except HTTPException as e:
-        # Re-raise HTTP exceptions
-        raise e
+    except HTTPException as http_exc:
+        raise http_exc
     except Exception as e:
-        logger.error(f"Error populating dashboard {dashboard_id}: {str(e)}")
-        # Return a populated dashboard structure with the error message
-        # Try to get dashboard details even on error
-        dashboard_details = {"id": dashboard_id, "name": "Unknown Dashboard"}
-        try:
-            db = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
-            if db:
-                dashboard_details["name"] = db.name
-        except: pass
-        
-        return PopulatedDashboard(
-            id=dashboard_details["id"],
-            name=dashboard_details["name"],
-            error=f"Failed to populate dashboard: {str(e)}",
-            last_refresh=datetime.now(UTC)
-        )
+        logger.error(f"Error populating dashboard {dashboard_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/tiles/{tile_id}/dimensions", response_model=Dict[str, List[str]])
 async def get_tile_dimensions(
@@ -1103,14 +1073,21 @@ async def get_user_info(user: dict = Depends(get_current_user)):
 @router.get("/tiles/{tile_id}/data", response_model=PopulatedDashboardTile)
 async def get_single_tile_populated_data(
     tile_id: str,
-    use_cache: bool = True, # Allow cache control via query params
+    use_cache: bool = True,
     refresh_cache: bool = False,
+    date_visibility: DateVisibility = DateVisibility.SHOW_ALL,
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
     user: dict = Depends(get_current_user),
 ):
     """
     Get populated data for a single tile, including its main value and reference metrics.
-    Determines the appropriate date for historical data automatically.
+    Shows the latest available data for the tile.
+    
+    Args:
+        tile_id: ID of the tile to get data for
+        use_cache: Whether to use cached data (default: True)
+        refresh_cache: Whether to force refresh the cache (default: False)
+        date_visibility: Whether to show future dates (default: show_all)
     """
     try:
         # 1. Fetch Tile
@@ -1118,29 +1095,28 @@ async def get_single_tile_populated_data(
         if not tile:
             raise HTTPException(status_code=404, detail="Tile not found")
 
-        # 2. Authorization Check (reuse logic from other GET tile endpoint)
+        # 2. Authorization Check
         if tile.organization_id:
-             # Ensure user_service is imported/available
-             user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
-             if tile.organization_id not in user_org_ids:
-                 raise HTTPException(
-                     status_code=403,
-                     detail="User does not belong to the tile's organization"
-                 )
-        # Add check for public tiles if applicable based on your rules
+            user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
+            if tile.organization_id not in user_org_ids:
+                raise HTTPException(
+                    status_code=403,
+                    detail="User does not belong to the tile's organization"
+                )
 
         # 3. Call Service Method
         populated_tile_data = await dashboard_service.get_populated_tile_data(
             tile,
             use_cache=use_cache,
-            refresh_cache=refresh_cache
+            refresh_cache=refresh_cache,
+            hide_future=(date_visibility == DateVisibility.HIDE_FUTURE)
         )
         return populated_tile_data
 
     except InvalidId:
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
     except HTTPException as http_exc:
-         raise http_exc # Re-raise HTTP exceptions (like 403, 404)
+        raise http_exc
     except Exception as e:
         logger.error(f"Error getting populated data for tile {tile_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error fetching tile data")
@@ -1148,15 +1124,22 @@ async def get_single_tile_populated_data(
 @router.get("/tiles/{tile_id}/chart-data", response_model=TileChartData)
 async def get_tile_chart_data_endpoint(
     tile_id: str,
-    days_historical: Optional[int] = 30, # Optional query params for flexibility
+    days_historical: Optional[int] = 30,
     days_prediction: Optional[int] = 30,
+    date_visibility: DateVisibility = DateVisibility.SHOW_ALL,
     dashboard_service: DashboardService = Depends(get_dashboard_service_dep),
     user: dict = Depends(get_current_user),
 ):
     """
     Get historical and prediction data for rendering a tile chart.
     Fetches the last 'days_historical' (default 30) days of data based on latest available date.
-    Fetches 'days_prediction' (default 3) days of future predictions based on current time.
+    Fetches 'days_prediction' (default 30) days of future predictions if date_visibility allows.
+    
+    Args:
+        tile_id: ID of the tile to get chart data for
+        days_historical: Number of historical days to fetch (default: 30)
+        days_prediction: Number of prediction days to fetch (default: 30)
+        date_visibility: Whether to show future dates (default: show_all)
     """
     try:
         # 1. Fetch Tile
@@ -1164,28 +1147,28 @@ async def get_tile_chart_data_endpoint(
         if not tile:
             raise HTTPException(status_code=404, detail="Tile not found")
 
-        # 2. Authorization Check (example - adapt as needed)
+        # 2. Authorization Check
         if tile.organization_id:
             user_org_ids = await user_service.get_user_organization_ids(user, user.get("access_token"))
             if tile.organization_id not in user_org_ids:
-                 raise HTTPException(
+                raise HTTPException(
                     status_code=403,
                     detail="User does not belong to the tile's organization"
                 )
-        # Add other access checks if necessary (e.g., public tiles)
 
         # 3. Call Service Method
         chart_data = await dashboard_service.get_tile_chart_data(
             tile,
             days_historical=days_historical,
-            days_prediction=days_prediction
+            days_prediction=days_prediction,
+            hide_future=(date_visibility == DateVisibility.HIDE_FUTURE)
         )
         return chart_data
 
     except InvalidId:
         raise HTTPException(status_code=400, detail="Invalid tile ID format")
     except HTTPException as http_exc:
-         raise http_exc # Re-raise HTTP exceptions (like 403, 404)
+        raise http_exc
     except Exception as e:
         logger.error(f"Error getting chart data for tile {tile_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error fetching chart data")

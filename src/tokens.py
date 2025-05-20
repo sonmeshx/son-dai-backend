@@ -86,8 +86,16 @@ class TokenIntrospector:
         If Auth0 is enabled, it will validate using Auth0's JWKS endpoint.
         Otherwise, it will validate using the local secret key.
         """
-        # Try Auth0 token validation if enabled
-        if config.auth0_enabled:
+        # First try to decode the token without validation to check its format
+        try:
+            unverified = jwt.decode(token, options={"verify_signature": False})
+            is_auth0_token = "iss" in unverified and unverified["iss"].startswith("https://")
+        except Exception:
+            # If we can't even decode the token, it's invalid
+            raise InvalidAuthorizationError("Invalid token format")
+
+        # If it's an Auth0 token and Auth0 is enabled, try Auth0 validation
+        if is_auth0_token and config.auth0_enabled:
             auth0_payload = await auth0_service.validate_token(token)
             if auth0_payload:
                 # Map Auth0 claims to our standard format

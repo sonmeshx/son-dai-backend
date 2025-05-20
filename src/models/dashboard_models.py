@@ -212,6 +212,11 @@ class TimePeriod(str, Enum):
     WEEK = "week"
     MONTH = "month"
 
+class DateVisibility(str, Enum):
+    """Controls whether future dates are shown in the dashboard"""
+    SHOW_ALL = "show_all"
+    HIDE_FUTURE = "hide_future"
+
 class PopulatedDashboard(BaseModel):
     """Dashboard with populated tile data"""
     id: str
@@ -229,6 +234,7 @@ class PopulatedDashboard(BaseModel):
     updated_at: Optional[datetime] = None
     organization_id: Optional[str] = None
     tags: Optional[List[str]] = None
+    date_visibility: DateVisibility = DateVisibility.SHOW_ALL  # New field with default value
 
     @computed_field
     @property
