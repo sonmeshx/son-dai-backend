@@ -173,7 +173,7 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
     logger.info(f"Generated SQL with success={execution_result.get('success', False)}, retries={retries}, time={processing_time:.2f}s")
     return response
 
-@router.post("/feedback")
+@router.post("/test2sql/feedback")
 async def add_feedback(request: FeedbackRequest, user: dict = Depends(get_current_user)):
     """
     Add user feedback for a specific message

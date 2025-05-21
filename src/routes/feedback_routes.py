@@ -15,6 +15,8 @@ import boto3 # Import boto3
 from botocore.exceptions import ClientError # Import ClientError for handling S3 errors
 from config import config # Import config
 from services.zendesk_service import zendesk_service
+from services.postgres_service import postgres_service
+from uuid import UUID
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -76,28 +78,58 @@ Rating: {'👍' if rating else '👎'}
 """
         if current_user:
             description += f"\nUser Information:"
-            description += f"\n- User ID: {current_user.get('id')}"
-            if current_user.get('email'):
-                description += f"\n- Email: {current_user.get('email')}"
-            if current_user.get('name'):
-                description += f"\n- Name: {current_user.get('name')}"
-            if current_user.get('organization_id'):
-                description += f"\n- Organization ID: {current_user.get('organization_id')}"
+            description += f"\n- User ID: {current_user.get('sub')}"
+            
+            # Get user details from database
+            try:
+                user_uuid = UUID(current_user.get('sub'))
+                user_details = await postgres_service.get_user_details(user_uuid)
+                
+                if user_details:
+                    if user_details.get('email'):
+                        description += f"\n- Email: {user_details.get('email')}"
+                    if user_details.get('first_name') or user_details.get('last_name'):
+                        name = f"{user_details.get('first_name', '')} {user_details.get('last_name', '')}".strip()
+                        if name:
+                            description += f"\n- Name: {name}"
+                    
+                    # Get organization details
+                    organizations = await postgres_service.get_organizations_for_user(user_uuid)
+                    if organizations and len(organizations) > 0:
+                        description += f"\n- Organization ID: {organizations[0]['id']}"
+                        description += f"\n- Organization Name: {organizations[0]['name']}"
+            except Exception as e:
+                logger.error(f"Error retrieving user details from database: {e}")
 
         # Create Zendesk ticket with screenshot if provided
         attachments = [screenshot] if screenshot else None
+        
+        # Get requester details from database
+        requester_email = None
+        requester_name = None
+        if current_user:
+            try:
+                user_uuid = UUID(current_user.get('sub'))
+                user_details = await postgres_service.get_user_details(user_uuid)
+                if user_details:
+                    requester_email = user_details.get('email')
+                    if user_details.get('first_name') or user_details.get('last_name'):
+                        requester_name = f"{user_details.get('first_name', '')} {user_details.get('last_name', '')}".strip()
+            except Exception as e:
+                logger.error(f"Error retrieving requester details: {e}")
+        
         ticket = await zendesk_service.create_ticket(
             subject=subject,
             description=description,
-            requester_email=current_user.get('email') if current_user else None,
-            requester_name=current_user.get('name') if current_user else None,
+            requester_email=requester_email,
+            requester_name=requester_name,
             priority="normal",
             tags=["feedback", "thumbs_up" if rating else "thumbs_down"],
             custom_fields={
                 "page_url": str(page_url),
                 "rating": "positive" if rating else "negative",
-                "user_id": str(current_user.get('id')) if current_user else None,
-                "organization_id": str(current_user.get('organization_id')) if current_user and current_user.get('organization_id') else None
+                "user_id": str(current_user.get('sub')) if current_user else None,
+                "organization_id": str(organizations[0]['id']) if current_user and organizations and len(organizations) > 0 else None
             },
             attachments=attachments
         )
