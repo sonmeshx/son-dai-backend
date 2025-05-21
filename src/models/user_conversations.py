@@ -33,6 +33,15 @@ class Message(Model):
     processing_time: Optional[float] = None  # Time taken to process the query in seconds
     retries: Optional[int] = None  # Number of retries needed to fix the query
     
+    # Additional fields for tool messages
+    tool_name: Optional[str] = None  # Name of the tool used (for tool messages)
+    tool_input: Optional[Dict[str, Any]] = None  # Input parameters for the tool
+    tool_output: Optional[Dict[str, Any]] = None  # Output from the tool
+    
+    # Additional fields for system messages
+    schema_id: Optional[str] = None  # Schema ID for system messages
+    schema_description: Optional[str] = None  # Schema description for system messages
+    
     model_config = {
         "collection": "messages",
         "parse_doc_with_default_factories": True

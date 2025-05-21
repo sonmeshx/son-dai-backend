@@ -15,6 +15,7 @@ import json
 from collections import defaultdict
 from utils.sql_validation import validate_table_name, validate_column_name
 from fastapi import HTTPException
+from services.conversation_service import conversation_service, MessageRole
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -77,6 +78,21 @@ class TextToSQL:
         """Initialize the chat history with a model-specific system message"""
         system_prompt = self._create_model_specific_prompt()
         self.chat_history = [{"role": "system", "content": system_prompt}]
+        
+        # Store system message in database if conversation_id is available
+        if hasattr(self, 'conversation_id') and self.conversation_id:
+            asyncio.create_task(conversation_service.add_message(
+                conversation_id=self.conversation_id,
+                user_id=self.user_id,
+                role=MessageRole.SYSTEM,
+                content=system_prompt,
+                schema_id=self.schema_id,
+                schema_description=self.schema_descriptions
+            ))
+            
+            # Log the schema information for debugging
+            logger.info(f"Initialized chat history with schema_id: {self.schema_id}")
+            logger.info(f"Schema description length: {len(self.schema_descriptions)} characters")
     
     def _create_model_specific_prompt(self) -> str:
         """Create a model-specific system prompt based on the LLM provider and model"""
@@ -183,7 +199,6 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             response = new_response
             tokens = new_tokens
 
-
             # Parse the response to extract SQL and explanation
             result = self._parse_response(response)
             
@@ -201,6 +216,29 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             if not reset_chat:
                 self.chat_history.append({"role": "user", "content": user_message})
                 self.chat_history.append({"role": "assistant", "content": response})
+                
+                # Store messages in database if conversation_id is available
+                if hasattr(self, 'conversation_id') and self.conversation_id:
+                    # Store user message
+                    await conversation_service.add_message(
+                        conversation_id=self.conversation_id,
+                        user_id=self.user_id,
+                        role=MessageRole.USER,
+                        content=user_message
+                    )
+                    
+                    # Store assistant message
+                    await conversation_service.add_message(
+                        conversation_id=self.conversation_id,
+                        user_id=self.user_id,
+                        role=MessageRole.ASSISTANT,
+                        content=response,
+                        tokens_used=tokens,
+                        sql_generated=result.get("sql", ""),
+                        execution_success=None,  # Will be updated after execution
+                        processing_time=None,  # Will be updated after execution
+                        retries=None  # Will be updated after execution
+                    )
             
             return result
         except LLMRequestError as e:
@@ -425,6 +463,20 @@ Please provide a corrected query that addresses this error."""
         # Add the feedback as a user message in the chat history with schema ID reference
         feedback_with_schema_id = f"Using SCHEMA_ID: {self.schema_id}, please fix the following SQL query:\n\n{feedback}"
         self.chat_history.append({"role": "user", "content": feedback_with_schema_id})
+        
+        # Store error feedback in database if conversation_id is available
+        if hasattr(self, 'conversation_id') and self.conversation_id:
+            asyncio.create_task(conversation_service.add_message(
+                conversation_id=self.conversation_id,
+                user_id=self.user_id,
+                role=MessageRole.TOOL,
+                content=feedback_with_schema_id,
+                tool_name="error_feedback",
+                tool_input={
+                    "sql": sql,
+                    "error_message": error_message
+                }
+            ))
 
     async def fix_sql_error(self, sql: str, error_message: str) -> Dict:
         """
@@ -755,7 +807,6 @@ Please provide a corrected query that addresses this error."""
             - Boolean indicating if values were processed
         """
         # Match patterns with various quoting styles in different DB naming conventions
-        # This handles: schema.table.column, "schema"."table"."column", `schema`.`table`.`column` etc.
         distinct_values_match = re.search(
             r'DISTINCT_VALUES_NEEDED:\s*(?:([`"\w\.]+)\.)?([`"\w\.]+)\.([`"\w]+)', 
             response
@@ -817,6 +868,24 @@ This could be because the column doesn't exist, the table is empty, or all value
 {values_str}{has_more_message}
 
 Please use these values to {usage_instruction}."""
+        
+        # Store tool message in database if conversation_id is available
+        if hasattr(self, 'conversation_id') and self.conversation_id:
+            asyncio.create_task(conversation_service.add_message(
+                conversation_id=self.conversation_id,
+                user_id=self.user_id,
+                role=MessageRole.TOOL,
+                content=distinct_values_message,
+                tool_name="get_distinct_values",
+                tool_input={
+                    "table_name": table_name,
+                    "column_name": column_name
+                },
+                tool_output={
+                    "values": values,
+                    "has_more": has_more
+                }
+            ))
         
         # Add the distinct values to chat history
         self.chat_history.append({"role": "assistant", "content": distinct_values_message})

@@ -88,7 +88,12 @@ class ConversationService:
         sql_generated: Optional[str] = None,
         execution_success: Optional[bool] = None,
         processing_time: Optional[float] = None,
-        retries: Optional[int] = None
+        retries: Optional[int] = None,
+        tool_name: Optional[str] = None,
+        tool_input: Optional[Dict[str, Any]] = None,
+        tool_output: Optional[Dict[str, Any]] = None,
+        schema_id: Optional[str] = None,
+        schema_description: Optional[str] = None
     ) -> Message:
         """
         Add a message to a conversation
@@ -96,13 +101,18 @@ class ConversationService:
         Args:
             conversation_id: ID of the conversation
             user_id: ID of the user
-            role: Role of the message (user, assistant, etc.)
+            role: Role of the message (user, assistant, system, tool)
             content: Message content
             tokens_used: Number of tokens used (for assistant messages)
             sql_generated: SQL query generated (if applicable)
             execution_success: Whether SQL execution was successful
             processing_time: Time taken to process the query in seconds
             retries: Number of retries needed to fix the query
+            tool_name: Name of the tool used (for tool messages)
+            tool_input: Input parameters for the tool
+            tool_output: Output from the tool
+            schema_id: Schema ID (for system messages)
+            schema_description: Schema description (for system messages)
             
         Returns:
             The created message
@@ -123,7 +133,12 @@ class ConversationService:
             sql_generated=sql_generated,
             execution_success=execution_success,
             processing_time=processing_time,
-            retries=retries
+            retries=retries,
+            tool_name=tool_name,
+            tool_input=tool_input,
+            tool_output=tool_output,
+            schema_id=schema_id,
+            schema_description=schema_description
         )
         await self.engine.save(message)
         

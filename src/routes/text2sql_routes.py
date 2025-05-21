@@ -104,9 +104,6 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
     if not user_id:
         raise HTTPException(status_code=401, detail="User not authenticated")
     
-    # Get converter with dashboard_id and user_id
-    converter = await get_converter(dashboard_id=request.dashboard_id, user_id=user_id)
-    
     # Create a new conversation
     conversation = await conversation_service.create_conversation(
         user_id=user_id,
@@ -128,104 +125,53 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
         content=request.query
     )
     
-    # Generate SQL with auto-retry
-    try:
-        # Add dashboard context to the query if dashboard_id is provided
-        enhanced_query = request.query
-        if request.dashboard_id:
-            # If dashboard_id is provided, we'll add a hint to the query
-            # This will help the LLM understand the context
-            enhanced_query = f"For the current dashboard, {request.query}"
-            logger.info(f"Enhanced query with dashboard context: {enhanced_query}")
-        
-        result = await converter.generate_and_execute_with_retry(
-            enhanced_query, 
-            max_retries=request.max_retries,
-            reset_chat=request.reset_chat
-        )
-        
-        # Calculate processing time
-        processing_time = time.time() - start_time
-        logger.info(f"Query processing time: {processing_time:.2f} seconds")
-        
-        # Check if execution was successful
-        success = result.get("execution_result", {}).get("success", False)
-        
-        # Ensure execution_result has all required fields
-        execution_result = result.get("execution_result", {})
-        if "retry_suggested" not in execution_result:
-            execution_result["retry_suggested"] = not execution_result.get("success", False)
-        
-        # Add information about dashboard-specific schema
-        explanation = result.get("explanation", "")
-        if request.dashboard_id:
-            dashboard_note = f"\n\nNote: This query was generated using only the schema for tables used in dashboard {request.dashboard_id}."
-            explanation += dashboard_note
-        
-        # Get number of retries
-        retries = result.get("retries", 0)
-        
-        # Add processing time information to explanation if it took more than 3 seconds
-        if processing_time > 3:
-            time_note = f"\n\nProcessing time: {processing_time:.2f} seconds"
-            if retries > 0:
-                time_note += f" (including {retries} retry/retries)"
-            explanation += time_note
-        
-        # Save assistant response to conversation history
-        assistant_message = await conversation_service.add_message(
-            conversation_id=conversation_id,
-            user_id=user_id,
-            role=MessageRole.ASSISTANT,
-            content=explanation,
-            tokens_used=result.get("tokens_used", 0),
-            sql_generated=result.get("sql", ""),
-            execution_success=execution_result.get("success", False),
-            processing_time=processing_time,
-            retries=retries
-        )
-        
-        response = {
-            "sql": result.get("sql", ""),
-            "explanation": explanation,
-            "execution_result": execution_result,
-            "retries": retries,
-            "conversation_id": conversation_id,
-            "message_id": str(assistant_message.id)
-        }
-        
-        logger.info(f"Generated SQL with success={execution_result.get('success', False)}, retries={retries}, time={processing_time:.2f}s")
-        return response
-    except Exception as e:
-        # Calculate processing time even for errors
-        processing_time = time.time() - start_time
-        logger.error(f"Error in generate_sql_api after {processing_time:.2f}s: {e}", exc_info=True)
-        
-        # Save error message to conversation
-        error_msg = f"An error occurred: {str(e)}"
-        assistant_message = await conversation_service.add_message(
-            conversation_id=conversation_id,
-            user_id=user_id,
-            role=MessageRole.ASSISTANT,
-            content=error_msg,
-            execution_success=False,
-            processing_time=processing_time
-        )
-        
-        # Return a structured error response with retry suggestion
-        return {
-            "sql": "",
-            "explanation": error_msg,
-            "execution_result": {
-                "result_type": "error",
-                "error": f"An unexpected error occurred: {str(e)}. Please try again.",
-                "success": False,
-                "retry_suggested": True
-            },
-            "retries": 0,
-            "conversation_id": conversation_id,
-            "message_id": str(assistant_message.id)
-        }
+    # Get converter with dashboard_id and user_id
+    converter = await get_converter(dashboard_id=request.dashboard_id, user_id=user_id)
+    
+    # Set conversation_id and user_id on the converter
+    converter.conversation_id = conversation_id
+    converter.user_id = user_id
+    
+    # Generate SQL with the converter
+    result = await converter.generate_and_execute_with_retry(
+        request.query,
+        max_retries=request.max_retries,
+        reset_chat=request.reset_chat
+    )
+    
+    # Calculate processing time
+    processing_time = time.time() - start_time
+    
+    # Extract values from result
+    sql = result.get("sql", "")
+    explanation = result.get("explanation", "")
+    execution_result = result.get("execution_result", {})
+    retries = result.get("retries", 0)
+    
+    # Save assistant response to conversation history
+    assistant_message = await conversation_service.add_message(
+        conversation_id=conversation_id,
+        user_id=user_id,
+        role=MessageRole.ASSISTANT,
+        content=explanation,
+        tokens_used=result.get("tokens_used", 0),
+        sql_generated=result.get("sql", ""),
+        execution_success=execution_result.get("success", False),
+        processing_time=processing_time,
+        retries=retries
+    )
+    
+    response = {
+        "sql": result.get("sql", ""),
+        "explanation": explanation,
+        "execution_result": execution_result,
+        "retries": retries,
+        "conversation_id": conversation_id,
+        "message_id": str(assistant_message.id)
+    }
+    
+    logger.info(f"Generated SQL with success={execution_result.get('success', False)}, retries={retries}, time={processing_time:.2f}s")
+    return response
 
 @router.post("/feedback")
 async def add_feedback(request: FeedbackRequest, user: dict = Depends(get_current_user)):
