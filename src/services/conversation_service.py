@@ -220,13 +220,13 @@ class ConversationService:
         """Get all feedback for a specific message"""
         return await self.engine.find(UserFeedback, UserFeedback.message_id == message_id)
     
-    async def _get_or_create_activity_stats(self, user_id: str, date: datetime) -> UserActivityStat:
+    async def _get_or_create_activity_stats(self, user_id: str, input_date: datetime) -> UserActivityStat:
         """Get or create activity stats for a user on a specific date"""
         # Normalize date to start of day in UTC
-        if isinstance(date, datetime.date):
-            normalized_date = datetime.combine(date, datetime.min.time()).replace(tzinfo=UTC)
+        if isinstance(input_date, date):
+            normalized_date = datetime.combine(input_date, datetime.min.time()).replace(tzinfo=UTC)
         else:
-            normalized_date = date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
+            normalized_date = input_date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
         
         # Try to find existing stats
         stats = await self.engine.find_one(
@@ -323,15 +323,15 @@ class ConversationService:
         
         await self.engine.save(stats)
     
-    async def increment_conversation_count(self, user_id: str, date: datetime) -> None:
+    async def increment_conversation_count(self, user_id: str, input_date: datetime) -> None:
         """Increment the conversation count for a user"""
         # Ensure we have a datetime object with UTC timezone
-        if isinstance(date, datetime.date):
-            date = datetime.combine(date, datetime.min.time()).replace(tzinfo=UTC)
-        elif date.tzinfo is None:
-            date = date.replace(tzinfo=UTC)
+        if isinstance(input_date, date):
+            input_date = datetime.combine(input_date, datetime.min.time()).replace(tzinfo=UTC)
+        elif input_date.tzinfo is None:
+            input_date = input_date.replace(tzinfo=UTC)
             
-        stats = await self._get_or_create_activity_stats(user_id, date)
+        stats = await self._get_or_create_activity_stats(user_id, input_date)
         stats.total_conversations += 1
         await self.engine.save(stats)
     

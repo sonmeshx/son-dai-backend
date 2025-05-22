@@ -124,7 +124,7 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
         # Increment conversation count for this user
         await conversation_service.increment_conversation_count(
             user_id=user_id,
-            date=datetime.now()
+            input_date=datetime.now()
         )
     
     # Store user query in conversation history
