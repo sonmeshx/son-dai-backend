@@ -23,6 +23,7 @@ class TextToSQLRequest(BaseModel):
     reset_chat: bool = True
     max_retries: int = 2
     dashboard_id: Optional[str] = None
+    conversation_id: Optional[str] = None  # ID of an existing conversation to add this request to
 
 class ExecutionResult(BaseModel):
     result_type: str  # "single_value", "multiple_rows", or "error"
@@ -93,6 +94,7 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
     4. Returning results in a structured format
     
     When dashboard_id is provided, only the schema for products used in that dashboard will be available.
+    When conversation_id is provided, the request will be added to that existing conversation.
     """
     logger.info(f"Received text-to-SQL request: {request.query}")
     
@@ -104,18 +106,26 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
     if not user_id:
         raise HTTPException(status_code=401, detail="User not authenticated")
     
-    # Create a new conversation
-    conversation = await conversation_service.create_conversation(
-        user_id=user_id,
-        dashboard_id=request.dashboard_id
-    )
-    conversation_id = str(conversation.id)
-    
-    # Increment conversation count for this user
-    await conversation_service.increment_conversation_count(
-        user_id=user_id,
-        date=datetime.now()
-    )
+    # Handle conversation
+    if request.conversation_id:
+        # Verify user has access to this conversation
+        conversation = await conversation_service.get_conversation(request.conversation_id)
+        if not conversation or conversation.user_id != user_id:
+            raise HTTPException(status_code=403, detail="You don't have access to this conversation")
+        conversation_id = request.conversation_id
+    else:
+        # Create a new conversation
+        conversation = await conversation_service.create_conversation(
+            user_id=user_id,
+            dashboard_id=request.dashboard_id
+        )
+        conversation_id = str(conversation.id)
+        
+        # Increment conversation count for this user
+        await conversation_service.increment_conversation_count(
+            user_id=user_id,
+            date=datetime.now()
+        )
     
     # Store user query in conversation history
     user_message = await conversation_service.add_message(
@@ -204,7 +214,7 @@ async def add_feedback(request: FeedbackRequest, user: dict = Depends(get_curren
         raise HTTPException(status_code=500, detail=f"Failed to record feedback: {str(e)}")
 
 @router.get("/conversations", response_model=ConversationListResponse)
-async def get_user_conversations(user: dict = Depends(get_current_user), active_only: bool = False):
+async def get_user_conversations(user: dict = Depends(get_current_user), active_only: bool = True):
     """
     Get all conversations for the current user
     
