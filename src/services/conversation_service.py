@@ -223,7 +223,7 @@ class ConversationService:
     async def _get_or_create_activity_stats(self, user_id: str, date: datetime) -> UserActivityStat:
         """Get or create activity stats for a user on a specific date"""
         # Normalize date to start of day in UTC
-        if isinstance(date, date):
+        if isinstance(date, datetime.date):
             normalized_date = datetime.combine(date, datetime.min.time()).replace(tzinfo=UTC)
         else:
             normalized_date = date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
@@ -326,7 +326,7 @@ class ConversationService:
     async def increment_conversation_count(self, user_id: str, date: datetime) -> None:
         """Increment the conversation count for a user"""
         # Ensure we have a datetime object with UTC timezone
-        if isinstance(date, date):
+        if isinstance(date, datetime.date):
             date = datetime.combine(date, datetime.min.time()).replace(tzinfo=UTC)
         elif date.tzinfo is None:
             date = date.replace(tzinfo=UTC)
