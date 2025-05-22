@@ -32,6 +32,7 @@ class Message(Model):
     execution_success: Optional[bool] = None  # Whether SQL execution was successful
     processing_time: Optional[float] = None  # Time taken to process the query in seconds
     retries: Optional[int] = None  # Number of retries needed to fix the query
+    execution_result: Optional[Dict[str, Any]] = None  # Complete execution result from Trino
     
     # Additional fields for tool messages
     tool_name: Optional[str] = None  # Name of the tool used (for tool messages)

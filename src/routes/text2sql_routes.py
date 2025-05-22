@@ -158,7 +158,8 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
         sql_generated=result.get("sql", ""),
         execution_success=execution_result.get("success", False),
         processing_time=processing_time,
-        retries=retries
+        retries=retries,
+        execution_result=execution_result
     )
     
     response = {
@@ -264,7 +265,13 @@ async def get_conversation_messages(conversation_id: str, user: dict = Depends(g
                 "sql_generated": message.sql_generated,
                 "execution_success": message.execution_success,
                 "processing_time": message.processing_time,
-                "retries": message.retries
+                "retries": message.retries,
+                "execution_result": message.execution_result,
+                "tool_name": message.tool_name,
+                "tool_input": message.tool_input,
+                "tool_output": message.tool_output,
+                "schema_id": message.schema_id,
+                "schema_description": message.schema_description
             })
         
         return {"messages": result}

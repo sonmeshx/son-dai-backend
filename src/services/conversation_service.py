@@ -89,6 +89,7 @@ class ConversationService:
         execution_success: Optional[bool] = None,
         processing_time: Optional[float] = None,
         retries: Optional[int] = None,
+        execution_result: Optional[Dict[str, Any]] = None,
         tool_name: Optional[str] = None,
         tool_input: Optional[Dict[str, Any]] = None,
         tool_output: Optional[Dict[str, Any]] = None,
@@ -108,6 +109,7 @@ class ConversationService:
             execution_success: Whether SQL execution was successful
             processing_time: Time taken to process the query in seconds
             retries: Number of retries needed to fix the query
+            execution_result: Complete execution result from Trino
             tool_name: Name of the tool used (for tool messages)
             tool_input: Input parameters for the tool
             tool_output: Output from the tool
@@ -134,6 +136,7 @@ class ConversationService:
             execution_success=execution_success,
             processing_time=processing_time,
             retries=retries,
+            execution_result=execution_result,
             tool_name=tool_name,
             tool_input=tool_input,
             tool_output=tool_output,
