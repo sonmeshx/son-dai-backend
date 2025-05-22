@@ -79,18 +79,8 @@ class TextToSQL:
         system_prompt = self._create_model_specific_prompt()
         self.chat_history = [{"role": "system", "content": system_prompt}]
         
-        # Store system message in database if conversation_id is available
+        # Log the schema information for debugging (but don't store in database)
         if hasattr(self, 'conversation_id') and self.conversation_id:
-            asyncio.create_task(conversation_service.add_message(
-                conversation_id=self.conversation_id,
-                user_id=self.user_id,
-                role=MessageRole.SYSTEM,
-                content=system_prompt,
-                schema_id=self.schema_id,
-                schema_description=self.schema_descriptions
-            ))
-            
-            # Log the schema information for debugging
             logger.info(f"Initialized chat history with schema_id: {self.schema_id}")
             logger.info(f"Schema description length: {len(self.schema_descriptions)} characters")
     

@@ -164,12 +164,31 @@ class ConversationService:
         self, 
         conversation_id: str, 
         limit: int = 100, 
-        offset: int = 0
+        offset: int = 0,
+        include_system_messages: bool = False
     ) -> List[Message]:
-        """Get messages for a conversation"""
+        """
+        Get messages for a conversation
+        
+        Args:
+            conversation_id: ID of the conversation
+            limit: Maximum number of messages to return
+            offset: Number of messages to skip
+            include_system_messages: Whether to include system messages in the results
+            
+        Returns:
+            List of messages
+        """
+        # Create a query filter for the conversation ID
+        query_filter = Message.conversation_id == conversation_id
+        
+        # Exclude system messages if not explicitly requested
+        if not include_system_messages:
+            query_filter = query_filter & (Message.role != MessageRole.SYSTEM)
+            
         return await self.engine.find(
             Message,
-            Message.conversation_id == conversation_id,
+            query_filter,
             sort=Message.timestamp.asc(),
             skip=offset,
             limit=limit

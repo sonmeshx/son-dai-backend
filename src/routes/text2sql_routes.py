@@ -261,18 +261,26 @@ async def get_conversation_messages(conversation_id: str, user: dict = Depends(g
         if not conversation or conversation.user_id != user_id:
             raise HTTPException(status_code=403, detail="You don't have access to this conversation")
             
-        messages = await conversation_service.get_conversation_messages(conversation_id, limit, offset)
+        messages = await conversation_service.get_conversation_messages(
+            conversation_id=conversation_id,
+            limit=limit,
+            offset=offset,
+            include_system_messages=False
+        )
         
         # Convert to serializable format
         result = []
         for message in messages:
-            result.append({
+            # Create a message dictionary with standard fields
+            message_dict = {
                 "id": str(message.id),
                 "role": message.role,
                 "content": message.content,
+                "explanation": message.content,  # Add explanation field that mirrors content for consistency
                 "timestamp": message.timestamp.isoformat(),
                 "tokens_used": message.tokens_used,
                 "sql_generated": message.sql_generated,
+                "sql": message.sql_generated,  # Add sql field that mirrors sql_generated for consistency
                 "execution_success": message.execution_success,
                 "processing_time": message.processing_time,
                 "retries": message.retries,
@@ -282,7 +290,8 @@ async def get_conversation_messages(conversation_id: str, user: dict = Depends(g
                 "tool_output": message.tool_output,
                 "schema_id": message.schema_id,
                 "schema_description": message.schema_description
-            })
+            }
+            result.append(message_dict)
         
         return {"messages": result}
     except Exception as e:
