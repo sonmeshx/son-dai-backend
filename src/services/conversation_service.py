@@ -149,7 +149,7 @@ class ConversationService:
         today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         await self._update_user_activity_stats(
             user_id=user_id,
-            date=today,
+            activity_date=today,
             message_role=role,
             tokens_used=tokens_used,
             sql_generated=bool(sql_generated),
@@ -210,7 +210,7 @@ class ConversationService:
         today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         await self._update_feedback_stats(
             user_id=user_id,
-            date=today,
+            activity_date=today,
             feedback_type=feedback_type
         )
         
@@ -247,7 +247,7 @@ class ConversationService:
     async def _update_user_activity_stats(
         self,
         user_id: str,
-        date: datetime,
+        activity_date: datetime,
         message_role: MessageRole,
         tokens_used: Optional[int] = None,
         sql_generated: bool = False,
@@ -260,7 +260,7 @@ class ConversationService:
         
         Args:
             user_id: ID of the user
-            date: Date for the statistics
+            activity_date: Date for the statistics
             message_role: Role of the message
             tokens_used: Number of tokens used
             sql_generated: Whether SQL was generated
@@ -268,7 +268,13 @@ class ConversationService:
             processing_time: Time taken to process the query in seconds
             retries: Number of retries needed to fix the query
         """
-        stats = await self._get_or_create_activity_stats(user_id, date)
+        # Normalize date to start of day in UTC
+        if isinstance(activity_date, date):
+            normalized_date = datetime.combine(activity_date, datetime.min.time()).replace(tzinfo=UTC)
+        else:
+            normalized_date = activity_date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
+            
+        stats = await self._get_or_create_activity_stats(user_id, normalized_date)
         
         # Update counters based on the message
         stats.total_messages += 1
@@ -300,7 +306,7 @@ class ConversationService:
     async def _update_feedback_stats(
         self,
         user_id: str,
-        date: datetime,
+        activity_date: datetime,
         feedback_type: FeedbackType
     ) -> None:
         """
@@ -308,10 +314,16 @@ class ConversationService:
         
         Args:
             user_id: ID of the user
-            date: Date for the statistics
+            activity_date: Date for the statistics
             feedback_type: Type of feedback given
         """
-        stats = await self._get_or_create_activity_stats(user_id, date)
+        # Normalize date to start of day in UTC
+        if isinstance(activity_date, date):
+            normalized_date = datetime.combine(activity_date, datetime.min.time()).replace(tzinfo=UTC)
+        else:
+            normalized_date = activity_date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
+            
+        stats = await self._get_or_create_activity_stats(user_id, normalized_date)
         
         # Update feedback counters
         stats.total_feedback += 1
