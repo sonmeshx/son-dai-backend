@@ -7,7 +7,7 @@ from config import config
 from text2sql.llm_provider import LLMProvider, create_llm_provider, LLMRequestError
 from services.trino_runner import TrinoRunner
 from text2sql.prompts import sqlcoder_prompt, claude_prompt, default_prompt
-from datetime import datetime
+import datetime
 import time
 import uuid
 import asyncio
@@ -293,21 +293,30 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
     
     def _process_result_row(self, row, decimal_places=3):
         """
-        Process a result row, rounding any numeric values
+        Process a result row, rounding any numeric values and converting date objects to datetime
         
         Args:
             row: Dictionary containing column names and values
             decimal_places: Number of decimal places to round to
             
         Returns:
-            Processed row with numeric values rounded
+            Processed row with numeric values rounded and dates converted to datetime
         """
         if not row:
             return {}
             
         processed_row = {}
         for key, value in row.items():
-            processed_row[key] = self._round_numeric_values(value, decimal_places)
+            # Round numeric values
+            if isinstance(value, (float, int)):
+                processed_row[key] = self._round_numeric_values(value, decimal_places)
+            # Convert date objects to datetime objects
+            elif isinstance(value, datetime.date) and not isinstance(value, datetime.datetime):
+                processed_row[key] = datetime.datetime.combine(value, datetime.datetime.min.time())
+            # Handle all other types
+            else:
+                processed_row[key] = value
+                
         return processed_row
 
     def _create_error_response(self, error_message: str, sql: str = "") -> Dict:
@@ -824,7 +833,7 @@ Please provide a corrected query that addresses this error."""
                 'column': column_name,
                 'values': values,
                 'has_more': has_more,
-                'timestamp': datetime.now()
+                'timestamp': datetime.datetime.now()
             })
         
         # Format values for prompt
