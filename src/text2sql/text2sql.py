@@ -192,8 +192,9 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             response, tokens = self.llm_provider.generate_response(temp_chat_history)
             logger.info(f"Raw response from LLM: {response[:200]}...")
             
+            # Process distinct values if needed
             new_response, new_tokens, values_processed = await self._extract_and_process_distinct_values(
-                    response, temp_chat_history, tokens, query_building_steps
+                response, temp_chat_history, tokens, query_building_steps
             )
 
             response = new_response
@@ -216,29 +217,6 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             if not reset_chat:
                 self.chat_history.append({"role": "user", "content": user_message})
                 self.chat_history.append({"role": "assistant", "content": response})
-                
-                # Store messages in database if conversation_id is available
-                if hasattr(self, 'conversation_id') and self.conversation_id:
-                    # Store user message
-                    await conversation_service.add_message(
-                        conversation_id=self.conversation_id,
-                        user_id=self.user_id,
-                        role=MessageRole.USER,
-                        content=user_message
-                    )
-                    
-                    # Store assistant message
-                    await conversation_service.add_message(
-                        conversation_id=self.conversation_id,
-                        user_id=self.user_id,
-                        role=MessageRole.ASSISTANT,
-                        content=response,
-                        tokens_used=tokens,
-                        sql_generated=result.get("sql", ""),
-                        execution_success=None,  # Will be updated after execution
-                        processing_time=None,  # Will be updated after execution
-                        retries=None  # Will be updated after execution
-                    )
             
             return result
         except LLMRequestError as e:
@@ -886,9 +864,6 @@ Please use these values to {usage_instruction}."""
                     "has_more": has_more
                 }
             ))
-        
-        # Add the distinct values to chat history
-        self.chat_history.append({"role": "assistant", "content": distinct_values_message})
         
         # Add distinct values to temporary chat history
         temp_chat_history.append({"role": "assistant", "content": response})
