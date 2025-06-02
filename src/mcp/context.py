@@ -1,0 +1,593 @@
+"""
+MCP-like Context System for Text-to-SQL
+
+This module provides a Model Context Protocol (MCP) inspired interface for exposing
+data entities (dashboards, tiles, data products) to the LLM in a secure, filtered manner.
+The context respects user security boundaries and organization access controls.
+"""
+
+from typing import List, Dict, Any, Optional, Union
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from enum import Enum
+import logging
+from datetime import datetime
+from bson import ObjectId
+
+from models.dashboard_models import Dashboard, Tile
+from postgres.product import Product
+from services.user_service import user_service
+from services.dashboard_service import DashboardService
+from text2sql.dashboard_utils import get_dashboard_products
+from async_mongo_client import engine
+import asyncpg
+
+logger = logging.getLogger(__name__)
+
+
+class EntityType(Enum):
+    """Types of entities available in the context"""
+    DASHBOARD = "dashboard"
+    TILE = "tile"
+    DATA_PRODUCT = "data_product"
+    TABLE = "table"
+
+
+class PermissionLevel(Enum):
+    """Permission levels for entity access"""
+    READ = "read"
+    WRITE = "write"
+    ADMIN = "admin"
+
+
+@dataclass
+class SecurityContext:
+    """Security context for a user session"""
+    user_id: str
+    organization_ids: List[str]
+    access_token: Optional[str] = None
+    permissions: Dict[str, PermissionLevel] = field(default_factory=dict)
+
+
+@dataclass
+class EntityMetadata:
+    """Metadata about an entity"""
+    id: str
+    name: str
+    entity_type: EntityType
+    description: Optional[str] = None
+    organization_id: Optional[str] = None
+    tags: List[str] = field(default_factory=list)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    permissions: List[PermissionLevel] = field(default_factory=list)
+
+
+@dataclass
+class DataProductContext:
+    """Context information for a data product"""
+    metadata: EntityMetadata
+    product: Product
+    tables: List[str] = field(default_factory=list)
+    schema_info: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class DashboardContext:
+    """Context information for a dashboard"""
+    metadata: EntityMetadata
+    dashboard: Dashboard
+    tile_count: int = 0
+    data_products: List[DataProductContext] = field(default_factory=list)
+
+
+@dataclass
+class TileContext:
+    """Context information for a tile"""
+    metadata: EntityMetadata
+    tile: Tile
+    dashboard_id: Optional[str] = None
+    data_product: Optional[DataProductContext] = None
+    config_summary: Dict[str, Any] = field(default_factory=dict)
+
+
+class EntityProvider(ABC):
+    """Abstract base class for entity providers"""
+    
+    @abstractmethod
+    async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
+        """Get filtered list of entities based on security context"""
+        pass
+    
+    @abstractmethod
+    async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Get detailed information about a specific entity"""
+        pass
+    
+    @abstractmethod
+    def get_entity_type(self) -> EntityType:
+        """Get the type of entities this provider handles"""
+        pass
+
+
+class DashboardProvider(EntityProvider):
+    """Provider for dashboard entities"""
+    
+    def get_entity_type(self) -> EntityType:
+        return EntityType.DASHBOARD
+    
+    async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
+        """Get dashboards accessible to the user"""
+        try:
+            # Build query for user's organizations
+            query = None
+            for org_id in security_ctx.organization_ids:
+                if query is None:
+                    query = (Dashboard.organization_id == org_id)
+                else:
+                    query = query | (Dashboard.organization_id == org_id)
+            
+            # Add public dashboards
+            if query is not None:
+                query = query | (Dashboard.is_public == True)
+            else:
+                query = (Dashboard.is_public == True)
+            
+            dashboards = await engine.find(Dashboard, query)
+            
+            entities = []
+            for dashboard in dashboards:
+                # Check if user has access
+                has_access = (
+                    dashboard.is_public or 
+                    dashboard.organization_id in security_ctx.organization_ids
+                )
+                
+                if has_access:
+                    permissions = [PermissionLevel.READ]
+                    if dashboard.organization_id in security_ctx.organization_ids:
+                        permissions.append(PermissionLevel.WRITE)
+                    
+                    entities.append(EntityMetadata(
+                        id=str(dashboard.id),
+                        name=dashboard.name,
+                        entity_type=EntityType.DASHBOARD,
+                        description=dashboard.description,
+                        organization_id=dashboard.organization_id,
+                        tags=dashboard.tags or [],
+                        created_at=dashboard.created_at,
+                        updated_at=dashboard.updated_at,
+                        permissions=permissions
+                    ))
+            
+            return entities
+        except Exception as e:
+            logger.error(f"Error getting dashboards: {e}")
+            return []
+    
+    async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[DashboardContext]:
+        """Get detailed dashboard information"""
+        try:
+            dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(entity_id))
+            if not dashboard:
+                return None
+            
+            # Check access
+            has_access = (
+                dashboard.is_public or 
+                dashboard.organization_id in security_ctx.organization_ids
+            )
+            
+            if not has_access:
+                return None
+            
+            # Get data products for this dashboard
+            data_products = []
+            try:
+                # This would need a PostgreSQL connection - we'll handle this in the context manager
+                pass
+            except Exception as e:
+                logger.warning(f"Could not get data products for dashboard {entity_id}: {e}")
+            
+            metadata = EntityMetadata(
+                id=str(dashboard.id),
+                name=dashboard.name,
+                entity_type=EntityType.DASHBOARD,
+                description=dashboard.description,
+                organization_id=dashboard.organization_id,
+                tags=dashboard.tags or [],
+                created_at=dashboard.created_at,
+                updated_at=dashboard.updated_at
+            )
+            
+            return DashboardContext(
+                metadata=metadata,
+                dashboard=dashboard,
+                tile_count=len(dashboard.tile_ids),
+                data_products=data_products
+            )
+        except Exception as e:
+            logger.error(f"Error getting dashboard details for {entity_id}: {e}")
+            return None
+
+
+class TileProvider(EntityProvider):
+    """Provider for tile entities"""
+    
+    def get_entity_type(self) -> EntityType:
+        return EntityType.TILE
+    
+    async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
+        """Get tiles accessible to the user"""
+        try:
+            # Build query for user's organizations
+            query = None
+            for org_id in security_ctx.organization_ids:
+                if query is None:
+                    query = (Tile.organization_id == org_id)
+                else:
+                    query = query | (Tile.organization_id == org_id)
+            
+            # Also include tiles without organization_id (legacy/public tiles)
+            if query is not None:
+                query = query | (Tile.organization_id == None)
+            else:
+                query = (Tile.organization_id == None)
+            
+            tiles = await engine.find(Tile, query)
+            
+            entities = []
+            for tile in tiles:
+                # Check if user has access
+                has_access = (
+                    tile.organization_id is None or 
+                    tile.organization_id in security_ctx.organization_ids
+                )
+                
+                if has_access:
+                    permissions = [PermissionLevel.READ]
+                    if tile.organization_id in security_ctx.organization_ids:
+                        permissions.append(PermissionLevel.WRITE)
+                    
+                    entities.append(EntityMetadata(
+                        id=str(tile.id),
+                        name=tile.name,
+                        entity_type=EntityType.TILE,
+                        description=tile.description,
+                        organization_id=tile.organization_id,
+                        tags=tile.tags or [],
+                        created_at=tile.created_at,
+                        updated_at=tile.updated_at,
+                        permissions=permissions
+                    ))
+            
+            return entities
+        except Exception as e:
+            logger.error(f"Error getting tiles: {e}")
+            return []
+    
+    async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[TileContext]:
+        """Get detailed tile information"""
+        try:
+            tile = await engine.find_one(Tile, Tile.id == ObjectId(entity_id))
+            if not tile:
+                return None
+            
+            # Check access
+            has_access = (
+                tile.organization_id is None or 
+                tile.organization_id in security_ctx.organization_ids
+            )
+            
+            if not has_access:
+                return None
+            
+            # Create config summary (sanitized for LLM)
+            config_summary = {}
+            if tile.config:
+                config_summary = {
+                    "table_name": tile.config.get("table_name"),
+                    "product_name": tile.config.get("product_name"),
+                    "date_column": tile.config.get("date_column"),
+                    "value_column": tile.config.get("value_column"),
+                    "aggregation": tile.config.get("aggregation"),
+                    "time_resolution": tile.config.get("time_resolution"),
+                    "filters": tile.config.get("filters", {}),
+                    "secondary_dimension": tile.config.get("secondary_dimension")
+                }
+            
+            metadata = EntityMetadata(
+                id=str(tile.id),
+                name=tile.name,
+                entity_type=EntityType.TILE,
+                description=tile.description,
+                organization_id=tile.organization_id,
+                tags=tile.tags or [],
+                created_at=tile.created_at,
+                updated_at=tile.updated_at
+            )
+            
+            return TileContext(
+                metadata=metadata,
+                tile=tile,
+                config_summary=config_summary
+            )
+        except Exception as e:
+            logger.error(f"Error getting tile details for {entity_id}: {e}")
+            return None
+
+
+class DataProductProvider(EntityProvider):
+    """Provider for data product entities"""
+    
+    def __init__(self, pg_conn: asyncpg.Connection):
+        self.pg_conn = pg_conn
+    
+    def get_entity_type(self) -> EntityType:
+        return EntityType.DATA_PRODUCT
+    
+    async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
+        """Get data products accessible to the user"""
+        try:
+            # For now, we'll get all products - in the future, this should be filtered by organization
+            from postgres.product import get_all_products
+            products = await get_all_products(self.pg_conn)
+            
+            entities = []
+            for product in products:
+                entities.append(EntityMetadata(
+                    id=product.name,  # Use product name as ID
+                    name=product.name,
+                    entity_type=EntityType.DATA_PRODUCT,
+                    description=product.description,
+                    permissions=[PermissionLevel.READ]
+                ))
+            
+            return entities
+        except Exception as e:
+            logger.error(f"Error getting data products: {e}")
+            return []
+    
+    async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[DataProductContext]:
+        """Get detailed data product information"""
+        try:
+            from postgres.product import get_product_by_name
+            product = await get_product_by_name(self.pg_conn, entity_id)
+            
+            if not product:
+                return None
+            
+            # Extract schema information
+            schema_info = {
+                "tables": [product.table_name],
+                "fields": [
+                    {
+                        "name": field.name,
+                        "type": field.type,
+                        "description": field.description
+                    }
+                    for field in product.data_schema
+                ]
+            }
+            
+            metadata = EntityMetadata(
+                id=product.name,
+                name=product.name,
+                entity_type=EntityType.DATA_PRODUCT,
+                description=product.description,
+                permissions=[PermissionLevel.READ]
+            )
+            
+            return DataProductContext(
+                metadata=metadata,
+                product=product,
+                tables=[product.table_name],
+                schema_info=schema_info
+            )
+        except Exception as e:
+            logger.error(f"Error getting data product details for {entity_id}: {e}")
+            return None
+
+
+class MCPContext:
+    """Main MCP-like context manager for text-to-SQL operations"""
+    
+    def __init__(self, pg_conn: asyncpg.Connection):
+        self.pg_conn = pg_conn
+        self.providers = {
+            EntityType.DASHBOARD: DashboardProvider(),
+            EntityType.TILE: TileProvider(),
+            EntityType.DATA_PRODUCT: DataProductProvider(pg_conn)
+        }
+    
+    async def create_security_context(self, user: dict, access_token: str = None) -> SecurityContext:
+        """Create security context from user information"""
+        user_id = user.get("sub")
+        if not user_id:
+            raise ValueError("User ID not found in token")
+        
+        # Get user's organization IDs
+        org_ids = await user_service.get_user_organization_ids(user, access_token)
+        
+        return SecurityContext(
+            user_id=user_id,
+            organization_ids=org_ids,
+            access_token=access_token
+        )
+    
+    async def search_entities(
+        self, 
+        security_ctx: SecurityContext, 
+        entity_types: List[EntityType] = None,
+        query: str = None,
+        filters: Dict[str, Any] = None
+    ) -> List[EntityMetadata]:
+        """Search for entities across all providers"""
+        if entity_types is None:
+            entity_types = list(EntityType)
+        
+        all_entities = []
+        for entity_type in entity_types:
+            if entity_type in self.providers:
+                entities = await self.providers[entity_type].get_entities(security_ctx, filters)
+                
+                # Apply text search if query provided
+                if query:
+                    query_lower = query.lower()
+                    entities = [
+                        e for e in entities 
+                        if (query_lower in e.name.lower() or 
+                            (e.description and query_lower in e.description.lower()) or
+                            any(query_lower in tag.lower() for tag in e.tags))
+                    ]
+                
+                all_entities.extend(entities)
+        
+        return all_entities
+    
+    async def get_entity_details(
+        self, 
+        entity_id: str, 
+        entity_type: EntityType, 
+        security_ctx: SecurityContext
+    ) -> Optional[Union[DashboardContext, TileContext, DataProductContext]]:
+        """Get detailed information about a specific entity"""
+        if entity_type not in self.providers:
+            return None
+        
+        return await self.providers[entity_type].get_entity_details(entity_id, security_ctx)
+    
+    async def get_dashboard_context(
+        self, 
+        dashboard_id: str, 
+        security_ctx: SecurityContext
+    ) -> Optional[DashboardContext]:
+        """Get comprehensive dashboard context including data products"""
+        dashboard_ctx = await self.get_entity_details(dashboard_id, EntityType.DASHBOARD, security_ctx)
+        
+        if not dashboard_ctx:
+            return None
+        
+        # Get data products for this dashboard
+        try:
+            products = await get_dashboard_products(dashboard_id, self.pg_conn)
+            data_product_contexts = []
+            
+            for product in products:
+                metadata = EntityMetadata(
+                    id=product.name,
+                    name=product.name,
+                    entity_type=EntityType.DATA_PRODUCT,
+                    description=product.description,
+                    permissions=[PermissionLevel.READ]
+                )
+                
+                schema_info = {
+                    "tables": [product.table_name],
+                    "fields": [
+                        {
+                            "name": field.name,
+                            "type": field.type,
+                            "description": field.description
+                        }
+                        for field in product.data_schema
+                    ]
+                }
+                
+                data_product_contexts.append(DataProductContext(
+                    metadata=metadata,
+                    product=product,
+                    tables=[product.table_name],
+                    schema_info=schema_info
+                ))
+            
+            dashboard_ctx.data_products = data_product_contexts
+            
+        except Exception as e:
+            logger.warning(f"Could not get data products for dashboard {dashboard_id}: {e}")
+        
+        return dashboard_ctx
+    
+    async def get_context_summary(self, security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get a summary of available context for the user"""
+        summary = {
+            "user_id": security_ctx.user_id,
+            "organization_count": len(security_ctx.organization_ids),
+            "entity_counts": {},
+            "available_entities": []
+        }
+        
+        for entity_type in EntityType:
+            if entity_type in self.providers:
+                entities = await self.providers[entity_type].get_entities(security_ctx)
+                summary["entity_counts"][entity_type.value] = len(entities)
+                
+                # Add sample entities for context
+                sample_entities = entities[:5]  # First 5 entities
+                for entity in sample_entities:
+                    summary["available_entities"].append({
+                        "id": entity.id,
+                        "name": entity.name,
+                        "type": entity.entity_type.value,
+                        "description": entity.description
+                    })
+        
+        return summary
+
+
+# Utility functions for LLM integration
+
+def format_entity_for_llm(entity: EntityMetadata) -> str:
+    """Format entity metadata for LLM consumption"""
+    parts = [
+        f"**{entity.name}** ({entity.entity_type.value})",
+        f"ID: {entity.id}"
+    ]
+    
+    if entity.description:
+        parts.append(f"Description: {entity.description}")
+    
+    if entity.tags:
+        parts.append(f"Tags: {', '.join(entity.tags)}")
+    
+    return "\n".join(parts)
+
+
+def format_dashboard_context_for_llm(ctx: DashboardContext) -> str:
+    """Format dashboard context for LLM consumption"""
+    parts = [
+        f"# Dashboard: {ctx.metadata.name}",
+        f"ID: {ctx.metadata.id}",
+        f"Tiles: {ctx.tile_count}"
+    ]
+    
+    if ctx.metadata.description:
+        parts.append(f"Description: {ctx.metadata.description}")
+    
+    if ctx.data_products:
+        parts.append("\n## Available Data Products:")
+        for dp in ctx.data_products:
+            parts.append(f"- **{dp.metadata.name}**: {dp.metadata.description or 'No description'}")
+            if dp.schema_info.get("tables"):
+                parts.append(f"  Tables: {', '.join(dp.schema_info['tables'])}")
+    
+    return "\n".join(parts)
+
+
+def format_data_product_context_for_llm(ctx: DataProductContext) -> str:
+    """Format data product context for LLM consumption"""
+    parts = [
+        f"# Data Product: {ctx.metadata.name}",
+        f"Description: {ctx.metadata.description or 'No description'}",
+        f"Tables: {', '.join(ctx.tables)}"
+    ]
+    
+    if ctx.schema_info.get("fields"):
+        parts.append("\n## Schema:")
+        for field in ctx.schema_info["fields"]:
+            field_desc = f"- **{field['name']}** ({field['type']})"
+            if field.get("description"):
+                field_desc += f": {field['description']}"
+            parts.append(field_desc)
+    
+    return "\n".join(parts) 
