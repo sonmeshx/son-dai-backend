@@ -175,20 +175,69 @@ class DashboardService:
             if use_cache and value is not None:
                 # Create a TileConfig for caching
                 if isinstance(config, dict):
-                    from models.dashboard_models import TileConfig
-                    # Create minimal TileConfig
-                    tile_config = TileConfig(
-                        table_name=table_name,
-                        value_column=value_column,
-                        date_column=date_column,
-                        aggregation=aggregation,
-                        time_resolution=time_resolution,
-                        filters=filters,
-                        product_name=config.get("product_name", ""),
-                    )
-                    
-                    # Store in cache - metric_cache.set expects a tuple of (value, quality)
-                    await metric_cache.set(tile_config, date, (value, quality_score))
+                    try:
+                        from models.dashboard_models import TileConfig, Filter, FilterOperator
+                        
+                        # Convert raw filter values to Filter objects for TileConfig
+                        converted_filters = {}
+                        for key, filter_value in filters.items():
+                            if isinstance(filter_value, str):
+                                # Convert string to Filter object
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=filter_value
+                                )
+                            elif isinstance(filter_value, dict):
+                                # Convert dict to Filter object
+                                operator = filter_value.get("operator", "equals")
+                                value = filter_value.get("value")
+                                if isinstance(operator, str):
+                                    # Map string operator to enum
+                                    operator_mapping = {
+                                        "equals": FilterOperator.EQUALS,
+                                        "=": FilterOperator.EQUALS,
+                                        "not_equals": FilterOperator.NOT_EQUALS,
+                                        "!=": FilterOperator.NOT_EQUALS,
+                                        "contains": FilterOperator.CONTAINS,
+                                        "like": FilterOperator.CONTAINS,
+                                        "in": FilterOperator.IN,
+                                        "not_in": FilterOperator.NOT_IN,
+                                    }
+                                    operator_enum = operator_mapping.get(operator.lower(), FilterOperator.EQUALS)
+                                else:
+                                    operator_enum = operator
+                                
+                                converted_filters[key] = Filter(
+                                    operator=operator_enum,
+                                    value=value
+                                )
+                            elif hasattr(filter_value, 'operator') and hasattr(filter_value, 'value'):
+                                # It's already a Filter object
+                                converted_filters[key] = filter_value
+                            else:
+                                # Fallback: convert to string and create equals filter
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=str(filter_value)
+                                )
+                        
+                        # Create minimal TileConfig
+                        tile_config = TileConfig(
+                            table_name=table_name,
+                            value_column=value_column,
+                            date_column=date_column,
+                            aggregation=aggregation,
+                            time_resolution=time_resolution,
+                            filters=converted_filters,
+                            product_name=config.get("product_name", ""),
+                        )
+                        
+                        # Store in cache - metric_cache.set expects a tuple of (value, quality)
+                        await metric_cache.set(tile_config, date, (value, quality_score))
+                        
+                    except Exception as cache_error:
+                        # If we can't create a valid TileConfig for caching, just log and continue
+                        logger.warning(f"Could not create TileConfig for caching: {cache_error}. Skipping cache storage.")
                 
             return (value, quality_score, None)
             
