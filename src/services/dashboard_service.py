@@ -204,7 +204,7 @@ class DashboardService:
         date_filter: str,
         value_column: str,
         aggregation: str,
-        filters: Dict[str, Filter]
+        filters: Dict[str, Union[Filter, Dict[str, Any], str]]
     ) -> List[Dict[str, Any]]:
         """
         Execute a query to get an aggregated value
@@ -1098,13 +1098,13 @@ class DashboardService:
                 data=PopulatedTileData(error=error_msg)
             )
 
-    def _build_filter_condition(self, column: str, filter_obj: Dict[str, Any]) -> str:
+    def _build_filter_condition(self, column: str, filter_obj: Union[Dict[str, Any], str, Filter]) -> str:
         """
         Build a SQL filter condition from a filter object.
         
         Args:
             column: The column name to filter on
-            filter_obj: The filter object containing operator and value
+            filter_obj: The filter object containing operator and value, or a raw string value
             
         Returns:
             A SQL condition string
@@ -1113,13 +1113,55 @@ class DashboardService:
             ValueError: If the filter operator is not supported or values are invalid
         """
         try:
+            # Handle different input types
+            if isinstance(filter_obj, str):
+                # If it's just a string, treat it as an equals filter
+                operator = "="
+                value = filter_obj
+            elif hasattr(filter_obj, 'operator') and hasattr(filter_obj, 'value'):
+                # It's a Filter object (Pydantic model)
+                operator = filter_obj.operator
+                value = filter_obj.value
+                # Convert enum to string if needed
+                if hasattr(operator, 'value'):
+                    operator = operator.value
+            elif isinstance(filter_obj, dict):
+                # It's a dictionary
+                operator = filter_obj.get("operator", "=")
+                value = filter_obj.get("value")
+            else:
+                # Fallback: treat as equals filter with the object as value
+                operator = "="
+                value = str(filter_obj)
+            
             # Validate operator
-            operator = filter_obj.get("operator", "=")
             if not isinstance(operator, str):
                 raise ValueError(f"Invalid operator type: {type(operator)}")
             
-            # Convert operator to lowercase for comparison
+            # Convert operator to lowercase for comparison and map enum values to SQL operators
             operator = operator.lower()
+            
+            # Map FilterOperator enum values to SQL operators
+            operator_mapping = {
+                "equals": "=",
+                "not_equals": "!=", 
+                "greater_than": ">",
+                "greater_than_equals": ">=",
+                "less_than": "<",
+                "less_than_equals": "<=",
+                "contains": "like",
+                "not_contains": "not like",
+                "in": "in",
+                "not_in": "not in",
+                "is_null": "is null",
+                "is_not_null": "is not null",
+                "starts_with": "like",
+                "ends_with": "like"
+            }
+            
+            # Map operator if it's an enum value
+            if operator in operator_mapping:
+                operator = operator_mapping[operator]
             
             # Validate operator against allowed values
             valid_operators = {
@@ -1130,13 +1172,25 @@ class DashboardService:
             if operator not in valid_operators:
                 raise ValueError(f"Unsupported filter operator: {operator}")
             
-            value = filter_obj.get("value")
-            
             # Handle NULL checks
             if value is None:
                 if operator not in ["is null", "is not null"]:
                     raise ValueError(f"NULL value can only be used with IS NULL or IS NOT NULL operators")
                 return f'"{column}" IS NULL' if operator == "is null" else f'"{column}" IS NOT NULL'
+            
+            # Handle special LIKE patterns for starts_with and ends_with
+            original_operator = None
+            if hasattr(filter_obj, 'operator') and hasattr(filter_obj.operator, 'value'):
+                original_operator = filter_obj.operator.value
+            elif isinstance(filter_obj, dict):
+                original_operator = filter_obj.get("operator", "").lower()
+            
+            if original_operator == "starts_with" and isinstance(value, str):
+                value = f"{value}%"
+            elif original_operator == "ends_with" and isinstance(value, str):
+                value = f"%{value}"
+            elif original_operator in ["contains", "not_contains"] and isinstance(value, str):
+                value = f"%{value}%"
             
             # Handle different value types
             if isinstance(value, str):
