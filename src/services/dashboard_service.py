@@ -335,9 +335,7 @@ class DashboardService:
         Returns:
             Dictionary with statistics about the pre-population
         """
-        # Get today's date since we're pre-populating
-        date = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id}) for date {date.isoformat()}")
+        logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id})")
         
         stats = {
             "total_tiles": len(tiles),
@@ -346,7 +344,6 @@ class DashboardService:
             "errors": 0,
             "dashboard_id": str(dashboard.id),
             "dashboard_name": dashboard.name,
-            "date": date.isoformat()
         }
 
         # Store populated tiles for dashboard caching
@@ -354,10 +351,14 @@ class DashboardService:
         
         for tile in tiles:
             try:
-                # Force refresh of the cache for this tile
+                # Get the latest available date for this specific tile from Iceberg
+                latest_date = await self._get_latest_date_for_tile(tile, hide_future=False)
+                logger.info(f"Using latest available date {latest_date.isoformat()} for tile {tile.name} ({tile.id})")
+                
+                # Force refresh of the cache for this tile using the latest available date
                 value, quality_score, error = await self.get_aggregated_value(
                     tile.config, 
-                    date, 
+                    latest_date, 
                     use_cache=True, 
                     refresh_cache=True
                 )
@@ -385,7 +386,7 @@ class DashboardService:
                         data=PopulatedTileData(
                             value=value,
                             quality_score=quality_score,
-                            effective_date=date
+                            effective_date=latest_date
                         ),
                         change_direction=tile.change_direction,
                         metadata=tile.metadata.copy() if tile.metadata else {}
@@ -393,45 +394,44 @@ class DashboardService:
                 else:
                     # This is not an error, just missing data
                     stats["missing_data"] += 1
-                    logger.info(f"No data available for tile {tile.name} ({tile.id}) on {date}")
+                    logger.info(f"No data available for tile {tile.name} ({tile.id}) on {latest_date}")
                     # Add tile with missing data
                     populated_tiles.append(PopulatedDashboardTile(
                         tile_id=str(tile.id),
                         name=tile.name,
                         data=PopulatedTileData(
                             error="No data available",
-                            effective_date=date
+                            effective_date=latest_date
                         )
                     ))
                 
-                # Also pre-compute historical value if date allows
-                if date.day > 1:
-                    historical_date = None
-                    # Get time_resolution from config as dictionary value
-                    time_resolution = tile.config.get("time_resolution", "day")
+                # Also pre-compute historical value based on the latest date
+                historical_date = None
+                # Get time_resolution from config as dictionary value
+                time_resolution = tile.config.get("time_resolution", "day")
+                
+                if time_resolution == "day" or time_resolution == TimeResolution.DAY:
+                    historical_date = latest_date - timedelta(days=1)
+                elif time_resolution == "week" or time_resolution == TimeResolution.WEEK:
+                    historical_date = latest_date - timedelta(days=7)
+                elif time_resolution == "month" or time_resolution == TimeResolution.MONTH:
+                    # Use the first day of the previous month
+                    if latest_date.month == 1:
+                        historical_date = latest_date.replace(year=latest_date.year-1, month=12, day=1)
+                    else:
+                        historical_date = latest_date.replace(month=latest_date.month-1, day=1)
+                
+                if historical_date:
+                    hist_value, hist_quality, hist_error = await self.get_aggregated_value(
+                        tile.config, 
+                        historical_date, 
+                        use_cache=True, 
+                        refresh_cache=True
+                    )
                     
-                    if time_resolution == "day" or time_resolution == TimeResolution.DAY:
-                        historical_date = date - timedelta(days=1)
-                    elif time_resolution == "week" or time_resolution == TimeResolution.WEEK:
-                        historical_date = date - timedelta(days=7)
-                    elif time_resolution == "month" or time_resolution == TimeResolution.MONTH:
-                        # Use the first day of the previous month
-                        if date.month == 1:
-                            historical_date = date.replace(year=date.year-1, month=12, day=1)
-                        else:
-                            historical_date = date.replace(month=date.month-1, day=1)
-                    
-                    if historical_date:
-                        hist_value, hist_quality, hist_error = await self.get_aggregated_value(
-                            tile.config, 
-                            historical_date, 
-                            use_cache=True, 
-                            refresh_cache=True
-                        )
-                        
-                        # Log any errors from historical data retrieval, but don't count in stats
-                        if hist_error is not None:
-                            logger.warning(f"Error retrieving historical data for tile {tile.name} ({tile.id}): {hist_error}")
+                    # Log any errors from historical data retrieval, but don't count in stats
+                    if hist_error is not None:
+                        logger.warning(f"Error retrieving historical data for tile {tile.name} ({tile.id}): {hist_error}")
                 
             except Exception as e:
                 logger.error(f"Error pre-populating tile {tile.name} ({tile.id}): {e}")
@@ -482,7 +482,6 @@ class DashboardService:
         dashboards = await engine.find(Dashboard)
         
         results = []
-        today = datetime.now()
         
         for dashboard in dashboards:
             # Get all tiles for this dashboard
@@ -1526,3 +1525,147 @@ class DashboardService:
             logger.debug(f"Cached dashboard {dashboard.id}")
         
         return populated_dashboard
+
+    async def get_tile_chart_data(
+        self,
+        tile: Tile,
+        days_historical: int = 30,
+        days_prediction: int = 30,
+        hide_future: bool = False
+    ) -> TileChartData:
+        """
+        Get historical and prediction data for rendering a tile chart.
+        
+        Args:
+            tile: The tile to get chart data for
+            days_historical: Number of historical days to fetch
+            days_prediction: Number of prediction days to fetch
+            hide_future: Whether to hide future dates
+            
+        Returns:
+            TileChartData with historical and prediction data points
+        """
+        try:
+            # Get the latest available date for this tile
+            latest_date = await self._get_latest_date_for_tile(tile, hide_future)
+            logger.info(f"Getting chart data for tile {tile.id}, latest date: {latest_date.isoformat()}")
+            
+            # Calculate date range for historical data
+            start_date = latest_date - timedelta(days=days_historical - 1)
+            
+            # Get historical data points
+            historical_data = []
+            current_date = start_date
+            while current_date <= latest_date:
+                value, _, error = await self.get_aggregated_value(
+                    tile.config,
+                    current_date,
+                    use_cache=True,
+                    skip_quality=True
+                )
+                
+                historical_data.append(TileChartDataPoint(
+                    date=current_date.date(),
+                    value=value if error is None else None
+                ))
+                
+                current_date += timedelta(days=1)
+            
+            # Get prediction data points if not hiding future
+            prediction_data = []
+            if not hide_future and days_prediction > 0:
+                # Check if tile has prediction configuration
+                prediction_table = None
+                prediction_date_col = None
+                prediction_value_col = None
+                
+                # Look for prediction configuration in reference metrics
+                for ref_metric in tile.reference_metrics:
+                    if ref_metric.type == ReferenceMetricType.PREDICTION:
+                        prediction_table = ref_metric.params.get("prediction_table_name")
+                        prediction_date_col = ref_metric.params.get("prediction_date_column")
+                        prediction_value_col = ref_metric.params.get("prediction_value_column")
+                        break
+                
+                if prediction_table and prediction_date_col and prediction_value_col:
+                    # Get prediction data
+                    pred_start_date = latest_date + timedelta(days=1)
+                    pred_end_date = pred_start_date + timedelta(days=days_prediction - 1)
+                    
+                    pred_config = {
+                        "table_name": prediction_table,
+                        "date_column": prediction_date_col,
+                        "value_column": prediction_value_col,
+                        "time_resolution": "day",
+                        "aggregation": "sum",
+                        "catalog": tile.config.get("catalog", "iceberg"),
+                        "db_schema": tile.config.get("db_schema", "foundation"),
+                        "filters": {}
+                    }
+                    
+                    current_pred_date = pred_start_date
+                    while current_pred_date <= pred_end_date:
+                        pred_value, _, pred_error = await self.get_aggregated_value(
+                            pred_config,
+                            current_pred_date,
+                            use_cache=True,
+                            skip_quality=True
+                        )
+                        
+                        prediction_data.append(TileChartDataPoint(
+                            date=current_pred_date.date(),
+                            value=pred_value if pred_error is None else None
+                        ))
+                        
+                        current_pred_date += timedelta(days=1)
+            
+            return TileChartData(
+                data=historical_data,
+                prediction=prediction_data
+            )
+            
+        except Exception as e:
+            logger.error(f"Error getting chart data for tile {tile.id}: {e}")
+            return TileChartData(data=[], prediction=[])
+
+    async def _get_latest_common_date(self, tiles: List[Tile], context_id: str = None) -> datetime:
+        """
+        Get the latest common date available across multiple tiles.
+        For a single tile, this is equivalent to _get_latest_date_for_tile.
+        
+        Args:
+            tiles: List of tiles to find common date for
+            context_id: Optional context identifier for logging
+            
+        Returns:
+            The latest common date available across all tiles
+        """
+        if not tiles:
+            logger.warning(f"No tiles provided for latest common date calculation (context: {context_id})")
+            return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        
+        if len(tiles) == 1:
+            # For a single tile, just get its latest date
+            return await self._get_latest_date_for_tile(tiles[0], hide_future=False)
+        
+        # For multiple tiles, find the minimum of all latest dates
+        latest_dates = []
+        for tile in tiles:
+            try:
+                latest_date = await self._get_latest_date_for_tile(tile, hide_future=False)
+                latest_dates.append(latest_date)
+                logger.debug(f"Tile {tile.id} latest date: {latest_date.isoformat()}")
+            except Exception as e:
+                logger.error(f"Error getting latest date for tile {tile.id}: {e}")
+                # Use yesterday as fallback for this tile
+                fallback_date = (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                latest_dates.append(fallback_date)
+        
+        if not latest_dates:
+            logger.warning(f"No valid dates found for tiles (context: {context_id})")
+            return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        
+        # Return the earliest (minimum) date to ensure data is available for all tiles
+        common_date = min(latest_dates)
+        logger.info(f"Latest common date for {len(tiles)} tiles: {common_date.isoformat()} (context: {context_id})")
+        return common_date
