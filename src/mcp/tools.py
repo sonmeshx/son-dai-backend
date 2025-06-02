@@ -1,0 +1,500 @@
+"""
+MCP-style Tools for Text-to-SQL Context
+
+This module provides tool definitions that the LLM can use to interact with
+data entities in a secure, controlled manner. These tools follow MCP patterns
+and provide the LLM with the ability to search, query, and understand the
+available data context.
+"""
+
+from typing import List, Dict, Any, Optional, Union
+from dataclasses import dataclass
+from enum import Enum
+import json
+import logging
+
+from .context import (
+    MCPContext, SecurityContext, EntityType, EntityMetadata,
+    DashboardContext, TileContext, DataProductContext,
+    format_entity_for_llm, format_dashboard_context_for_llm, format_data_product_context_for_llm
+)
+
+logger = logging.getLogger(__name__)
+
+
+class ToolType(Enum):
+    """Types of tools available"""
+    SEARCH_ENTITIES = "search_entities"
+    GET_ENTITY_DETAILS = "get_entity_details"
+    GET_DASHBOARD_CONTEXT = "get_dashboard_context"
+    GET_CONTEXT_SUMMARY = "get_context_summary"
+    SEARCH_DATA_PRODUCTS = "search_data_products"
+    GET_TILE_CONFIG = "get_tile_config"
+
+
+@dataclass
+class ToolParameter:
+    """Definition of a tool parameter"""
+    name: str
+    type: str
+    description: str
+    required: bool = True
+    enum_values: Optional[List[str]] = None
+    default: Optional[Any] = None
+
+
+@dataclass
+class ToolDefinition:
+    """Definition of an MCP-style tool"""
+    name: str
+    description: str
+    parameters: List[ToolParameter]
+    tool_type: ToolType
+
+
+class MCPTools:
+    """MCP-style tools for text-to-SQL context interaction"""
+    
+    def __init__(self, mcp_context: MCPContext):
+        self.mcp_context = mcp_context
+        self.tools = self._define_tools()
+    
+    def _define_tools(self) -> Dict[str, ToolDefinition]:
+        """Define all available tools"""
+        return {
+            "search_entities": ToolDefinition(
+                name="search_entities",
+                description="Search for available entities (dashboards, tiles, data products) that the user has access to. Use this to discover what data sources are available.",
+                parameters=[
+                    ToolParameter(
+                        name="query",
+                        type="string",
+                        description="Optional text query to search entity names and descriptions",
+                        required=False
+                    ),
+                    ToolParameter(
+                        name="entity_types",
+                        type="array",
+                        description="Types of entities to search for",
+                        required=False,
+                        enum_values=["dashboard", "tile", "data_product"]
+                    ),
+                    ToolParameter(
+                        name="limit",
+                        type="integer",
+                        description="Maximum number of results to return",
+                        required=False,
+                        default=20
+                    )
+                ],
+                tool_type=ToolType.SEARCH_ENTITIES
+            ),
+            
+            "get_entity_details": ToolDefinition(
+                name="get_entity_details",
+                description="Get detailed information about a specific entity (dashboard, tile, or data product). Use this to understand the structure and configuration of an entity.",
+                parameters=[
+                    ToolParameter(
+                        name="entity_id",
+                        type="string",
+                        description="ID of the entity to get details for",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="entity_type",
+                        type="string",
+                        description="Type of the entity",
+                        required=True,
+                        enum_values=["dashboard", "tile", "data_product"]
+                    )
+                ],
+                tool_type=ToolType.GET_ENTITY_DETAILS
+            ),
+            
+            "get_dashboard_context": ToolDefinition(
+                name="get_dashboard_context",
+                description="Get comprehensive context for a dashboard including all its data products and schema information. Use this when you need to understand what data is available in a specific dashboard.",
+                parameters=[
+                    ToolParameter(
+                        name="dashboard_id",
+                        type="string",
+                        description="ID of the dashboard to get context for",
+                        required=True
+                    )
+                ],
+                tool_type=ToolType.GET_DASHBOARD_CONTEXT
+            ),
+            
+            "get_context_summary": ToolDefinition(
+                name="get_context_summary",
+                description="Get a summary of all available entities and context for the current user. Use this to understand the overall scope of available data.",
+                parameters=[],
+                tool_type=ToolType.GET_CONTEXT_SUMMARY
+            ),
+            
+            "search_data_products": ToolDefinition(
+                name="search_data_products",
+                description="Search specifically for data products and their schemas. Use this when you need to find tables and fields for SQL generation.",
+                parameters=[
+                    ToolParameter(
+                        name="query",
+                        type="string",
+                        description="Optional text query to search data product names and descriptions",
+                        required=False
+                    ),
+                    ToolParameter(
+                        name="include_schema",
+                        type="boolean",
+                        description="Whether to include detailed schema information",
+                        required=False,
+                        default=True
+                    )
+                ],
+                tool_type=ToolType.SEARCH_DATA_PRODUCTS
+            ),
+            
+            "get_tile_config": ToolDefinition(
+                name="get_tile_config",
+                description="Get the configuration details of a specific tile, including table mappings, filters, and aggregation settings. Use this to understand how a tile is configured for SQL generation.",
+                parameters=[
+                    ToolParameter(
+                        name="tile_id",
+                        type="string",
+                        description="ID of the tile to get configuration for",
+                        required=True
+                    )
+                ],
+                tool_type=ToolType.GET_TILE_CONFIG
+            )
+        }
+    
+    def get_tool_definitions(self) -> List[Dict[str, Any]]:
+        """Get tool definitions in MCP format"""
+        definitions = []
+        for tool in self.tools.values():
+            definition = {
+                "name": tool.name,
+                "description": tool.description,
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            }
+            
+            for param in tool.parameters:
+                prop_def = {
+                    "type": param.type,
+                    "description": param.description
+                }
+                
+                if param.enum_values:
+                    if param.type == "array":
+                        prop_def["items"] = {
+                            "type": "string",
+                            "enum": param.enum_values
+                        }
+                    else:
+                        prop_def["enum"] = param.enum_values
+                
+                if param.default is not None:
+                    prop_def["default"] = param.default
+                
+                definition["inputSchema"]["properties"][param.name] = prop_def
+                
+                if param.required:
+                    definition["inputSchema"]["required"].append(param.name)
+            
+            definitions.append(definition)
+        
+        return definitions
+    
+    async def execute_tool(
+        self, 
+        tool_name: str, 
+        arguments: Dict[str, Any], 
+        security_ctx: SecurityContext
+    ) -> Dict[str, Any]:
+        """Execute a tool with the given arguments"""
+        if tool_name not in self.tools:
+            return {
+                "error": f"Unknown tool: {tool_name}",
+                "available_tools": list(self.tools.keys())
+            }
+        
+        tool = self.tools[tool_name]
+        
+        try:
+            if tool.tool_type == ToolType.SEARCH_ENTITIES:
+                return await self._search_entities(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_ENTITY_DETAILS:
+                return await self._get_entity_details(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_DASHBOARD_CONTEXT:
+                return await self._get_dashboard_context(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_CONTEXT_SUMMARY:
+                return await self._get_context_summary(arguments, security_ctx)
+            elif tool.tool_type == ToolType.SEARCH_DATA_PRODUCTS:
+                return await self._search_data_products(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_TILE_CONFIG:
+                return await self._get_tile_config(arguments, security_ctx)
+            else:
+                return {"error": f"Tool type {tool.tool_type} not implemented"}
+        
+        except Exception as e:
+            logger.error(f"Error executing tool {tool_name}: {e}")
+            return {"error": f"Tool execution failed: {str(e)}"}
+    
+    async def _search_entities(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Search for entities"""
+        query = args.get("query")
+        entity_types_str = args.get("entity_types", [])
+        limit = args.get("limit", 20)
+        
+        # Convert string entity types to enum
+        entity_types = []
+        for et_str in entity_types_str:
+            try:
+                entity_types.append(EntityType(et_str))
+            except ValueError:
+                continue
+        
+        entities = await self.mcp_context.search_entities(
+            security_ctx=security_ctx,
+            entity_types=entity_types if entity_types else None,
+            query=query
+        )
+        
+        # Limit results
+        entities = entities[:limit]
+        
+        # Format for LLM
+        formatted_entities = []
+        for entity in entities:
+            formatted_entities.append({
+                "id": entity.id,
+                "name": entity.name,
+                "type": entity.entity_type.value,
+                "description": entity.description,
+                "organization_id": entity.organization_id,
+                "tags": entity.tags,
+                "permissions": [p.value for p in entity.permissions],
+                "formatted": format_entity_for_llm(entity)
+            })
+        
+        return {
+            "entities": formatted_entities,
+            "total_found": len(entities),
+            "query_used": query,
+            "entity_types_searched": [et.value for et in entity_types] if entity_types else "all"
+        }
+    
+    async def _get_entity_details(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get detailed entity information"""
+        entity_id = args.get("entity_id")
+        entity_type_str = args.get("entity_type")
+        
+        if not entity_id or not entity_type_str:
+            return {"error": "entity_id and entity_type are required"}
+        
+        try:
+            entity_type = EntityType(entity_type_str)
+        except ValueError:
+            return {"error": f"Invalid entity_type: {entity_type_str}"}
+        
+        details = await self.mcp_context.get_entity_details(entity_id, entity_type, security_ctx)
+        
+        if not details:
+            return {"error": f"Entity not found or access denied: {entity_id}"}
+        
+        # Format based on entity type
+        if isinstance(details, DashboardContext):
+            return {
+                "entity_type": "dashboard",
+                "details": {
+                    "id": details.metadata.id,
+                    "name": details.metadata.name,
+                    "description": details.metadata.description,
+                    "tile_count": details.tile_count,
+                    "organization_id": details.metadata.organization_id,
+                    "tags": details.metadata.tags,
+                    "data_products": [
+                        {
+                            "name": dp.metadata.name,
+                            "description": dp.metadata.description,
+                            "tables": dp.tables,
+                            "field_count": len(dp.schema_info.get("fields", []))
+                        }
+                        for dp in details.data_products
+                    ]
+                },
+                "formatted": format_dashboard_context_for_llm(details)
+            }
+        elif isinstance(details, TileContext):
+            return {
+                "entity_type": "tile",
+                "details": {
+                    "id": details.metadata.id,
+                    "name": details.metadata.name,
+                    "description": details.metadata.description,
+                    "organization_id": details.metadata.organization_id,
+                    "tags": details.metadata.tags,
+                    "config": details.config_summary,
+                    "is_derived": details.tile.is_derived,
+                    "parent_tile_id": details.tile.parent_tile_id
+                },
+                "formatted": f"# Tile: {details.metadata.name}\n" + 
+                           f"Description: {details.metadata.description or 'No description'}\n" +
+                           f"Configuration: {json.dumps(details.config_summary, indent=2)}"
+            }
+        elif isinstance(details, DataProductContext):
+            return {
+                "entity_type": "data_product",
+                "details": {
+                    "name": details.metadata.name,
+                    "description": details.metadata.description,
+                    "tables": details.tables,
+                    "schema": details.schema_info
+                },
+                "formatted": format_data_product_context_for_llm(details)
+            }
+        
+        return {"error": "Unknown entity type in details"}
+    
+    async def _get_dashboard_context(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get comprehensive dashboard context"""
+        dashboard_id = args.get("dashboard_id")
+        
+        if not dashboard_id:
+            return {"error": "dashboard_id is required"}
+        
+        context = await self.mcp_context.get_dashboard_context(dashboard_id, security_ctx)
+        
+        if not context:
+            return {"error": f"Dashboard not found or access denied: {dashboard_id}"}
+        
+        return {
+            "dashboard": {
+                "id": context.metadata.id,
+                "name": context.metadata.name,
+                "description": context.metadata.description,
+                "tile_count": context.tile_count,
+                "organization_id": context.metadata.organization_id
+            },
+            "data_products": [
+                {
+                    "name": dp.metadata.name,
+                    "description": dp.metadata.description,
+                    "tables": dp.tables,
+                    "schema": dp.schema_info
+                }
+                for dp in context.data_products
+            ],
+            "formatted": format_dashboard_context_for_llm(context)
+        }
+    
+    async def _get_context_summary(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get context summary"""
+        summary = await self.mcp_context.get_context_summary(security_ctx)
+        
+        return {
+            "summary": summary,
+            "formatted": f"""# Available Context Summary
+
+User: {summary['user_id']}
+Organizations: {summary['organization_count']}
+
+## Entity Counts:
+{chr(10).join(f"- {entity_type}: {count}" for entity_type, count in summary['entity_counts'].items())}
+
+## Sample Available Entities:
+{chr(10).join(f"- **{entity['name']}** ({entity['type']}): {entity['description'] or 'No description'}" for entity in summary['available_entities'])}
+"""
+        }
+    
+    async def _search_data_products(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Search for data products with schema information"""
+        query = args.get("query")
+        include_schema = args.get("include_schema", True)
+        
+        entities = await self.mcp_context.search_entities(
+            security_ctx=security_ctx,
+            entity_types=[EntityType.DATA_PRODUCT],
+            query=query
+        )
+        
+        data_products = []
+        for entity in entities:
+            if include_schema:
+                details = await self.mcp_context.get_entity_details(
+                    entity.id, EntityType.DATA_PRODUCT, security_ctx
+                )
+                if details and isinstance(details, DataProductContext):
+                    data_products.append({
+                        "name": details.metadata.name,
+                        "description": details.metadata.description,
+                        "tables": details.tables,
+                        "schema": details.schema_info,
+                        "formatted": format_data_product_context_for_llm(details)
+                    })
+            else:
+                data_products.append({
+                    "name": entity.name,
+                    "description": entity.description,
+                    "id": entity.id
+                })
+        
+        return {
+            "data_products": data_products,
+            "total_found": len(data_products),
+            "query_used": query,
+            "schema_included": include_schema
+        }
+    
+    async def _get_tile_config(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get tile configuration details"""
+        tile_id = args.get("tile_id")
+        
+        if not tile_id:
+            return {"error": "tile_id is required"}
+        
+        details = await self.mcp_context.get_entity_details(tile_id, EntityType.TILE, security_ctx)
+        
+        if not details or not isinstance(details, TileContext):
+            return {"error": f"Tile not found or access denied: {tile_id}"}
+        
+        return {
+            "tile": {
+                "id": details.metadata.id,
+                "name": details.metadata.name,
+                "description": details.metadata.description,
+                "is_derived": details.tile.is_derived,
+                "parent_tile_id": details.tile.parent_tile_id,
+                "dimension_value": details.tile.dimension_value
+            },
+            "config": details.config_summary,
+            "formatted": f"""# Tile Configuration: {details.metadata.name}
+
+## Basic Info:
+- ID: {details.metadata.id}
+- Description: {details.metadata.description or 'No description'}
+- Is Derived: {details.tile.is_derived}
+- Parent Tile: {details.tile.parent_tile_id or 'None'}
+
+## Configuration:
+```json
+{json.dumps(details.config_summary, indent=2)}
+```
+
+## SQL Generation Hints:
+- Table: {details.config_summary.get('table_name', 'Unknown')}
+- Date Column: {details.config_summary.get('date_column', 'Unknown')}
+- Value Column: {details.config_summary.get('value_column', 'Unknown')}
+- Aggregation: {details.config_summary.get('aggregation', 'Unknown')}
+- Filters: {json.dumps(details.config_summary.get('filters', {}), indent=2)}
+"""
+        }
+
+
+def create_mcp_tools(mcp_context: MCPContext) -> MCPTools:
+    """Factory function to create MCP tools"""
+    return MCPTools(mcp_context) 

@@ -110,18 +110,18 @@ class TileConfig(BaseModel):
     value_column: str
     quality_table_suffix: str = "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
     aggregation: AggregationType
-    filters: Dict[str, Filter] = Field(default_factory=dict)  # Column name -> Filter mapping
+    filters: Dict[str, Any] = {}  # Additional filters for the query
     
     # Field for derived tiles functionality
     secondary_dimension: Optional[str] = None  # Secondary dimension to group by (for derived tiles)
-    derived_values: List[str] = Field(default_factory=list)  # Values of secondary dimension to create derived tiles for
+    derived_values: List[str] = []  # Values of secondary dimension to create derived tiles for
     
     # Metric configuration properties
     time_resolution: TimeResolution = TimeResolution.DAY
     format: str = "number"
     unit: str = ""
     change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
-    options: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    options: Optional[Dict[str, Any]] = {}
     
     model_config = {
         "populate_by_name": True,
@@ -160,7 +160,7 @@ class Dashboard(Model):
     """A dashboard containing multiple tiles in a linear layout"""
     name: str
     description: Optional[str] = None
-    tile_ids: List[str] = Field(default_factory=list)  # List of tile IDs in order
+    tile_ids: List[str] = []  # List of tile IDs in order
     is_public: bool = False  # Whether the dashboard is publicly visible
     imageUrl: Optional[str] = None  # URL to a background image for the dashboard
 

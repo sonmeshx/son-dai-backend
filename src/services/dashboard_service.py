@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, UTC, date
+from datetime import datetime, timedelta, UTC, date, timezone
 from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, TileChartDataPoint, TileChartData,
@@ -15,11 +15,16 @@ import statistics
 import asyncio
 from fastapi import HTTPException
 from utils.sql_validation import validate_table_name, validate_column_name
+import json
+from uuid import UUID
+from config import config
+import re
+from itertools import cycle
 
 logger = logging.getLogger(__name__)
 
 class DashboardService:
-    def __init__(self, trino_runner: TrinoRunner):
+    def __init__(self, trino_runner: Optional[TrinoRunner] = None):
         self.trino_runner = trino_runner
 
     def _validate_tile_config(self, config: Dict[str, Any]) -> Dict[str, Any]:

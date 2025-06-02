@@ -11,6 +11,19 @@ class PostgresService:
     
     _pool = None
     
+    @property
+    async def pool(self):
+        """
+        Property to access the connection pool with auto-initialization
+        Ensures pool is initialized before access
+        
+        Returns:
+            The PostgreSQL connection pool
+        """
+        if self._pool is None:
+            await self.init_pool()
+        return self._pool
+    
     @classmethod
     async def init_pool(cls):
         """Initialize the PostgreSQL connection pool"""

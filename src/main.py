@@ -8,6 +8,7 @@ from routes.user_routes import router as user_router
 from routes.feedback_routes import router as feedback_router
 from routes.feedback_routes import router as feedback_router
 from routes.auth_routes import router as auth_router
+
 from contextlib import asynccontextmanager  
 from fastapi.responses import JSONResponse
 import logging
@@ -21,6 +22,8 @@ from services.postgres_service import postgres_service
 from text2sql.text2sql import cleanup_global_converter
 from starlette.middleware.sessions import SessionMiddleware
 from config import config
+from fastapi.routing import APIRouter
+from typing import Optional
 
 # Configure logging
 logging.basicConfig(
@@ -46,6 +49,11 @@ async def lifespan(app: FastAPI):
     # Run conversation migrations
     await run_migrations()
     logger.info("Conversation migrations completed")
+    
+    # Set up MongoDB text indexes for search
+    from db.setup_text_indexes import create_text_indexes
+    await create_text_indexes()
+    logger.info("MongoDB text indexes set up")
     
     # Start cache tasks
     await start_cache_tasks()
@@ -117,6 +125,7 @@ app.add_middleware(
 #             headers={"WWW-Authenticate": "Bearer"},
 #         )
 
+
 # Define exception handlers
 @app.exception_handler(AuthorizationRequiredError)
 async def authorization_required_exception_handler(request: Request, exc: AuthorizationRequiredError):
@@ -149,18 +158,56 @@ async def insufficient_permissions_exception_handler(request: Request, exc: Insu
         content={"detail": exc.title, "context": exc.detail},
     )
 
-# Include routers with JWT authentication
-app.include_router(dashboard_router, tags=["Dashboard"], dependencies=[Depends(get_current_user)])
-# app.include_router(dashboard_router)
-
-# Include user router
+# Register routers with appropriate authentication
+# User-facing API endpoints with JWT authentication
+app.include_router(dashboard_router, prefix="/api/v1", tags=["dashboards"], dependencies=[Depends(get_current_user)])
 app.include_router(user_router, tags=["User"], dependencies=[Depends(get_current_user)])
-
-# Include text2sql router 
 app.include_router(text2sql_router, tags=["text2sql"], dependencies=[Depends(get_current_user)])
-
-# Include feedback router
 app.include_router(feedback_router, tags=["feedback"], dependencies=[Depends(get_current_user)])
+app.include_router(llm_conversation_router, dependencies=[Depends(get_current_user)])
+
+# Create a semantic search router
+semantic_router = APIRouter()
+
+@semantic_router.get("/search")
+async def unified_semantic_search(
+    query: str = Query(..., description="Natural language search query"),
+    entity_type: Optional[str] = Query(None, description="Optional filter by entity type (dashboard, tile, product)")
+):
+    """
+    Unified semantic search across all entities.
+    Authentication is handled at the router level.
+    """
+    try:
+        llm_service = get_llm_query_service()
+        results = {}
+        
+        # Search based on entity type filter
+        if entity_type:
+            if entity_type.lower() == "dashboard":
+                results["dashboards"] = await llm_service.search_dashboards(query)
+            elif entity_type.lower() == "tile":
+                results["tiles"] = await llm_service.search_tiles(query)
+            elif entity_type.lower() == "product":
+                results["products"] = await llm_service.search_data_products(query)
+            else:
+                raise HTTPException(status_code=400, detail=f"Invalid entity_type: {entity_type}")
+        else:
+            # Search all entity types
+            results["dashboards"] = await llm_service.search_dashboards(query)
+            results["tiles"] = await llm_service.search_tiles(query)
+            results["products"] = await llm_service.search_data_products(query)
+        
+        return {
+            "query": query,
+            "results": results
+        }
+    except Exception as e:
+        logger.error(f"Error performing unified search: {e}")
+        raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
+
+# Include the semantic router with JWT authentication
+app.include_router(semantic_router, prefix="/api/v1/semantic", tags=["semantic-search"], dependencies=[Depends(get_current_user)])
 
 # Include Auth0 router - no authentication required for these endpoints
 app.include_router(auth_router)

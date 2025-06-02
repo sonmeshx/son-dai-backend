@@ -204,7 +204,8 @@ class AnthropicProvider(LLMProvider):
                 logger.info(f"System prompt length: {len(payload['system'])} chars")
             
             logger.info("Sending request to Anthropic API")
-            response = requests.post(self.api_url, headers=headers, json=payload)
+            # Add timeout to prevent hanging on slow responses (30 seconds)
+            response = requests.post(self.api_url, headers=headers, json=payload, timeout=30)
             
             # Try to parse the response body
             response_body = None
@@ -239,10 +240,36 @@ class AnthropicProvider(LLMProvider):
             
             logger.info("Received response from Anthropic API")
             
-            # Extract response content and token usage
-            content = response.json().get("content", [{"text": ""}])[0]["text"]
-            if not content:
-                raise LLMRequestError("Empty response from Anthropic API", response_body=response_body)
+            # Extract response content and token usage safely
+            content_array = response.json().get("content", [])
+            if not content_array:
+                # Check if this appears to be a refusal to answer based on other response attributes
+                usage = response.json().get("usage", {})
+                output_tokens = usage.get("output_tokens", 0)
+                stop_reason = response.json().get("stop_reason", "")
+                
+                if output_tokens > 0 and stop_reason == "end_turn":
+                    # This is likely Claude's refusal mechanism - it generated a small number of tokens 
+                    # but returned empty content (often happens with fabricated/incorrect information)
+                    logger.warning("Claude returned empty content with non-zero output tokens - likely refusing to continue with fabricated information")
+                    raise LLMRequestError(
+                        "Claude refused to respond - likely due to detecting fabricated information",
+                        response_body=response_body
+                    )
+                else:
+                    # Generic empty content error
+                    logger.error("Empty content array in Anthropic response")
+                    raise LLMRequestError("Empty content array from Anthropic API", response_body=response_body)
+            
+            try:
+                # Safely access the first item and the text field
+                content = content_array[0].get("text", "")
+                if not content:
+                    raise LLMRequestError("Empty response from Anthropic API", response_body=response_body)
+            except (IndexError, AttributeError) as e:
+                # Handle the case where the array is empty or the first item is not a dict
+                logger.error(f"Error accessing content: {str(e)}. Content array: {content_array}")
+                raise LLMRequestError(f"Error extracting content: {str(e)}", response_body=response_body)
             
             # Get token usage from response
             usage = response.json().get("usage", {})
