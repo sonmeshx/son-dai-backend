@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, UTC, date, timezone
+from datetime import datetime, timedelta, UTC, date
 from typing import Optional, List, Dict, Any, Union, Tuple, Set
 from models.dashboard_models import (
     TileConfig, TimeResolution, Tile, Dashboard, PopulatedDashboard, TileChartDataPoint, TileChartData,
@@ -15,16 +15,11 @@ import statistics
 import asyncio
 from fastapi import HTTPException
 from utils.sql_validation import validate_table_name, validate_column_name
-import json
-from uuid import UUID
-from config import config
-import re
-from itertools import cycle
 
 logger = logging.getLogger(__name__)
 
 class DashboardService:
-    def __init__(self, trino_runner: Optional[TrinoRunner] = None):
+    def __init__(self, trino_runner: TrinoRunner):
         self.trino_runner = trino_runner
 
     def _validate_tile_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
@@ -95,33 +90,82 @@ class DashboardService:
         logger.info(f"TRACE: get_aggregated_value called for table '{table_name}', date '{date.isoformat()}'")
         # --- END TRACING LOG ---
         try:
-            # Convert config dict to TileConfig object for cache methods
+            # Try to get from cache if enabled
             if use_cache and not refresh_cache:
                 # Try to get from cache if enabled
                 if isinstance(config, dict):
-                    from models.dashboard_models import TileConfig
-                    # Convert required fields to the expected format
-                    time_resolution = config.get("time_resolution", "day")
-                    aggregation = config.get("aggregation", "sum")
-                    
-                    # Create a minimal TileConfig for caching
-                    tile_config = TileConfig(
-                        table_name=config.get("table_name", ""),
-                        value_column=config.get("value_column", ""),
-                        date_column=config.get("date_column", ""),
-                        aggregation=aggregation,
-                        time_resolution=time_resolution,
-                        filters=config.get("filters", {}),
-                        product_name=config.get("product_name", ""),
-                    )
-                    
-                    # Get from cache
-                    cached_result = await metric_cache.get(tile_config, date)
-                    if cached_result:
-                        logger.debug(f"Cache hit for {tile_config.table_name} on {date}")
-                        # Convert from (value, quality) to (value, quality, error)
-                        value, quality = cached_result
-                        return (value, quality, None)
+                    try:
+                        from models.dashboard_models import TileConfig, Filter, FilterOperator
+                        # Convert required fields to the expected format
+                        time_resolution = config.get("time_resolution", "day")
+                        aggregation = config.get("aggregation", "sum")
+                        raw_filters = config.get("filters", {})
+                        
+                        # Convert raw filter values to Filter objects for TileConfig
+                        converted_filters = {}
+                        for key, filter_value in raw_filters.items():
+                            if isinstance(filter_value, str):
+                                # Convert string to Filter object
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=filter_value
+                                )
+                            elif isinstance(filter_value, dict):
+                                # Convert dict to Filter object
+                                operator = filter_value.get("operator", "equals")
+                                value = filter_value.get("value")
+                                if isinstance(operator, str):
+                                    # Map string operator to enum
+                                    operator_mapping = {
+                                        "equals": FilterOperator.EQUALS,
+                                        "=": FilterOperator.EQUALS,
+                                        "not_equals": FilterOperator.NOT_EQUALS,
+                                        "!=": FilterOperator.NOT_EQUALS,
+                                        "contains": FilterOperator.CONTAINS,
+                                        "like": FilterOperator.CONTAINS,
+                                        "in": FilterOperator.IN,
+                                        "not_in": FilterOperator.NOT_IN,
+                                    }
+                                    operator_enum = operator_mapping.get(operator.lower(), FilterOperator.EQUALS)
+                                else:
+                                    operator_enum = operator
+                                
+                                converted_filters[key] = Filter(
+                                    operator=operator_enum,
+                                    value=value
+                                )
+                            elif hasattr(filter_value, 'operator') and hasattr(filter_value, 'value'):
+                                # It's already a Filter object
+                                converted_filters[key] = filter_value
+                            else:
+                                # Fallback: convert to string and create equals filter
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=str(filter_value)
+                                )
+                        
+                        # Create a minimal TileConfig for caching
+                        tile_config = TileConfig(
+                            table_name=config.get("table_name", ""),
+                            value_column=config.get("value_column", ""),
+                            date_column=config.get("date_column", ""),
+                            aggregation=aggregation,
+                            time_resolution=time_resolution,
+                            filters=converted_filters,
+                            product_name=config.get("product_name", ""),
+                        )
+                        
+                        # Get from cache
+                        cached_result = await metric_cache.get(tile_config, date)
+                        if cached_result:
+                            logger.debug(f"Cache hit for {tile_config.table_name} on {date}")
+                            # Convert from (value, quality) to (value, quality, error)
+                            value, quality = cached_result
+                            return (value, quality, None)
+                            
+                    except Exception as cache_error:
+                        # If we can't create a valid TileConfig for cache lookup, just skip cache and continue
+                        logger.warning(f"Could not create TileConfig for cache lookup: {cache_error}. Skipping cache retrieval.")
             
             # Extract parameters from config
             table_name = config.get("table_name")
@@ -180,20 +224,69 @@ class DashboardService:
             if use_cache and value is not None:
                 # Create a TileConfig for caching
                 if isinstance(config, dict):
-                    from models.dashboard_models import TileConfig
-                    # Create minimal TileConfig
-                    tile_config = TileConfig(
-                        table_name=table_name,
-                        value_column=value_column,
-                        date_column=date_column,
-                        aggregation=aggregation,
-                        time_resolution=time_resolution,
-                        filters=filters,
-                        product_name=config.get("product_name", ""),
-                    )
-                    
-                    # Store in cache - metric_cache.set expects a tuple of (value, quality)
-                    await metric_cache.set(tile_config, date, (value, quality_score))
+                    try:
+                        from models.dashboard_models import TileConfig, Filter, FilterOperator
+                        
+                        # Convert raw filter values to Filter objects for TileConfig
+                        converted_filters = {}
+                        for key, filter_value in filters.items():
+                            if isinstance(filter_value, str):
+                                # Convert string to Filter object
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=filter_value
+                                )
+                            elif isinstance(filter_value, dict):
+                                # Convert dict to Filter object
+                                operator = filter_value.get("operator", "equals")
+                                value = filter_value.get("value")
+                                if isinstance(operator, str):
+                                    # Map string operator to enum
+                                    operator_mapping = {
+                                        "equals": FilterOperator.EQUALS,
+                                        "=": FilterOperator.EQUALS,
+                                        "not_equals": FilterOperator.NOT_EQUALS,
+                                        "!=": FilterOperator.NOT_EQUALS,
+                                        "contains": FilterOperator.CONTAINS,
+                                        "like": FilterOperator.CONTAINS,
+                                        "in": FilterOperator.IN,
+                                        "not_in": FilterOperator.NOT_IN,
+                                    }
+                                    operator_enum = operator_mapping.get(operator.lower(), FilterOperator.EQUALS)
+                                else:
+                                    operator_enum = operator
+                                
+                                converted_filters[key] = Filter(
+                                    operator=operator_enum,
+                                    value=value
+                                )
+                            elif hasattr(filter_value, 'operator') and hasattr(filter_value, 'value'):
+                                # It's already a Filter object
+                                converted_filters[key] = filter_value
+                            else:
+                                # Fallback: convert to string and create equals filter
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=str(filter_value)
+                                )
+                        
+                        # Create minimal TileConfig
+                        tile_config = TileConfig(
+                            table_name=table_name,
+                            value_column=value_column,
+                            date_column=date_column,
+                            aggregation=aggregation,
+                            time_resolution=time_resolution,
+                            filters=converted_filters,
+                            product_name=config.get("product_name", ""),
+                        )
+                        
+                        # Store in cache - metric_cache.set expects a tuple of (value, quality)
+                        await metric_cache.set(tile_config, date, (value, quality_score))
+                        
+                    except Exception as cache_error:
+                        # If we can't create a valid TileConfig for caching, just log and continue
+                        logger.warning(f"Could not create TileConfig for caching: {cache_error}. Skipping cache storage.")
                 
             return (value, quality_score, None)
             
@@ -209,7 +302,7 @@ class DashboardService:
         date_filter: str,
         value_column: str,
         aggregation: str,
-        filters: Dict[str, Filter]
+        filters: Dict[str, Union[Filter, Dict[str, Any], str]]
     ) -> List[Dict[str, Any]]:
         """
         Execute a query to get an aggregated value
@@ -340,9 +433,7 @@ class DashboardService:
         Returns:
             Dictionary with statistics about the pre-population
         """
-        # Get today's date since we're pre-populating
-        date = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id}) for date {date.isoformat()}")
+        logger.info(f"Pre-populating cache for dashboard {dashboard.name} ({dashboard.id})")
         
         stats = {
             "total_tiles": len(tiles),
@@ -351,7 +442,6 @@ class DashboardService:
             "errors": 0,
             "dashboard_id": str(dashboard.id),
             "dashboard_name": dashboard.name,
-            "date": date.isoformat()
         }
 
         # Store populated tiles for dashboard caching
@@ -359,10 +449,14 @@ class DashboardService:
         
         for tile in tiles:
             try:
-                # Force refresh of the cache for this tile
+                # Get the latest available date for this specific tile from Iceberg
+                latest_date = await self._get_latest_date_for_tile(tile, hide_future=False)
+                logger.info(f"Using latest available date {latest_date.isoformat()} for tile {tile.name} ({tile.id})")
+                
+                # Force refresh of the cache for this tile using the latest available date
                 value, quality_score, error = await self.get_aggregated_value(
                     tile.config, 
-                    date, 
+                    latest_date, 
                     use_cache=True, 
                     refresh_cache=True
                 )
@@ -390,7 +484,7 @@ class DashboardService:
                         data=PopulatedTileData(
                             value=value,
                             quality_score=quality_score,
-                            effective_date=date
+                            effective_date=latest_date
                         ),
                         change_direction=tile.change_direction,
                         metadata=tile.metadata.copy() if tile.metadata else {}
@@ -398,45 +492,44 @@ class DashboardService:
                 else:
                     # This is not an error, just missing data
                     stats["missing_data"] += 1
-                    logger.info(f"No data available for tile {tile.name} ({tile.id}) on {date}")
+                    logger.info(f"No data available for tile {tile.name} ({tile.id}) on {latest_date}")
                     # Add tile with missing data
                     populated_tiles.append(PopulatedDashboardTile(
                         tile_id=str(tile.id),
                         name=tile.name,
                         data=PopulatedTileData(
                             error="No data available",
-                            effective_date=date
+                            effective_date=latest_date
                         )
                     ))
                 
-                # Also pre-compute historical value if date allows
-                if date.day > 1:
-                    historical_date = None
-                    # Get time_resolution from config as dictionary value
-                    time_resolution = tile.config.get("time_resolution", "day")
+                # Also pre-compute historical value based on the latest date
+                historical_date = None
+                # Get time_resolution from config as dictionary value
+                time_resolution = tile.config.get("time_resolution", "day")
+                
+                if time_resolution == "day" or time_resolution == TimeResolution.DAY:
+                    historical_date = latest_date - timedelta(days=1)
+                elif time_resolution == "week" or time_resolution == TimeResolution.WEEK:
+                    historical_date = latest_date - timedelta(days=7)
+                elif time_resolution == "month" or time_resolution == TimeResolution.MONTH:
+                    # Use the first day of the previous month
+                    if latest_date.month == 1:
+                        historical_date = latest_date.replace(year=latest_date.year-1, month=12, day=1)
+                    else:
+                        historical_date = latest_date.replace(month=latest_date.month-1, day=1)
+                
+                if historical_date:
+                    hist_value, hist_quality, hist_error = await self.get_aggregated_value(
+                        tile.config, 
+                        historical_date, 
+                        use_cache=True, 
+                        refresh_cache=True
+                    )
                     
-                    if time_resolution == "day" or time_resolution == TimeResolution.DAY:
-                        historical_date = date - timedelta(days=1)
-                    elif time_resolution == "week" or time_resolution == TimeResolution.WEEK:
-                        historical_date = date - timedelta(days=7)
-                    elif time_resolution == "month" or time_resolution == TimeResolution.MONTH:
-                        # Use the first day of the previous month
-                        if date.month == 1:
-                            historical_date = date.replace(year=date.year-1, month=12, day=1)
-                        else:
-                            historical_date = date.replace(month=date.month-1, day=1)
-                    
-                    if historical_date:
-                        hist_value, hist_quality, hist_error = await self.get_aggregated_value(
-                            tile.config, 
-                            historical_date, 
-                            use_cache=True, 
-                            refresh_cache=True
-                        )
-                        
-                        # Log any errors from historical data retrieval, but don't count in stats
-                        if hist_error is not None:
-                            logger.warning(f"Error retrieving historical data for tile {tile.name} ({tile.id}): {hist_error}")
+                    # Log any errors from historical data retrieval, but don't count in stats
+                    if hist_error is not None:
+                        logger.warning(f"Error retrieving historical data for tile {tile.name} ({tile.id}): {hist_error}")
                 
             except Exception as e:
                 logger.error(f"Error pre-populating tile {tile.name} ({tile.id}): {e}")
@@ -487,7 +580,6 @@ class DashboardService:
         dashboards = await engine.find(Dashboard)
         
         results = []
-        today = datetime.now()
         
         for dashboard in dashboards:
             # Get all tiles for this dashboard
@@ -1103,13 +1195,13 @@ class DashboardService:
                 data=PopulatedTileData(error=error_msg)
             )
 
-    def _build_filter_condition(self, column: str, filter_obj: Dict[str, Any]) -> str:
+    def _build_filter_condition(self, column: str, filter_obj: Union[Dict[str, Any], str, Filter]) -> str:
         """
         Build a SQL filter condition from a filter object.
         
         Args:
             column: The column name to filter on
-            filter_obj: The filter object containing operator and value
+            filter_obj: The filter object containing operator and value, or a raw string value
             
         Returns:
             A SQL condition string
@@ -1118,13 +1210,55 @@ class DashboardService:
             ValueError: If the filter operator is not supported or values are invalid
         """
         try:
+            # Handle different input types
+            if isinstance(filter_obj, str):
+                # If it's just a string, treat it as an equals filter
+                operator = "="
+                value = filter_obj
+            elif hasattr(filter_obj, 'operator') and hasattr(filter_obj, 'value'):
+                # It's a Filter object (Pydantic model)
+                operator = filter_obj.operator
+                value = filter_obj.value
+                # Convert enum to string if needed
+                if hasattr(operator, 'value'):
+                    operator = operator.value
+            elif isinstance(filter_obj, dict):
+                # It's a dictionary
+                operator = filter_obj.get("operator", "=")
+                value = filter_obj.get("value")
+            else:
+                # Fallback: treat as equals filter with the object as value
+                operator = "="
+                value = str(filter_obj)
+            
             # Validate operator
-            operator = filter_obj.get("operator", "=")
             if not isinstance(operator, str):
                 raise ValueError(f"Invalid operator type: {type(operator)}")
             
-            # Convert operator to lowercase for comparison
+            # Convert operator to lowercase for comparison and map enum values to SQL operators
             operator = operator.lower()
+            
+            # Map FilterOperator enum values to SQL operators
+            operator_mapping = {
+                "equals": "=",
+                "not_equals": "!=", 
+                "greater_than": ">",
+                "greater_than_equals": ">=",
+                "less_than": "<",
+                "less_than_equals": "<=",
+                "contains": "like",
+                "not_contains": "not like",
+                "in": "in",
+                "not_in": "not in",
+                "is_null": "is null",
+                "is_not_null": "is not null",
+                "starts_with": "like",
+                "ends_with": "like"
+            }
+            
+            # Map operator if it's an enum value
+            if operator in operator_mapping:
+                operator = operator_mapping[operator]
             
             # Validate operator against allowed values
             valid_operators = {
@@ -1135,13 +1269,25 @@ class DashboardService:
             if operator not in valid_operators:
                 raise ValueError(f"Unsupported filter operator: {operator}")
             
-            value = filter_obj.get("value")
-            
             # Handle NULL checks
             if value is None:
                 if operator not in ["is null", "is not null"]:
                     raise ValueError(f"NULL value can only be used with IS NULL or IS NOT NULL operators")
                 return f'"{column}" IS NULL' if operator == "is null" else f'"{column}" IS NOT NULL'
+            
+            # Handle special LIKE patterns for starts_with and ends_with
+            original_operator = None
+            if hasattr(filter_obj, 'operator') and hasattr(filter_obj.operator, 'value'):
+                original_operator = filter_obj.operator.value
+            elif isinstance(filter_obj, dict):
+                original_operator = filter_obj.get("operator", "").lower()
+            
+            if original_operator == "starts_with" and isinstance(value, str):
+                value = f"{value}%"
+            elif original_operator == "ends_with" and isinstance(value, str):
+                value = f"%{value}"
+            elif original_operator in ["contains", "not_contains"] and isinstance(value, str):
+                value = f"%{value}%"
             
             # Handle different value types
             if isinstance(value, str):
@@ -1386,8 +1532,7 @@ class DashboardService:
 
         except Exception as e:
             logger.error(f"Error calculating reference metric {metric_name} for tile {tile_id}: {e}", exc_info=True)
-            return_value = None
-
+        
         return return_value
 
     async def populate_dashboard(
@@ -1477,3 +1622,228 @@ class DashboardService:
             logger.debug(f"Cached dashboard {dashboard.id}")
         
         return populated_dashboard
+
+    async def get_tile_chart_data(
+        self,
+        tile: Tile,
+        days_historical: int = 30,
+        days_prediction: int = 30,
+        hide_future: bool = False
+    ) -> TileChartData:
+        """
+        Get historical and prediction data for rendering a tile chart.
+        
+        Args:
+            tile: The tile to get chart data for
+            days_historical: Number of historical days to fetch
+            days_prediction: Number of prediction days to fetch
+            hide_future: Whether to hide future dates
+            
+        Returns:
+            TileChartData with historical and prediction data points
+        """
+        try:
+            # Get the latest available date for this tile
+            latest_date = await self._get_latest_date_for_tile(tile, hide_future)
+            logger.info(f"Getting chart data for tile {tile.id}, latest date: {latest_date.isoformat()}")
+            
+            # Calculate date range for historical data
+            start_date = latest_date - timedelta(days=days_historical - 1)
+            
+            # Get historical data points in a single optimized query
+            historical_data = await self._get_chart_data_range(tile.config, start_date, latest_date)
+            
+            # Get prediction data points if not hiding future
+            prediction_data = []
+            if not hide_future and days_prediction > 0:
+                # Check if tile has prediction configuration
+                prediction_table = None
+                prediction_date_col = None
+                prediction_value_col = None
+                
+                # Look for prediction configuration in reference metrics
+                for ref_metric in tile.reference_metrics:
+                    if ref_metric.type == ReferenceMetricType.PREDICTION:
+                        prediction_table = ref_metric.params.get("prediction_table_name")
+                        prediction_date_col = ref_metric.params.get("prediction_date_column")
+                        prediction_value_col = ref_metric.params.get("prediction_value_column")
+                        break
+                
+                if prediction_table and prediction_date_col and prediction_value_col:
+                    # Get prediction data
+                    pred_start_date = latest_date + timedelta(days=1)
+                    pred_end_date = pred_start_date + timedelta(days=days_prediction - 1)
+                    
+                    pred_config = {
+                        "table_name": prediction_table,
+                        "date_column": prediction_date_col,
+                        "value_column": prediction_value_col,
+                        "time_resolution": "day",
+                        "aggregation": "sum",
+                        "catalog": tile.config.get("catalog", "iceberg"),
+                        "db_schema": tile.config.get("db_schema", "foundation"),
+                        "filters": {}
+                    }
+                    
+                    # Get prediction data in a single query
+                    prediction_data = await self._get_chart_data_range(pred_config, pred_start_date, pred_end_date)
+            
+            return TileChartData(
+                data=historical_data,
+                prediction=prediction_data
+            )
+            
+        except Exception as e:
+            logger.error(f"Error getting chart data for tile {tile.id}: {e}")
+            return TileChartData(data=[], prediction=[])
+
+    async def _get_chart_data_range(
+        self,
+        config: Dict[str, Any],
+        start_date: datetime,
+        end_date: datetime
+    ) -> List[TileChartDataPoint]:
+        """
+        Get chart data for a date range in a single optimized query.
+        
+        Args:
+            config: Tile configuration
+            start_date: Start date for the range
+            end_date: End date for the range
+            
+        Returns:
+            List of TileChartDataPoint objects
+        """
+        try:
+            # Extract config values
+            catalog = config.get("catalog", "iceberg")
+            db_schema = config.get("db_schema", "foundation")
+            table_name = config.get("table_name")
+            date_column = config.get("date_column")
+            value_column = config.get("value_column")
+            aggregation = config.get("aggregation", "sum")
+            filters = config.get("filters", {})
+            
+            if not all([table_name, date_column, value_column]):
+                logger.error(f"Missing required config fields for chart data query")
+                return []
+            
+            # Build filter conditions
+            filter_conditions = [
+                f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
+            ]
+            
+            # Add additional filters
+            for column, filter_obj in filters.items():
+                try:
+                    condition = self._build_filter_condition(column, filter_obj)
+                    filter_conditions.append(condition)
+                except ValueError as e:
+                    logger.error(f"Error building filter condition: {e}")
+                    continue
+            
+            filter_clause = " AND ".join(filter_conditions)
+            
+            # Build the optimized query to get daily aggregated values
+            query = f"""
+            SELECT 
+                CAST(\"{date_column}\" AS DATE) as chart_date,
+                CAST({aggregation}(\"{value_column}\") AS DOUBLE) as chart_value
+            FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+            WHERE {filter_clause}
+            GROUP BY CAST(\"{date_column}\" AS DATE)
+            ORDER BY CAST(\"{date_column}\" AS DATE)
+            """
+            
+            logger.debug(f"Executing chart data query:\n{query}")
+            
+            # Execute the query
+            success, results = await self.trino_runner.execute_query(query)
+            
+            if not success:
+                logger.error(f"Error executing chart data query: {results}")
+                return []
+            
+            # Convert results to TileChartDataPoint objects
+            chart_data = []
+            results_by_date = {row['chart_date']: row['chart_value'] for row in results if row.get('chart_date')}
+            
+            # Fill in all dates in the range, including missing dates with None values
+            current_date = start_date
+            while current_date <= end_date:
+                date_str = current_date.strftime('%Y-%m-%d')
+                value = results_by_date.get(date_str)
+                
+                # Handle different date formats that might come back from Trino
+                if value is None:
+                    # Try different date formats
+                    for result in results:
+                        result_date = result.get('chart_date')
+                        if result_date:
+                            # Convert result_date to string for comparison
+                            if isinstance(result_date, str):
+                                result_date_str = result_date.split('T')[0] if 'T' in result_date else result_date
+                            elif hasattr(result_date, 'strftime'):
+                                result_date_str = result_date.strftime('%Y-%m-%d')
+                            else:
+                                result_date_str = str(result_date)
+                            
+                            if result_date_str == date_str:
+                                value = result.get('chart_value')
+                                break
+                
+                chart_data.append(TileChartDataPoint(
+                    date=current_date.date(),
+                    value=float(value) if value is not None else None
+                ))
+                
+                current_date += timedelta(days=1)
+            
+            logger.debug(f"Generated {len(chart_data)} chart data points from {len(results)} query results")
+            return chart_data
+            
+        except Exception as e:
+            logger.error(f"Error getting chart data range: {e}")
+            return []
+
+    async def _get_latest_common_date(self, tiles: List[Tile], context_id: str = None) -> datetime:
+        """
+        Get the latest common date available across multiple tiles.
+        For a single tile, this is equivalent to _get_latest_date_for_tile.
+        
+        Args:
+            tiles: List of tiles to find common date for
+            context_id: Optional context identifier for logging
+            
+        Returns:
+            The latest common date available across all tiles
+        """
+        if not tiles:
+            logger.warning(f"No tiles provided for latest common date calculation (context: {context_id})")
+            return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        
+        if len(tiles) == 1:
+            # For a single tile, just get its latest date
+            return await self._get_latest_date_for_tile(tiles[0], hide_future=False)
+        
+        # For multiple tiles, find the minimum of all latest dates
+        latest_dates = []
+        for tile in tiles:
+            try:
+                latest_date = await self._get_latest_date_for_tile(tile, hide_future=False)
+                latest_dates.append(latest_date)
+                logger.debug(f"Tile {tile.id} latest date: {latest_date.isoformat()}")
+            except Exception as e:
+                logger.error(f"Error getting latest date for tile {tile.id}: {e}")
+                # Use yesterday as fallback for this tile
+                fallback_date = (datetime.now(UTC) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                latest_dates.append(fallback_date)
+        
+        if not latest_dates:
+            logger.warning(f"No valid dates found for tiles (context: {context_id})")
+            return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        
+        # Return the earliest (minimum) date to ensure data is available for all tiles
+        common_date = min(latest_dates)
+        logger.info(f"Latest common date for {len(tiles)} tiles: {common_date.isoformat()} (context: {context_id})")
+        return common_date

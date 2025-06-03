@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from typing import List, Dict, Any
 from uuid import UUID
 from services.postgres_service import postgres_service
@@ -20,23 +21,69 @@ class UserService:
         Returns:
             List of organization IDs the user belongs to
         """
+        logger.info("🔄 Starting get_user_organization_ids...")
         try:
             user_id = user.get("sub")
             if not user_id:
                 logger.warning("No user_id (sub) found in token")
                 return []
             
+            logger.info(f"👤 User ID from token: {user_id}")
+            
             # If we have an access token, try to get the PostgreSQL user ID from Auth0 mapping
             if access_token:
-                pg_user_id = await user_mapping_service.get_pg_user_id(user_id, access_token)
-                if pg_user_id:
-                    user_id = pg_user_id
+                logger.info("🔄 Getting PostgreSQL user ID from Auth0 mapping...")
+                try:
+                    # Add timeout to user mapping service call
+                    pg_user_id = await asyncio.wait_for(
+                        user_mapping_service.get_pg_user_id(user_id, access_token),
+                        timeout=3.0
+                    )
+                    if pg_user_id:
+                        logger.info(f"✅ Got PostgreSQL user ID: {pg_user_id}")
+                        user_id = pg_user_id
+                    else:
+                        logger.info("ℹ️ No PostgreSQL user ID mapping found")
+                except asyncio.TimeoutError:
+                    logger.error("❌ Timeout getting PostgreSQL user ID mapping")
+                    # Continue with original user_id
+                except Exception as e:
+                    logger.error(f"❌ Error getting PostgreSQL user ID: {e}")
+                    # Continue with original user_id
+            else:
+                logger.info("ℹ️ No access token provided, using original user ID")
                 
             # Get all organization IDs (account IDs) from user identifier
-            user_uuid = UUID(user_id)
-            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            logger.info(f"🔄 Converting user ID to UUID: {user_id}")
+            try:
+                user_uuid = UUID(user_id)
+                logger.info(f"✅ User UUID: {user_uuid}")
+            except Exception as e:
+                logger.error(f"❌ Error converting user ID to UUID: {e}")
+                # Return empty list instead of raising
+                return []
+            
+            logger.info("🔄 Getting organizations for user from PostgreSQL...")
+            try:
+                # Add timeout to PostgreSQL query
+                organizations = await asyncio.wait_for(
+                    postgres_service.get_organizations_for_user(user_uuid),
+                    timeout=10.0  # Increased timeout to 10 seconds
+                )
+                logger.info(f"✅ Got organizations: {organizations}")
+            except asyncio.TimeoutError:
+                logger.error("❌ Timeout getting organizations from PostgreSQL")
+                # Return empty list as fallback
+                return []
+            except Exception as e:
+                logger.error(f"❌ Error getting organizations from PostgreSQL: {e}")
+                # Return empty list as fallback
+                return []
+            
             if organizations:
-                return [org["id"] for org in organizations]
+                org_ids = [org["id"] for org in organizations]
+                logger.info(f"✅ Returning organization IDs: {org_ids}")
+                return org_ids
             else:
                 logger.warning(f"No organizations found for user {user_id}")
                 return []

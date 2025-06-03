@@ -320,8 +320,9 @@ class TileProvider(EntityProvider):
 class DataProductProvider(EntityProvider):
     """Provider for data product entities"""
     
-    def __init__(self, pg_conn: asyncpg.Connection):
-        self.pg_conn = pg_conn
+    def __init__(self):
+        # Don't store a connection - use the pool instead
+        pass
     
     def get_entity_type(self) -> EntityType:
         return EntityType.DATA_PRODUCT
@@ -329,9 +330,13 @@ class DataProductProvider(EntityProvider):
     async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
         """Get data products accessible to the user"""
         try:
-            # For now, we'll get all products - in the future, this should be filtered by organization
-            from postgres.product import get_all_products
-            products = await get_all_products(self.pg_conn)
+            # Get a fresh connection from the pool for each request
+            from services.postgres_service import postgres_service
+            from postgres.product import get_all_products_by_mesh_id
+            
+            pool = await postgres_service.pool
+            async with pool.acquire() as conn:
+                products = await get_all_products_by_mesh_id(conn)
             
             entities = []
             for product in products:
@@ -351,8 +356,13 @@ class DataProductProvider(EntityProvider):
     async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[DataProductContext]:
         """Get detailed data product information"""
         try:
+            # Get a fresh connection from the pool for each request
+            from services.postgres_service import postgres_service
             from postgres.product import get_product_by_name
-            product = await get_product_by_name(self.pg_conn, entity_id)
+            
+            pool = await postgres_service.pool
+            async with pool.acquire() as conn:
+                product = await get_product_by_name(conn, entity_id)
             
             if not product:
                 return None
@@ -363,7 +373,7 @@ class DataProductProvider(EntityProvider):
                 "fields": [
                     {
                         "name": field.name,
-                        "type": field.type,
+                        "type": field.data_type,
                         "description": field.description
                     }
                     for field in product.data_schema
@@ -392,28 +402,43 @@ class DataProductProvider(EntityProvider):
 class MCPContext:
     """Main MCP-like context manager for text-to-SQL operations"""
     
-    def __init__(self, pg_conn: asyncpg.Connection):
+    def __init__(self, pg_conn: asyncpg.Connection = None):
+        # pg_conn parameter is now optional and not used for DataProductProvider
         self.pg_conn = pg_conn
         self.providers = {
             EntityType.DASHBOARD: DashboardProvider(),
             EntityType.TILE: TileProvider(),
-            EntityType.DATA_PRODUCT: DataProductProvider(pg_conn)
+            EntityType.DATA_PRODUCT: DataProductProvider()  # No connection passed
         }
     
     async def create_security_context(self, user: dict, access_token: str = None) -> SecurityContext:
         """Create security context from user information"""
+        logger.info("🔄 Starting security context creation...")
+        
         user_id = user.get("sub")
         if not user_id:
             raise ValueError("User ID not found in token")
         
-        # Get user's organization IDs
-        org_ids = await user_service.get_user_organization_ids(user, access_token)
+        logger.info(f"👤 User ID: {user_id}")
         
-        return SecurityContext(
+        # Get user's organization IDs
+        logger.info("🔄 Getting user organization IDs...")
+        try:
+            org_ids = await user_service.get_user_organization_ids(user, access_token)
+            logger.info(f"✅ Got organization IDs: {org_ids}")
+        except Exception as e:
+            logger.error(f"❌ Error getting organization IDs: {e}")
+            raise
+        
+        logger.info("🔄 Creating SecurityContext object...")
+        security_context = SecurityContext(
             user_id=user_id,
             organization_ids=org_ids,
             access_token=access_token
         )
+        logger.info("✅ SecurityContext created successfully")
+        
+        return security_context
     
     async def search_entities(
         self, 
@@ -470,7 +495,13 @@ class MCPContext:
         
         # Get data products for this dashboard
         try:
-            products = await get_dashboard_products(dashboard_id, self.pg_conn)
+            # Use connection pool instead of stored connection
+            from services.postgres_service import postgres_service
+            
+            pool = await postgres_service.pool
+            async with pool.acquire() as conn:
+                products = await get_dashboard_products(dashboard_id, conn)
+            
             data_product_contexts = []
             
             for product in products:
@@ -487,7 +518,7 @@ class MCPContext:
                     "fields": [
                         {
                             "name": field.name,
-                            "type": field.type,
+                            "type": field.data_type,
                             "description": field.description
                         }
                         for field in product.data_schema
@@ -539,8 +570,16 @@ class MCPContext:
 
 def format_entity_for_llm(entity: EntityMetadata) -> str:
     """Format entity metadata for LLM consumption"""
+    entity_type_descriptions = {
+        "dashboard": "UI Dashboard (container with visualizations)",
+        "data_product": "Data Source/Table (for SQL queries)",
+        "tile": "Visualization/Chart (within dashboard)"
+    }
+    
+    entity_type_desc = entity_type_descriptions.get(entity.entity_type.value, entity.entity_type.value)
+    
     parts = [
-        f"**{entity.name}** ({entity.entity_type.value})",
+        f"**{entity.name}** ({entity_type_desc})",
         f"ID: {entity.id}"
     ]
     
@@ -556,20 +595,23 @@ def format_entity_for_llm(entity: EntityMetadata) -> str:
 def format_dashboard_context_for_llm(ctx: DashboardContext) -> str:
     """Format dashboard context for LLM consumption"""
     parts = [
-        f"# Dashboard: {ctx.metadata.name}",
+        f"# UI Dashboard: {ctx.metadata.name}",
+        f"Type: User Interface Dashboard (contains visualizations/tiles)",
         f"ID: {ctx.metadata.id}",
-        f"Tiles: {ctx.tile_count}"
+        f"Number of Tiles/Visualizations: {ctx.tile_count}"
     ]
     
     if ctx.metadata.description:
         parts.append(f"Description: {ctx.metadata.description}")
     
     if ctx.data_products:
-        parts.append("\n## Available Data Products:")
+        parts.append("\n## Associated Data Sources (for SQL queries):")
         for dp in ctx.data_products:
-            parts.append(f"- **{dp.metadata.name}**: {dp.metadata.description or 'No description'}")
+            parts.append(f"- **{dp.metadata.name}** (Data Source/Table): {dp.metadata.description or 'No description'}")
             if dp.schema_info.get("tables"):
-                parts.append(f"  Tables: {', '.join(dp.schema_info['tables'])}")
+                parts.append(f"  Database Tables: {', '.join(dp.schema_info['tables'])}")
+    else:
+        parts.append("\n## No associated data sources found")
     
     return "\n".join(parts)
 
@@ -577,13 +619,14 @@ def format_dashboard_context_for_llm(ctx: DashboardContext) -> str:
 def format_data_product_context_for_llm(ctx: DataProductContext) -> str:
     """Format data product context for LLM consumption"""
     parts = [
-        f"# Data Product: {ctx.metadata.name}",
+        f"# Data Source: {ctx.metadata.name}",
+        f"Type: Data Product/Table (for SQL queries)",
         f"Description: {ctx.metadata.description or 'No description'}",
-        f"Tables: {', '.join(ctx.tables)}"
+        f"Database Tables: {', '.join(ctx.tables)}"
     ]
     
     if ctx.schema_info.get("fields"):
-        parts.append("\n## Schema:")
+        parts.append("\n## Table Schema (for SQL generation):")
         for field in ctx.schema_info["fields"]:
             field_desc = f"- **{field['name']}** ({field['type']})"
             if field.get("description"):

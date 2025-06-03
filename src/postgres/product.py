@@ -198,3 +198,47 @@ async def get_products_for_tables(conn: asyncpg.Connection, table_names: List[st
         products.append(product)
     
     return products
+
+async def get_product_by_name(conn: asyncpg.Connection, product_name: str) -> Optional[Product]:
+    """
+    Get a single product by its name
+    
+    Args:
+        conn: PostgreSQL connection
+        product_name: Name of the product to fetch
+        
+    Returns:
+        Product instance if found, None otherwise
+    """
+    # Query to fetch product by name
+    products_query = """
+    SELECT p.id, p.identifier, p.account_id, p.urn, p.label, p.description, p.product_type, 
+           p.entity_info_id, p.compute_id, p.sanitized_name, p.name, p.is_system, 
+           p.state__code, p.state__reason, p.state__healthy, p.host_mesh_id,
+           pt.full_table_name as table_name, pt.engine
+    FROM public.product p
+    LEFT JOIN public.product_table pt ON p.id = pt.product_id
+    WHERE p.name = $1 AND pt.full_table_name is not null
+    LIMIT 1;
+    """
+    
+    product_record = await conn.fetchrow(products_query, product_name)
+    
+    if not product_record:
+        return None
+    
+    # Query to fetch schema fields related to the product
+    schema_field_query = """
+    SELECT sf.name, sf.description, sf.type, sf.primary, sf.optional, sf.data_type, sf.meta, sf.classification, sf.sensitivity
+    FROM public.schema_field sf
+    INNER JOIN public.product_table pt ON sf.schema_id = pt.schema_id
+    WHERE pt.product_id = $1;
+    """
+    
+    # Execute the query to fetch related schema fields
+    schema_fields_records = await conn.fetch(schema_field_query, product_record['id'])
+    
+    # Use the serialize_product function to create the Product instance
+    product = serialize_product(product_record, schema_fields_records)
+    
+    return product

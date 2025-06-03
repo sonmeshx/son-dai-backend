@@ -1,5 +1,6 @@
 import logging
 import asyncpg
+import asyncio
 from typing import Dict, Any, Optional, List
 from uuid import UUID
 from config import config
@@ -27,19 +28,30 @@ class PostgresService:
     @classmethod
     async def init_pool(cls):
         """Initialize the PostgreSQL connection pool"""
-        if cls._pool is None:
-            logger.info("Initializing PostgreSQL connection pool")
-            try:
-                # Use existing config, no modifications
-                cls._pool = await asyncpg.create_pool(
-                    dsn=config.postgres_dsn,
-                    min_size=config.postgres_pool_min_size,
-                    max_size=config.postgres_pool_max_size
-                )
-                logger.info("PostgreSQL connection pool initialized successfully")
-            except Exception as e:
-                logger.error(f"Failed to initialize PostgreSQL connection pool: {e}")
-                raise
+        if cls._pool is not None:
+            logger.info("Closing existing PostgreSQL connection pool")
+            await cls._pool.close()
+            cls._pool = None
+            
+        logger.info("Initializing PostgreSQL connection pool")
+        try:
+            # Use existing config, no modifications
+            cls._pool = await asyncpg.create_pool(
+                dsn=config.postgres_dsn,
+                min_size=config.postgres_pool_min_size,
+                max_size=config.postgres_pool_max_size,
+                command_timeout=10,  # Add command timeout
+                server_settings={
+                    'application_name': 'foundation-micro',
+                    'tcp_keepalives_idle': '600',
+                    'tcp_keepalives_interval': '30',
+                    'tcp_keepalives_count': '3'
+                }
+            )
+            logger.info(f"PostgreSQL connection pool initialized successfully with min_size={config.postgres_pool_min_size}, max_size={config.postgres_pool_max_size}")
+        except Exception as e:
+            logger.error(f"Failed to initialize PostgreSQL connection pool: {e}")
+            raise
 
     @classmethod
     async def close(cls):
@@ -50,6 +62,19 @@ class PostgresService:
             cls._pool = None
             logger.info("PostgreSQL connection pool closed")
 
+    @classmethod
+    async def get_pool_status(cls):
+        """Get connection pool status for monitoring"""
+        if cls._pool is None:
+            return {"status": "not_initialized"}
+        
+        return {
+            "status": "active",
+            "size": cls._pool.get_size(),
+            "min_size": cls._pool.get_min_size(),
+            "max_size": cls._pool.get_max_size(),
+            "idle_size": cls._pool.get_idle_size()
+        }
 
     async def get_organizations_for_user(self, user_identifier: UUID) -> List[Dict[str, Any]]:
         """
@@ -61,7 +86,10 @@ class PostgresService:
         Returns:
             List of organization objects with id, name and other details
         """
+        logger.info(f"🔄 Getting organizations for user {user_identifier}...")
+        
         if self._pool is None:
+            logger.info("🔄 Initializing pool...")
             await self.init_pool()
             
         try:
@@ -78,22 +106,35 @@ class PostgresService:
             ORDER BY a.name
             """
             
-            async with self._pool.acquire() as conn:
-                rows = await conn.fetch(query, user_identifier)
+            logger.info("🔄 Acquiring connection from pool...")
+            
+            # Add timeout to prevent hanging
+            async def execute_query():
+                async with self._pool.acquire() as conn:
+                    logger.info("✅ Connection acquired, executing query...")
+                    rows = await conn.fetch(query, user_identifier)
+                    logger.info(f"✅ Query executed, got {len(rows)} rows")
+                    return rows
+            
+            # Execute with 8 second timeout
+            rows = await asyncio.wait_for(execute_query(), timeout=8.0)
+            
+            organizations = []
+            for row in rows:
+                organizations.append({
+                    "id": str(row['id']),
+                    "name": row['name'],
+                    "created_at": row['created_at'].isoformat() if row['created_at'] else None
+                })
+            
+            logger.info(f"✅ Found {len(organizations)} organizations for user identifier {user_identifier}")
+            return organizations
                 
-                organizations = []
-                for row in rows:
-                    organizations.append({
-                        "id": str(row['id']),
-                        "name": row['name'],
-                        "created_at": row['created_at'].isoformat() if row['created_at'] else None
-                    })
-                
-                logger.info(f"Found {len(organizations)} organizations for user identifier {user_identifier}")
-                return organizations
-                    
+        except asyncio.TimeoutError:
+            logger.error(f"❌ Timeout getting organizations for user {user_identifier}")
+            return []
         except Exception as e:
-            logger.error(f"Error getting organizations for user identifier {user_identifier}: {e}")
+            logger.error(f"❌ Error getting organizations for user identifier {user_identifier}: {e}")
             return []
             
     async def get_user_details(self, user_identifier: UUID) -> Dict[str, Any]:
@@ -106,6 +147,8 @@ class PostgresService:
         Returns:
             Dictionary with user details or empty dict if user not found
         """
+        logger.info(f"🔄 Getting user details for {user_identifier}...")
+        
         if self._pool is None:
             await self.init_pool()
             
@@ -120,24 +163,35 @@ class PostgresService:
             WHERE u.identifier = $1
             """
             
-            async with self._pool.acquire() as conn:
-                row = await conn.fetchrow(query, user_identifier)
+            # Add timeout to prevent hanging
+            async def execute_query():
+                async with self._pool.acquire() as conn:
+                    logger.info("✅ Connection acquired for user details, executing query...")
+                    row = await conn.fetchrow(query, user_identifier)
+                    logger.info("✅ User details query executed")
+                    return row
+            
+            # Execute with 5 second timeout
+            row = await asyncio.wait_for(execute_query(), timeout=5.0)
+            
+            if row:
+                user_details = {
+                    "first_name": row['first_name'],
+                    "last_name": row['last_name'],
+                    "username": row['username'],
+                    "email": row['email']
+                }
+                logger.info(f"✅ Found user details for identifier {user_identifier}")
+                return user_details
+            else:
+                logger.warning(f"⚠️ No user found with identifier {user_identifier}")
+                return {}
                 
-                if row:
-                    user_details = {
-                        "first_name": row['first_name'],
-                        "last_name": row['last_name'],
-                        "username": row['username'],
-                        "email": row['email']
-                    }
-                    logger.info(f"Found user details for identifier {user_identifier}")
-                    return user_details
-                else:
-                    logger.warning(f"No user found with identifier {user_identifier}")
-                    return {}
-                    
+        except asyncio.TimeoutError:
+            logger.error(f"❌ Timeout getting user details for {user_identifier}")
+            return {}
         except Exception as e:
-            logger.error(f"Error getting user details for identifier {user_identifier}: {e}")
+            logger.error(f"❌ Error getting user details for identifier {user_identifier}: {e}")
             return {}
 
 # Create a singleton instance

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
-from models.dashboard_models import Dashboard, Tile, PopulatedDashboard, TimeResolution, TileConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod, ReferenceMetricType, ReferenceMetric, ReferenceValue, TileChartData
+from models.dashboard_models import Dashboard, Tile, PopulatedDashboard, TimeResolution, TileConfig, PopulatedTileData, PopulatedDashboardTile, DashboardWithTiles, TimePeriod, ReferenceMetricType, ReferenceMetric, ReferenceValue, TileChartData, DateVisibility
 from typing import List, Dict, Optional, Any
 from bson import ObjectId
 from datetime import datetime, timedelta, UTC
@@ -107,17 +107,16 @@ async def list_dashboards(organization_id: Optional[str] = None, user: dict = De
         # If specific organization_id is provided, check if user belongs to it
         if organization_id:
             if organization_id in user_org_ids:
-                # Create a single-item list for specific organization filter
-                org_filter = [organization_id]
-                dashboards = await get_dashboard_service().get_all_dashboards(organization_ids=org_filter)
+                # Filter by specific organization
+                dashboards = await engine.find(Dashboard, Dashboard.organization_id == organization_id)
                 logger.info(f"Found {len(dashboards)} dashboards for specified organization {organization_id}")
             else:
                 # User does not belong to this organization, return empty list
                 logger.warning(f"User {user.get('sub')} attempted to access organization {organization_id} but does not belong to it")
                 return []
         else:
-            # Use all user's organizations for filtering at the database level
-            dashboards = await get_dashboard_service().get_all_dashboards(organization_ids=user_org_ids)
+            # Filter by all user's organizations
+            dashboards = await engine.find(Dashboard, Dashboard.organization_id.in_(user_org_ids))
             logger.info(f"Found {len(dashboards)} dashboards for user's organizations {user_org_ids}")
         
         return dashboards

@@ -64,7 +64,7 @@ class MCPTools:
         return {
             "search_entities": ToolDefinition(
                 name="search_entities",
-                description="Search for available entities (dashboards, tiles, data products) that the user has access to. Use this to discover what data sources are available.",
+                description="Search for available entities. IMPORTANT: Dashboards are UI containers with visualizations/tiles, while data products are actual data sources/tables with schemas. Use this to discover what's available:\n- 'dashboard': UI dashboards containing visualizations and tiles\n- 'data_product': Actual data sources/tables with schemas for SQL queries\n- 'tile': Individual visualizations within dashboards",
                 parameters=[
                     ToolParameter(
                         name="query",
@@ -75,7 +75,7 @@ class MCPTools:
                     ToolParameter(
                         name="entity_types",
                         type="array",
-                        description="Types of entities to search for",
+                        description="Types of entities to search for: 'dashboard' (UI containers), 'data_product' (data sources/tables), 'tile' (visualizations)",
                         required=False,
                         enum_values=["dashboard", "tile", "data_product"]
                     ),
@@ -92,7 +92,7 @@ class MCPTools:
             
             "get_entity_details": ToolDefinition(
                 name="get_entity_details",
-                description="Get detailed information about a specific entity (dashboard, tile, or data product). Use this to understand the structure and configuration of an entity.",
+                description="Get detailed information about a specific entity. Use this to understand:\n- Dashboard: UI container details, tiles, and associated data sources\n- Data Product: Table schemas, columns, and data structure for SQL generation\n- Tile: Visualization configuration and data mappings",
                 parameters=[
                     ToolParameter(
                         name="entity_id",
@@ -103,7 +103,7 @@ class MCPTools:
                     ToolParameter(
                         name="entity_type",
                         type="string",
-                        description="Type of the entity",
+                        description="Type of entity: 'dashboard' (UI container), 'data_product' (data source), or 'tile' (visualization)",
                         required=True,
                         enum_values=["dashboard", "tile", "data_product"]
                     )
@@ -113,12 +113,12 @@ class MCPTools:
             
             "get_dashboard_context": ToolDefinition(
                 name="get_dashboard_context",
-                description="Get comprehensive context for a dashboard including all its data products and schema information. Use this when you need to understand what data is available in a specific dashboard.",
+                description="Get comprehensive context for a UI dashboard including all its associated data sources and schema information. Use this when you need to understand what data sources are available within a specific dashboard for SQL generation.",
                 parameters=[
                     ToolParameter(
                         name="dashboard_id",
                         type="string",
-                        description="ID of the dashboard to get context for",
+                        description="ID of the dashboard (UI container) to get context for",
                         required=True
                     )
                 ],
@@ -127,14 +127,14 @@ class MCPTools:
             
             "get_context_summary": ToolDefinition(
                 name="get_context_summary",
-                description="Get a summary of all available entities and context for the current user. Use this to understand the overall scope of available data.",
+                description="Get a summary of all available entities for the current user. This shows:\n- Available UI dashboards (containers with visualizations)\n- Available data products (actual data sources/tables for SQL)\n- Available tiles (individual visualizations)\nUse this to understand the overall scope of available data.",
                 parameters=[],
                 tool_type=ToolType.GET_CONTEXT_SUMMARY
             ),
             
             "search_data_products": ToolDefinition(
                 name="search_data_products",
-                description="Search specifically for data products and their schemas. Use this when you need to find tables and fields for SQL generation.",
+                description="Search specifically for data products (actual data sources/tables with schemas). Use this when you need to find tables and fields for SQL generation. This returns actual database tables, not UI dashboards.",
                 parameters=[
                     ToolParameter(
                         name="query",
@@ -145,7 +145,7 @@ class MCPTools:
                     ToolParameter(
                         name="include_schema",
                         type="boolean",
-                        description="Whether to include detailed schema information",
+                        description="Whether to include detailed schema information (table columns, types, etc.)",
                         required=False,
                         default=True
                     )
@@ -155,12 +155,12 @@ class MCPTools:
             
             "get_tile_config": ToolDefinition(
                 name="get_tile_config",
-                description="Get the configuration details of a specific tile, including table mappings, filters, and aggregation settings. Use this to understand how a tile is configured for SQL generation.",
+                description="Get the configuration details of a specific tile (visualization), including table mappings, filters, and aggregation settings. Use this to understand how a tile is configured for SQL generation.",
                 parameters=[
                     ToolParameter(
                         name="tile_id",
                         type="string",
-                        description="ID of the tile to get configuration for",
+                        description="ID of the tile (visualization) to get configuration for",
                         required=True
                     )
                 ],
@@ -396,6 +396,36 @@ class MCPTools:
         """Get context summary"""
         summary = await self.mcp_context.get_context_summary(security_ctx)
         
+        # Create entity type descriptions
+        entity_type_descriptions = {
+            "dashboard": "UI Dashboards (containers with visualizations)",
+            "data_product": "Data Sources/Tables (for SQL queries)",
+            "tile": "Visualizations/Charts (within dashboards)"
+        }
+        
+        # Format entity counts with descriptions
+        entity_counts_formatted = []
+        for entity_type, count in summary['entity_counts'].items():
+            description = entity_type_descriptions.get(entity_type, entity_type)
+            entity_counts_formatted.append(f"- {description}: {count}")
+        
+        # Format sample entities with clear type descriptions
+        sample_entities_formatted = []
+        for entity in summary['available_entities']:
+            entity_type = entity['type']
+            if entity_type == "dashboard":
+                type_desc = "UI Dashboard"
+            elif entity_type == "data_product":
+                type_desc = "Data Source/Table"
+            elif entity_type == "tile":
+                type_desc = "Visualization"
+            else:
+                type_desc = entity_type
+            
+            sample_entities_formatted.append(
+                f"- **{entity['name']}** ({type_desc}): {entity['description'] or 'No description'}"
+            )
+        
         return {
             "summary": summary,
             "formatted": f"""# Available Context Summary
@@ -403,11 +433,21 @@ class MCPTools:
 User: {summary['user_id']}
 Organizations: {summary['organization_count']}
 
-## Entity Counts:
-{chr(10).join(f"- {entity_type}: {count}" for entity_type, count in summary['entity_counts'].items())}
+## Entity Types Available:
+{chr(10).join(entity_counts_formatted)}
+
+IMPORTANT: 
+- Dashboards are UI containers with visualizations
+- Data Products are actual data sources/tables for SQL queries
+- Tiles are individual visualizations within dashboards
 
 ## Sample Available Entities:
-{chr(10).join(f"- **{entity['name']}** ({entity['type']}): {entity['description'] or 'No description'}" for entity in summary['available_entities'])}
+{chr(10).join(sample_entities_formatted)}
+
+## Usage Tips:
+- For "what dashboards are available" → Look at UI Dashboards
+- For "what data is available" → Look at Data Sources/Tables
+- For SQL generation → Use Data Sources/Tables, not Dashboards
 """
         }
     

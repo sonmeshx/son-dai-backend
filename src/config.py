@@ -62,8 +62,8 @@ class Config(pydantic_settings.BaseSettings):
         host = f"{self.postgres_host}:{self.postgres_port}"
         return f"postgresql://{auth}@{host}/{self.postgres_database}"
 
-    postgres_pool_min_size: int = pydantic.Field(default=1)
-    postgres_pool_max_size: int = pydantic.Field(default=1)
+    postgres_pool_min_size: int = pydantic.Field(default=5)
+    postgres_pool_max_size: int = pydantic.Field(default=20)
 
     # -- EVENT PROCESSOR --
 
