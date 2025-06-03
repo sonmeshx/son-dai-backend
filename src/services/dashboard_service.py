@@ -1483,8 +1483,7 @@ class DashboardService:
 
         except Exception as e:
             logger.error(f"Error calculating reference metric {metric_name} for tile {tile_id}: {e}", exc_info=True)
-            return_value = None
-
+        
         return return_value
 
     async def populate_dashboard(
@@ -1602,23 +1601,8 @@ class DashboardService:
             # Calculate date range for historical data
             start_date = latest_date - timedelta(days=days_historical - 1)
             
-            # Get historical data points
-            historical_data = []
-            current_date = start_date
-            while current_date <= latest_date:
-                value, _, error = await self.get_aggregated_value(
-                    tile.config,
-                    current_date,
-                    use_cache=True,
-                    skip_quality=True
-                )
-                
-                historical_data.append(TileChartDataPoint(
-                    date=current_date.date(),
-                    value=value if error is None else None
-                ))
-                
-                current_date += timedelta(days=1)
+            # Get historical data points in a single optimized query
+            historical_data = await self._get_chart_data_range(tile.config, start_date, latest_date)
             
             # Get prediction data points if not hiding future
             prediction_data = []
@@ -1652,21 +1636,8 @@ class DashboardService:
                         "filters": {}
                     }
                     
-                    current_pred_date = pred_start_date
-                    while current_pred_date <= pred_end_date:
-                        pred_value, _, pred_error = await self.get_aggregated_value(
-                            pred_config,
-                            current_pred_date,
-                            use_cache=True,
-                            skip_quality=True
-                        )
-                        
-                        prediction_data.append(TileChartDataPoint(
-                            date=current_pred_date.date(),
-                            value=pred_value if pred_error is None else None
-                        ))
-                        
-                        current_pred_date += timedelta(days=1)
+                    # Get prediction data in a single query
+                    prediction_data = await self._get_chart_data_range(pred_config, pred_start_date, pred_end_date)
             
             return TileChartData(
                 data=historical_data,
@@ -1676,6 +1647,115 @@ class DashboardService:
         except Exception as e:
             logger.error(f"Error getting chart data for tile {tile.id}: {e}")
             return TileChartData(data=[], prediction=[])
+
+    async def _get_chart_data_range(
+        self,
+        config: Dict[str, Any],
+        start_date: datetime,
+        end_date: datetime
+    ) -> List[TileChartDataPoint]:
+        """
+        Get chart data for a date range in a single optimized query.
+        
+        Args:
+            config: Tile configuration
+            start_date: Start date for the range
+            end_date: End date for the range
+            
+        Returns:
+            List of TileChartDataPoint objects
+        """
+        try:
+            # Extract config values
+            catalog = config.get("catalog", "iceberg")
+            db_schema = config.get("db_schema", "foundation")
+            table_name = config.get("table_name")
+            date_column = config.get("date_column")
+            value_column = config.get("value_column")
+            aggregation = config.get("aggregation", "sum")
+            filters = config.get("filters", {})
+            
+            if not all([table_name, date_column, value_column]):
+                logger.error(f"Missing required config fields for chart data query")
+                return []
+            
+            # Build filter conditions
+            filter_conditions = [
+                f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
+            ]
+            
+            # Add additional filters
+            for column, filter_obj in filters.items():
+                try:
+                    condition = self._build_filter_condition(column, filter_obj)
+                    filter_conditions.append(condition)
+                except ValueError as e:
+                    logger.error(f"Error building filter condition: {e}")
+                    continue
+            
+            filter_clause = " AND ".join(filter_conditions)
+            
+            # Build the optimized query to get daily aggregated values
+            query = f"""
+            SELECT 
+                CAST(\"{date_column}\" AS DATE) as chart_date,
+                CAST({aggregation}(\"{value_column}\") AS DOUBLE) as chart_value
+            FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+            WHERE {filter_clause}
+            GROUP BY CAST(\"{date_column}\" AS DATE)
+            ORDER BY CAST(\"{date_column}\" AS DATE)
+            """
+            
+            logger.debug(f"Executing chart data query:\n{query}")
+            
+            # Execute the query
+            success, results = await self.trino_runner.execute_query(query)
+            
+            if not success:
+                logger.error(f"Error executing chart data query: {results}")
+                return []
+            
+            # Convert results to TileChartDataPoint objects
+            chart_data = []
+            results_by_date = {row['chart_date']: row['chart_value'] for row in results if row.get('chart_date')}
+            
+            # Fill in all dates in the range, including missing dates with None values
+            current_date = start_date
+            while current_date <= end_date:
+                date_str = current_date.strftime('%Y-%m-%d')
+                value = results_by_date.get(date_str)
+                
+                # Handle different date formats that might come back from Trino
+                if value is None:
+                    # Try different date formats
+                    for result in results:
+                        result_date = result.get('chart_date')
+                        if result_date:
+                            # Convert result_date to string for comparison
+                            if isinstance(result_date, str):
+                                result_date_str = result_date.split('T')[0] if 'T' in result_date else result_date
+                            elif hasattr(result_date, 'strftime'):
+                                result_date_str = result_date.strftime('%Y-%m-%d')
+                            else:
+                                result_date_str = str(result_date)
+                            
+                            if result_date_str == date_str:
+                                value = result.get('chart_value')
+                                break
+                
+                chart_data.append(TileChartDataPoint(
+                    date=current_date.date(),
+                    value=float(value) if value is not None else None
+                ))
+                
+                current_date += timedelta(days=1)
+            
+            logger.debug(f"Generated {len(chart_data)} chart data points from {len(results)} query results")
+            return chart_data
+            
+        except Exception as e:
+            logger.error(f"Error getting chart data range: {e}")
+            return []
 
     async def _get_latest_common_date(self, tiles: List[Tile], context_id: str = None) -> datetime:
         """
