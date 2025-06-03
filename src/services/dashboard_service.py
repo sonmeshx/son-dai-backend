@@ -90,33 +90,82 @@ class DashboardService:
         logger.info(f"TRACE: get_aggregated_value called for table '{table_name}', date '{date.isoformat()}'")
         # --- END TRACING LOG ---
         try:
-            # Convert config dict to TileConfig object for cache methods
+            # Try to get from cache if enabled
             if use_cache and not refresh_cache:
                 # Try to get from cache if enabled
                 if isinstance(config, dict):
-                    from models.dashboard_models import TileConfig
-                    # Convert required fields to the expected format
-                    time_resolution = config.get("time_resolution", "day")
-                    aggregation = config.get("aggregation", "sum")
-                    
-                    # Create a minimal TileConfig for caching
-                    tile_config = TileConfig(
-                        table_name=config.get("table_name", ""),
-                        value_column=config.get("value_column", ""),
-                        date_column=config.get("date_column", ""),
-                        aggregation=aggregation,
-                        time_resolution=time_resolution,
-                        filters=config.get("filters", {}),
-                        product_name=config.get("product_name", ""),
-                    )
-                    
-                    # Get from cache
-                    cached_result = await metric_cache.get(tile_config, date)
-                    if cached_result:
-                        logger.debug(f"Cache hit for {tile_config.table_name} on {date}")
-                        # Convert from (value, quality) to (value, quality, error)
-                        value, quality = cached_result
-                        return (value, quality, None)
+                    try:
+                        from models.dashboard_models import TileConfig, Filter, FilterOperator
+                        # Convert required fields to the expected format
+                        time_resolution = config.get("time_resolution", "day")
+                        aggregation = config.get("aggregation", "sum")
+                        raw_filters = config.get("filters", {})
+                        
+                        # Convert raw filter values to Filter objects for TileConfig
+                        converted_filters = {}
+                        for key, filter_value in raw_filters.items():
+                            if isinstance(filter_value, str):
+                                # Convert string to Filter object
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=filter_value
+                                )
+                            elif isinstance(filter_value, dict):
+                                # Convert dict to Filter object
+                                operator = filter_value.get("operator", "equals")
+                                value = filter_value.get("value")
+                                if isinstance(operator, str):
+                                    # Map string operator to enum
+                                    operator_mapping = {
+                                        "equals": FilterOperator.EQUALS,
+                                        "=": FilterOperator.EQUALS,
+                                        "not_equals": FilterOperator.NOT_EQUALS,
+                                        "!=": FilterOperator.NOT_EQUALS,
+                                        "contains": FilterOperator.CONTAINS,
+                                        "like": FilterOperator.CONTAINS,
+                                        "in": FilterOperator.IN,
+                                        "not_in": FilterOperator.NOT_IN,
+                                    }
+                                    operator_enum = operator_mapping.get(operator.lower(), FilterOperator.EQUALS)
+                                else:
+                                    operator_enum = operator
+                                
+                                converted_filters[key] = Filter(
+                                    operator=operator_enum,
+                                    value=value
+                                )
+                            elif hasattr(filter_value, 'operator') and hasattr(filter_value, 'value'):
+                                # It's already a Filter object
+                                converted_filters[key] = filter_value
+                            else:
+                                # Fallback: convert to string and create equals filter
+                                converted_filters[key] = Filter(
+                                    operator=FilterOperator.EQUALS,
+                                    value=str(filter_value)
+                                )
+                        
+                        # Create a minimal TileConfig for caching
+                        tile_config = TileConfig(
+                            table_name=config.get("table_name", ""),
+                            value_column=config.get("value_column", ""),
+                            date_column=config.get("date_column", ""),
+                            aggregation=aggregation,
+                            time_resolution=time_resolution,
+                            filters=converted_filters,
+                            product_name=config.get("product_name", ""),
+                        )
+                        
+                        # Get from cache
+                        cached_result = await metric_cache.get(tile_config, date)
+                        if cached_result:
+                            logger.debug(f"Cache hit for {tile_config.table_name} on {date}")
+                            # Convert from (value, quality) to (value, quality, error)
+                            value, quality = cached_result
+                            return (value, quality, None)
+                            
+                    except Exception as cache_error:
+                        # If we can't create a valid TileConfig for cache lookup, just skip cache and continue
+                        logger.warning(f"Could not create TileConfig for cache lookup: {cache_error}. Skipping cache retrieval.")
             
             # Extract parameters from config
             table_name = config.get("table_name")
