@@ -30,7 +30,6 @@ class EntityType(Enum):
     DASHBOARD = "dashboard"
     TILE = "tile"
     DATA_PRODUCT = "data_product"
-    TABLE = "table"
 
 
 class PermissionLevel(Enum):
@@ -79,6 +78,7 @@ class DashboardContext:
     dashboard: Dashboard
     tile_count: int = 0
     data_products: List[DataProductContext] = field(default_factory=list)
+    tiles: List[Dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -119,6 +119,9 @@ class DashboardProvider(EntityProvider):
     async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
         """Get dashboards accessible to the user"""
         try:
+            logger.info(f"🔍 DashboardProvider: Getting entities for user {security_ctx.user_id}")
+            logger.info(f"🔍 DashboardProvider: User organizations: {security_ctx.organization_ids}")
+            
             # Build query for user's organizations
             query = None
             for org_id in security_ctx.organization_ids:
@@ -133,15 +136,21 @@ class DashboardProvider(EntityProvider):
             else:
                 query = (Dashboard.is_public == True)
             
+            logger.info(f"🔍 DashboardProvider: Executing MongoDB query...")
             dashboards = await engine.find(Dashboard, query)
+            logger.info(f"🔍 DashboardProvider: Found {len(dashboards)} dashboards from MongoDB")
             
             entities = []
             for dashboard in dashboards:
+                logger.info(f"🔍 DashboardProvider: Processing dashboard {dashboard.name} (org: {dashboard.organization_id}, public: {getattr(dashboard, 'is_public', False)})")
+                
                 # Check if user has access
                 has_access = (
-                    dashboard.is_public or 
+                    getattr(dashboard, 'is_public', False) or 
                     dashboard.organization_id in security_ctx.organization_ids
                 )
+                
+                logger.info(f"🔍 DashboardProvider: Access check for {dashboard.name}: {has_access}")
                 
                 if has_access:
                     permissions = [PermissionLevel.READ]
@@ -160,9 +169,13 @@ class DashboardProvider(EntityProvider):
                         permissions=permissions
                     ))
             
+            logger.info(f"✅ DashboardProvider: Returning {len(entities)} accessible entities")
             return entities
         except Exception as e:
-            logger.error(f"Error getting dashboards: {e}")
+            logger.error(f"❌ DashboardProvider: Error getting dashboards: {e}")
+            logger.error(f"❌ DashboardProvider: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ DashboardProvider: Full traceback: {traceback.format_exc()}")
             return []
     
     async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[DashboardContext]:
@@ -207,7 +220,10 @@ class DashboardProvider(EntityProvider):
                 data_products=data_products
             )
         except Exception as e:
-            logger.error(f"Error getting dashboard details for {entity_id}: {e}")
+            logger.error(f"❌ DashboardProvider: Error getting dashboard details for {entity_id}: {e}")
+            logger.error(f"❌ DashboardProvider: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ DashboardProvider: Dashboard details traceback: {traceback.format_exc()}")
             return None
 
 
@@ -263,7 +279,10 @@ class TileProvider(EntityProvider):
             
             return entities
         except Exception as e:
-            logger.error(f"Error getting tiles: {e}")
+            logger.error(f"❌ TileProvider: Error getting tiles: {e}")
+            logger.error(f"❌ TileProvider: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ TileProvider: Tiles retrieval traceback: {traceback.format_exc()}")
             return []
     
     async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[TileContext]:
@@ -313,7 +332,10 @@ class TileProvider(EntityProvider):
                 config_summary=config_summary
             )
         except Exception as e:
-            logger.error(f"Error getting tile details for {entity_id}: {e}")
+            logger.error(f"❌ TileProvider: Error getting tile details for {entity_id}: {e}")
+            logger.error(f"❌ TileProvider: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ TileProvider: Tile details traceback: {traceback.format_exc()}")
             return None
 
 
@@ -350,7 +372,10 @@ class DataProductProvider(EntityProvider):
             
             return entities
         except Exception as e:
-            logger.error(f"Error getting data products: {e}")
+            logger.error(f"❌ DataProductProvider: Error getting data products: {e}")
+            logger.error(f"❌ DataProductProvider: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ DataProductProvider: Data products retrieval traceback: {traceback.format_exc()}")
             return []
     
     async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[DataProductContext]:
@@ -395,7 +420,10 @@ class DataProductProvider(EntityProvider):
                 schema_info=schema_info
             )
         except Exception as e:
-            logger.error(f"Error getting data product details for {entity_id}: {e}")
+            logger.error(f"❌ DataProductProvider: Error getting data product details for {entity_id}: {e}")
+            logger.error(f"❌ DataProductProvider: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ DataProductProvider: Data product details traceback: {traceback.format_exc()}")
             return None
 
 
@@ -427,7 +455,10 @@ class MCPContext:
             org_ids = await user_service.get_user_organization_ids(user, access_token)
             logger.info(f"✅ Got organization IDs: {org_ids}")
         except Exception as e:
-            logger.error(f"❌ Error getting organization IDs: {e}")
+            logger.error(f"❌ MCPContext: Error getting organization IDs: {e}")
+            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCPContext: Security context creation traceback: {traceback.format_exc()}")
             raise
         
         logger.info("🔄 Creating SecurityContext object...")
@@ -448,26 +479,38 @@ class MCPContext:
         filters: Dict[str, Any] = None
     ) -> List[EntityMetadata]:
         """Search for entities across all providers"""
+        logger.info(f"🔍 MCPContext: search_entities called with types={entity_types}, query='{query}'")
+        
         if entity_types is None:
             entity_types = list(EntityType)
+        
+        logger.info(f"🔍 MCPContext: Searching entity types: {[et.value for et in entity_types]}")
         
         all_entities = []
         for entity_type in entity_types:
             if entity_type in self.providers:
+                logger.info(f"🔍 MCPContext: Getting entities from {entity_type.value} provider...")
                 entities = await self.providers[entity_type].get_entities(security_ctx, filters)
+                logger.info(f"🔍 MCPContext: Got {len(entities)} entities from {entity_type.value} provider")
                 
                 # Apply text search if query provided
                 if query:
                     query_lower = query.lower()
+                    logger.info(f"🔍 MCPContext: Applying text filter with query '{query_lower}'")
+                    original_count = len(entities)
                     entities = [
                         e for e in entities 
                         if (query_lower in e.name.lower() or 
                             (e.description and query_lower in e.description.lower()) or
                             any(query_lower in tag.lower() for tag in e.tags))
                     ]
+                    logger.info(f"🔍 MCPContext: Text filter reduced {original_count} to {len(entities)} entities")
                 
                 all_entities.extend(entities)
+            else:
+                logger.warning(f"⚠️ MCPContext: No provider found for entity type {entity_type.value}")
         
+        logger.info(f"✅ MCPContext: search_entities returning {len(all_entities)} total entities")
         return all_entities
     
     async def get_entity_details(
@@ -487,11 +530,57 @@ class MCPContext:
         dashboard_id: str, 
         security_ctx: SecurityContext
     ) -> Optional[DashboardContext]:
-        """Get comprehensive dashboard context including data products"""
+        """Get comprehensive dashboard context including data products and tiles"""
         dashboard_ctx = await self.get_entity_details(dashboard_id, EntityType.DASHBOARD, security_ctx)
         
         if not dashboard_ctx:
             return None
+        
+        # Get the actual tiles for this dashboard
+        tiles = []
+        try:
+            if dashboard_ctx.dashboard.tile_ids:
+                logger.info(f"🔍 Getting {len(dashboard_ctx.dashboard.tile_ids)} tiles for dashboard {dashboard_id}")
+                
+                # Get tile details for each tile ID
+                for tile_id in dashboard_ctx.dashboard.tile_ids:
+                    try:
+                        tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+                        if tile:
+                            # Check if user has access to this tile
+                            has_access = (
+                                tile.organization_id is None or 
+                                tile.organization_id in security_ctx.organization_ids
+                            )
+                            
+                            if has_access:
+                                tiles.append({
+                                    "id": str(tile.id),
+                                    "name": tile.name,
+                                    "description": tile.description,
+                                    "type": getattr(tile, 'tile_type', 'unknown'),
+                                    "config": {
+                                        "table_name": tile.config.get("table_name") if tile.config else None,
+                                        "product_name": tile.config.get("product_name") if tile.config else None,
+                                        "aggregation": tile.config.get("aggregation") if tile.config else None,
+                                        "time_resolution": tile.config.get("time_resolution") if tile.config else None
+                                    }
+                                })
+                    except Exception as e:
+                        logger.warning(f"❌ MCPContext: Could not get tile {tile_id}: {e}")
+                        logger.warning(f"❌ MCPContext: Tile error type: {type(e).__name__}")
+                        import traceback
+                        logger.warning(f"❌ MCPContext: Tile retrieval traceback: {traceback.format_exc()}")
+                
+                logger.info(f"✅ Retrieved {len(tiles)} accessible tiles")
+        except Exception as e:
+            logger.warning(f"❌ MCPContext: Could not get tiles for dashboard {dashboard_id}: {e}")
+            logger.warning(f"❌ MCPContext: Tiles error type: {type(e).__name__}")
+            import traceback
+            logger.warning(f"❌ MCPContext: Dashboard tiles traceback: {traceback.format_exc()}")
+        
+        # Store tiles in the dashboard context
+        dashboard_ctx.tiles = tiles
         
         # Get data products for this dashboard
         try:
@@ -535,7 +624,10 @@ class MCPContext:
             dashboard_ctx.data_products = data_product_contexts
             
         except Exception as e:
-            logger.warning(f"Could not get data products for dashboard {dashboard_id}: {e}")
+            logger.warning(f"❌ MCPContext: Could not get data products for dashboard {dashboard_id}: {e}")
+            logger.warning(f"❌ MCPContext: Data products error type: {type(e).__name__}")
+            import traceback
+            logger.warning(f"❌ MCPContext: Dashboard data products traceback: {traceback.format_exc()}")
         
         return dashboard_ctx
     
@@ -603,6 +695,31 @@ def format_dashboard_context_for_llm(ctx: DashboardContext) -> str:
     
     if ctx.metadata.description:
         parts.append(f"Description: {ctx.metadata.description}")
+    
+    # Add tile information if available
+    if hasattr(ctx, 'tiles') and ctx.tiles:
+        parts.append(f"\n## Tiles/Visualizations in this Dashboard ({len(ctx.tiles)} tiles):")
+        for i, tile in enumerate(ctx.tiles, 1):
+            tile_info = f"{i}. **{tile['name']}** (ID: {tile['id']})"
+            if tile.get('description'):
+                tile_info += f"\n   Description: {tile['description']}"
+            if tile.get('type'):
+                tile_info += f"\n   Type: {tile['type']}"
+            if tile.get('config'):
+                config_parts = []
+                if tile['config'].get('table_name'):
+                    config_parts.append(f"Table: {tile['config']['table_name']}")
+                if tile['config'].get('product_name'):
+                    config_parts.append(f"Product: {tile['config']['product_name']}")
+                if tile['config'].get('aggregation'):
+                    config_parts.append(f"Aggregation: {tile['config']['aggregation']}")
+                if tile['config'].get('time_resolution'):
+                    config_parts.append(f"Time Resolution: {tile['config']['time_resolution']}")
+                if config_parts:
+                    tile_info += f"\n   Configuration: {', '.join(config_parts)}"
+            parts.append(tile_info)
+    elif ctx.tile_count > 0:
+        parts.append(f"\n## Tiles: {ctx.tile_count} tiles available (details not loaded)")
     
     if ctx.data_products:
         parts.append("\n## Associated Data Sources (for SQL queries):")

@@ -372,7 +372,7 @@ class MCPTools:
         if not context:
             return {"error": f"Dashboard not found or access denied: {dashboard_id}"}
         
-        return {
+        result = {
             "dashboard": {
                 "id": context.metadata.id,
                 "name": context.metadata.name,
@@ -391,6 +391,12 @@ class MCPTools:
             ],
             "formatted": format_dashboard_context_for_llm(context)
         }
+        
+        # Include tile information if available
+        if hasattr(context, 'tiles') and context.tiles:
+            result["tiles"] = context.tiles
+        
+        return result
     
     async def _get_context_summary(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
         """Get context summary"""

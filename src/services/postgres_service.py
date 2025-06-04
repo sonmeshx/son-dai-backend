@@ -1,6 +1,7 @@
 import logging
 import asyncpg
 import asyncio
+import traceback
 from typing import Dict, Any, Optional, List
 from uuid import UUID
 from config import config
@@ -40,7 +41,7 @@ class PostgresService:
                 dsn=config.postgres_dsn,
                 min_size=config.postgres_pool_min_size,
                 max_size=config.postgres_pool_max_size,
-                command_timeout=10,  # Add command timeout
+                command_timeout=60,  # Add command timeout
                 server_settings={
                     'application_name': 'foundation-micro',
                     'tcp_keepalives_idle': '600',
@@ -51,6 +52,7 @@ class PostgresService:
             logger.info(f"PostgreSQL connection pool initialized successfully with min_size={config.postgres_pool_min_size}, max_size={config.postgres_pool_max_size}")
         except Exception as e:
             logger.error(f"Failed to initialize PostgreSQL connection pool: {e}")
+            logger.error(f"PostgreSQL pool initialization traceback: {traceback.format_exc()}")
             raise
 
     @classmethod
@@ -58,9 +60,13 @@ class PostgresService:
         """Close the PostgreSQL connection pool"""
         if cls._pool:
             logger.info("Closing PostgreSQL connection pool")
-            await cls._pool.close()
-            cls._pool = None
-            logger.info("PostgreSQL connection pool closed")
+            try:
+                await cls._pool.close()
+                cls._pool = None
+                logger.info("PostgreSQL connection pool closed")
+            except Exception as e:
+                logger.error(f"Error closing PostgreSQL connection pool: {e}")
+                logger.error(f"PostgreSQL pool close traceback: {traceback.format_exc()}")
 
     @classmethod
     async def get_pool_status(cls):
@@ -107,17 +113,20 @@ class PostgresService:
             """
             
             logger.info("🔄 Acquiring connection from pool...")
+            logger.info(f"🔍 Pool status before query: size={self._pool.get_size()}, idle={self._pool.get_idle_size()}")
             
             # Add timeout to prevent hanging
             async def execute_query():
                 async with self._pool.acquire() as conn:
                     logger.info("✅ Connection acquired, executing query...")
+                    logger.info(f"🔍 Executing query: {query}")
+                    logger.info(f"🔍 Query parameter: user_identifier={user_identifier}")
                     rows = await conn.fetch(query, user_identifier)
                     logger.info(f"✅ Query executed, got {len(rows)} rows")
                     return rows
             
-            # Execute with 8 second timeout
-            rows = await asyncio.wait_for(execute_query(), timeout=8.0)
+            # Execute with 30 second timeout
+            rows = await asyncio.wait_for(execute_query(), timeout=30.0)
             
             organizations = []
             for row in rows:
@@ -131,10 +140,18 @@ class PostgresService:
             return organizations
                 
         except asyncio.TimeoutError:
-            logger.error(f"❌ Timeout getting organizations for user {user_identifier}")
+            logger.error(f"❌ Timeout getting organizations for user {user_identifier} after 30 seconds")
+            logger.error(f"🔍 Pool status during timeout: size={self._pool.get_size() if self._pool else 'None'}, idle={self._pool.get_idle_size() if self._pool else 'None'}")
+            return []
+        except asyncpg.PostgresError as e:
+            logger.error(f"❌ PostgreSQL error getting organizations for user {user_identifier}: {e}")
+            logger.error(f"❌ PostgreSQL error details: sqlstate={getattr(e, 'sqlstate', 'N/A')}, severity={getattr(e, 'severity', 'N/A')}")
+            logger.error(f"❌ PostgreSQL error traceback: {traceback.format_exc()}")
             return []
         except Exception as e:
-            logger.error(f"❌ Error getting organizations for user identifier {user_identifier}: {e}")
+            logger.error(f"❌ Unexpected error getting organizations for user identifier {user_identifier}: {e}")
+            logger.error(f"❌ Error type: {type(e).__name__}")
+            logger.error(f"❌ Full traceback: {traceback.format_exc()}")
             return []
             
     async def get_user_details(self, user_identifier: UUID) -> Dict[str, Any]:
@@ -163,16 +180,20 @@ class PostgresService:
             WHERE u.identifier = $1
             """
             
+            logger.info(f"🔍 Pool status before user details query: size={self._pool.get_size()}, idle={self._pool.get_idle_size()}")
+            
             # Add timeout to prevent hanging
             async def execute_query():
                 async with self._pool.acquire() as conn:
                     logger.info("✅ Connection acquired for user details, executing query...")
+                    logger.info(f"🔍 Executing user details query: {query}")
+                    logger.info(f"🔍 Query parameter: user_identifier={user_identifier}")
                     row = await conn.fetchrow(query, user_identifier)
                     logger.info("✅ User details query executed")
                     return row
             
-            # Execute with 5 second timeout
-            row = await asyncio.wait_for(execute_query(), timeout=5.0)
+            # Execute with 30 second timeout
+            row = await asyncio.wait_for(execute_query(), timeout=30.0)
             
             if row:
                 user_details = {
@@ -188,10 +209,18 @@ class PostgresService:
                 return {}
                 
         except asyncio.TimeoutError:
-            logger.error(f"❌ Timeout getting user details for {user_identifier}")
+            logger.error(f"❌ Timeout getting user details for {user_identifier} after 30 seconds")
+            logger.error(f"🔍 Pool status during timeout: size={self._pool.get_size() if self._pool else 'None'}, idle={self._pool.get_idle_size() if self._pool else 'None'}")
+            return {}
+        except asyncpg.PostgresError as e:
+            logger.error(f"❌ PostgreSQL error getting user details for {user_identifier}: {e}")
+            logger.error(f"❌ PostgreSQL error details: sqlstate={getattr(e, 'sqlstate', 'N/A')}, severity={getattr(e, 'severity', 'N/A')}")
+            logger.error(f"❌ PostgreSQL error traceback: {traceback.format_exc()}")
             return {}
         except Exception as e:
-            logger.error(f"❌ Error getting user details for identifier {user_identifier}: {e}")
+            logger.error(f"❌ Unexpected error getting user details for identifier {user_identifier}: {e}")
+            logger.error(f"❌ Error type: {type(e).__name__}")
+            logger.error(f"❌ Full traceback: {traceback.format_exc()}")
             return {}
 
 # Create a singleton instance

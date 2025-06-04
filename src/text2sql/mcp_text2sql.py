@@ -9,6 +9,7 @@ import logging
 from typing import Dict, Any, List, Optional
 import asyncpg
 import json
+import asyncio
 
 from text2sql.text2sql import TextToSQL
 from mcp.context import MCPContext, SecurityContext, EntityType, EntityMetadata
@@ -16,6 +17,7 @@ from mcp.tools import MCPTools, create_mcp_tools
 from services.user_service import user_service
 from postgres.product import Product, get_products_for_tables
 from text2sql.dashboard_utils import get_dashboard_tables
+from text2sql.conversation_utils import generate_conversation_title, create_conversation_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +120,16 @@ Use the available tools to discover and understand the data context before gener
 6. **get_tile_config** - Get tile configuration for SQL generation hints
    - Parameters: tile_id="tile_id_from_search"
 
+### Tool Call Format:
+When you need to use a tool, write it in this exact format:
+
+Tool: tool_name
+Parameters: {"parameter_name": "parameter_value"}
+
+Example:
+Tool: get_dashboard_context
+Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b"}
+
 ### Workflow for Different Query Types:
 
 **For "what dashboards are available":**
@@ -181,12 +193,79 @@ Use the available tools to discover and understand the data context before gener
             if "entity_id" in arguments and "dashboard_id" not in arguments:
                 arguments["dashboard_id"] = arguments.pop("entity_id")
                 logger.info(f"Mapped entity_id to dashboard_id for get_dashboard_context: {arguments}")
+            
+            # If dashboard_id looks like a name instead of an ID, try to resolve it
+            dashboard_id = arguments.get("dashboard_id")
+            if dashboard_id and not self._looks_like_id(dashboard_id):
+                logger.info(f"Dashboard ID looks like a name, trying to resolve: {dashboard_id}")
+                resolved_id = await self._resolve_dashboard_name_to_id(dashboard_id)
+                if resolved_id:
+                    arguments["dashboard_id"] = resolved_id
+                    logger.info(f"Resolved dashboard name '{dashboard_id}' to ID: {resolved_id}")
+                else:
+                    logger.warning(f"Could not resolve dashboard name to ID: {dashboard_id}")
+        
+        elif tool_name == "get_entity_details":
+            # If entity_id looks like a name, try to resolve it based on entity_type
+            entity_id = arguments.get("entity_id")
+            entity_type = arguments.get("entity_type")
+            if entity_id and entity_type and not self._looks_like_id(entity_id):
+                logger.info(f"Entity ID looks like a name, trying to resolve: {entity_id} (type: {entity_type})")
+                if entity_type == "dashboard":
+                    resolved_id = await self._resolve_dashboard_name_to_id(entity_id)
+                    if resolved_id:
+                        arguments["entity_id"] = resolved_id
+                        logger.info(f"Resolved dashboard name '{entity_id}' to ID: {resolved_id}")
         
         result = await self.mcp_tools.execute_tool(tool_name, arguments, self.security_context)
         
         logger.info(f"MCP tool {tool_name} result: {json.dumps(result, indent=2, default=str)}")
         
         return result
+    
+    def _looks_like_id(self, value: str) -> bool:
+        """Check if a value looks like an ID (ObjectId or UUID) rather than a human-readable name"""
+        import re
+        
+        # Check for MongoDB ObjectId (24 hex characters)
+        if re.match(r'^[0-9a-fA-F]{24}$', value):
+            return True
+        
+        # Check for UUID format
+        if re.match(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', value):
+            return True
+        
+        # If it contains spaces or special characters, it's likely a name
+        if ' ' in value or '(' in value or ')' in value:
+            return False
+        
+        return False
+    
+    async def _resolve_dashboard_name_to_id(self, dashboard_name: str) -> Optional[str]:
+        """Try to resolve a dashboard name to its ID by searching"""
+        try:
+            # Search for dashboards with this name
+            entities = await self.mcp_context.search_entities(
+                self.security_context,
+                entity_types=[EntityType.DASHBOARD],
+                query=dashboard_name
+            )
+            
+            # Look for exact name match
+            for entity in entities:
+                if entity.name == dashboard_name:
+                    return entity.id
+            
+            # If no exact match, look for partial match
+            for entity in entities:
+                if dashboard_name.lower() in entity.name.lower():
+                    logger.info(f"Found partial match: '{entity.name}' for query '{dashboard_name}'")
+                    return entity.id
+            
+            return None
+        except Exception as e:
+            logger.error(f"Error resolving dashboard name to ID: {e}")
+            return None
     
     async def generate_and_execute_with_retry(
         self, 
@@ -195,10 +274,23 @@ Use the available tools to discover and understand the data context before gener
         reset_chat: bool = True,
         query_building_steps: list = None
     ) -> Dict[str, Any]:
-        """Enhanced generate and execute with MCP context"""
+        """Enhanced generate and execute with MCP context and conversation metadata"""
         
         if not self.security_context:
             raise ValueError("User context not initialized. Call initialize_user_context() first.")
+        
+        # Generate conversation metadata for the query
+        try:
+            conversation_metadata = await self.create_conversation_metadata(query)
+            logger.info(f"📝 Generated conversation title: '{conversation_metadata['title']}'")
+        except Exception as e:
+            logger.warning(f"Could not generate conversation metadata: {e}")
+            conversation_metadata = {
+                "title": "Data Query",
+                "type": "general",
+                "user_id": self.security_context.user_id,
+                "dashboard_id": self.dashboard_id
+            }
         
         # Get context summary for the LLM
         try:
@@ -226,7 +318,12 @@ Use the available tools to discover and understand the data context before gener
                 logger.warning(f"Could not get dashboard context: {e}")
         
         # Call the parent method with enhanced context
-        return await super().generate_and_execute_with_retry(query, max_retries, reset_chat, query_building_steps)
+        result = await super().generate_and_execute_with_retry(query, max_retries, reset_chat, query_building_steps)
+        
+        # Add conversation metadata to the result
+        result["conversation_metadata"] = conversation_metadata
+        
+        return result
     
     async def _enhance_prompt_with_context(self, user_query: str) -> str:
         """Enhance the user query with relevant context information"""
@@ -251,6 +348,21 @@ Use the available tools to discover and understand the data context before gener
         
         return "\n".join(enhanced_parts)
     
+    async def generate_conversation_title(self, user_query: str) -> str:
+        """Generate a conversation title based on the user query"""
+        return generate_conversation_title(user_query)
+    
+    async def create_conversation_metadata(self, user_query: str) -> Dict[str, Any]:
+        """Create conversation metadata based on the user query"""
+        if not self.security_context:
+            raise ValueError("User context not initialized. Call initialize_user_context() first.")
+        
+        return create_conversation_metadata(
+            user_query=user_query,
+            user_id=self.security_context.user_id,
+            dashboard_id=self.dashboard_id
+        )
+    
     async def generate_sql(self, query: str, reset_chat: bool = True, query_building_steps: list = None) -> Dict[str, Any]:
         """Generate SQL with enhanced context and tool execution"""
         
@@ -261,7 +373,9 @@ Use the available tools to discover and understand the data context before gener
         query_lower = query.lower()
         needs_dashboard_search = any(keyword in query_lower for keyword in [
             "dashboard", "dashboards", "available dashboard", "what dashboard", 
-            "show dashboard", "list dashboard", "dashboard available"
+            "show dashboard", "list dashboard", "dashboard available",
+            "tiles in", "tiles available", "what tiles", "dashboard tiles",
+            "tiles in dashboard", "tiles in the", "dashboard contains"
         ])
         
         needs_data_product_search = any(keyword in query_lower for keyword in [
@@ -273,29 +387,132 @@ Use the available tools to discover and understand the data context before gener
         tool_results = []
         if self.security_context and (needs_dashboard_search or needs_data_product_search):
             logger.info(f"🔍 Detected query needs MCP tools: dashboard_search={needs_dashboard_search}, data_search={needs_data_product_search}")
+            logger.info(f"🔍 Security context available: user_id={self.security_context.user_id}, orgs={len(self.security_context.organization_ids)}")
             
             if needs_dashboard_search:
                 try:
                     logger.info("🔄 Proactively searching for dashboards...")
-                    dashboard_entities = await self.mcp_context.search_entities(
-                        self.security_context,
-                        entity_types=[EntityType.DASHBOARD]
-                    )
-                    tool_results.append({
-                        "tool": "search_entities",
-                        "arguments": {"entity_types": ["dashboard"]},
-                        "result": {"entities": [
-                            {
-                                "id": e.id,
-                                "name": e.name,
-                                "type": e.entity_type.value,
-                                "description": e.description
-                            } for e in dashboard_entities
-                        ]}
-                    })
-                    logger.info(f"✅ Found {len(dashboard_entities)} dashboards")
+                    
+                    # Check if query mentions a specific dashboard name
+                    dashboard_query = None
+                    if "construction demo" in query_lower:
+                        dashboard_query = "Construction Demo"
+                        logger.info(f"🎯 Detected Construction Demo query: {dashboard_query}")
+                    elif any(phrase in query_lower for phrase in ["tiles in", "tiles available", "what tiles"]):
+                        # Extract potential dashboard name from query
+                        import re
+                        # Look for patterns like "tiles in [dashboard name]" or "tiles in the [dashboard name]"
+                        match = re.search(r'tiles in (?:the )?"([^"]+)"', query, re.IGNORECASE)
+                        if match:
+                            dashboard_query = match.group(1)
+                            logger.info(f"🎯 Extracted dashboard name from regex: {dashboard_query}")
+                    
+                    logger.info(f"🔍 Searching for dashboards with query: {dashboard_query}")
+                    
+                    # Add timeout to prevent hanging
+                    try:
+                        dashboard_entities = await asyncio.wait_for(
+                            self.mcp_context.search_entities(
+                                self.security_context,
+                                entity_types=[EntityType.DASHBOARD],
+                                query=dashboard_query
+                            ),
+                            timeout=60.0  # 60 second timeout
+                        )
+                    except asyncio.TimeoutError:
+                        logger.error("❌ Dashboard search timed out after 60 seconds")
+                        tool_results.append({
+                            "tool": "search_entities",
+                            "arguments": {"entity_types": ["dashboard"], "query": dashboard_query},
+                            "error": "Search operation timed out"
+                        })
+                        dashboard_entities = []
+                    
+                    logger.info(f"✅ Found {len(dashboard_entities)} dashboards: {[e.name for e in dashboard_entities]}")
+                    
+                    if dashboard_entities:
+                        tool_results.append({
+                            "tool": "search_entities",
+                            "arguments": {"entity_types": ["dashboard"], "query": dashboard_query},
+                            "result": {"entities": [
+                                {
+                                    "id": e.id,
+                                    "name": e.name,
+                                    "type": e.entity_type.value,
+                                    "description": e.description
+                                } for e in dashboard_entities
+                            ]}
+                        })
+                    else:
+                        tool_results.append({
+                            "tool": "search_entities",
+                            "arguments": {"entity_types": ["dashboard"], "query": dashboard_query},
+                            "result": {"entities": []},
+                            "message": "No dashboards found matching the query"
+                        })
+                    
+                    # If we found a specific dashboard and the query is about tiles, get dashboard context
+                    if dashboard_entities and any(phrase in query_lower for phrase in ["tiles in", "tiles available", "what tiles", "dashboard tiles"]):
+                        logger.info("🔄 Getting dashboard context for tiles query...")
+                        for entity in dashboard_entities[:1]:  # Just get the first match
+                            try:
+                                logger.info(f"🔄 Getting context for dashboard: {entity.name} (ID: {entity.id})")
+                                
+                                # Add timeout to dashboard context retrieval
+                                try:
+                                    dashboard_context = await asyncio.wait_for(
+                                        self.mcp_context.get_dashboard_context(
+                                            entity.id, self.security_context
+                                        ),
+                                        timeout=60.0  # 60 second timeout
+                                    )
+                                except asyncio.TimeoutError:
+                                    logger.error(f"❌ Dashboard context retrieval timed out for {entity.name}")
+                                    dashboard_context = None
+                                
+                                if dashboard_context:
+                                    logger.info(f"✅ Got dashboard context: {dashboard_context.metadata.name}, tiles: {dashboard_context.tile_count}, data_products: {len(dashboard_context.data_products)}")
+                                    
+                                    result_data = {
+                                        "dashboard": {
+                                            "id": dashboard_context.metadata.id,
+                                            "name": dashboard_context.metadata.name,
+                                            "description": dashboard_context.metadata.description,
+                                            "tile_count": dashboard_context.tile_count
+                                        },
+                                        "data_products": [
+                                            {
+                                                "name": dp.metadata.name,
+                                                "description": dp.metadata.description,
+                                                "tables": dp.tables
+                                            }
+                                            for dp in dashboard_context.data_products
+                                        ]
+                                    }
+                                    
+                                    # Include tile information if available
+                                    if hasattr(dashboard_context, 'tiles') and dashboard_context.tiles:
+                                        result_data["tiles"] = dashboard_context.tiles
+                                        logger.info(f"✅ Including {len(dashboard_context.tiles)} tile details")
+                                    
+                                    tool_results.append({
+                                        "tool": "get_dashboard_context",
+                                        "arguments": {"dashboard_id": entity.id},
+                                        "result": result_data
+                                    })
+                                    logger.info(f"✅ Got dashboard context for {entity.name}")
+                                    break
+                                else:
+                                    logger.warning(f"❌ No dashboard context returned for {entity.name}")
+                            except Exception as e:
+                                logger.error(f"❌ Error getting dashboard context for {entity.name}: {e}")
+                                import traceback
+                                logger.error(f"❌ Full traceback: {traceback.format_exc()}")
+                    
                 except Exception as e:
                     logger.error(f"❌ Error searching for dashboards: {e}")
+                    import traceback
+                    logger.error(f"❌ Full traceback: {traceback.format_exc()}")
                     tool_results.append({
                         "tool": "search_entities",
                         "arguments": {"entity_types": ["dashboard"]},
@@ -361,24 +578,45 @@ Please provide a complete answer based on this actual data from your environment
         # Check if the response contains tool calls that need to be executed (fallback)
         response_text = initial_result.get("explanation", "")
         
+        logger.info(f"🔍 Checking for tool calls in LLM response (length: {len(response_text)})")
+        logger.info(f"🔍 Response preview: {response_text[:200]}...")
+        
         # Look for tool calls in the response (e.g., search_entities(...))
         tool_calls = self._extract_tool_calls(response_text)
         
+        logger.info(f"🔍 Extracted {len(tool_calls)} tool calls from response")
+        for i, call in enumerate(tool_calls):
+            logger.info(f"🔍 Tool call {i+1}: {call['name']} with args {call['arguments']}")
+        
         if tool_calls and self.security_context:
-            logger.info(f"Found {len(tool_calls)} tool calls in LLM response")
+            logger.info(f"🔄 Executing {len(tool_calls)} tool calls from LLM response")
             
             # Execute the tools and collect results
             fallback_tool_results = []
             for tool_call in tool_calls:
                 try:
-                    result = await self._execute_tool(tool_call["name"], tool_call["arguments"])
+                    logger.info(f"🔄 Executing tool: {tool_call['name']} with args: {tool_call['arguments']}")
+                    
+                    # Add timeout to tool execution
+                    try:
+                        result = await asyncio.wait_for(
+                            self._execute_tool(tool_call["name"], tool_call["arguments"]),
+                            timeout=60.0  # 60 second timeout
+                        )
+                    except asyncio.TimeoutError:
+                        logger.error(f"❌ Tool execution timed out for {tool_call['name']}")
+                        result = {"error": "Tool execution timed out after 60 seconds"}
+                    
+                    logger.info(f"✅ Tool {tool_call['name']} executed successfully")
                     fallback_tool_results.append({
                         "tool": tool_call["name"],
                         "arguments": tool_call["arguments"],
                         "result": result
                     })
                 except Exception as e:
-                    logger.error(f"Error executing tool {tool_call['name']}: {e}")
+                    logger.error(f"❌ Error executing tool {tool_call['name']}: {e}")
+                    import traceback
+                    logger.error(f"❌ Full traceback: {traceback.format_exc()}")
                     fallback_tool_results.append({
                         "tool": tool_call["name"],
                         "arguments": tool_call["arguments"],
@@ -387,6 +625,7 @@ Please provide a complete answer based on this actual data from your environment
             
             # If we executed tools, send the results back to the LLM for a final response
             if fallback_tool_results:
+                logger.info(f"🔄 Sending {len(fallback_tool_results)} tool results back to LLM")
                 tool_results_text = self._format_tool_results(fallback_tool_results)
                 
                 # Create a follow-up prompt with the tool results
@@ -403,7 +642,13 @@ Please provide a clear, informative response based on these results."""
                 # Update token usage
                 final_result["tokens_used"] = initial_result.get("tokens_used", 0) + final_result.get("tokens_used", 0)
                 
+                logger.info("✅ Generated final response with tool results")
                 return final_result
+        else:
+            if not tool_calls:
+                logger.info("ℹ️ No tool calls found in LLM response")
+            if not self.security_context:
+                logger.warning("⚠️ No security context available for tool execution")
         
         # No tool calls found or no security context, return original result
         return initial_result
@@ -411,12 +656,12 @@ Please provide a clear, informative response based on these results."""
     def _extract_tool_calls(self, response_text: str) -> List[Dict[str, Any]]:
         """Extract tool calls from LLM response text"""
         import re
+        import json
         
         tool_calls = []
         
-        # Look for patterns like: search_entities(entity_types=["dashboard"])
-        # This is a simple regex-based approach - could be made more sophisticated
-        patterns = [
+        # Pattern 1: Function call syntax - get_dashboard_context(dashboard_id="value")
+        function_patterns = [
             r'search_entities\s*\(\s*([^)]+)\s*\)',
             r'get_entity_details\s*\(\s*([^)]+)\s*\)',
             r'get_dashboard_context\s*\(\s*([^)]+)\s*\)',
@@ -425,23 +670,39 @@ Please provide a clear, informative response based on these results."""
             r'get_tile_config\s*\(\s*([^)]+)\s*\)'
         ]
         
-        for pattern in patterns:
+        for pattern in function_patterns:
             matches = re.finditer(pattern, response_text, re.IGNORECASE)
             for match in matches:
                 tool_name = match.group(0).split('(')[0].strip()
                 args_str = match.group(1)
                 
                 try:
-                    # Parse the arguments - this is a simple approach
-                    # For entity_types=["dashboard"], extract the list
                     arguments = self._parse_tool_arguments(args_str)
-                    
                     tool_calls.append({
                         "name": tool_name,
                         "arguments": arguments
                     })
                 except Exception as e:
-                    logger.warning(f"Could not parse tool arguments for {tool_name}: {args_str}, error: {e}")
+                    logger.warning(f"Could not parse function call arguments for {tool_name}: {args_str}, error: {e}")
+        
+        # Pattern 2: Tool/Parameters format - Tool: get_dashboard_context\nParameters: {"dashboard_id": "value"}
+        tool_param_pattern = r'Tool:\s*(\w+)\s*\n\s*Parameters:\s*(\{[^}]+\})'
+        matches = re.finditer(tool_param_pattern, response_text, re.IGNORECASE | re.MULTILINE)
+        
+        for match in matches:
+            tool_name = match.group(1).strip()
+            params_str = match.group(2).strip()
+            
+            try:
+                # Parse JSON parameters
+                arguments = json.loads(params_str)
+                tool_calls.append({
+                    "name": tool_name,
+                    "arguments": arguments
+                })
+                logger.info(f"Extracted tool call: {tool_name} with args: {arguments}")
+            except json.JSONDecodeError as e:
+                logger.warning(f"Could not parse JSON parameters for {tool_name}: {params_str}, error: {e}")
         
         return tool_calls
     
@@ -517,6 +778,41 @@ Please provide a clear, informative response based on these results."""
                             formatted_results.append(f"Tool: {result['tool']}\nFound {len(entities)} entities:\n" + "\n".join(entity_list) + "\n")
                         else:
                             formatted_results.append(f"Tool: {result['tool']}\nNo entities found.\n")
+                    elif 'dashboard' in result_data:
+                        # Format dashboard context results
+                        dashboard = result_data['dashboard']
+                        formatted_result = f"Tool: {result['tool']}\nDashboard: {dashboard.get('name', 'Unknown')}\n"
+                        formatted_result += f"ID: {dashboard.get('id', 'Unknown')}\n"
+                        formatted_result += f"Description: {dashboard.get('description', 'No description')}\n"
+                        formatted_result += f"Tile Count: {dashboard.get('tile_count', 0)}\n"
+                        
+                        # Include tile details if available
+                        if 'tiles' in result_data and result_data['tiles']:
+                            formatted_result += f"\nTiles in this dashboard ({len(result_data['tiles'])} tiles):\n"
+                            for i, tile in enumerate(result_data['tiles'], 1):
+                                formatted_result += f"{i}. {tile.get('name', 'Unknown')} (ID: {tile.get('id', 'Unknown')})\n"
+                                if tile.get('description'):
+                                    formatted_result += f"   Description: {tile['description']}\n"
+                                if tile.get('type'):
+                                    formatted_result += f"   Type: {tile['type']}\n"
+                                if tile.get('config'):
+                                    config_parts = []
+                                    if tile['config'].get('table_name'):
+                                        config_parts.append(f"Table: {tile['config']['table_name']}")
+                                    if tile['config'].get('product_name'):
+                                        config_parts.append(f"Product: {tile['config']['product_name']}")
+                                    if tile['config'].get('aggregation'):
+                                        config_parts.append(f"Aggregation: {tile['config']['aggregation']}")
+                                    if config_parts:
+                                        formatted_result += f"   Config: {', '.join(config_parts)}\n"
+                        
+                        # Include data products if available
+                        if 'data_products' in result_data and result_data['data_products']:
+                            formatted_result += f"\nData Products ({len(result_data['data_products'])} products):\n"
+                            for dp in result_data['data_products']:
+                                formatted_result += f"- {dp.get('name', 'Unknown')}: {dp.get('description', 'No description')}\n"
+                        
+                        formatted_results.append(formatted_result + "\n")
                     else:
                         # Generic formatting
                         formatted_results.append(f"Tool: {result['tool']}\nResult: {json.dumps(result_data, indent=2, default=str)}\n")
@@ -747,4 +1043,38 @@ async def get_user_accessible_data_products(
         ]
     except Exception as e:
         logger.error(f"Error getting accessible data products: {e}")
-        return [] 
+        return []
+
+
+async def generate_query_conversation_title(user_query: str) -> str:
+    """
+    Utility function to generate a conversation title from a user query.
+    This can be used by API endpoints without needing a full MCP converter.
+    
+    Args:
+        user_query: The user's query string
+        
+    Returns:
+        A concise, descriptive conversation title
+    """
+    return generate_conversation_title(user_query)
+
+
+async def create_query_conversation_metadata(
+    user_query: str, 
+    user_id: str, 
+    dashboard_id: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Utility function to create conversation metadata from a user query.
+    This can be used by API endpoints without needing a full MCP converter.
+    
+    Args:
+        user_query: The user's query string
+        user_id: ID of the user making the query
+        dashboard_id: Optional dashboard ID if query is dashboard-specific
+        
+    Returns:
+        Dictionary containing conversation metadata
+    """
+    return create_conversation_metadata(user_query, user_id, dashboard_id) 

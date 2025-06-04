@@ -36,6 +36,7 @@ class ExecutionResult(BaseModel):
     value: Optional[Any] = None  # For single_value result
     rows: Optional[List[Dict[str, Any]]] = None  # For multiple_rows result
     row_count: Optional[int] = None  # For multiple_rows result
+    title: Optional[str] = None  # Title for the table/result
 
 class TextToSQLResponse(BaseModel):
     sql: str

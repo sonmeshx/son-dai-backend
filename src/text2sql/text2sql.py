@@ -16,6 +16,7 @@ from collections import defaultdict
 from utils.sql_validation import validate_table_name, validate_column_name
 from fastapi import HTTPException
 from services.conversation_service import conversation_service, MessageRole
+from text2sql.conversation_utils import generate_table_title
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -332,7 +333,7 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
             "success": False
         }
 
-    async def execute_sql(self, sql: str) -> Dict:
+    async def execute_sql(self, sql: str, user_query: str = "") -> Dict:
         """Execute the generated SQL query using TrinoRunner"""
         logger.info(f"Executing SQL query: {sql}")
         
@@ -359,9 +360,13 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
                         if isinstance(result, (float, int)):
                             logger.info(f"Rounded numeric result to 3 decimal places: {rounded_result}")
                         
+                        # Generate title for single value result
+                        table_title = generate_table_title(user_query, sql) if user_query else "Query Result"
+                        
                         return {
                             "result_type": "single_value",
                             "value": rounded_result,
+                            "title": table_title,
                             "success": True
                         }
                     else:
@@ -384,10 +389,14 @@ When referencing the database schema in future messages, use the SCHEMA_ID provi
                 # Process results with numeric rounding
                 processed_results = [self._process_result_row(row) for row in results]
                 
+                # Generate title for table result
+                table_title = generate_table_title(user_query, sql) if user_query else "Query Results"
+                
                 return {
                     "result_type": "multiple_rows",
                     "rows": processed_results,
                     "row_count": len(processed_results),
+                    "title": table_title,
                     "success": True
                 }
             else:
@@ -576,7 +585,7 @@ Please provide a corrected query that addresses this error."""
         logger.info(f"Initial SQL: {sql}")
         
         # Try to execute the SQL
-        execution_result = await self.execute_sql(sql)
+        execution_result = await self.execute_sql(sql, query)
         
         # If execution failed and retries are allowed, try to fix the SQL
         retries = 0
@@ -624,7 +633,7 @@ Please provide a corrected query that addresses this error."""
             logger.info(f"Fixed SQL (attempt {retries}): {sql}")
             
             # Try to execute the fixed SQL
-            execution_result = await self.execute_sql(sql)
+            execution_result = await self.execute_sql(sql, query)
         
         if execution_result["success"]:
             logger.info("SQL execution successful")

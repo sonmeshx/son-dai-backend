@@ -10,7 +10,7 @@ from config import config
 logger = logging.getLogger(__name__)
 
 # Default timeout for Trino queries in seconds
-DEFAULT_QUERY_TIMEOUT = 30
+DEFAULT_QUERY_TIMEOUT = 120
 
 class TrinoRunner:
     def __init__(self, query_timeout: int = DEFAULT_QUERY_TIMEOUT):

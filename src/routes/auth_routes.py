@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import Dict, Any, Optional
 import secrets
 import logging
+import traceback
 from config import config
 from services.auth0_service import auth0_service
 from services.postgres_service import postgres_service
@@ -67,7 +68,9 @@ async def get_user_organizations(request: Request, user: dict = Depends(get_curr
         
         return {"organizations": organizations}
     except Exception as e:
-        logger.error(f"Error getting user organizations: {e}")
+        logger.error(f"❌ AuthRoutes: Error getting user organizations: {e}")
+        logger.error(f"❌ AuthRoutes: Error type: {type(e).__name__}")
+        logger.error(f"❌ AuthRoutes: Full traceback: {traceback.format_exc()}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get user organizations: {str(e)}"

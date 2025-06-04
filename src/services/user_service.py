@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import traceback
 from typing import List, Dict, Any
 from uuid import UUID
 from services.postgres_service import postgres_service
@@ -45,10 +46,13 @@ class UserService:
                     else:
                         logger.info("ℹ️ No PostgreSQL user ID mapping found")
                 except asyncio.TimeoutError:
-                    logger.error("❌ Timeout getting PostgreSQL user ID mapping")
+                    logger.error("❌ Timeout getting PostgreSQL user ID mapping after 3 seconds")
+                    logger.error(f"❌ User mapping timeout traceback: {traceback.format_exc()}")
                     # Continue with original user_id
                 except Exception as e:
                     logger.error(f"❌ Error getting PostgreSQL user ID: {e}")
+                    logger.error(f"❌ Error type: {type(e).__name__}")
+                    logger.error(f"❌ User mapping error traceback: {traceback.format_exc()}")
                     # Continue with original user_id
             else:
                 logger.info("ℹ️ No access token provided, using original user ID")
@@ -60,6 +64,8 @@ class UserService:
                 logger.info(f"✅ User UUID: {user_uuid}")
             except Exception as e:
                 logger.error(f"❌ Error converting user ID to UUID: {e}")
+                logger.error(f"❌ UUID conversion error type: {type(e).__name__}")
+                logger.error(f"❌ UUID conversion traceback: {traceback.format_exc()}")
                 # Return empty list instead of raising
                 return []
             
@@ -68,15 +74,18 @@ class UserService:
                 # Add timeout to PostgreSQL query
                 organizations = await asyncio.wait_for(
                     postgres_service.get_organizations_for_user(user_uuid),
-                    timeout=10.0  # Increased timeout to 10 seconds
+                    timeout=30.0  # Increased timeout to 30 seconds
                 )
                 logger.info(f"✅ Got organizations: {organizations}")
             except asyncio.TimeoutError:
-                logger.error("❌ Timeout getting organizations from PostgreSQL")
+                logger.error("❌ Timeout getting organizations from PostgreSQL after 30 seconds")
+                logger.error(f"❌ PostgreSQL organizations timeout traceback: {traceback.format_exc()}")
                 # Return empty list as fallback
                 return []
             except Exception as e:
                 logger.error(f"❌ Error getting organizations from PostgreSQL: {e}")
+                logger.error(f"❌ PostgreSQL organizations error type: {type(e).__name__}")
+                logger.error(f"❌ PostgreSQL organizations error traceback: {traceback.format_exc()}")
                 # Return empty list as fallback
                 return []
             
@@ -89,9 +98,12 @@ class UserService:
                 return []
         except (ValueError, TypeError) as e:
             logger.warning(f"Error retrieving organization IDs: {e}")
+            logger.warning(f"ValueError/TypeError traceback: {traceback.format_exc()}")
             return []
         except Exception as e:
             logger.error(f"Unexpected error getting organization IDs: {e}")
+            logger.error(f"Unexpected error type: {type(e).__name__}")
+            logger.error(f"Unexpected error traceback: {traceback.format_exc()}")
             return []
     
     async def get_user_details_with_organizations(self, user: dict, access_token: str = None) -> Dict[str, Any]:
@@ -113,9 +125,14 @@ class UserService:
             
             # If we have an access token, try to get the PostgreSQL user ID from Auth0 mapping
             if access_token:
-                pg_user_id = await user_mapping_service.get_pg_user_id(user_id, access_token)
-                if pg_user_id:
-                    user_id = pg_user_id
+                try:
+                    pg_user_id = await user_mapping_service.get_pg_user_id(user_id, access_token)
+                    if pg_user_id:
+                        user_id = pg_user_id
+                except Exception as e:
+                    logger.error(f"❌ Error getting PostgreSQL user ID in get_user_details_with_organizations: {e}")
+                    logger.error(f"❌ Error type: {type(e).__name__}")
+                    logger.error(f"❌ User mapping error traceback: {traceback.format_exc()}")
                 
             # Create the response dict with user_id
             user_info = {
@@ -148,12 +165,16 @@ class UserService:
                 logger.info(f"Found {len(full_organizations)} organizations for user {user_id}")
             except Exception as e:
                 logger.error(f"Error retrieving data for user {user_id}: {e}")
+                logger.error(f"Error type: {type(e).__name__}")
+                logger.error(f"User data retrieval error traceback: {traceback.format_exc()}")
                 # Still return the user_id even if other data retrieval fails
                 user_info["organizations"] = []
             
             return user_info
         except Exception as e:
             logger.error(f"Unexpected error getting user info: {e}")
+            logger.error(f"Unexpected error type: {type(e).__name__}")
+            logger.error(f"Unexpected error traceback: {traceback.format_exc()}")
             return {"user_id": None, "organizations": []}
 
 # Create a singleton instance
