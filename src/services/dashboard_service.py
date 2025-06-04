@@ -449,87 +449,27 @@ class DashboardService:
         
         for tile in tiles:
             try:
-                # Get the latest available date for this specific tile from Iceberg
-                latest_date = await self._get_latest_date_for_tile(tile, hide_future=False)
-                logger.info(f"Using latest available date {latest_date.isoformat()} for tile {tile.name} ({tile.id})")
-                
-                # Force refresh of the cache for this tile using the latest available date
-                value, quality_score, error = await self.get_aggregated_value(
-                    tile.config, 
-                    latest_date, 
-                    use_cache=True, 
-                    refresh_cache=True
+                # Use the same logic as populate_dashboard - call get_populated_tile_data
+                # This ensures reference metrics are calculated during pre-population
+                populated_tile = await self.get_populated_tile_data(
+                    tile,
+                    use_cache=True,
+                    refresh_cache=True,  # Force refresh during pre-population
+                    hide_future=False
                 )
                 
-                # Check if there was an error from Trino
-                if error is not None:
-                    # Count as an error
+                # Check if there was an error
+                if populated_tile.data.error is not None:
                     stats["errors"] += 1
-                    logger.error(f"Error in tile {tile.name} ({tile.id}): {error}")
-                    # Add error tile to populated tiles
-                    populated_tiles.append(PopulatedDashboardTile(
-                        tile_id=str(tile.id),
-                        name=tile.name,
-                        data=PopulatedTileData(error=error)
-                    ))
-                # Count as populated if we got a value without error
-                elif value is not None:
+                    logger.error(f"Error in tile {tile.name} ({tile.id}): {populated_tile.data.error}")
+                elif populated_tile.data.value is not None:
                     stats["populated_tiles"] += 1
-                    # Add populated tile to list
-                    populated_tiles.append(PopulatedDashboardTile(
-                        tile_id=str(tile.id),
-                        name=tile.name,
-                        product_name=tile.product_name or tile.config.get("product_name"),
-                        unit=tile.config.get("unit", ""),
-                        data=PopulatedTileData(
-                            value=value,
-                            quality_score=quality_score,
-                            effective_date=latest_date
-                        ),
-                        change_direction=tile.change_direction,
-                        metadata=tile.metadata.copy() if tile.metadata else {}
-                    ))
+                    logger.info(f"Pre-populated tile {tile.name} with value {populated_tile.data.value} and {len(populated_tile.data.reference_values)} reference metrics")
                 else:
-                    # This is not an error, just missing data
                     stats["missing_data"] += 1
-                    logger.info(f"No data available for tile {tile.name} ({tile.id}) on {latest_date}")
-                    # Add tile with missing data
-                    populated_tiles.append(PopulatedDashboardTile(
-                        tile_id=str(tile.id),
-                        name=tile.name,
-                        data=PopulatedTileData(
-                            error="No data available",
-                            effective_date=latest_date
-                        )
-                    ))
+                    logger.info(f"No data available for tile {tile.name} ({tile.id})")
                 
-                # Also pre-compute historical value based on the latest date
-                historical_date = None
-                # Get time_resolution from config as dictionary value
-                time_resolution = tile.config.get("time_resolution", "day")
-                
-                if time_resolution == "day" or time_resolution == TimeResolution.DAY:
-                    historical_date = latest_date - timedelta(days=1)
-                elif time_resolution == "week" or time_resolution == TimeResolution.WEEK:
-                    historical_date = latest_date - timedelta(days=7)
-                elif time_resolution == "month" or time_resolution == TimeResolution.MONTH:
-                    # Use the first day of the previous month
-                    if latest_date.month == 1:
-                        historical_date = latest_date.replace(year=latest_date.year-1, month=12, day=1)
-                    else:
-                        historical_date = latest_date.replace(month=latest_date.month-1, day=1)
-                
-                if historical_date:
-                    hist_value, hist_quality, hist_error = await self.get_aggregated_value(
-                        tile.config, 
-                        historical_date, 
-                        use_cache=True, 
-                        refresh_cache=True
-                    )
-                    
-                    # Log any errors from historical data retrieval, but don't count in stats
-                    if hist_error is not None:
-                        logger.warning(f"Error retrieving historical data for tile {tile.name} ({tile.id}): {hist_error}")
+                populated_tiles.append(populated_tile)
                 
             except Exception as e:
                 logger.error(f"Error pre-populating tile {tile.name} ({tile.id}): {e}")
