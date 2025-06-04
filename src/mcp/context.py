@@ -1018,6 +1018,336 @@ class MCPContext:
         
         return start, end
 
+    async def get_dashboard_analysis(self, dashboard_id: str, use_cache: bool, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Get intelligent analysis of dashboard data with human-readable insights"""
+        try:
+            # Get the raw dashboard data first
+            dashboard_data = await self.get_dashboard_data(dashboard_id, use_cache, security_ctx)
+            if not dashboard_data:
+                return None
+            
+            # Analyze each tile and generate insights
+            tile_analyses = []
+            performance_summary = {
+                "excellent": 0,
+                "good": 0,
+                "concerning": 0,
+                "critical": 0,
+                "no_data": 0
+            }
+            
+            for tile in dashboard_data["tiles"]:
+                tile_analysis = self._analyze_tile_performance(tile)
+                tile_analyses.append(tile_analysis)
+                
+                # Update performance summary
+                performance_summary[tile_analysis["performance_category"]] += 1
+            
+            # Generate overall dashboard insights
+            total_tiles = len(dashboard_data["tiles"])
+            health_score = self._calculate_dashboard_health_score(tile_analyses)
+            
+            # Create human-readable summary
+            summary_insights = self._generate_dashboard_summary_insights(
+                dashboard_data, tile_analyses, performance_summary, health_score
+            )
+            
+            # Identify key trends and alerts
+            key_insights = self._identify_key_insights(tile_analyses)
+            
+            analysis = {
+                "dashboard_id": dashboard_id,
+                "name": dashboard_data["name"],
+                "description": dashboard_data["description"],
+                "analysis_timestamp": datetime.now().isoformat(),
+                "health_score": health_score,
+                "performance_summary": performance_summary,
+                "summary_insights": summary_insights,
+                "key_insights": key_insights,
+                "tile_analyses": tile_analyses,
+                "recommendations": self._generate_recommendations(tile_analyses, health_score)
+            }
+            
+            return analysis
+            
+        except Exception as e:
+            logger.error(f"❌ MCPContext: Error analyzing dashboard {dashboard_id}: {e}")
+            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCPContext: Dashboard analysis traceback: {traceback.format_exc()}")
+            return None
+    
+    def _analyze_tile_performance(self, tile: Dict[str, Any]) -> Dict[str, Any]:
+        """Analyze individual tile performance against reference metrics"""
+        current_value = tile.get("current_value")
+        reference_metrics = tile.get("reference_metrics", {})
+        quality_score = tile.get("quality_score")
+        error = tile.get("error")
+        
+        analysis = {
+            "tile_id": tile["tile_id"],
+            "name": tile["name"],
+            "current_value": current_value,
+            "quality_score": quality_score,
+            "error": error,
+            "performance_category": "no_data",
+            "insights": [],
+            "alerts": [],
+            "reference_comparisons": []
+        }
+        
+        # Check for errors first
+        if error:
+            analysis["performance_category"] = "critical"
+            analysis["alerts"].append(f"Data error: {error}")
+            analysis["insights"].append(f"This metric is currently experiencing data issues and needs attention.")
+            return analysis
+        
+        # Check if we have data
+        if current_value is None:
+            analysis["performance_category"] = "no_data"
+            analysis["insights"].append("No current data available for this metric.")
+            return analysis
+        
+        # Analyze quality score
+        if quality_score is not None:
+            if quality_score < 0.5:
+                analysis["alerts"].append(f"Low data quality score: {quality_score:.2f}")
+                analysis["insights"].append("Data quality is below acceptable thresholds.")
+            elif quality_score > 0.9:
+                analysis["insights"].append("Excellent data quality.")
+        
+        # Analyze against reference metrics
+        performance_indicators = []
+        
+        for ref_name, ref_data in reference_metrics.items():
+            ref_value = ref_data.get("value")
+            ref_type = ref_data.get("type", "").lower()
+            
+            if ref_value is not None and isinstance(current_value, (int, float)) and isinstance(ref_value, (int, float)):
+                comparison = self._compare_values(current_value, ref_value, ref_type, ref_name)
+                analysis["reference_comparisons"].append(comparison)
+                performance_indicators.append(comparison["performance_impact"])
+        
+        # Determine overall performance category
+        if performance_indicators:
+            if any(p == "critical" for p in performance_indicators):
+                analysis["performance_category"] = "critical"
+            elif any(p == "concerning" for p in performance_indicators):
+                analysis["performance_category"] = "concerning"
+            elif any(p == "excellent" for p in performance_indicators):
+                analysis["performance_category"] = "excellent"
+            else:
+                analysis["performance_category"] = "good"
+        else:
+            # No reference metrics to compare against
+            if quality_score and quality_score > 0.8:
+                analysis["performance_category"] = "good"
+            else:
+                analysis["performance_category"] = "concerning"
+        
+        # Generate insights based on comparisons
+        if analysis["reference_comparisons"]:
+            for comp in analysis["reference_comparisons"]:
+                analysis["insights"].append(comp["insight"])
+                if comp["alert"]:
+                    analysis["alerts"].append(comp["alert"])
+        
+        return analysis
+    
+    def _compare_values(self, current: float, reference: float, ref_type: str, ref_name: str) -> Dict[str, Any]:
+        """Compare current value against a reference value"""
+        difference = current - reference
+        percent_diff = (difference / reference * 100) if reference != 0 else 0
+        
+        comparison = {
+            "reference_name": ref_name,
+            "current_value": current,
+            "reference_value": reference,
+            "difference": difference,
+            "percent_difference": percent_diff,
+            "performance_impact": "good",
+            "insight": "",
+            "alert": None
+        }
+        
+        # Determine if this is good or bad based on reference type and metric context
+        is_positive_change = difference > 0
+        
+        # For cost, accident, error metrics - lower is better
+        if any(keyword in ref_name.lower() for keyword in ["cost", "accident", "error", "incident", "failure", "downtime"]):
+            if is_positive_change:
+                if abs(percent_diff) > 20:
+                    comparison["performance_impact"] = "critical"
+                    comparison["alert"] = f"{ref_name} increased by {percent_diff:.1f}% - significant concern"
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {percent_diff:.1f}% higher than the reference value of {reference}, indicating a concerning trend."
+                elif abs(percent_diff) > 10:
+                    comparison["performance_impact"] = "concerning"
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {percent_diff:.1f}% above the reference value of {reference}."
+                else:
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is slightly above the reference value of {reference}."
+            else:
+                if abs(percent_diff) > 10:
+                    comparison["performance_impact"] = "excellent"
+                    comparison["insight"] = f"Excellent: Current {ref_name.lower()} of {current} is {abs(percent_diff):.1f}% lower than the reference value of {reference}."
+                else:
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is performing well compared to the reference value of {reference}."
+        
+        # For productivity, efficiency, output metrics - higher is better
+        elif any(keyword in ref_name.lower() for keyword in ["productivity", "efficiency", "output", "revenue", "profit", "completion", "availability"]):
+            if is_positive_change:
+                if abs(percent_diff) > 10:
+                    comparison["performance_impact"] = "excellent"
+                    comparison["insight"] = f"Excellent: Current {ref_name.lower()} of {current} is {percent_diff:.1f}% higher than the reference value of {reference}."
+                else:
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is performing well above the reference value of {reference}."
+            else:
+                if abs(percent_diff) > 20:
+                    comparison["performance_impact"] = "critical"
+                    comparison["alert"] = f"{ref_name} decreased by {abs(percent_diff):.1f}% - requires attention"
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {abs(percent_diff):.1f}% lower than the reference value of {reference}, indicating underperformance."
+                elif abs(percent_diff) > 10:
+                    comparison["performance_impact"] = "concerning"
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {abs(percent_diff):.1f}% below the reference value of {reference}."
+                else:
+                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is slightly below the reference value of {reference}."
+        
+        # For neutral metrics or unknown types
+        else:
+            if abs(percent_diff) > 20:
+                comparison["performance_impact"] = "concerning"
+                comparison["insight"] = f"Current {ref_name.lower()} of {current} differs significantly ({percent_diff:.1f}%) from the reference value of {reference}."
+            elif abs(percent_diff) > 10:
+                comparison["insight"] = f"Current {ref_name.lower()} of {current} differs moderately ({percent_diff:.1f}%) from the reference value of {reference}."
+            else:
+                comparison["insight"] = f"Current {ref_name.lower()} of {current} is close to the reference value of {reference}."
+        
+        return comparison
+    
+    def _calculate_dashboard_health_score(self, tile_analyses: List[Dict[str, Any]]) -> float:
+        """Calculate overall dashboard health score (0-100)"""
+        if not tile_analyses:
+            return 0.0
+        
+        score_map = {
+            "excellent": 100,
+            "good": 80,
+            "concerning": 40,
+            "critical": 10,
+            "no_data": 0
+        }
+        
+        total_score = sum(score_map.get(analysis["performance_category"], 0) for analysis in tile_analyses)
+        return total_score / len(tile_analyses)
+    
+    def _generate_dashboard_summary_insights(self, dashboard_data: Dict[str, Any], tile_analyses: List[Dict[str, Any]], 
+                                           performance_summary: Dict[str, int], health_score: float) -> List[str]:
+        """Generate human-readable summary insights"""
+        insights = []
+        total_tiles = len(dashboard_data["tiles"])
+        
+        # Overall health assessment
+        if health_score >= 80:
+            insights.append(f"🟢 Dashboard is performing excellently with a health score of {health_score:.1f}/100.")
+        elif health_score >= 60:
+            insights.append(f"🟡 Dashboard is performing adequately with a health score of {health_score:.1f}/100.")
+        elif health_score >= 40:
+            insights.append(f"🟠 Dashboard shows concerning performance with a health score of {health_score:.1f}/100.")
+        else:
+            insights.append(f"🔴 Dashboard requires immediate attention with a health score of {health_score:.1f}/100.")
+        
+        # Performance breakdown
+        if performance_summary["excellent"] > 0:
+            insights.append(f"✨ {performance_summary['excellent']} metrics are performing excellently.")
+        
+        if performance_summary["critical"] > 0:
+            insights.append(f"🚨 {performance_summary['critical']} metrics require immediate attention.")
+        
+        if performance_summary["concerning"] > 0:
+            insights.append(f"⚠️ {performance_summary['concerning']} metrics show concerning trends.")
+        
+        if performance_summary["no_data"] > 0:
+            insights.append(f"📊 {performance_summary['no_data']} metrics have no current data available.")
+        
+        # Data coverage
+        data_coverage = ((total_tiles - performance_summary["no_data"]) / total_tiles * 100) if total_tiles > 0 else 0
+        if data_coverage < 80:
+            insights.append(f"📉 Data coverage is {data_coverage:.1f}% - consider investigating missing data sources.")
+        
+        return insights
+    
+    def _identify_key_insights(self, tile_analyses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Identify the most important insights and trends"""
+        key_insights = []
+        
+        # Find tiles with critical issues
+        critical_tiles = [analysis for analysis in tile_analyses if analysis["performance_category"] == "critical"]
+        for tile in critical_tiles:
+            key_insights.append({
+                "type": "critical_alert",
+                "tile_name": tile["name"],
+                "message": f"Critical issue with {tile['name']}: {'; '.join(tile['alerts'])}",
+                "priority": "high"
+            })
+        
+        # Find excellent performers
+        excellent_tiles = [analysis for analysis in tile_analyses if analysis["performance_category"] == "excellent"]
+        if excellent_tiles:
+            best_performer = max(excellent_tiles, key=lambda x: len([c for c in x["reference_comparisons"] if c["performance_impact"] == "excellent"]))
+            key_insights.append({
+                "type": "positive_highlight",
+                "tile_name": best_performer["name"],
+                "message": f"{best_performer['name']} is performing exceptionally well.",
+                "priority": "medium"
+            })
+        
+        # Find significant changes
+        for analysis in tile_analyses:
+            for comparison in analysis["reference_comparisons"]:
+                if abs(comparison["percent_difference"]) > 25:
+                    key_insights.append({
+                        "type": "significant_change",
+                        "tile_name": analysis["name"],
+                        "message": f"{analysis['name']}: {comparison['insight']}",
+                        "priority": "high" if comparison["performance_impact"] in ["critical", "concerning"] else "medium"
+                    })
+        
+        # Sort by priority
+        priority_order = {"high": 0, "medium": 1, "low": 2}
+        key_insights.sort(key=lambda x: priority_order.get(x["priority"], 2))
+        
+        return key_insights[:10]  # Return top 10 insights
+    
+    def _generate_recommendations(self, tile_analyses: List[Dict[str, Any]], health_score: float) -> List[str]:
+        """Generate actionable recommendations"""
+        recommendations = []
+        
+        # Critical issues first
+        critical_count = sum(1 for analysis in tile_analyses if analysis["performance_category"] == "critical")
+        if critical_count > 0:
+            recommendations.append(f"🚨 Immediate action required: Address {critical_count} critical metric(s) showing errors or severe underperformance.")
+        
+        # Data quality issues
+        low_quality_tiles = [analysis for analysis in tile_analyses if analysis.get("quality_score", 1) < 0.7]
+        if low_quality_tiles:
+            recommendations.append(f"🔧 Improve data quality for {len(low_quality_tiles)} metric(s) with quality scores below 70%.")
+        
+        # Missing data
+        no_data_count = sum(1 for analysis in tile_analyses if analysis["performance_category"] == "no_data")
+        if no_data_count > 0:
+            recommendations.append(f"📊 Investigate and restore data for {no_data_count} metric(s) with missing values.")
+        
+        # Performance optimization
+        concerning_count = sum(1 for analysis in tile_analyses if analysis["performance_category"] == "concerning")
+        if concerning_count > 0:
+            recommendations.append(f"📈 Monitor and optimize {concerning_count} metric(s) showing concerning trends.")
+        
+        # Overall health
+        if health_score < 60:
+            recommendations.append("🎯 Consider a comprehensive review of dashboard metrics and data sources to improve overall performance.")
+        
+        return recommendations
+
 
 # Utility functions for LLM integration
 

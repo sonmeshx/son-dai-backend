@@ -142,6 +142,11 @@ Use the available tools to discover and understand the data context before gener
     - Returns: Comparison between different time periods
     - Use this to analyze trends and changes over time
 
+11. **get_dashboard_analysis** - Get intelligent analysis of dashboard data with human-readable insights
+    - Parameters: dashboard_id="dashboard_id", use_cache=true|false
+    - Returns: Comprehensive analysis including performance categorization, health scores, alerts, and recommendations
+    - Use this for dashboard summaries and performance analysis with insights about current values vs reference metrics
+
 ### Tool Call Format:
 When you need to use a tool, write it in this exact format:
 
@@ -169,15 +174,23 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 3. Generate SQL using the data product schemas, NOT dashboard info
 
 **For dashboard state analysis:**
-1. Use `get_dashboard_data` to see current dashboard state with real values
-2. Use `get_dashboard_metrics` for summary KPIs and performance indicators
-3. Use `get_tile_data` for detailed analysis of specific metrics
-4. Use `compare_dashboard_periods` for trend analysis and historical comparison
+1. Use `get_dashboard_analysis` for comprehensive dashboard summaries with human-readable insights
+2. Use `get_dashboard_data` to see current dashboard state with real values
+3. Use `get_dashboard_metrics` for summary KPIs and performance indicators
+4. Use `get_tile_data` for detailed analysis of specific metrics
+5. Use `compare_dashboard_periods` for trend analysis and historical comparison
 
 **For dashboard performance questions:**
-1. Use `get_dashboard_data` to understand current state
-2. Use `compare_dashboard_periods` to compare with previous periods
-3. Analyze trends and provide insights based on the data
+1. Use `get_dashboard_analysis` for intelligent analysis with performance categorization and recommendations
+2. Use `get_dashboard_data` to understand current state
+3. Use `compare_dashboard_periods` to compare with previous periods
+4. Analyze trends and provide insights based on the data
+
+**For dashboard summaries:**
+1. Use `get_dashboard_analysis` for comprehensive analysis with health scores, alerts, and recommendations
+2. This provides human-readable insights about current values vs reference metrics
+3. Includes performance categorization (excellent, good, concerning, critical)
+4. Provides actionable recommendations and key insights
 
 **For specific metric analysis:**
 1. Use `get_tile_data` with include_history=true for detailed metric analysis
@@ -645,74 +658,123 @@ Respond with only the JSON object, no additional text."""
                                 try:
                                     logger.info(f"🔄 Getting dashboard data for: {entity.name} (ID: {entity.id})")
                                     
-                                    # Get dashboard data using the MCP context
-                                    try:
-                                        logger.info(f"🔄 Calling mcp_context.get_dashboard_data with id='{entity.id}'")
-                                        dashboard_data = await asyncio.wait_for(
-                                            self.mcp_context.get_dashboard_data(
-                                                entity.id, False, self.security_context
-                                            ),
-                                            timeout=60.0  # 60 second timeout
-                                        )
-                                        logger.info(f"✅ get_dashboard_data returned data: {dashboard_data is not None}")
-                                        if dashboard_data:
-                                            logger.info(f"✅ Dashboard data has {len(dashboard_data.get('tiles', []))} tiles")
-                                    except asyncio.TimeoutError:
-                                        logger.error(f"❌ Dashboard data retrieval timed out for {entity.name}")
-                                        dashboard_data = None
-                                    except Exception as data_error:
-                                        logger.error(f"❌ Dashboard data retrieval failed: {data_error}")
-                                        import traceback
-                                        logger.error(f"❌ Data error traceback: {traceback.format_exc()}")
-                                        dashboard_data = None
+                                    # Check if this is a summary/analysis query - use the intelligent analysis tool
+                                    query_lower = query.lower()
+                                    is_analysis_query = any(keyword in query_lower for keyword in [
+                                        "summarize", "summary", "analyze", "analysis", "performance", "health",
+                                        "insights", "overview", "status", "how is", "what's happening"
+                                    ])
                                     
-                                    if dashboard_data:
-                                        logger.info(f"✅ Got dashboard data: {len(dashboard_data.get('tiles', []))} tiles")
+                                    dashboard_analysis = None
+                                    if is_analysis_query:
+                                        logger.info("🧠 Using intelligent dashboard analysis for summary/analysis query")
                                         
-                                        # Format dashboard data for the LLM
-                                        formatted_data = {
-                                            "dashboard": {
-                                                "id": dashboard_data["dashboard_id"],
-                                                "name": dashboard_data["name"],
-                                                "description": dashboard_data["description"],
-                                                "tile_count": dashboard_data["tile_count"]
-                                            },
-                                            "tiles": []
-                                        }
+                                        # Get intelligent dashboard analysis
+                                        try:
+                                            logger.info(f"🔄 Calling mcp_context.get_dashboard_analysis with id='{entity.id}'")
+                                            dashboard_analysis = await asyncio.wait_for(
+                                                self.mcp_context.get_dashboard_analysis(
+                                                    entity.id, True, self.security_context
+                                                ),
+                                                timeout=60.0  # 60 second timeout
+                                            )
+                                            logger.info(f"✅ get_dashboard_analysis returned data: {dashboard_analysis is not None}")
+                                            if dashboard_analysis:
+                                                logger.info(f"✅ Dashboard analysis has health score: {dashboard_analysis.get('health_score', 'N/A')}")
+                                        except asyncio.TimeoutError:
+                                            logger.error(f"❌ Dashboard analysis retrieval timed out for {entity.name}")
+                                            dashboard_analysis = None
+                                        except Exception as analysis_error:
+                                            logger.error(f"❌ Dashboard analysis retrieval failed: {analysis_error}")
+                                            import traceback
+                                            logger.error(f"❌ Analysis error traceback: {traceback.format_exc()}")
+                                            dashboard_analysis = None
                                         
-                                        for tile in dashboard_data["tiles"]:
-                                            tile_info = {
-                                                "id": tile["tile_id"],
-                                                "name": tile["name"],
-                                                "description": tile.get("description"),
-                                                "current_value": tile["current_value"],
-                                                "quality_score": tile["quality_score"],
-                                                "error": tile["error"],
-                                                "last_updated": tile["last_updated"],
-                                                "reference_values": []
+                                        if dashboard_analysis:
+                                            logger.info(f"✅ Got dashboard analysis for {entity.name}")
+                                            
+                                            tool_results.append({
+                                                "tool": "get_dashboard_analysis",
+                                                "arguments": {"dashboard_id": entity.id, "use_cache": True},
+                                                "result": dashboard_analysis
+                                            })
+                                            logger.info(f"✅ Added get_dashboard_analysis result to tool_results")
+                                            break
+                                        else:
+                                            logger.warning(f"❌ No dashboard analysis returned for {entity.name}, falling back to basic data")
+                                    
+                                    # Fallback to basic dashboard data if analysis failed or not an analysis query
+                                    if not is_analysis_query or (is_analysis_query and not dashboard_analysis):
+                                        logger.info("📊 Using basic dashboard data")
+                                    
+                                        # Get dashboard data using the MCP context
+                                        try:
+                                            logger.info(f"🔄 Calling mcp_context.get_dashboard_data with id='{entity.id}'")
+                                            dashboard_data = await asyncio.wait_for(
+                                                self.mcp_context.get_dashboard_data(
+                                                    entity.id, False, self.security_context
+                                                ),
+                                                timeout=60.0  # 60 second timeout
+                                            )
+                                            logger.info(f"✅ get_dashboard_data returned data: {dashboard_data is not None}")
+                                            if dashboard_data:
+                                                logger.info(f"✅ Dashboard data has {len(dashboard_data.get('tiles', []))} tiles")
+                                        except asyncio.TimeoutError:
+                                            logger.error(f"❌ Dashboard data retrieval timed out for {entity.name}")
+                                            dashboard_data = None
+                                        except Exception as data_error:
+                                            logger.error(f"❌ Dashboard data retrieval failed: {data_error}")
+                                            import traceback
+                                            logger.error(f"❌ Data error traceback: {traceback.format_exc()}")
+                                            dashboard_data = None
+                                        
+                                        if dashboard_data:
+                                            logger.info(f"✅ Got dashboard data: {len(dashboard_data.get('tiles', []))} tiles")
+                                            
+                                            # Format dashboard data for the LLM
+                                            formatted_data = {
+                                                "dashboard": {
+                                                    "id": dashboard_data["dashboard_id"],
+                                                    "name": dashboard_data["name"],
+                                                    "description": dashboard_data["description"],
+                                                    "tile_count": dashboard_data["tile_count"]
+                                                },
+                                                "tiles": []
                                             }
                                             
-                                            # Include reference values if available
-                                            if tile.get("reference_metrics"):
-                                                for ref_name, ref_data in tile["reference_metrics"].items():
-                                                    tile_info["reference_values"].append({
-                                                        "name": ref_name,
-                                                        "value": ref_data["value"],
-                                                        "type": ref_data["type"]
-                                                    })
+                                            for tile in dashboard_data["tiles"]:
+                                                tile_info = {
+                                                    "id": tile["tile_id"],
+                                                    "name": tile["name"],
+                                                    "description": tile.get("description"),
+                                                    "current_value": tile["current_value"],
+                                                    "quality_score": tile["quality_score"],
+                                                    "error": tile["error"],
+                                                    "last_updated": tile["last_updated"],
+                                                    "reference_values": []
+                                                }
+                                                
+                                                # Include reference values if available
+                                                if tile.get("reference_metrics"):
+                                                    for ref_name, ref_data in tile["reference_metrics"].items():
+                                                        tile_info["reference_values"].append({
+                                                            "name": ref_name,
+                                                            "value": ref_data["value"],
+                                                            "type": ref_data["type"]
+                                                        })
+                                                
+                                                formatted_data["tiles"].append(tile_info)
                                             
-                                            formatted_data["tiles"].append(tile_info)
-                                        
-                                        tool_results.append({
-                                            "tool": "get_dashboard_data",
-                                            "arguments": {"dashboard_id": entity.id, "use_cache": False},
-                                            "result": formatted_data
-                                        })
-                                        logger.info(f"✅ Added get_dashboard_data result to tool_results")
-                                        logger.info(f"✅ Got dashboard data for {entity.name}")
-                                        break
-                                    else:
-                                        logger.warning(f"❌ No dashboard data returned for {entity.name}")
+                                            tool_results.append({
+                                                "tool": "get_dashboard_data",
+                                                "arguments": {"dashboard_id": entity.id, "use_cache": False},
+                                                "result": formatted_data
+                                            })
+                                            logger.info(f"✅ Added get_dashboard_data result to tool_results")
+                                            logger.info(f"✅ Got dashboard data for {entity.name}")
+                                            break
+                                        else:
+                                            logger.warning(f"❌ No dashboard data returned for {entity.name}")
                                 except Exception as e:
                                     logger.error(f"❌ Error getting dashboard data for {entity.name}: {e}")
                                     import traceback
@@ -810,7 +872,8 @@ Respond with only the JSON object, no additional text."""
                                 "name": e.name,
                                 "type": e.entity_type.value,
                                 "description": e.description
-                            } for e in data_product_entities
+                            }
+                            for e in data_product_entities
                         ]}
                     })
                     logger.info(f"✅ Found {len(data_product_entities)} data products")
@@ -1158,6 +1221,41 @@ Please provide a clear, informative response based on these results."""
                             formatted_result += f"\nData Products ({len(result_data['data_products'])} products):\n"
                             for dp in result_data['data_products']:
                                 formatted_result += f"- {dp.get('name', 'Unknown')}: {dp.get('description', 'No description')}\n"
+                        
+                        formatted_results.append(formatted_result + "\n")
+                    elif 'health_score' in result_data:
+                        # Format dashboard analysis results
+                        formatted_result = f"Tool: {result['tool']}\nDashboard Analysis: {result_data.get('name', 'Unknown')}\n"
+                        formatted_result += f"Health Score: {result_data.get('health_score', 0):.1f}/100\n"
+                        formatted_result += f"Analysis Timestamp: {result_data.get('analysis_timestamp', 'Unknown')}\n"
+                        
+                        # Performance summary
+                        perf_summary = result_data.get('performance_summary', {})
+                        formatted_result += f"\nPerformance Summary:\n"
+                        formatted_result += f"- Excellent: {perf_summary.get('excellent', 0)} metrics\n"
+                        formatted_result += f"- Good: {perf_summary.get('good', 0)} metrics\n"
+                        formatted_result += f"- Concerning: {perf_summary.get('concerning', 0)} metrics\n"
+                        formatted_result += f"- Critical: {perf_summary.get('critical', 0)} metrics\n"
+                        formatted_result += f"- No Data: {perf_summary.get('no_data', 0)} metrics\n"
+                        
+                        # Summary insights
+                        if result_data.get('summary_insights'):
+                            formatted_result += f"\nKey Insights:\n"
+                            for insight in result_data['summary_insights']:
+                                formatted_result += f"- {insight}\n"
+                        
+                        # Key insights with priorities
+                        if result_data.get('key_insights'):
+                            formatted_result += f"\nPriority Alerts:\n"
+                            for insight in result_data['key_insights'][:5]:  # Top 5
+                                priority_emoji = "🚨" if insight.get('priority') == 'high' else "⚠️" if insight.get('priority') == 'medium' else "ℹ️"
+                                formatted_result += f"{priority_emoji} {insight.get('message', 'No message')}\n"
+                        
+                        # Recommendations
+                        if result_data.get('recommendations'):
+                            formatted_result += f"\nRecommendations:\n"
+                            for rec in result_data['recommendations']:
+                                formatted_result += f"- {rec}\n"
                         
                         formatted_results.append(formatted_result + "\n")
                     else:
