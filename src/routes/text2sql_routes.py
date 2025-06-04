@@ -159,6 +159,20 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
     execution_result = result.get("execution_result", {})
     retries = result.get("retries", 0)
     
+    # Update conversation title if this is a new conversation
+    if not request.conversation_id:
+        # This is a new conversation, generate and update the title
+        from text2sql.conversation_utils import generate_conversation_title
+        generated_title = generate_conversation_title(request.query)
+        logger.info(f"📝 Updating conversation title to: '{generated_title}'")
+        success = await conversation_service.update_conversation_title(
+            conversation_id, generated_title
+        )
+        if success:
+            logger.info("✅ Conversation title updated successfully")
+        else:
+            logger.warning("⚠️ Failed to update conversation title")
+    
     # Save assistant response to conversation history
     assistant_message = await conversation_service.add_message(
         conversation_id=conversation_id,

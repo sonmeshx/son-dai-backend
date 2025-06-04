@@ -179,6 +179,20 @@ async def generate_sql_with_mcp(
             
             logger.info(f"📊 Result: SQL length={len(sql)}, Success={execution_result.get('success', False)}")
             
+            # Update conversation title if this is a new conversation and we have metadata
+            conversation_metadata = result.get("conversation_metadata")
+            if conversation_metadata and not request.conversation_id:
+                # This is a new conversation, update the title
+                generated_title = conversation_metadata.get("title", "Data Query")
+                logger.info(f"📝 Updating conversation title to: '{generated_title}'")
+                success = await conversation_service.update_conversation_title(
+                    conversation_id, generated_title
+                )
+                if success:
+                    logger.info("✅ Conversation title updated successfully")
+                else:
+                    logger.warning("⚠️ Failed to update conversation title")
+            
             # Get available entities for context
             available_entities = []
             if request.use_mcp_context and converter.security_context:
