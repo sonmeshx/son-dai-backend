@@ -705,27 +705,23 @@ class MCPContext:
             # Add tile data
             for tile_data in populated_dashboard.tiles:
                 tile_info = {
-                    "tile_id": str(tile_data.tile.id),
-                    "name": tile_data.tile.name,
-                    "description": tile_data.tile.description,
-                    "current_value": tile_data.current_value,
-                    "quality_score": tile_data.quality_score,
-                    "error": tile_data.error,
-                    "last_updated": tile_data.last_updated.isoformat() if tile_data.last_updated else None,
+                    "tile_id": str(tile_data.tile_id),
+                    "name": tile_data.name,
+                    "description": getattr(tile_data, 'description', None),
+                    "current_value": tile_data.data.value,
+                    "quality_score": tile_data.data.quality_score,
+                    "error": tile_data.data.error,
+                    "last_updated": tile_data.data.effective_date.isoformat() if tile_data.data.effective_date else None,
                     "reference_metrics": {}
                 }
                 
                 # Add reference metrics if available
-                if hasattr(tile_data, 'reference_metrics') and tile_data.reference_metrics:
-                    for metric_name, metric_value in tile_data.reference_metrics.items():
-                        if hasattr(metric_value, 'value'):
-                            tile_info["reference_metrics"][metric_name] = {
-                                "value": metric_value.value,
-                                "change_direction": metric_value.change_direction.value if hasattr(metric_value, 'change_direction') else None,
-                                "percentage_change": getattr(metric_value, 'percentage_change', None)
-                            }
-                        else:
-                            tile_info["reference_metrics"][metric_name] = metric_value
+                if hasattr(tile_data.data, 'reference_values') and tile_data.data.reference_values:
+                    for ref_value in tile_data.data.reference_values:
+                        tile_info["reference_metrics"][ref_value.name] = {
+                            "value": ref_value.value,
+                            "type": ref_value.type.value if ref_value.type else None
+                        }
                 
                 dashboard_data["tiles"].append(tile_info)
             
@@ -790,24 +786,20 @@ class MCPContext:
                 "tile_id": tile_id,
                 "name": tile.name,
                 "description": tile.description,
-                "current_value": tile_data.current_value,
-                "quality_score": tile_data.quality_score,
-                "error": tile_data.error,
-                "last_updated": tile_data.last_updated.isoformat() if tile_data.last_updated else None,
+                "current_value": tile_data.data.value,
+                "quality_score": tile_data.data.quality_score,
+                "error": tile_data.data.error,
+                "last_updated": tile_data.data.effective_date.isoformat() if tile_data.data.effective_date else None,
                 "reference_metrics": {}
             }
             
             # Add reference metrics if available
-            if hasattr(tile_data, 'reference_metrics') and tile_data.reference_metrics:
-                for metric_name, metric_value in tile_data.reference_metrics.items():
-                    if hasattr(metric_value, 'value'):
-                        result["reference_metrics"][metric_name] = {
-                            "value": metric_value.value,
-                            "change_direction": metric_value.change_direction.value if hasattr(metric_value, 'change_direction') else None,
-                            "percentage_change": getattr(metric_value, 'percentage_change', None)
-                        }
-                    else:
-                        result["reference_metrics"][metric_name] = metric_value
+            if hasattr(tile_data.data, 'reference_values') and tile_data.data.reference_values:
+                for ref_value in tile_data.data.reference_values:
+                    result["reference_metrics"][ref_value.name] = {
+                        "value": ref_value.value,
+                        "type": ref_value.type.value if ref_value.type else None
+                    }
             
             # Add historical data if requested
             if chart_data:
