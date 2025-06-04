@@ -17,7 +17,6 @@ from services.llm_query_service import LLMQueryService
 from models.dashboard_models import Dashboard, Tile, PopulatedDashboard
 from models.data import Product, SchemaField
 from text2sql.text2sql import get_text2sql_converter, TextToSQL
-from auth import MCP_SERVICE_API_KEY
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -49,16 +48,6 @@ class MCP:
         self.llm_query_service = LLMQueryService(dashboard_service, data_product_service)
         self.api_key = api_key
         
-    def _validate_api_key(self) -> bool:
-        """
-        Validate the API key if one is required
-        
-        Returns:
-            True if valid, raises ValueError otherwise
-        """
-        if MCP_SERVICE_API_KEY and (not self.api_key or self.api_key != MCP_SERVICE_API_KEY):
-            raise ValueError("Invalid or missing API key")
-        return True
     
     async def search(
         self, 

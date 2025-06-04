@@ -30,6 +30,23 @@ class ToolType(Enum):
     GET_CONTEXT_SUMMARY = "get_context_summary"
     SEARCH_DATA_PRODUCTS = "search_data_products"
     GET_TILE_CONFIG = "get_tile_config"
+    GET_DASHBOARD_DATA = "get_dashboard_data"
+    GET_TILE_DATA = "get_tile_data"
+    GET_DASHBOARD_METRICS = "get_dashboard_metrics"
+    COMPARE_DASHBOARD_PERIODS = "compare_dashboard_periods"
+
+
+class DashboardPeriod(Enum):
+    """Time periods for dashboard comparison"""
+    CURRENT_MONTH = "current_month"
+    CURRENT_QUARTER = "current_quarter"
+    CURRENT_YEAR = "current_year"
+    LAST_30_DAYS = "last_30_days"
+    LAST_7_DAYS = "last_7_days"
+    PREVIOUS_MONTH = "previous_month"
+    PREVIOUS_QUARTER = "previous_quarter"
+    PREVIOUS_YEAR = "previous_year"
+    SAME_PERIOD_LAST_YEAR = "same_period_last_year"
 
 
 @dataclass
@@ -165,6 +182,110 @@ class MCPTools:
                     )
                 ],
                 tool_type=ToolType.GET_TILE_CONFIG
+            ),
+            
+            "get_dashboard_data": ToolDefinition(
+                name="get_dashboard_data",
+                description="Get the current populated data for a dashboard, including all tile values and metrics. This provides the actual current state of the dashboard with real data values. Use this to understand what the dashboard currently shows.",
+                parameters=[
+                    ToolParameter(
+                        name="dashboard_id",
+                        type="string",
+                        description="ID of the dashboard to get current data for",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="use_cache",
+                        type="boolean",
+                        description="Whether to use cached data (faster) or refresh from source",
+                        required=False,
+                        default=True
+                    )
+                ],
+                tool_type=ToolType.GET_DASHBOARD_DATA
+            ),
+            
+            "get_tile_data": ToolDefinition(
+                name="get_tile_data",
+                description="Get the current data for a specific tile (visualization), including current value, historical comparison, and trend information. Use this to understand the current state and performance of a specific metric.",
+                parameters=[
+                    ToolParameter(
+                        name="tile_id",
+                        type="string",
+                        description="ID of the tile to get current data for",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="include_history",
+                        type="boolean",
+                        description="Whether to include historical comparison data",
+                        required=False,
+                        default=True
+                    ),
+                    ToolParameter(
+                        name="days_historical",
+                        type="integer",
+                        description="Number of days of historical data to include for comparison",
+                        required=False,
+                        default=30
+                    )
+                ],
+                tool_type=ToolType.GET_TILE_DATA
+            ),
+            
+            "get_dashboard_metrics": ToolDefinition(
+                name="get_dashboard_metrics",
+                description="Get summary metrics and KPIs for a dashboard, including current values, trends, and performance indicators. Use this to get a high-level overview of dashboard performance.",
+                parameters=[
+                    ToolParameter(
+                        name="dashboard_id",
+                        type="string",
+                        description="ID of the dashboard to get metrics for",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="include_trends",
+                        type="boolean",
+                        description="Whether to include trend analysis and comparisons",
+                        required=False,
+                        default=True
+                    )
+                ],
+                tool_type=ToolType.GET_DASHBOARD_METRICS
+            ),
+            
+            "compare_dashboard_periods": ToolDefinition(
+                name="compare_dashboard_periods",
+                description="Compare dashboard performance between different time periods (e.g., current vs previous month, this year vs last year). Use this to analyze trends and changes in dashboard metrics over time.",
+                parameters=[
+                    ToolParameter(
+                        name="dashboard_id",
+                        type="string",
+                        description="ID of the dashboard to compare",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="current_period",
+                        type="string",
+                        description="Current period to analyze (e.g., 'current_month', 'current_quarter', 'last_30_days')",
+                        required=True,
+                        enum_values=["current_month", "current_quarter", "current_year", "last_30_days", "last_7_days"]
+                    ),
+                    ToolParameter(
+                        name="comparison_period",
+                        type="string",
+                        description="Period to compare against (e.g., 'previous_month', 'previous_quarter', 'previous_year')",
+                        required=True,
+                        enum_values=["previous_month", "previous_quarter", "previous_year", "same_period_last_year"]
+                    ),
+                    ToolParameter(
+                        name="metrics",
+                        type="array",
+                        description="Specific metrics to compare (if empty, compares all dashboard metrics)",
+                        required=False
+                    )
+                ],
+                tool_type=ToolType.COMPARE_DASHBOARD_PERIODS
             )
         }
     
@@ -237,6 +358,14 @@ class MCPTools:
                 return await self._search_data_products(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_TILE_CONFIG:
                 return await self._get_tile_config(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_DASHBOARD_DATA:
+                return await self._get_dashboard_data(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_TILE_DATA:
+                return await self._get_tile_data(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_DASHBOARD_METRICS:
+                return await self._get_dashboard_metrics(arguments, security_ctx)
+            elif tool.tool_type == ToolType.COMPARE_DASHBOARD_PERIODS:
+                return await self._compare_dashboard_periods(arguments, security_ctx)
             else:
                 return {"error": f"Tool type {tool.tool_type} not implemented"}
         
@@ -538,6 +667,89 @@ IMPORTANT:
 - Aggregation: {details.config_summary.get('aggregation', 'Unknown')}
 - Filters: {json.dumps(details.config_summary.get('filters', {}), indent=2)}
 """
+        }
+    
+    async def _get_dashboard_data(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get current dashboard data"""
+        dashboard_id = args.get("dashboard_id")
+        use_cache = args.get("use_cache", True)
+        
+        if not dashboard_id:
+            return {"error": "dashboard_id is required"}
+        
+        data = await self.mcp_context.get_dashboard_data(dashboard_id, use_cache, security_ctx)
+        
+        if not data:
+            return {"error": f"Dashboard data not found or access denied: {dashboard_id}"}
+        
+        return {
+            "dashboard_data": data,
+            "formatted": f"Dashboard data retrieved successfully. Use this to understand what the dashboard currently shows."
+        }
+    
+    async def _get_tile_data(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get current tile data"""
+        tile_id = args.get("tile_id")
+        include_history = args.get("include_history", True)
+        days_historical = args.get("days_historical", 30)
+        
+        if not tile_id:
+            return {"error": "tile_id is required"}
+        
+        data = await self.mcp_context.get_tile_data(tile_id, include_history, days_historical, security_ctx)
+        
+        if not data:
+            return {"error": f"Tile data not found or access denied: {tile_id}"}
+        
+        return {
+            "tile_data": data,
+            "formatted": f"Tile data retrieved successfully. Use this to understand the current state and performance of a specific metric."
+        }
+    
+    async def _get_dashboard_metrics(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get dashboard metrics"""
+        dashboard_id = args.get("dashboard_id")
+        include_trends = args.get("include_trends", True)
+        
+        if not dashboard_id:
+            return {"error": "dashboard_id is required"}
+        
+        metrics = await self.mcp_context.get_dashboard_metrics(dashboard_id, include_trends, security_ctx)
+        
+        if not metrics:
+            return {"error": f"Dashboard metrics not found or access denied: {dashboard_id}"}
+        
+        return {
+            "dashboard_metrics": metrics,
+            "formatted": f"Dashboard metrics retrieved successfully. Use this to get a high-level overview of dashboard performance."
+        }
+    
+    async def _compare_dashboard_periods(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Compare dashboard performance between different time periods"""
+        dashboard_id = args.get("dashboard_id")
+        current_period = args.get("current_period")
+        comparison_period = args.get("comparison_period")
+        metrics = args.get("metrics", [])
+        
+        if not dashboard_id or not current_period or not comparison_period:
+            return {"error": "dashboard_id, current_period, and comparison_period are required"}
+        
+        try:
+            current_period_enum = DashboardPeriod(current_period)
+            comparison_period_enum = DashboardPeriod(comparison_period)
+        except ValueError:
+            return {"error": f"Invalid period: {current_period} or {comparison_period}"}
+        
+        comparison_result = await self.mcp_context.compare_dashboard_periods(
+            dashboard_id, current_period_enum, comparison_period_enum, metrics, security_ctx
+        )
+        
+        if not comparison_result:
+            return {"error": f"Comparison result not found or access denied: {dashboard_id}"}
+        
+        return {
+            "comparison_result": comparison_result,
+            "formatted": f"Dashboard performance comparison result retrieved successfully. Use this to analyze trends and changes in dashboard metrics over time."
         }
 
 

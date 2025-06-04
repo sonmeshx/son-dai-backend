@@ -656,6 +656,375 @@ class MCPContext:
                     })
         
         return summary
+    
+    async def get_dashboard_data(self, dashboard_id: str, use_cache: bool, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Get current populated data for a dashboard"""
+        try:
+            # Import here to avoid circular imports
+            from services.dashboard_service import DashboardService
+            from services.trino_runner import TrinoRunner
+            from async_mongo_client import engine
+            from models.dashboard_models import Dashboard
+            from bson import ObjectId
+            
+            # Get the dashboard
+            dashboard = await engine.find_one(Dashboard, Dashboard.id == ObjectId(dashboard_id))
+            if not dashboard:
+                return None
+            
+            # Check access
+            has_access = (
+                getattr(dashboard, 'is_public', False) or 
+                dashboard.organization_id in security_ctx.organization_ids
+            )
+            
+            if not has_access:
+                return None
+            
+            # Create dashboard service
+            trino_runner = TrinoRunner()
+            dashboard_service = DashboardService(trino_runner)
+            
+            # Get populated dashboard data
+            populated_dashboard = await dashboard_service.populate_dashboard(
+                dashboard=dashboard,
+                use_cache=use_cache,
+                refresh_cache=False,
+                hide_future=False
+            )
+            
+            # Format the data for LLM consumption
+            dashboard_data = {
+                "dashboard_id": dashboard_id,
+                "name": dashboard.name,
+                "description": dashboard.description,
+                "tile_count": len(dashboard.tile_ids),
+                "tiles": []
+            }
+            
+            # Add tile data
+            for tile_data in populated_dashboard.tiles:
+                tile_info = {
+                    "tile_id": str(tile_data.tile.id),
+                    "name": tile_data.tile.name,
+                    "description": tile_data.tile.description,
+                    "current_value": tile_data.current_value,
+                    "quality_score": tile_data.quality_score,
+                    "error": tile_data.error,
+                    "last_updated": tile_data.last_updated.isoformat() if tile_data.last_updated else None,
+                    "reference_metrics": {}
+                }
+                
+                # Add reference metrics if available
+                if hasattr(tile_data, 'reference_metrics') and tile_data.reference_metrics:
+                    for metric_name, metric_value in tile_data.reference_metrics.items():
+                        if hasattr(metric_value, 'value'):
+                            tile_info["reference_metrics"][metric_name] = {
+                                "value": metric_value.value,
+                                "change_direction": metric_value.change_direction.value if hasattr(metric_value, 'change_direction') else None,
+                                "percentage_change": getattr(metric_value, 'percentage_change', None)
+                            }
+                        else:
+                            tile_info["reference_metrics"][metric_name] = metric_value
+                
+                dashboard_data["tiles"].append(tile_info)
+            
+            return dashboard_data
+            
+        except Exception as e:
+            logger.error(f"❌ MCPContext: Error getting dashboard data for {dashboard_id}: {e}")
+            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCPContext: Dashboard data traceback: {traceback.format_exc()}")
+            return None
+    
+    async def get_tile_data(self, tile_id: str, include_history: bool, days_historical: int, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Get current data for a specific tile"""
+        try:
+            # Import here to avoid circular imports
+            from services.dashboard_service import DashboardService
+            from services.trino_runner import TrinoRunner
+            from async_mongo_client import engine
+            from models.dashboard_models import Tile
+            from bson import ObjectId
+            
+            # Get the tile
+            tile = await engine.find_one(Tile, Tile.id == ObjectId(tile_id))
+            if not tile:
+                return None
+            
+            # Check access
+            has_access = (
+                tile.organization_id is None or 
+                tile.organization_id in security_ctx.organization_ids
+            )
+            
+            if not has_access:
+                return None
+            
+            # Create dashboard service
+            trino_runner = TrinoRunner()
+            dashboard_service = DashboardService(trino_runner)
+            
+            # Get tile data
+            tile_data = await dashboard_service.get_populated_tile_data(
+                tile=tile,
+                use_cache=True,
+                refresh_cache=False,
+                days_prediction=0,
+                hide_future=False
+            )
+            
+            # Get chart data if history is requested
+            chart_data = None
+            if include_history:
+                chart_data = await dashboard_service.get_tile_chart_data(
+                    tile=tile,
+                    days_historical=days_historical,
+                    days_prediction=0,
+                    hide_future=False
+                )
+            
+            # Format the data for LLM consumption
+            result = {
+                "tile_id": tile_id,
+                "name": tile.name,
+                "description": tile.description,
+                "current_value": tile_data.current_value,
+                "quality_score": tile_data.quality_score,
+                "error": tile_data.error,
+                "last_updated": tile_data.last_updated.isoformat() if tile_data.last_updated else None,
+                "reference_metrics": {}
+            }
+            
+            # Add reference metrics if available
+            if hasattr(tile_data, 'reference_metrics') and tile_data.reference_metrics:
+                for metric_name, metric_value in tile_data.reference_metrics.items():
+                    if hasattr(metric_value, 'value'):
+                        result["reference_metrics"][metric_name] = {
+                            "value": metric_value.value,
+                            "change_direction": metric_value.change_direction.value if hasattr(metric_value, 'change_direction') else None,
+                            "percentage_change": getattr(metric_value, 'percentage_change', None)
+                        }
+                    else:
+                        result["reference_metrics"][metric_name] = metric_value
+            
+            # Add historical data if requested
+            if chart_data:
+                result["historical_data"] = {
+                    "data_points": [
+                        {
+                            "date": point.date.isoformat(),
+                            "value": point.value,
+                            "quality_score": point.quality_score
+                        }
+                        for point in chart_data.data_points
+                    ],
+                    "trend_direction": chart_data.trend_direction.value if hasattr(chart_data, 'trend_direction') else None,
+                    "average_value": chart_data.average_value if hasattr(chart_data, 'average_value') else None
+                }
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"❌ MCPContext: Error getting tile data for {tile_id}: {e}")
+            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCPContext: Tile data traceback: {traceback.format_exc()}")
+            return None
+    
+    async def get_dashboard_metrics(self, dashboard_id: str, include_trends: bool, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Get summary metrics and KPIs for a dashboard"""
+        try:
+            # Get dashboard data first
+            dashboard_data = await self.get_dashboard_data(dashboard_id, True, security_ctx)
+            if not dashboard_data:
+                return None
+            
+            # Calculate summary metrics
+            total_tiles = len(dashboard_data["tiles"])
+            tiles_with_data = sum(1 for tile in dashboard_data["tiles"] if tile["current_value"] is not None)
+            tiles_with_errors = sum(1 for tile in dashboard_data["tiles"] if tile["error"] is not None)
+            
+            # Calculate average quality score
+            quality_scores = [tile["quality_score"] for tile in dashboard_data["tiles"] if tile["quality_score"] is not None]
+            avg_quality = sum(quality_scores) / len(quality_scores) if quality_scores else None
+            
+            # Collect all current values
+            current_values = [tile["current_value"] for tile in dashboard_data["tiles"] if tile["current_value"] is not None]
+            
+            metrics = {
+                "dashboard_id": dashboard_id,
+                "name": dashboard_data["name"],
+                "description": dashboard_data["description"],
+                "summary": {
+                    "total_tiles": total_tiles,
+                    "tiles_with_data": tiles_with_data,
+                    "tiles_with_errors": tiles_with_errors,
+                    "data_coverage_percentage": (tiles_with_data / total_tiles * 100) if total_tiles > 0 else 0,
+                    "average_quality_score": avg_quality,
+                    "total_current_value": sum(current_values) if current_values else None
+                },
+                "tile_metrics": []
+            }
+            
+            # Add individual tile metrics
+            for tile in dashboard_data["tiles"]:
+                tile_metric = {
+                    "tile_id": tile["tile_id"],
+                    "name": tile["name"],
+                    "current_value": tile["current_value"],
+                    "quality_score": tile["quality_score"],
+                    "has_error": tile["error"] is not None,
+                    "last_updated": tile["last_updated"]
+                }
+                
+                # Add trend information if available
+                if include_trends and tile["reference_metrics"]:
+                    tile_metric["trends"] = tile["reference_metrics"]
+                
+                metrics["tile_metrics"].append(tile_metric)
+            
+            return metrics
+            
+        except Exception as e:
+            logger.error(f"❌ MCPContext: Error getting dashboard metrics for {dashboard_id}: {e}")
+            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCPContext: Dashboard metrics traceback: {traceback.format_exc()}")
+            return None
+    
+    async def compare_dashboard_periods(self, dashboard_id: str, current_period, comparison_period, metrics: List[str], security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Compare dashboard performance between different time periods"""
+        try:
+            from datetime import datetime, timedelta
+            from dateutil.relativedelta import relativedelta
+            
+            # Get current dashboard data
+            current_data = await self.get_dashboard_data(dashboard_id, True, security_ctx)
+            if not current_data:
+                return None
+            
+            # Calculate date ranges based on periods
+            now = datetime.now()
+            current_start, current_end = self._calculate_period_dates(now, current_period)
+            comparison_start, comparison_end = self._calculate_period_dates(now, comparison_period)
+            
+            # For now, return a simplified comparison based on current data
+            # In a full implementation, you would query historical data for the comparison period
+            comparison_result = {
+                "dashboard_id": dashboard_id,
+                "name": current_data["name"],
+                "current_period": {
+                    "period": current_period.value,
+                    "start_date": current_start.isoformat(),
+                    "end_date": current_end.isoformat(),
+                    "data": current_data
+                },
+                "comparison_period": {
+                    "period": comparison_period.value,
+                    "start_date": comparison_start.isoformat(),
+                    "end_date": comparison_end.isoformat(),
+                    "note": "Historical data comparison would require additional implementation"
+                },
+                "summary": {
+                    "total_tiles": len(current_data["tiles"]),
+                    "comparison_available": False,
+                    "note": "This is a simplified comparison. Full historical comparison requires additional data retrieval."
+                }
+            }
+            
+            return comparison_result
+            
+        except Exception as e:
+            logger.error(f"❌ MCPContext: Error comparing dashboard periods for {dashboard_id}: {e}")
+            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCPContext: Dashboard comparison traceback: {traceback.format_exc()}")
+            return None
+    
+    def _calculate_period_dates(self, reference_date: datetime, period):
+        """Calculate start and end dates for a given period"""
+        from datetime import datetime, timedelta
+        
+        try:
+            from dateutil.relativedelta import relativedelta
+        except ImportError:
+            # Fallback if dateutil is not available
+            def relativedelta(months=0, years=0):
+                # Simple approximation for month/year calculations
+                if years:
+                    return timedelta(days=365 * years)
+                elif months:
+                    return timedelta(days=30 * months)
+                else:
+                    return timedelta()
+        
+        if period.value == "current_month":
+            start = reference_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            try:
+                end = start + relativedelta(months=1) - timedelta(days=1)
+            except:
+                # Fallback calculation
+                if start.month == 12:
+                    end = start.replace(year=start.year+1, month=1, day=1) - timedelta(days=1)
+                else:
+                    end = start.replace(month=start.month+1, day=1) - timedelta(days=1)
+        elif period.value == "previous_month":
+            try:
+                start = (reference_date.replace(day=1) - relativedelta(months=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            except:
+                # Fallback calculation
+                if reference_date.month == 1:
+                    start = reference_date.replace(year=reference_date.year-1, month=12, day=1, hour=0, minute=0, second=0, microsecond=0)
+                else:
+                    start = reference_date.replace(month=reference_date.month-1, day=1, hour=0, minute=0, second=0, microsecond=0)
+            end = reference_date.replace(day=1) - timedelta(days=1)
+        elif period.value == "current_quarter":
+            quarter_start_month = ((reference_date.month - 1) // 3) * 3 + 1
+            start = reference_date.replace(month=quarter_start_month, day=1, hour=0, minute=0, second=0, microsecond=0)
+            try:
+                end = start + relativedelta(months=3) - timedelta(days=1)
+            except:
+                # Fallback calculation
+                end_month = quarter_start_month + 2
+                if end_month > 12:
+                    end = start.replace(year=start.year+1, month=end_month-12, day=1) - timedelta(days=1)
+                else:
+                    end = start.replace(month=end_month+1, day=1) - timedelta(days=1)
+        elif period.value == "previous_quarter":
+            current_quarter_start = ((reference_date.month - 1) // 3) * 3 + 1
+            try:
+                start = (reference_date.replace(month=current_quarter_start, day=1) - relativedelta(months=3)).replace(hour=0, minute=0, second=0, microsecond=0)
+            except:
+                # Fallback calculation
+                prev_quarter_start = current_quarter_start - 3
+                if prev_quarter_start <= 0:
+                    start = reference_date.replace(year=reference_date.year-1, month=prev_quarter_start+12, day=1, hour=0, minute=0, second=0, microsecond=0)
+                else:
+                    start = reference_date.replace(month=prev_quarter_start, day=1, hour=0, minute=0, second=0, microsecond=0)
+            end = reference_date.replace(month=current_quarter_start, day=1) - timedelta(days=1)
+        elif period.value == "current_year":
+            start = reference_date.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+            end = reference_date.replace(month=12, day=31, hour=23, minute=59, second=59, microsecond=999999)
+        elif period.value == "previous_year":
+            start = reference_date.replace(year=reference_date.year-1, month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+            end = reference_date.replace(year=reference_date.year-1, month=12, day=31, hour=23, minute=59, second=59, microsecond=999999)
+        elif period.value == "last_30_days":
+            end = reference_date
+            start = reference_date - timedelta(days=30)
+        elif period.value == "last_7_days":
+            end = reference_date
+            start = reference_date - timedelta(days=7)
+        elif period.value == "same_period_last_year":
+            start = reference_date.replace(year=reference_date.year-1) - timedelta(days=30)
+            end = reference_date.replace(year=reference_date.year-1)
+        else:
+            # Default to last 30 days
+            end = reference_date
+            start = reference_date - timedelta(days=30)
+        
+        return start, end
 
 
 # Utility functions for LLM integration

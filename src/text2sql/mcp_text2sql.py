@@ -99,6 +99,7 @@ Use the available tools to discover and understand the data context before gener
 
 ### Available MCP Tools:
 
+#### Discovery Tools:
 1. **search_entities** - Search for dashboards, tiles, and data products
    - Parameters: entity_types=["dashboard"|"data_product"|"tile"], query="search text"
    - Returns: List of entities with id, name, type, description
@@ -120,6 +121,27 @@ Use the available tools to discover and understand the data context before gener
 6. **get_tile_config** - Get tile configuration for SQL generation hints
    - Parameters: tile_id="tile_id_from_search"
 
+#### Dashboard Data Access Tools:
+7. **get_dashboard_data** - Get current populated data for a dashboard with real values
+   - Parameters: dashboard_id="dashboard_id", use_cache=true|false
+   - Returns: Current state of dashboard with all tile values and metrics
+   - Use this to understand what the dashboard currently shows
+
+8. **get_tile_data** - Get current data for a specific tile with historical comparison
+   - Parameters: tile_id="tile_id", include_history=true|false, days_historical=30
+   - Returns: Current value, trends, and historical data for a specific metric
+   - Use this to understand performance of individual metrics
+
+9. **get_dashboard_metrics** - Get summary metrics and KPIs for a dashboard
+   - Parameters: dashboard_id="dashboard_id", include_trends=true|false
+   - Returns: High-level overview of dashboard performance and health
+   - Use this for dashboard status summaries
+
+10. **compare_dashboard_periods** - Compare dashboard performance between time periods
+    - Parameters: dashboard_id="dashboard_id", current_period="current_month", comparison_period="previous_month"
+    - Returns: Comparison between different time periods
+    - Use this to analyze trends and changes over time
+
 ### Tool Call Format:
 When you need to use a tool, write it in this exact format:
 
@@ -127,8 +149,8 @@ Tool: tool_name
 Parameters: {"parameter_name": "parameter_value"}
 
 Example:
-Tool: get_dashboard_context
-Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b"}
+Tool: get_dashboard_data
+Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 
 ### Workflow for Different Query Types:
 
@@ -146,13 +168,26 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b"}
 2. Use `get_entity_details` with entity_type="data_product" for schema info
 3. Generate SQL using the data product schemas, NOT dashboard info
 
-**For dashboard-specific queries:**
-1. Use `get_dashboard_context` to see what data sources are in a dashboard
-2. Use the associated data products for SQL generation
+**For dashboard state analysis:**
+1. Use `get_dashboard_data` to see current dashboard state with real values
+2. Use `get_dashboard_metrics` for summary KPIs and performance indicators
+3. Use `get_tile_data` for detailed analysis of specific metrics
+4. Use `compare_dashboard_periods` for trend analysis and historical comparison
+
+**For dashboard performance questions:**
+1. Use `get_dashboard_data` to understand current state
+2. Use `compare_dashboard_periods` to compare with previous periods
+3. Analyze trends and provide insights based on the data
+
+**For specific metric analysis:**
+1. Use `get_tile_data` with include_history=true for detailed metric analysis
+2. Examine current value, trends, and historical patterns
+3. Provide insights based on the metric performance
 
 ### CRITICAL Parameter Usage:
 - get_dashboard_context: Use dashboard_id="exact_id" (NOT entity_id, NOT dashboard_name)
 - get_entity_details: Use entity_id="exact_id" AND entity_type="type"
+- get_dashboard_data: Use dashboard_id="exact_id" for current dashboard state
 - Always use the exact ID values returned from search_entities results
 
 ### Security:
@@ -163,11 +198,13 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b"}
 ### Critical Notes:
 - NEVER confuse dashboards (UI containers) with data products (data sources)
 - For SQL generation, ALWAYS use data products, not dashboards
+- For dashboard state analysis, use the dashboard data tools to get real values
 - Dashboards contain visualizations; data products contain actual data
 - Always use the MCP tools to discover available data before generating SQL
 - Pay attention to table names, column names, and data types from the schema information
 - Consider existing tile configurations when generating similar queries
 - ALWAYS use exact IDs from search results, never use names as IDs
+- Use dashboard data tools to provide insights about current performance and trends
 """
         
         return base_prompt + mcp_prompt
