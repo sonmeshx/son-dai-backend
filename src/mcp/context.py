@@ -1036,24 +1036,43 @@ class MCPContext:
                 "no_data": 0
             }
             
+            # Track date information across all tiles
+            tile_dates = []
+            current_time = datetime.now()
+            
             for tile in dashboard_data["tiles"]:
                 tile_analysis = self._analyze_tile_performance(tile)
                 tile_analyses.append(tile_analysis)
                 
                 # Update performance summary
                 performance_summary[tile_analysis["performance_category"]] += 1
+                
+                # Collect date information
+                if tile.get("last_updated"):
+                    try:
+                        tile_date = datetime.fromisoformat(tile["last_updated"].replace('Z', '+00:00'))
+                        tile_dates.append({
+                            "tile_name": tile["name"],
+                            "date": tile_date,
+                            "date_str": tile["last_updated"]
+                        })
+                    except:
+                        pass
             
             # Generate overall dashboard insights
             total_tiles = len(dashboard_data["tiles"])
             health_score = self._calculate_dashboard_health_score(tile_analyses)
             
+            # Analyze date freshness
+            date_analysis = self._analyze_data_freshness(tile_dates, current_time)
+            
             # Create human-readable summary
             summary_insights = self._generate_dashboard_summary_insights(
-                dashboard_data, tile_analyses, performance_summary, health_score
+                dashboard_data, tile_analyses, performance_summary, health_score, date_analysis
             )
             
             # Identify key trends and alerts
-            key_insights = self._identify_key_insights(tile_analyses)
+            key_insights = self._identify_key_insights(tile_analyses, date_analysis)
             
             analysis = {
                 "dashboard_id": dashboard_id,
@@ -1062,10 +1081,11 @@ class MCPContext:
                 "analysis_timestamp": datetime.now().isoformat(),
                 "health_score": health_score,
                 "performance_summary": performance_summary,
+                "data_freshness": date_analysis,
                 "summary_insights": summary_insights,
                 "key_insights": key_insights,
                 "tile_analyses": tile_analyses,
-                "recommendations": self._generate_recommendations(tile_analyses, health_score)
+                "recommendations": self._generate_recommendations(tile_analyses, health_score, date_analysis)
             }
             
             return analysis
@@ -1077,12 +1097,93 @@ class MCPContext:
             logger.error(f"❌ MCPContext: Dashboard analysis traceback: {traceback.format_exc()}")
             return None
     
+    def _analyze_data_freshness(self, tile_dates: List[Dict[str, Any]], current_time: datetime) -> Dict[str, Any]:
+        """Analyze the freshness of data across tiles"""
+        if not tile_dates:
+            return {
+                "overall_freshness": "unknown",
+                "latest_data_date": None,
+                "oldest_data_date": None,
+                "freshness_summary": "No date information available for any tiles",
+                "stale_tiles": [],
+                "fresh_tiles": [],
+                "date_range_days": None
+            }
+        
+        # Sort dates
+        sorted_dates = sorted(tile_dates, key=lambda x: x["date"])
+        latest_date = sorted_dates[-1]["date"]
+        oldest_date = sorted_dates[0]["date"]
+        
+        # Calculate freshness
+        latest_age_days = (current_time - latest_date).days
+        oldest_age_days = (current_time - oldest_date).days
+        date_range_days = (latest_date - oldest_date).days
+        
+        # Categorize tiles by freshness
+        fresh_tiles = []
+        stale_tiles = []
+        
+        for tile_date in tile_dates:
+            age_days = (current_time - tile_date["date"]).days
+            if age_days <= 1:
+                fresh_tiles.append({
+                    "name": tile_date["tile_name"],
+                    "date": tile_date["date_str"],
+                    "age_days": age_days
+                })
+            elif age_days > 7:
+                stale_tiles.append({
+                    "name": tile_date["tile_name"],
+                    "date": tile_date["date_str"],
+                    "age_days": age_days
+                })
+        
+        # Determine overall freshness
+        if latest_age_days <= 1:
+            overall_freshness = "very_fresh"
+        elif latest_age_days <= 3:
+            overall_freshness = "fresh"
+        elif latest_age_days <= 7:
+            overall_freshness = "moderate"
+        elif latest_age_days <= 30:
+            overall_freshness = "stale"
+        else:
+            overall_freshness = "very_stale"
+        
+        # Generate summary
+        if latest_age_days == 0:
+            freshness_summary = f"Data is current as of today ({latest_date.strftime('%Y-%m-%d')})"
+        elif latest_age_days == 1:
+            freshness_summary = f"Data is from yesterday ({latest_date.strftime('%Y-%m-%d')})"
+        elif latest_age_days <= 7:
+            freshness_summary = f"Data is {latest_age_days} days old (latest: {latest_date.strftime('%Y-%m-%d')})"
+        else:
+            freshness_summary = f"Data is {latest_age_days} days old (latest: {latest_date.strftime('%Y-%m-%d')})"
+        
+        if date_range_days > 0:
+            freshness_summary += f". Data spans {date_range_days} days (oldest: {oldest_date.strftime('%Y-%m-%d')})"
+        
+        return {
+            "overall_freshness": overall_freshness,
+            "latest_data_date": latest_date.strftime('%Y-%m-%d'),
+            "oldest_data_date": oldest_date.strftime('%Y-%m-%d'),
+            "latest_age_days": latest_age_days,
+            "oldest_age_days": oldest_age_days,
+            "freshness_summary": freshness_summary,
+            "stale_tiles": stale_tiles,
+            "fresh_tiles": fresh_tiles,
+            "date_range_days": date_range_days,
+            "total_tiles_with_dates": len(tile_dates)
+        }
+    
     def _analyze_tile_performance(self, tile: Dict[str, Any]) -> Dict[str, Any]:
         """Analyze individual tile performance against reference metrics"""
         current_value = tile.get("current_value")
         reference_metrics = tile.get("reference_metrics", {})
         quality_score = tile.get("quality_score")
         error = tile.get("error")
+        last_updated = tile.get("last_updated")
         
         analysis = {
             "tile_id": tile["tile_id"],
@@ -1090,11 +1191,34 @@ class MCPContext:
             "current_value": current_value,
             "quality_score": quality_score,
             "error": error,
+            "last_updated": last_updated,
             "performance_category": "no_data",
             "insights": [],
             "alerts": [],
             "reference_comparisons": []
         }
+        
+        # Add date-specific insights
+        if last_updated:
+            try:
+                tile_date = datetime.fromisoformat(last_updated.replace('Z', '+00:00'))
+                current_time = datetime.now()
+                age_days = (current_time - tile_date).days
+                
+                if age_days == 0:
+                    analysis["insights"].append(f"📅 Data is current as of today ({tile_date.strftime('%Y-%m-%d')})")
+                elif age_days == 1:
+                    analysis["insights"].append(f"📅 Data is from yesterday ({tile_date.strftime('%Y-%m-%d')})")
+                elif age_days <= 7:
+                    analysis["insights"].append(f"📅 Data is {age_days} days old (from {tile_date.strftime('%Y-%m-%d')})")
+                elif age_days <= 30:
+                    analysis["alerts"].append(f"📅 Data is {age_days} days old (from {tile_date.strftime('%Y-%m-%d')}) - may be stale")
+                else:
+                    analysis["alerts"].append(f"📅 Data is {age_days} days old (from {tile_date.strftime('%Y-%m-%d')}) - significantly stale")
+            except:
+                analysis["insights"].append(f"📅 Data timestamp: {last_updated}")
+        else:
+            analysis["alerts"].append("📅 No data timestamp available")
         
         # Check for errors first
         if error:
@@ -1241,7 +1365,7 @@ class MCPContext:
         return total_score / len(tile_analyses)
     
     def _generate_dashboard_summary_insights(self, dashboard_data: Dict[str, Any], tile_analyses: List[Dict[str, Any]], 
-                                           performance_summary: Dict[str, int], health_score: float) -> List[str]:
+                                           performance_summary: Dict[str, int], health_score: float, date_analysis: Dict[str, Any]) -> List[str]:
         """Generate human-readable summary insights"""
         insights = []
         total_tiles = len(dashboard_data["tiles"])
@@ -1274,9 +1398,12 @@ class MCPContext:
         if data_coverage < 80:
             insights.append(f"📉 Data coverage is {data_coverage:.1f}% - consider investigating missing data sources.")
         
+        # Date freshness
+        insights.append(f"📅 Date freshness analysis: {date_analysis['freshness_summary']}")
+        
         return insights
     
-    def _identify_key_insights(self, tile_analyses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _identify_key_insights(self, tile_analyses: List[Dict[str, Any]], date_analysis: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Identify the most important insights and trends"""
         key_insights = []
         
@@ -1318,7 +1445,7 @@ class MCPContext:
         
         return key_insights[:10]  # Return top 10 insights
     
-    def _generate_recommendations(self, tile_analyses: List[Dict[str, Any]], health_score: float) -> List[str]:
+    def _generate_recommendations(self, tile_analyses: List[Dict[str, Any]], health_score: float, date_analysis: Dict[str, Any]) -> List[str]:
         """Generate actionable recommendations"""
         recommendations = []
         
@@ -1345,6 +1472,10 @@ class MCPContext:
         # Overall health
         if health_score < 60:
             recommendations.append("🎯 Consider a comprehensive review of dashboard metrics and data sources to improve overall performance.")
+        
+        # Date-specific recommendations
+        if date_analysis["stale_tiles"]:
+            recommendations.append(f"🔧 Consider updating data for {len(date_analysis['stale_tiles'])} tile(s) with stale data.")
         
         return recommendations
 

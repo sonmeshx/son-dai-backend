@@ -97,6 +97,14 @@ Use the available tools to discover and understand the data context before gener
 - **Data Products**: Actual data sources/tables with schemas (USE THESE for SQL)
 - **Tiles**: Individual visualizations within dashboards
 
+### CRITICAL: Always Check Actual Data Dates
+**NEVER assume data is current or from "today" unless explicitly verified.**
+- Always check the `last_updated` or `effective_date` fields in dashboard/tile data
+- When users ask "for what date is this data" or "when is this from", refer to the actual timestamps
+- Data may be days, weeks, or months old - always report the actual date from the data
+- Look for date information in tool results marked with 📅 symbols
+- If no date information is available, explicitly state that the data date is unknown
+
 ### Available MCP Tools:
 
 #### Discovery Tools:
@@ -126,11 +134,13 @@ Use the available tools to discover and understand the data context before gener
    - Parameters: dashboard_id="dashboard_id", use_cache=true|false
    - Returns: Current state of dashboard with all tile values and metrics
    - Use this to understand what the dashboard currently shows
+   - **IMPORTANT**: Check the `last_updated` field for each tile to see actual data dates
 
 8. **get_tile_data** - Get current data for a specific tile with historical comparison
    - Parameters: tile_id="tile_id", include_history=true|false, days_historical=30
    - Returns: Current value, trends, and historical data for a specific metric
    - Use this to understand performance of individual metrics
+   - **IMPORTANT**: Check the `last_updated` field to see when the data is actually from
 
 9. **get_dashboard_metrics** - Get summary metrics and KPIs for a dashboard
    - Parameters: dashboard_id="dashboard_id", include_trends=true|false
@@ -146,6 +156,7 @@ Use the available tools to discover and understand the data context before gener
     - Parameters: dashboard_id="dashboard_id", use_cache=true|false
     - Returns: Comprehensive analysis including performance categorization, health scores, alerts, and recommendations
     - Use this for dashboard summaries and performance analysis with insights about current values vs reference metrics
+    - **INCLUDES DATA FRESHNESS ANALYSIS**: This tool provides detailed information about data dates and freshness
 
 ### Tool Call Format:
 When you need to use a tool, write it in this exact format:
@@ -191,11 +202,19 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 2. This provides human-readable insights about current values vs reference metrics
 3. Includes performance categorization (excellent, good, concerning, critical)
 4. Provides actionable recommendations and key insights
+5. **INCLUDES DATA FRESHNESS ANALYSIS** with actual dates
 
 **For specific metric analysis:**
 1. Use `get_tile_data` with include_history=true for detailed metric analysis
 2. Examine current value, trends, and historical patterns
 3. Provide insights based on the metric performance
+
+**For date-related questions ("when is this data from", "what date", etc.):**
+1. ALWAYS use dashboard data tools to get actual timestamps
+2. Look for `last_updated`, `effective_date`, or date information in tool results
+3. Report the actual date from the data, not assumptions
+4. If multiple tiles have different dates, report the range or individual dates
+5. Never assume data is from "today" unless explicitly verified
 
 ### CRITICAL Parameter Usage:
 - get_dashboard_context: Use dashboard_id="exact_id" (NOT entity_id, NOT dashboard_name)
@@ -218,6 +237,7 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 - Consider existing tile configurations when generating similar queries
 - ALWAYS use exact IDs from search results, never use names as IDs
 - Use dashboard data tools to provide insights about current performance and trends
+- **MOST IMPORTANT**: Always check actual data dates and never assume data is current
 """
         
         return base_prompt + mcp_prompt
@@ -1229,6 +1249,20 @@ Please provide a clear, informative response based on these results."""
                         formatted_result += f"Health Score: {result_data.get('health_score', 0):.1f}/100\n"
                         formatted_result += f"Analysis Timestamp: {result_data.get('analysis_timestamp', 'Unknown')}\n"
                         
+                        # Data freshness information (PROMINENT)
+                        if result_data.get('data_freshness'):
+                            freshness = result_data['data_freshness']
+                            formatted_result += f"\n📅 DATA FRESHNESS ANALYSIS:\n"
+                            formatted_result += f"- {freshness.get('freshness_summary', 'No freshness info')}\n"
+                            if freshness.get('latest_data_date'):
+                                formatted_result += f"- Latest data: {freshness['latest_data_date']}\n"
+                            if freshness.get('oldest_data_date') and freshness.get('oldest_data_date') != freshness.get('latest_data_date'):
+                                formatted_result += f"- Oldest data: {freshness['oldest_data_date']}\n"
+                            if freshness.get('stale_tiles'):
+                                formatted_result += f"- {len(freshness['stale_tiles'])} tiles have stale data (>7 days old)\n"
+                            if freshness.get('fresh_tiles'):
+                                formatted_result += f"- {len(freshness['fresh_tiles'])} tiles have fresh data (≤1 day old)\n"
+                        
                         # Performance summary
                         perf_summary = result_data.get('performance_summary', {})
                         formatted_result += f"\nPerformance Summary:\n"
@@ -1258,9 +1292,61 @@ Please provide a clear, informative response based on these results."""
                                 formatted_result += f"- {rec}\n"
                         
                         formatted_results.append(formatted_result + "\n")
-                    else:
-                        # Generic formatting
-                        formatted_results.append(f"Tool: {result['tool']}\nResult: {json.dumps(result_data, indent=2, default=str)}\n")
+                    elif 'tiles' in result_data and isinstance(result_data['tiles'], list):
+                        # Format dashboard data results (get_dashboard_data)
+                        formatted_result = f"Tool: {result['tool']}\nDashboard Data: {result_data.get('name', 'Unknown')}\n"
+                        formatted_result += f"Description: {result_data.get('description', 'No description')}\n"
+                        formatted_result += f"Total Tiles: {result_data.get('tile_count', 0)}\n"
+                        
+                        # Analyze and display date information prominently
+                        tiles = result_data.get('tiles', [])
+                        if tiles:
+                            # Extract date information
+                            tile_dates = []
+                            for tile in tiles:
+                                if tile.get('last_updated'):
+                                    tile_dates.append({
+                                        'name': tile.get('name', 'Unknown'),
+                                        'date': tile['last_updated'],
+                                        'value': tile.get('current_value')
+                                    })
+                            
+                            if tile_dates:
+                                formatted_result += f"\n📅 DATA DATES (IMPORTANT - CHECK ACTUAL DATES):\n"
+                                for tile_date in tile_dates:
+                                    formatted_result += f"- {tile_date['name']}: Data from {tile_date['date'][:10]} (Value: {tile_date['value']})\n"
+                                
+                                # Find latest and oldest dates
+                                try:
+                                    dates_only = [td['date'][:10] for td in tile_dates]
+                                    latest_date = max(dates_only)
+                                    oldest_date = min(dates_only)
+                                    if latest_date == oldest_date:
+                                        formatted_result += f"- All data is from: {latest_date}\n"
+                                    else:
+                                        formatted_result += f"- Date range: {oldest_date} to {latest_date}\n"
+                                except:
+                                    pass
+                            else:
+                                formatted_result += f"\n📅 WARNING: No date information available for tiles\n"
+                        
+                        # Tile details
+                        if tiles:
+                            formatted_result += f"\nTile Details ({len(tiles)} tiles):\n"
+                            for i, tile in enumerate(tiles, 1):
+                                formatted_result += f"{i}. {tile.get('name', 'Unknown')}\n"
+                                formatted_result += f"   Current Value: {tile.get('current_value', 'N/A')}\n"
+                                if tile.get('last_updated'):
+                                    formatted_result += f"   📅 Data Date: {tile['last_updated'][:10]}\n"
+                                if tile.get('quality_score') is not None:
+                                    formatted_result += f"   Quality Score: {tile['quality_score']:.2f}\n"
+                                if tile.get('error'):
+                                    formatted_result += f"   ❌ Error: {tile['error']}\n"
+                                if tile.get('reference_metrics'):
+                                    ref_count = len(tile['reference_metrics'])
+                                    formatted_result += f"   Reference Metrics: {ref_count} available\n"
+                        
+                        formatted_results.append(formatted_result + "\n")
                 else:
                     formatted_results.append(f"Tool: {result['tool']}\nResult: {str(result_data)}\n")
         
