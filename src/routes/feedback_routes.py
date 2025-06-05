@@ -16,7 +16,6 @@ from botocore.exceptions import ClientError # Import ClientError for handling S3
 from config import config # Import config
 from services.zendesk_service import zendesk_service
 from services.postgres_service import postgres_service
-from uuid import UUID
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -80,10 +79,10 @@ Rating: {'👍' if rating else '👎'}
             description += f"\nUser Information:"
             description += f"\n- User ID: {current_user.get('sub')}"
             
-            # Get user details from database
+            # Get user details from database using string user ID
             try:
-                user_uuid = UUID(current_user.get('sub'))
-                user_details = await postgres_service.get_user_details(user_uuid)
+                user_id = current_user.get('sub')
+                user_details = await postgres_service.get_user_details(user_id)
                 
                 if user_details:
                     if user_details.get('email'):
@@ -94,7 +93,7 @@ Rating: {'👍' if rating else '👎'}
                             description += f"\n- Name: {name}"
                     
                     # Get organization details
-                    organizations = await postgres_service.get_organizations_for_user(user_uuid)
+                    organizations = await postgres_service.get_organizations_for_user(user_id)
                     if organizations and len(organizations) > 0:
                         description += f"\n- Organization ID: {organizations[0]['id']}"
                         description += f"\n- Organization Name: {organizations[0]['name']}"
@@ -109,8 +108,8 @@ Rating: {'👍' if rating else '👎'}
         requester_name = None
         if current_user:
             try:
-                user_uuid = UUID(current_user.get('sub'))
-                user_details = await postgres_service.get_user_details(user_uuid)
+                user_id = current_user.get('sub')
+                user_details = await postgres_service.get_user_details(user_id)
                 if user_details:
                     requester_email = user_details.get('email')
                     if user_details.get('first_name') or user_details.get('last_name'):
@@ -129,7 +128,7 @@ Rating: {'👍' if rating else '👎'}
                 "page_url": str(page_url),
                 "rating": "positive" if rating else "negative",
                 "user_id": str(current_user.get('sub')) if current_user else None,
-                "organization_id": str(organizations[0]['id']) if current_user and organizations and len(organizations) > 0 else None
+                "organization_id": str(organizations[0]['id']) if current_user and 'organizations' in locals() and organizations and len(organizations) > 0 else None
             },
             attachments=attachments
         )
