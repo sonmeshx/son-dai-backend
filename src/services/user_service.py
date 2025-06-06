@@ -2,7 +2,6 @@ import logging
 import asyncio
 import traceback
 from typing import List, Dict, Any
-from uuid import UUID
 from services.postgres_service import postgres_service
 from services.user_mapping_service import user_mapping_service
 
@@ -58,22 +57,13 @@ class UserService:
                 logger.info("ℹ️ No access token provided, using original user ID")
                 
             # Get all organization IDs (account IDs) from user identifier
-            logger.info(f"🔄 Converting user ID to UUID: {user_id}")
-            try:
-                user_uuid = UUID(user_id)
-                logger.info(f"✅ User UUID: {user_uuid}")
-            except Exception as e:
-                logger.error(f"❌ Error converting user ID to UUID: {e}")
-                logger.error(f"❌ UUID conversion error type: {type(e).__name__}")
-                logger.error(f"❌ UUID conversion traceback: {traceback.format_exc()}")
-                # Return empty list instead of raising
-                return []
+            logger.info(f"🔄 Getting organizations for user: {user_id}")
             
             logger.info("🔄 Getting organizations for user from PostgreSQL...")
             try:
                 # Add timeout to PostgreSQL query
                 organizations = await asyncio.wait_for(
-                    postgres_service.get_organizations_for_user(user_uuid),
+                    postgres_service.get_organizations_for_user(user_id),
                     timeout=30.0  # Increased timeout to 30 seconds
                 )
                 logger.info(f"✅ Got organizations: {organizations}")
@@ -141,15 +131,14 @@ class UserService:
             
             try:
                 # Get user details from postgres
-                user_uuid = UUID(user_id)
-                user_details = await postgres_service.get_user_details(user_uuid)
+                user_details = await postgres_service.get_user_details(user_id)
                 
                 # Add user details to response
                 if user_details:
                     user_info.update(user_details)
                 
                 # Get all organizations (accounts) for the user
-                full_organizations = await postgres_service.get_organizations_for_user(user_uuid)
+                full_organizations = await postgres_service.get_organizations_for_user(user_id)
                 
                 # Create simplified organization list with just id and display_name
                 simplified_organizations = []

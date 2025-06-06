@@ -3,7 +3,6 @@ import asyncpg
 import asyncio
 import traceback
 from typing import Dict, Any, Optional, List
-from uuid import UUID
 from config import config
 
 logger = logging.getLogger(__name__)
@@ -82,12 +81,12 @@ class PostgresService:
             "idle_size": cls._pool.get_idle_size()
         }
 
-    async def get_organizations_for_user(self, user_identifier: UUID) -> List[Dict[str, Any]]:
+    async def get_organizations_for_user(self, user_identifier: str) -> List[Dict[str, Any]]:
         """
-        Get all organizations (accounts) with details for a user based on their UUID identifier
+        Get all organizations (accounts) with details for a user based on their string identifier
         
         Args:
-            user_identifier: UUID from the JWT token
+            user_identifier: String identifier from the JWT token (e.g., 'google-oauth2|100924844543664469994')
             
         Returns:
             List of organization objects with id, name and other details
@@ -99,7 +98,7 @@ class PostgresService:
             await self.init_pool()
             
         try:
-            # Query to find all organizations with details for a user based on their UUID identifier
+            # Query to find all organizations with details for a user based on their string identifier
             query = """
             SELECT 
                 a.identifier as id,
@@ -154,12 +153,12 @@ class PostgresService:
             logger.error(f"❌ Full traceback: {traceback.format_exc()}")
             return []
             
-    async def get_user_details(self, user_identifier: UUID) -> Dict[str, Any]:
+    async def get_user_details(self, user_identifier: str) -> Dict[str, Any]:
         """
         Get user details including first_name, last_name, username, email
         
         Args:
-            user_identifier: UUID from the JWT token
+            user_identifier: String identifier from the JWT token (e.g., 'google-oauth2|100924844543664469994')
             
         Returns:
             Dictionary with user details or empty dict if user not found

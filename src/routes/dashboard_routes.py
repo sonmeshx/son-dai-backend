@@ -11,7 +11,6 @@ from bson.errors import InvalidId
 from config import config
 from services.postgres_service import postgres_service
 from services.user_service import user_service
-from uuid import UUID
 import logging
 from auth import get_current_user
 
@@ -1061,8 +1060,7 @@ async def get_user_info(user: dict = Depends(get_current_user)):
         # Get all organizations (accounts) for the user with details
         organizations = []
         try:
-            user_uuid = UUID(user_id)
-            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            organizations = await postgres_service.get_organizations_for_user(user_id)
             logger.info(f"Found {len(organizations)} organizations (accounts) for user {user_id}")
         except Exception as e:
             logger.error(f"Error retrieving organizations for user {user_id}: {e}")

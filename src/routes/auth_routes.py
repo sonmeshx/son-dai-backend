@@ -8,7 +8,6 @@ import traceback
 from config import config
 from services.auth0_service import auth0_service
 from services.postgres_service import postgres_service
-from uuid import UUID
 from auth import get_current_user
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -63,8 +62,7 @@ async def get_user_organizations(request: Request, user: dict = Depends(get_curr
             organizations = await auth0_service.get_user_organizations(auth0_user_id)
         else:
             # For local users, get organizations from postgres
-            user_uuid = UUID(user_id)
-            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            organizations = await postgres_service.get_organizations_for_user(user_id)
         
         return {"organizations": organizations}
     except Exception as e:

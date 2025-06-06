@@ -14,7 +14,6 @@ import time
 from bson import ObjectId
 from models.dashboard_models import Dashboard
 from async_mongo_client import engine, recreate_client
-from uuid import UUID
 from services.postgres_service import postgres_service
 from typing import Optional
 from uuid import uuid4
@@ -245,9 +244,8 @@ async def fetch_user_organizations():
         and st.session_state.user_id
     ):
         try:
-            # Try to parse user_id as UUID and get organization details (accounts)
-            user_uuid = UUID(st.session_state.user_id)
-            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            # Get organization details (accounts) using string user ID
+            organizations = await postgres_service.get_organizations_for_user(st.session_state.user_id)
             logger.info(f"Found {len(organizations)} organizations (accounts) for user {st.session_state.user_id}")
         except Exception as e:
             logger.error(f"Error fetching organizations: {e}")
@@ -623,9 +621,8 @@ async def fetch_available_dashboards(organization_id: Optional[str] = None):
         and st.session_state.user_id
     ):
         try:
-            # Try to parse user_id as UUID and get organization details including IDs
-            user_uuid = UUID(st.session_state.user_id)
-            organizations = await postgres_service.get_organizations_for_user(user_uuid)
+            # Get organization details including IDs using string user ID
+            organizations = await postgres_service.get_organizations_for_user(st.session_state.user_id)
             if organizations:
                 # Organization IDs are already strings from the get_organizations_for_user method
                 organization_ids = [org["id"] for org in organizations]
