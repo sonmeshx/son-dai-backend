@@ -29,7 +29,7 @@ class TrinoRunner:
                     port=config.trino_port,
                     user=config.trino_user,
                     catalog='iceberg',
-                    schema='default'
+                    schema='foundation'
                 )
                 logger.info("Successfully created Trino connection")
             except Exception as e:

@@ -678,7 +678,7 @@ Please provide a corrected query that addresses this error."""
         Get distinct values for a column in a table
         
         Args:
-            table_name: Name of the table
+            table_name: Name of the table (can be qualified or unqualified)
             column_name: Name of the column
             limit: Maximum number of values to return
             
@@ -688,10 +688,44 @@ Please provide a corrected query that addresses this error."""
         Raises:
             HTTPException: If table or column name is invalid
         """
+        # Find the correct fully qualified table name from our products
+        qualified_table_name = None
+        
+        # First try exact match
+        for product in self.products:
+            if product.table_name == table_name:
+                qualified_table_name = product.table_name
+                break
+        
+        # If no exact match, try matching the table name part (for cases where LLM uses unqualified names)
+        if not qualified_table_name:
+            for product in self.products:
+                if product.table_name:
+                    # Extract the actual table name from qualified name like: iceberg.foundation."table_name"
+                    # Handle both quoted and unquoted table names
+                    table_parts = product.table_name.split('.')
+                    if len(table_parts) >= 3:  # catalog.schema.table format
+                        actual_table = table_parts[-1].strip('"\'')
+                        if actual_table == table_name or actual_table == table_name.strip('"\''):
+                            qualified_table_name = product.table_name
+                            break
+                    elif len(table_parts) == 1:  # Just the table name
+                        actual_table = table_parts[0].strip('"\'')
+                        if actual_table == table_name or actual_table == table_name.strip('"\''):
+                            qualified_table_name = product.table_name
+                            break
+        
+        # If still no match, use the original table name but log a warning
+        if not qualified_table_name:
+            qualified_table_name = table_name
+            logger.warning(f"Could not find qualified table name for '{table_name}', using as-is. Available tables: {[p.table_name for p in self.products]}")
+        else:
+            logger.info(f"Mapped table name '{table_name}' to qualified name '{qualified_table_name}'")
+        
         # Validate table and column names
-        safe_table_name = validate_table_name(table_name)
+        safe_table_name = validate_table_name(qualified_table_name)
         if not safe_table_name:
-            raise HTTPException(status_code=400, detail=f"Invalid table name: {table_name}")
+            raise HTTPException(status_code=400, detail=f"Invalid table name: {qualified_table_name}")
             
         safe_column_name = validate_column_name(column_name)
         if not safe_column_name:
