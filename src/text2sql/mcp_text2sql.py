@@ -141,6 +141,10 @@ Use the available tools to discover and understand the data context before gener
    - Returns: Current value, trends, and historical data for a specific metric
    - Use this to understand performance of individual metrics
    - **IMPORTANT**: Check the `last_updated` field to see when the data is actually from
+   - **HISTORICAL ARRAYS**: When include_history=true, returns complete arrays of historical data points
+   - **RICH DATA**: Each data point includes date, value, and quality score for detailed analysis
+   - **TREND ANALYSIS**: Provides trend direction, average values, and complete time series data
+   - **USE FOR**: Metric behavior analysis, trend detection, historical comparisons, and time series analysis
 
 9. **get_dashboard_metrics** - Get summary metrics and KPIs for a dashboard
    - Parameters: dashboard_id="dashboard_id", include_trends=true|false
@@ -184,6 +188,31 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 2. Use `get_entity_details` with entity_type="data_product" for schema info
 3. Generate SQL using the data product schemas, NOT dashboard info
 
+**For dashboard summaries, behavior analysis, and recent changes:**
+🎯 **PRIORITY WORKFLOW - Use Dashboard Data Tools First**
+1. **ALWAYS start with `get_dashboard_analysis`** for comprehensive insights with human-readable analysis
+2. Use `get_dashboard_data` with use_cache=true to access current cached dashboard state
+3. Use `get_tile_data` with include_history=true for specific metric behavior and trends
+4. Use `compare_dashboard_periods` for recent changes and trend analysis
+5. **Focus on cached data** - these tools access pre-computed dashboard values for fast analysis
+6. Provide insights based on actual dashboard performance, not raw data queries
+
+**For "recent changes", "what changed", "behavior over time":**
+🔍 **FOCUS ON DASHBOARD DATA ANALYSIS**
+1. Use `get_dashboard_analysis` for intelligent change detection and trend insights
+2. Use `compare_dashboard_periods` to compare current vs previous periods
+3. Use `get_tile_data` with include_history=true for detailed metric behavior
+4. Look for trends, anomalies, and performance changes in the cached dashboard data
+5. **Avoid SQL generation** - use dashboard data tools to analyze pre-computed metrics
+
+**For "summarize dashboard", "dashboard performance", "how is X doing":**
+📊 **DASHBOARD ANALYSIS PRIORITY**
+1. **Primary tool**: `get_dashboard_analysis` for comprehensive performance summary
+2. **Secondary**: `get_dashboard_data` for current state overview
+3. **Tertiary**: `get_dashboard_metrics` for KPI summaries
+4. Focus on health scores, performance categorization, and actionable insights
+5. Use cached data for fast, comprehensive analysis
+
 **For dashboard state analysis:**
 1. Use `get_dashboard_analysis` for comprehensive dashboard summaries with human-readable insights
 2. Use `get_dashboard_data` to see current dashboard state with real values
@@ -197,17 +226,26 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 3. Use `compare_dashboard_periods` to compare with previous periods
 4. Analyze trends and provide insights based on the data
 
-**For dashboard summaries:**
-1. Use `get_dashboard_analysis` for comprehensive analysis with health scores, alerts, and recommendations
-2. This provides human-readable insights about current values vs reference metrics
-3. Includes performance categorization (excellent, good, concerning, critical)
-4. Provides actionable recommendations and key insights
-5. **INCLUDES DATA FRESHNESS ANALYSIS** with actual dates
-
 **For specific metric analysis:**
 1. Use `get_tile_data` with include_history=true for detailed metric analysis
 2. Examine current value, trends, and historical patterns
 3. Provide insights based on the metric performance
+
+**For historical data and trend analysis:**
+📈 **TILE HISTORICAL DATA ANALYSIS**
+1. **Primary tool**: `get_tile_data` with include_history=true and days_historical=30 (or more)
+2. **Rich historical arrays**: Each tile can provide complete time series data with date, value, and quality
+3. **Trend detection**: Look for trend_direction, average_value, and data point patterns
+4. **Time series analysis**: Use the complete historical array for pattern recognition
+5. **Quality assessment**: Each data point includes quality scores for data reliability analysis
+6. **Date range analysis**: Historical data shows actual date ranges and data availability
+7. **Comparative analysis**: Compare recent values with historical averages and trends
+8. **USE CASES**: 
+   - "How has metric X changed over time?"
+   - "What's the trend for metric Y?"
+   - "Show me the historical pattern for Z"
+   - "Has performance improved/declined?"
+   - "What was the value on date X?"
 
 **For date-related questions ("when is this data from", "what date", etc.):**
 1. ALWAYS use dashboard data tools to get actual timestamps
@@ -215,6 +253,13 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 3. Report the actual date from the data, not assumptions
 4. If multiple tiles have different dates, report the range or individual dates
 5. Never assume data is from "today" unless explicitly verified
+
+### 🚀 CACHE-FIRST APPROACH:
+**When users ask about dashboard behavior, summaries, or recent changes:**
+- **ALWAYS prioritize dashboard data tools** over SQL generation
+- Use `use_cache=true` parameter to access fast, pre-computed dashboard data
+- Dashboard tools provide rich, analyzed data with trends and insights
+- Only generate SQL for new data exploration or custom analysis not available in dashboards
 
 ### CRITICAL Parameter Usage:
 - get_dashboard_context: Use dashboard_id="exact_id" (NOT entity_id, NOT dashboard_name)
@@ -237,6 +282,10 @@ Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
 - Consider existing tile configurations when generating similar queries
 - ALWAYS use exact IDs from search results, never use names as IDs
 - Use dashboard data tools to provide insights about current performance and trends
+- **HISTORICAL DATA**: Individual tiles contain rich historical arrays - use get_tile_data with include_history=true for time series analysis
+- **TREND ANALYSIS**: Tiles provide trend direction, averages, and complete data point arrays for behavioral analysis
+- **DATA QUALITY**: Historical data includes quality scores for each data point to assess reliability
+- **TIME SERIES**: Use tile historical arrays for pattern recognition, trend detection, and temporal analysis
 - **MOST IMPORTANT**: Always check actual data dates and never assume data is current
 """
         
@@ -466,15 +515,24 @@ Please provide a JSON response with the following structure:
 
 Guidelines:
 - needs_dashboard_search: true if asking about available dashboards or dashboard lists
-- needs_dashboard_data: true if asking for analysis, summary, performance, or current state of a specific dashboard
+- needs_dashboard_data: true if asking for analysis, summary, performance, behavior, recent changes, or current state of a specific dashboard
 - needs_data_product_search: true if asking about available data or tables for SQL generation
 - extracted_dashboard_name: extract any dashboard name mentioned (e.g., "Construction Demo", "Sales Dashboard")
 - query_type: categorize the main intent
 - intent_summary: one sentence describing what the user wants
 
+Key indicators for needs_dashboard_data (prioritize dashboard analysis over SQL):
+- Summary requests: "summarize", "summary", "overview", "insights"
+- Behavior analysis: "behavior", "behaviour", "trends", "performance", "how is", "status"
+- Recent changes: "recent changes", "what changed", "latest", "recent activity"
+- Current state: "current state", "what's happening", "how are things"
+- Health/metrics: "health", "kpi", "metrics", "alerts", "issues", "problems"
+
 Examples:
 - "what dashboards are available" → needs_dashboard_search: true, query_type: "dashboard_list"
 - "summarize the Construction Demo dashboard" → needs_dashboard_data: true, extracted_dashboard_name: "Construction Demo", query_type: "dashboard_analysis"
+- "recent changes in Construction Demo" → needs_dashboard_data: true, extracted_dashboard_name: "Construction Demo", query_type: "dashboard_analysis"
+- "how is the Sales Dashboard performing" → needs_dashboard_data: true, extracted_dashboard_name: "Sales Dashboard", query_type: "dashboard_analysis"
 - "what tiles are in the Sales Dashboard" → needs_dashboard_search: true, extracted_dashboard_name: "Sales Dashboard", query_type: "dashboard_tiles"
 - "show me sales data for last month" → needs_data_product_search: true, query_type: "data_query"
 
@@ -528,15 +586,29 @@ Respond with only the JSON object, no additional text."""
         ])
         
         needs_dashboard_data = any(keyword in query_lower for keyword in [
-            "summarize", "summary", "recent changes", "changes in", "dashboard state",
-            "dashboard data", "dashboard performance", "dashboard metrics", "dashboard analysis",
-            "compare dashboard", "dashboard comparison", "dashboard trends", "dashboard health",
-            "current state", "how is", "performance of", "status of", "overview of",
-            "what's happening", "what is happening"
+            # Summary and analysis keywords
+            "summarize", "summary", "analyze", "analysis", "overview", "insights",
+            "recent changes", "changes in", "what changed", "what's changed", "behavior", "behaviour",
+            "trends", "trending", "performance", "how is", "how are", "status of", "state of",
+            
+            # Dashboard-specific analysis
+            "dashboard state", "dashboard data", "dashboard performance", "dashboard metrics", 
+            "dashboard analysis", "dashboard health", "dashboard summary", "dashboard overview",
+            "dashboard trends", "dashboard behavior", "dashboard behaviour",
+            
+            # Comparison and temporal analysis
+            "compare dashboard", "dashboard comparison", "recent activity", "latest changes",
+            "current state", "current status", "what's happening", "what is happening",
+            "how things are", "how are things", "what's going on", "what is going on",
+            
+            # Performance and health indicators
+            "health score", "performance score", "kpi", "metrics", "indicators",
+            "alerts", "warnings", "issues", "problems", "anomalies"
         ]) or (
             (("show me" in query_lower and "dashboard" in query_lower) and not ("all dashboard" in query_lower or "available dashboard" in query_lower)) or
             ("provide" in query_lower and ("dashboard" in query_lower or "overview" in query_lower)) or
-            ("give me" in query_lower and "dashboard" in query_lower)
+            ("give me" in query_lower and "dashboard" in query_lower) or
+            ("tell me about" in query_lower and "dashboard" in query_lower)
         )
         
         needs_data_product_search = any(keyword in query_lower for keyword in [
@@ -1208,6 +1280,82 @@ Please provide a clear, informative response based on these results."""
                             formatted_results.append(f"Tool: {result['tool']}\nFound {len(entities)} entities:\n" + "\n".join(entity_list) + "\n")
                         else:
                             formatted_results.append(f"Tool: {result['tool']}\nNo entities found.\n")
+                    elif 'tile_data' in result_data:
+                        # Format individual tile data results (get_tile_data)
+                        tile_data = result_data['tile_data']
+                        formatted_result = f"Tool: {result['tool']}\nTile Data: {tile_data.get('name', 'Unknown')}\n"
+                        formatted_result += f"Tile ID: {tile_data.get('tile_id', 'Unknown')}\n"
+                        formatted_result += f"Description: {tile_data.get('description', 'No description')}\n"
+                        
+                        # Current value and status
+                        formatted_result += f"\nCurrent Status:\n"
+                        formatted_result += f"- Current Value: {tile_data.get('current_value', 'N/A')}\n"
+                        if tile_data.get('last_updated'):
+                            formatted_result += f"- 📅 Data Date: {tile_data['last_updated'][:10]}\n"
+                        if tile_data.get('quality_score') is not None:
+                            formatted_result += f"- Quality Score: {tile_data['quality_score']:.2f}\n"
+                        if tile_data.get('error'):
+                            formatted_result += f"- ❌ Error: {tile_data['error']}\n"
+                        
+                        # Reference metrics
+                        if tile_data.get('reference_metrics'):
+                            formatted_result += f"\nReference Metrics:\n"
+                            for ref_name, ref_data in tile_data['reference_metrics'].items():
+                                formatted_result += f"- {ref_name}: {ref_data.get('value', 'N/A')} ({ref_data.get('type', 'unknown')})\n"
+                        
+                        # Historical data arrays (PROMINENT)
+                        if tile_data.get('historical_data'):
+                            hist_data = tile_data['historical_data']
+                            data_points = hist_data.get('data_points', [])
+                            
+                            formatted_result += f"\n📊 HISTORICAL DATA ARRAY ({len(data_points)} data points):\n"
+                            
+                            if data_points:
+                                # Show trend information first
+                                if hist_data.get('trend_direction'):
+                                    trend_emoji = "📈" if hist_data['trend_direction'] == "up" else "📉" if hist_data['trend_direction'] == "down" else "➡️"
+                                    formatted_result += f"- Trend Direction: {trend_emoji} {hist_data['trend_direction']}\n"
+                                
+                                if hist_data.get('average_value') is not None:
+                                    formatted_result += f"- Average Value: {hist_data['average_value']:.2f}\n"
+                                
+                                # Show recent data points (last 7 days)
+                                recent_points = data_points[-7:] if len(data_points) > 7 else data_points
+                                formatted_result += f"- Recent Values (last {len(recent_points)} days):\n"
+                                for point in recent_points:
+                                    date_str = point.get('date', 'Unknown')[:10] if point.get('date') else 'Unknown'
+                                    value = point.get('value', 'N/A')
+                                    quality = point.get('quality_score')
+                                    quality_str = f" (Q: {quality:.2f})" if quality is not None else ""
+                                    formatted_result += f"  • {date_str}: {value}{quality_str}\n"
+                                
+                                # Show full data range summary
+                                if len(data_points) > 7:
+                                    first_point = data_points[0]
+                                    last_point = data_points[-1]
+                                    first_date = first_point.get('date', 'Unknown')[:10] if first_point.get('date') else 'Unknown'
+                                    last_date = last_point.get('date', 'Unknown')[:10] if last_point.get('date') else 'Unknown'
+                                    formatted_result += f"- Full Data Range: {first_date} to {last_date} ({len(data_points)} total points)\n"
+                                    
+                                    # Calculate min/max values
+                                    values = [p.get('value') for p in data_points if p.get('value') is not None]
+                                    if values:
+                                        min_val = min(values)
+                                        max_val = max(values)
+                                        formatted_result += f"- Value Range: {min_val} to {max_val}\n"
+                                
+                                # Show all data points in a compact format for LLM analysis
+                                formatted_result += f"- Complete Historical Array:\n"
+                                formatted_result += f"  [Date: Value] format:\n"
+                                for point in data_points:
+                                    date_str = point.get('date', 'Unknown')[:10] if point.get('date') else 'Unknown'
+                                    value = point.get('value', 'null')
+                                    formatted_result += f"  {date_str}: {value}, "
+                                formatted_result = formatted_result.rstrip(", ") + "\n"
+                            else:
+                                formatted_result += f"- No historical data points available\n"
+                        
+                        formatted_results.append(formatted_result + "\n")
                     elif 'dashboard' in result_data:
                         # Format dashboard context results
                         dashboard = result_data['dashboard']
