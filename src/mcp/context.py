@@ -1098,22 +1098,36 @@ class MCPContext:
             return None
     
     def _analyze_data_freshness(self, tile_dates: List[Dict[str, Any]], current_time: datetime) -> Dict[str, Any]:
-        """Analyze the freshness of data across tiles"""
+        """Analyze the freshness of tile data dates"""
         if not tile_dates:
             return {
-                "overall_freshness": "unknown",
-                "latest_data_date": None,
-                "oldest_data_date": None,
-                "freshness_summary": "No date information available for any tiles",
+                "overall_freshness": "no_data",
+                "freshness_summary": "No data timestamps available",
                 "stale_tiles": [],
                 "fresh_tiles": [],
-                "date_range_days": None
+                "total_tiles_with_dates": 0
             }
         
-        # Sort dates
+        # Sort by date to find latest and oldest
         sorted_dates = sorted(tile_dates, key=lambda x: x["date"])
         latest_date = sorted_dates[-1]["date"]
         oldest_date = sorted_dates[0]["date"]
+        
+        # Ensure consistent timezone handling
+        from datetime import timezone
+        
+        # Make current_time timezone-aware if it isn't already
+        if current_time.tzinfo is None:
+            current_time = current_time.replace(tzinfo=timezone.utc)
+        
+        # Convert tile dates to timezone-aware if they aren't already
+        def make_timezone_aware(dt):
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=timezone.utc)
+            return dt
+        
+        latest_date = make_timezone_aware(latest_date)
+        oldest_date = make_timezone_aware(oldest_date)
         
         # Calculate freshness
         latest_age_days = (current_time - latest_date).days
@@ -1125,7 +1139,8 @@ class MCPContext:
         stale_tiles = []
         
         for tile_date in tile_dates:
-            age_days = (current_time - tile_date["date"]).days
+            tile_dt = make_timezone_aware(tile_date["date"])
+            age_days = (current_time - tile_dt).days
             if age_days <= 1:
                 fresh_tiles.append({
                     "name": tile_date["tile_name"],

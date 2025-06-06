@@ -749,6 +749,7 @@ Respond with only the JSON object, no additional text."""
         if self.security_context and (needs_dashboard_search or needs_data_product_search or needs_dashboard_data):
             logger.info(f"🔍 Detected query needs MCP tools based on LLM analysis")
             logger.info(f"🔍 Security context available: user_id={self.security_context.user_id}, orgs={len(self.security_context.organization_ids)}")
+            logger.info(f"🎯 PROACTIVE EXECUTION PATH: Will execute tools before calling LLM")
             
             if needs_dashboard_search or needs_dashboard_data:
                 try:
@@ -1052,6 +1053,7 @@ Respond with only the JSON object, no additional text."""
         
         # If we have tool results, create an enhanced prompt with the results
         if tool_results:
+            logger.info(f"🎯 PROACTIVE PATH: Using {len(tool_results)} proactive tool results")
             tool_results_text = self._format_tool_results(tool_results)
             
             logger.info(f"🔄 Creating enhanced prompt with {len(tool_results)} tool results")
@@ -1065,7 +1067,11 @@ I've searched your available entities and found the following:
 
 {tool_results_text}
 
-Please provide a complete answer based on this actual data from your environment. Do not suggest using tools - I have already executed them and provided the results above."""
+**IMPORTANT**: I have already executed all necessary tools and provided the results above. Please provide a complete answer based on this actual data from your environment. 
+
+**DO NOT suggest using additional tools or make tool calls** - all the data needed to answer the query is provided above. Focus on analyzing and presenting the information that's already available.
+
+For "recent changes" or temporal analysis, if dashboard analysis data is provided above, use the insights, alerts, and performance data to identify what has changed or needs attention. If comparison data is needed but not provided, acknowledge the limitation and focus on the current state analysis available."""
             
             logger.info(f"🔄 Enhanced query length: {len(enhanced_query_with_tools)} characters")
             logger.info(f"🔄 Enhanced query preview: {enhanced_query_with_tools[:300]}...")
@@ -1073,6 +1079,85 @@ Please provide a complete answer based on this actual data from your environment
             # Generate response with the tool results included
             logger.info("🔄 Calling super().generate_sql with enhanced query...")
             result = await super().generate_sql(enhanced_query_with_tools, reset_chat, query_building_steps)
+            
+            # Debug: Log the result to see if tool calls are in the response
+            logger.info(f"🔍 PROACTIVE PATH: LLM response length: {len(result.get('explanation', ''))}")
+            logger.info(f"🔍 PROACTIVE PATH: Response preview: {result.get('explanation', '')[:300]}...")
+            
+            # Check if the LLM still suggested tool calls despite the enhanced prompt
+            response_text = result.get("explanation", "")
+            suggested_tool_calls = self._extract_tool_calls(response_text)
+            if suggested_tool_calls:
+                logger.warning(f"⚠️ PROACTIVE PATH: LLM still suggested {len(suggested_tool_calls)} tool calls despite enhanced prompt!")
+                for i, call in enumerate(suggested_tool_calls):
+                    logger.warning(f"⚠️ PROACTIVE PATH: Suggested tool {i+1}: {call['name']} with args {call['arguments']}")
+                
+                # Execute the additional tool calls suggested by the LLM
+                logger.info(f"🔄 PROACTIVE PATH: Executing {len(suggested_tool_calls)} additional tool calls")
+                
+                additional_tool_results = []
+                for tool_call in suggested_tool_calls:
+                    try:
+                        logger.info(f"🔄 PROACTIVE PATH: Executing additional tool: {tool_call['name']} with args: {tool_call['arguments']}")
+                        
+                        # Add timeout to tool execution
+                        try:
+                            additional_result = await asyncio.wait_for(
+                                self._execute_tool(tool_call["name"], tool_call["arguments"]),
+                                timeout=60.0  # 60 second timeout
+                            )
+                        except asyncio.TimeoutError:
+                            logger.error(f"❌ Additional tool execution timed out for {tool_call['name']}")
+                            additional_result = {"error": "Tool execution timed out after 60 seconds"}
+                        
+                        logger.info(f"✅ PROACTIVE PATH: Additional tool {tool_call['name']} executed successfully")
+                        additional_tool_results.append({
+                            "tool": tool_call["name"],
+                            "arguments": tool_call["arguments"],
+                            "result": additional_result
+                        })
+                    except Exception as e:
+                        logger.error(f"❌ PROACTIVE PATH: Error executing additional tool {tool_call['name']}: {e}")
+                        import traceback
+                        logger.error(f"❌ PROACTIVE PATH: Full traceback: {traceback.format_exc()}")
+                        additional_tool_results.append({
+                            "tool": tool_call["name"],
+                            "arguments": tool_call["arguments"],
+                            "error": str(e)
+                        })
+                
+                # If we executed additional tools, send the results back to the LLM for a final response
+                if additional_tool_results:
+                    logger.info(f"🔄 PROACTIVE PATH: Sending {len(additional_tool_results)} additional tool results back to LLM")
+                    additional_tool_results_text = self._format_tool_results(additional_tool_results)
+                    
+                    # Create a follow-up prompt with the additional tool results
+                    final_follow_up_query = f"""Based on all the information below, please provide a complete answer to the original query: "{query}"
+
+## Previously Retrieved Information:
+{tool_results_text}
+
+## Additional Tool Results:
+{additional_tool_results_text}
+
+Please provide a clear, comprehensive response based on all this information. Do not suggest any additional tools."""
+                    
+                    # Get final response from LLM
+                    logger.info("🔄 PROACTIVE PATH: Getting final response with all tool results")
+                    final_result = await super().generate_sql(final_follow_up_query, False, query_building_steps)
+                    
+                    # Update token usage
+                    final_result["tokens_used"] = result.get("tokens_used", 0) + final_result.get("tokens_used", 0)
+                    
+                    # Add anchors to the result
+                    final_result["anchors"] = self.get_anchors()
+                    
+                    logger.info("✅ PROACTIVE PATH: Generated final response with all tool results")
+                    return final_result
+                else:
+                    logger.info("ℹ️ PROACTIVE PATH: No additional tool results to process")
+            else:
+                logger.info("✅ PROACTIVE PATH: LLM did not suggest additional tool calls")
             
             # Add anchors to the result
             result["anchors"] = self.get_anchors()
@@ -1089,23 +1174,24 @@ Please provide a complete answer based on this actual data from your environment
             await self._ensure_products_loaded()
         
         # Call parent method to get initial response
+        logger.info("🔄 FALLBACK PATH: No proactive tools executed, calling LLM directly")
         initial_result = await super().generate_sql(enhanced_query, reset_chat, query_building_steps)
         
         # Check if the response contains tool calls that need to be executed (fallback)
         response_text = initial_result.get("explanation", "")
         
-        logger.info(f"🔍 Checking for tool calls in LLM response (length: {len(response_text)})")
-        logger.info(f"🔍 Response preview: {response_text[:200]}...")
+        logger.info(f"🔍 FALLBACK PATH: Checking for tool calls in LLM response (length: {len(response_text)})")
+        logger.info(f"🔍 FALLBACK PATH: Response preview: {response_text[:200]}...")
         
         # Look for tool calls in the response (e.g., search_entities(...))
         tool_calls = self._extract_tool_calls(response_text)
         
-        logger.info(f"🔍 Extracted {len(tool_calls)} tool calls from response")
+        logger.info(f"🔍 FALLBACK PATH: Extracted {len(tool_calls)} tool calls from response")
         for i, call in enumerate(tool_calls):
-            logger.info(f"🔍 Tool call {i+1}: {call['name']} with args {call['arguments']}")
+            logger.info(f"🔍 FALLBACK PATH: Tool call {i+1}: {call['name']} with args {call['arguments']}")
         
         if tool_calls and self.security_context:
-            logger.info(f"🔄 Executing {len(tool_calls)} tool calls from LLM response")
+            logger.info(f"🔄 FALLBACK PATH: Executing {len(tool_calls)} tool calls from LLM response")
             
             # Execute the tools and collect results
             fallback_tool_results = []
@@ -1191,6 +1277,7 @@ Please provide a clear, informative response based on these results."""
             r'get_dashboard_data\s*\(\s*([^)]+)\s*\)',
             r'get_tile_data\s*\(\s*([^)]+)\s*\)',
             r'get_dashboard_metrics\s*\(\s*([^)]+)\s*\)',
+            r'get_dashboard_analysis\s*\(\s*([^)]+)\s*\)',
             r'compare_dashboard_periods\s*\(\s*([^)]+)\s*\)'
         ]
         
