@@ -45,6 +45,7 @@ class TextToSQLResponse(BaseModel):
     retries: int
     conversation_id: str  # Add conversation_id to response
     message_id: str  # Add message_id for feedback
+    anchors: List[Dict[str, str]] = []  # Add anchors for object references
 
 class FeedbackRequest(BaseModel):
     """Request model for submitting feedback"""
@@ -193,7 +194,8 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
         "execution_result": execution_result,
         "retries": retries,
         "conversation_id": conversation_id,
-        "message_id": str(assistant_message.id)
+        "message_id": str(assistant_message.id),
+        "anchors": result.get("anchors", [])
     }
     
     logger.info(f"Generated SQL with success={execution_result.get('success', False)}, retries={retries}, time={processing_time:.2f}s")

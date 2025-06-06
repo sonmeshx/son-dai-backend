@@ -6,7 +6,9 @@ providing the LLM with secure, filtered access to data entities for SQL generati
 """
 
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Set
+from dataclasses import dataclass
+from enum import Enum
 import asyncpg
 import json
 import asyncio
@@ -20,6 +22,31 @@ from text2sql.dashboard_utils import get_dashboard_tables
 from text2sql.conversation_utils import generate_conversation_title, create_conversation_metadata
 
 logger = logging.getLogger(__name__)
+
+
+class AnchorType(Enum):
+    """Types of objects that can be anchored"""
+    DASHBOARD = "dashboard"
+    TILE = "tile"
+    DATA_PRODUCT = "data_product"
+    USER = "user"
+    ORGANIZATION = "organization"
+
+
+@dataclass(frozen=True)
+class Anchor:
+    """Anchor structure for referencing objects in the system"""
+    id: str
+    type: AnchorType
+    name: str
+    
+    def to_dict(self) -> Dict[str, str]:
+        """Convert anchor to dictionary for API response"""
+        return {
+            "id": self.id,
+            "type": self.type.value,
+            "name": self.name
+        }
 
 
 class MCPTextToSQL(TextToSQL):
@@ -57,7 +84,40 @@ class MCPTextToSQL(TextToSQL):
         self._available_product_entities: Optional[List[EntityMetadata]] = None
         self._products_loaded: bool = False
         
+        # Anchor tracking
+        self._mentioned_anchors: Set[Anchor] = set()
+        
         logger.info("✅ MCPTextToSQL initialization completed")
+    
+    def add_anchor(self, anchor: Anchor):
+        """Add an anchor to the mentioned objects set"""
+        self._mentioned_anchors.add(anchor)
+        logger.debug(f"📎 Added anchor: {anchor.type.value} '{anchor.name}' ({anchor.id})")
+    
+    def add_anchor_from_entity(self, entity_id: str, entity_type: EntityType, entity_name: str):
+        """Add an anchor from entity information"""
+        anchor_type_map = {
+            EntityType.DASHBOARD: AnchorType.DASHBOARD,
+            EntityType.TILE: AnchorType.TILE,
+            EntityType.DATA_PRODUCT: AnchorType.DATA_PRODUCT
+        }
+        
+        if entity_type in anchor_type_map:
+            anchor = Anchor(
+                id=entity_id,
+                type=anchor_type_map[entity_type],
+                name=entity_name
+            )
+            self.add_anchor(anchor)
+    
+    def get_anchors(self) -> List[Dict[str, str]]:
+        """Get all mentioned anchors as dictionaries for API response"""
+        return [anchor.to_dict() for anchor in self._mentioned_anchors]
+    
+    def clear_anchors(self):
+        """Clear all tracked anchors (useful for new queries)"""
+        self._mentioned_anchors.clear()
+        logger.debug("📎 Cleared all anchors")
     
     def update_products(self, products: List[Product]):
         """Update the products list and refresh schema descriptions"""
@@ -664,6 +724,9 @@ Respond with only the JSON object, no additional text."""
     async def generate_sql(self, query: str, reset_chat: bool = True, query_building_steps: list = None) -> Dict[str, Any]:
         """Generate SQL with enhanced context and tool execution"""
         
+        # Clear anchors from any previous queries
+        self.clear_anchors()
+        
         # Enhance the query with context
         enhanced_query = await self._enhance_prompt_with_context(query)
         
@@ -1010,6 +1073,10 @@ Please provide a complete answer based on this actual data from your environment
             # Generate response with the tool results included
             logger.info("🔄 Calling super().generate_sql with enhanced query...")
             result = await super().generate_sql(enhanced_query_with_tools, reset_chat, query_building_steps)
+            
+            # Add anchors to the result
+            result["anchors"] = self.get_anchors()
+            
             logger.info("✅ Generated response with proactive MCP tool results")
             return result
         else:
@@ -1091,6 +1158,9 @@ Please provide a clear, informative response based on these results."""
                 # Update token usage
                 final_result["tokens_used"] = initial_result.get("tokens_used", 0) + final_result.get("tokens_used", 0)
                 
+                # Add anchors to the result
+                final_result["anchors"] = self.get_anchors()
+                
                 logger.info("✅ Generated final response with tool results")
                 return final_result
         else:
@@ -1100,6 +1170,7 @@ Please provide a clear, informative response based on these results."""
                 logger.warning("⚠️ No security context available for tool execution")
         
         # No tool calls found or no security context, return original result
+        initial_result["anchors"] = self.get_anchors()
         return initial_result
     
     def _extract_tool_calls(self, response_text: str) -> List[Dict[str, Any]]:
@@ -1260,31 +1331,52 @@ Please provide a clear, informative response based on these results."""
         return arguments
     
     def _format_tool_results(self, tool_results: List[Dict[str, Any]]) -> str:
-        """Format tool execution results for the LLM"""
+        """Format tool execution results for the LLM and extract anchors"""
         formatted_results = []
         
         for result in tool_results:
             if "error" in result:
                 formatted_results.append(f"Tool: {result['tool']}\nArguments: {result['arguments']}\nError: {result['error']}\n")
             else:
-                # Format the result nicely
+                # Format the result nicely and extract anchors
                 result_data = result['result']
                 if isinstance(result_data, dict):
                     if 'entities' in result_data:
-                        # Format entity search results
+                        # Format entity search results and extract anchors
                         entities = result_data['entities']
                         if entities:
                             entity_list = []
                             for entity in entities:
-                                entity_list.append(f"- {entity.get('name', 'Unknown')} ({entity.get('type', 'unknown')}): {entity.get('description', 'No description')}")
+                                entity_name = entity.get('name', 'Unknown')
+                                entity_type = entity.get('type', 'unknown')
+                                entity_id = entity.get('id')
+                                
+                                # Add anchor for entity
+                                if entity_id and entity_type:
+                                    if entity_type == 'dashboard':
+                                        self.add_anchor(Anchor(entity_id, AnchorType.DASHBOARD, entity_name))
+                                    elif entity_type == 'tile':
+                                        self.add_anchor(Anchor(entity_id, AnchorType.TILE, entity_name))
+                                    elif entity_type == 'data_product':
+                                        self.add_anchor(Anchor(entity_id, AnchorType.DATA_PRODUCT, entity_name))
+                                
+                                entity_list.append(f"- {entity_name} ({entity_type}): {entity.get('description', 'No description')}")
+                            
                             formatted_results.append(f"Tool: {result['tool']}\nFound {len(entities)} entities:\n" + "\n".join(entity_list) + "\n")
                         else:
                             formatted_results.append(f"Tool: {result['tool']}\nNo entities found.\n")
                     elif 'tile_data' in result_data:
-                        # Format individual tile data results (get_tile_data)
+                        # Format individual tile data results (get_tile_data) and extract anchors
                         tile_data = result_data['tile_data']
-                        formatted_result = f"Tool: {result['tool']}\nTile Data: {tile_data.get('name', 'Unknown')}\n"
-                        formatted_result += f"Tile ID: {tile_data.get('tile_id', 'Unknown')}\n"
+                        tile_id = tile_data.get('tile_id')
+                        tile_name = tile_data.get('name', 'Unknown')
+                        
+                        # Add tile anchor
+                        if tile_id:
+                            self.add_anchor(Anchor(tile_id, AnchorType.TILE, tile_name))
+                        
+                        formatted_result = f"Tool: {result['tool']}\nTile Data: {tile_name}\n"
+                        formatted_result += f"Tile ID: {tile_id}\n"
                         formatted_result += f"Description: {tile_data.get('description', 'No description')}\n"
                         
                         # Current value and status
@@ -1357,18 +1449,32 @@ Please provide a clear, informative response based on these results."""
                         
                         formatted_results.append(formatted_result + "\n")
                     elif 'dashboard' in result_data:
-                        # Format dashboard context results
+                        # Format dashboard context results and extract anchors
                         dashboard = result_data['dashboard']
-                        formatted_result = f"Tool: {result['tool']}\nDashboard: {dashboard.get('name', 'Unknown')}\n"
-                        formatted_result += f"ID: {dashboard.get('id', 'Unknown')}\n"
+                        dashboard_id = dashboard.get('id')
+                        dashboard_name = dashboard.get('name', 'Unknown')
+                        
+                        # Add dashboard anchor
+                        if dashboard_id:
+                            self.add_anchor(Anchor(dashboard_id, AnchorType.DASHBOARD, dashboard_name))
+                        
+                        formatted_result = f"Tool: {result['tool']}\nDashboard: {dashboard_name}\n"
+                        formatted_result += f"ID: {dashboard_id}\n"
                         formatted_result += f"Description: {dashboard.get('description', 'No description')}\n"
                         formatted_result += f"Tile Count: {dashboard.get('tile_count', 0)}\n"
                         
-                        # Include tile details if available
+                        # Include tile details if available and extract tile anchors
                         if 'tiles' in result_data and result_data['tiles']:
                             formatted_result += f"\nTiles in this dashboard ({len(result_data['tiles'])} tiles):\n"
                             for i, tile in enumerate(result_data['tiles'], 1):
-                                formatted_result += f"{i}. {tile.get('name', 'Unknown')} (ID: {tile.get('id', 'Unknown')})\n"
+                                tile_id = tile.get('id')
+                                tile_name = tile.get('name', 'Unknown')
+                                
+                                # Add tile anchor
+                                if tile_id:
+                                    self.add_anchor(Anchor(tile_id, AnchorType.TILE, tile_name))
+                                
+                                formatted_result += f"{i}. {tile_name} (ID: {tile_id})\n"
                                 if tile.get('description'):
                                     formatted_result += f"   Description: {tile['description']}\n"
                                 if tile.get('type'):
@@ -1384,16 +1490,30 @@ Please provide a clear, informative response based on these results."""
                                     if config_parts:
                                         formatted_result += f"   Config: {', '.join(config_parts)}\n"
                         
-                        # Include data products if available
+                        # Include data products if available and extract data product anchors
                         if 'data_products' in result_data and result_data['data_products']:
                             formatted_result += f"\nData Products ({len(result_data['data_products'])} products):\n"
                             for dp in result_data['data_products']:
-                                formatted_result += f"- {dp.get('name', 'Unknown')}: {dp.get('description', 'No description')}\n"
+                                dp_name = dp.get('name', 'Unknown')
+                                dp_id = dp.get('id')
+                                
+                                # Add data product anchor if ID is available
+                                if dp_id:
+                                    self.add_anchor(Anchor(dp_id, AnchorType.DATA_PRODUCT, dp_name))
+                                
+                                formatted_result += f"- {dp_name}: {dp.get('description', 'No description')}\n"
                         
                         formatted_results.append(formatted_result + "\n")
                     elif 'health_score' in result_data:
-                        # Format dashboard analysis results
-                        formatted_result = f"Tool: {result['tool']}\nDashboard Analysis: {result_data.get('name', 'Unknown')}\n"
+                        # Format dashboard analysis results and extract dashboard anchor
+                        dashboard_name = result_data.get('name', 'Unknown')
+                        dashboard_id = result_data.get('dashboard_id')
+                        
+                        # Add dashboard anchor
+                        if dashboard_id:
+                            self.add_anchor(Anchor(dashboard_id, AnchorType.DASHBOARD, dashboard_name))
+                        
+                        formatted_result = f"Tool: {result['tool']}\nDashboard Analysis: {dashboard_name}\n"
                         formatted_result += f"Health Score: {result_data.get('health_score', 0):.1f}/100\n"
                         formatted_result += f"Analysis Timestamp: {result_data.get('analysis_timestamp', 'Unknown')}\n"
                         
@@ -1441,20 +1561,34 @@ Please provide a clear, informative response based on these results."""
                         
                         formatted_results.append(formatted_result + "\n")
                     elif 'tiles' in result_data and isinstance(result_data['tiles'], list):
-                        # Format dashboard data results (get_dashboard_data)
-                        formatted_result = f"Tool: {result['tool']}\nDashboard Data: {result_data.get('name', 'Unknown')}\n"
+                        # Format dashboard data results (get_dashboard_data) and extract anchors
+                        dashboard_name = result_data.get('name', 'Unknown')
+                        dashboard_id = result_data.get('dashboard_id')
+                        
+                        # Add dashboard anchor
+                        if dashboard_id:
+                            self.add_anchor(Anchor(dashboard_id, AnchorType.DASHBOARD, dashboard_name))
+                        
+                        formatted_result = f"Tool: {result['tool']}\nDashboard Data: {dashboard_name}\n"
                         formatted_result += f"Description: {result_data.get('description', 'No description')}\n"
                         formatted_result += f"Total Tiles: {result_data.get('tile_count', 0)}\n"
                         
                         # Analyze and display date information prominently
                         tiles = result_data.get('tiles', [])
                         if tiles:
-                            # Extract date information
+                            # Extract date information and tile anchors
                             tile_dates = []
                             for tile in tiles:
+                                tile_id = tile.get('tile_id')
+                                tile_name = tile.get('name', 'Unknown')
+                                
+                                # Add tile anchor
+                                if tile_id:
+                                    self.add_anchor(Anchor(tile_id, AnchorType.TILE, tile_name))
+                                
                                 if tile.get('last_updated'):
                                     tile_dates.append({
-                                        'name': tile.get('name', 'Unknown'),
+                                        'name': tile_name,
                                         'date': tile['last_updated'],
                                         'value': tile.get('current_value')
                                     })
@@ -1482,7 +1616,8 @@ Please provide a clear, informative response based on these results."""
                         if tiles:
                             formatted_result += f"\nTile Details ({len(tiles)} tiles):\n"
                             for i, tile in enumerate(tiles, 1):
-                                formatted_result += f"{i}. {tile.get('name', 'Unknown')}\n"
+                                tile_name = tile.get('name', 'Unknown')
+                                formatted_result += f"{i}. {tile_name}\n"
                                 formatted_result += f"   Current Value: {tile.get('current_value', 'N/A')}\n"
                                 if tile.get('last_updated'):
                                     formatted_result += f"   📅 Data Date: {tile['last_updated'][:10]}\n"
