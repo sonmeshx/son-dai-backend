@@ -35,6 +35,8 @@ class ToolType(Enum):
     GET_DASHBOARD_METRICS = "get_dashboard_metrics"
     COMPARE_DASHBOARD_PERIODS = "compare_dashboard_periods"
     GET_DASHBOARD_ANALYSIS = "get_dashboard_analysis"
+    GET_DISTINCT_VALUES = "get_distinct_values"
+    GET_TABLE_SCHEMA = "get_table_schema"
 
 
 class DashboardPeriod(Enum):
@@ -308,6 +310,47 @@ class MCPTools:
                     )
                 ],
                 tool_type=ToolType.GET_DASHBOARD_ANALYSIS
+            ),
+            
+            "get_distinct_values": ToolDefinition(
+                name="get_distinct_values",
+                description="Get distinct values for a specific column in a table. Use this when you need to see what values are available in a column before writing SQL filters. Essential for understanding categorical data and ensuring correct filter values.",
+                parameters=[
+                    ToolParameter(
+                        name="table_name",
+                        type="string",
+                        description="Full table name (e.g., 'iceberg.foundation.\"table_name\"')",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="column_name",
+                        type="string",
+                        description="Name of the column to get distinct values for",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="limit",
+                        type="integer",
+                        description="Maximum number of distinct values to return",
+                        required=False,
+                        default=50
+                    )
+                ],
+                tool_type=ToolType.GET_DISTINCT_VALUES
+            ),
+            
+            "get_table_schema": ToolDefinition(
+                name="get_table_schema",
+                description="Get detailed schema information for a specific table, including all column names, types, and descriptions. Use this when you need to understand the structure of a table before writing SQL queries.",
+                parameters=[
+                    ToolParameter(
+                        name="table_name",
+                        type="string",
+                        description="Full table name (e.g., 'iceberg.foundation.\"table_name\"')",
+                        required=True
+                    )
+                ],
+                tool_type=ToolType.GET_TABLE_SCHEMA
             )
         }
     
@@ -390,6 +433,10 @@ class MCPTools:
                 return await self._compare_dashboard_periods(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_DASHBOARD_ANALYSIS:
                 return await self._get_dashboard_analysis(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_DISTINCT_VALUES:
+                return await self._get_distinct_values(arguments, security_ctx)
+            elif tool.tool_type == ToolType.GET_TABLE_SCHEMA:
+                return await self._get_table_schema(arguments, security_ctx)
             else:
                 return {"error": f"Tool type {tool.tool_type} not implemented"}
         
@@ -792,6 +839,42 @@ IMPORTANT:
         return {
             "dashboard_analysis": analysis,
             "formatted": f"Dashboard analysis retrieved successfully. Use this for dashboard summaries and performance analysis."
+        }
+
+    async def _get_distinct_values(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get distinct values for a specific column in a table"""
+        table_name = args.get("table_name")
+        column_name = args.get("column_name")
+        limit = args.get("limit", 50)
+        
+        if not table_name or not column_name:
+            return {"error": "table_name and column_name are required"}
+        
+        values = await self.mcp_context.get_distinct_values(table_name, column_name, limit, security_ctx)
+        
+        if not values:
+            return {"error": f"No distinct values found for table {table_name} and column {column_name}"}
+        
+        return {
+            "distinct_values": values,
+            "formatted": f"Distinct values retrieved successfully. Use this to see what values are available in a column before writing SQL filters."
+        }
+
+    async def _get_table_schema(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Get detailed schema information for a specific table"""
+        table_name = args.get("table_name")
+        
+        if not table_name:
+            return {"error": "table_name is required"}
+        
+        schema = await self.mcp_context.get_table_schema(table_name, security_ctx)
+        
+        if not schema:
+            return {"error": f"Table schema not found or access denied: {table_name}"}
+        
+        return {
+            "table_schema": schema,
+            "formatted": f"Table schema retrieved successfully. Use this to understand the structure of a table before writing SQL queries."
         }
 
 

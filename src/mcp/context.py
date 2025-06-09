@@ -1494,6 +1494,104 @@ class MCPContext:
         
         return recommendations
 
+    async def get_distinct_values(self, table_name: str, column_name: str, limit: int, security_ctx: SecurityContext) -> List[str]:
+        """Get distinct values for a specific column in a table"""
+        try:
+            # Import here to avoid circular imports
+            from services.trino_runner import TrinoRunner
+            
+            # Create a TrinoRunner instance
+            trino_runner = TrinoRunner()
+            
+            # Build the query to get distinct values
+            query = f"""
+            SELECT DISTINCT {column_name}
+            FROM {table_name}
+            WHERE {column_name} IS NOT NULL
+            ORDER BY {column_name}
+            LIMIT {limit}
+            """
+            
+            logger.info(f"Getting distinct values for {table_name}.{column_name}")
+            
+            # Execute the query
+            result = await trino_runner.execute_query_sync(query)
+            
+            if result and 'data' in result:
+                # Extract the values from the result
+                values = [str(row[0]) for row in result['data'] if row[0] is not None]
+                logger.info(f"Found {len(values)} distinct values for {table_name}.{column_name}")
+                return values
+            else:
+                logger.warning(f"No data returned for distinct values query: {table_name}.{column_name}")
+                return []
+                
+        except Exception as e:
+            logger.error(f"Error getting distinct values for {table_name}.{column_name}: {e}")
+            return []
+    
+    async def get_table_schema(self, table_name: str, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Get detailed schema information for a specific table"""
+        try:
+            # Get a fresh connection from the pool for each request
+            from services.postgres_service import postgres_service
+            from postgres.product import get_product_by_name
+            
+            # Extract product name from table name if it's a full table name
+            # Table names are usually like: iceberg.foundation."product_name_hash"
+            # We need to find the product that matches this table
+            
+            pool = await postgres_service.pool
+            async with pool.acquire() as conn:
+                # Query to find product by table name
+                product_query = """
+                SELECT p.name, p.description, pt.full_table_name
+                FROM product p
+                JOIN product_table pt ON p.id = pt.product_id
+                WHERE pt.full_table_name = $1 OR pt.table_name = $1
+                LIMIT 1
+                """
+                
+                product_record = await conn.fetchrow(product_query, table_name)
+                
+                if not product_record:
+                    logger.warning(f"No product found for table: {table_name}")
+                    return None
+                
+                product_name = product_record['name']
+                product = await get_product_by_name(conn, product_name)
+                
+                if not product:
+                    logger.warning(f"Product not found: {product_name}")
+                    return None
+                
+                # Format schema information
+                schema_info = {
+                    "table_name": table_name,
+                    "product_name": product.name,
+                    "description": product.description,
+                    "columns": []
+                }
+                
+                for field in product.data_schema:
+                    column_info = {
+                        "name": field.name,
+                        "type": field.data_type.value,
+                        "description": field.description,
+                        "primary": field.primary,
+                        "optional": field.optional,
+                        "classification": field.classification,
+                        "sensitivity": field.sensitivity
+                    }
+                    schema_info["columns"].append(column_info)
+                
+                logger.info(f"Retrieved schema for {table_name}: {len(schema_info['columns'])} columns")
+                return schema_info
+                
+        except Exception as e:
+            logger.error(f"Error getting table schema for {table_name}: {e}")
+            return None
+
 
 # Utility functions for LLM integration
 

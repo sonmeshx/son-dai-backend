@@ -12,6 +12,7 @@ from enum import Enum
 import asyncpg
 import json
 import asyncio
+import re
 
 from text2sql.text2sql import TextToSQL
 from mcp.context import MCPContext, SecurityContext, EntityType, EntityMetadata
@@ -145,208 +146,36 @@ class MCPTextToSQL(TextToSQL):
         """Create enhanced system prompt with MCP context information"""
         base_prompt = super()._create_model_specific_prompt()
         
+        # Create a much more compact MCP prompt to reduce token usage
         mcp_prompt = """
 
-## MCP Context System
+## MCP Data Context
 
-You have access to a Model Context Protocol (MCP) system that provides secure access to data entities. 
-Use the available tools to discover and understand the data context before generating SQL.
+### Entity Types:
+- **Data Products**: Tables/schemas for SQL generation
+- **Dashboards**: UI containers (NOT for SQL)
+- **Tiles**: Individual metrics/visualizations
 
-### IMPORTANT: Entity Types
-- **Dashboards**: UI containers with visualizations/tiles (NOT data sources)
-- **Data Products**: Actual data sources/tables with schemas (USE THESE for SQL)
-- **Tiles**: Individual visualizations within dashboards
+### Core Tools:
+- `search_entities` - Find available entities
+- `get_entity_details` - Get entity details (use entity_id + entity_type)
+- `search_data_products` - Find data tables with schemas
+- `get_table_schema` - Get table structure (use full table name)
+- `get_distinct_values` - Get column values (use table_name + column_name)
 
-### CRITICAL: Always Check Actual Data Dates
-**NEVER assume data is current or from "today" unless explicitly verified.**
-- Always check the `last_updated` or `effective_date` fields in dashboard/tile data
-- When users ask "for what date is this data" or "when is this from", refer to the actual timestamps
-- Data may be days, weeks, or months old - always report the actual date from the data
-- Look for date information in tool results marked with 📅 symbols
-- If no date information is available, explicitly state that the data date is unknown
-
-### Available MCP Tools:
-
-#### Discovery Tools:
-1. **search_entities** - Search for dashboards, tiles, and data products
-   - Parameters: entity_types=["dashboard"|"data_product"|"tile"], query="search text"
-   - Returns: List of entities with id, name, type, description
-
-2. **get_entity_details** - Get detailed information about specific entities
-   - Parameters: entity_id="entity_id_from_search", entity_type="dashboard"|"data_product"|"tile"
-   - Use the exact ID returned from search_entities
-
-3. **get_dashboard_context** - Get comprehensive dashboard context with data products
-   - Parameters: dashboard_id="dashboard_id_from_search"
-   - IMPORTANT: Use dashboard_id parameter (NOT entity_id) with the exact ID from search results
-
-4. **get_context_summary** - Get overview of all available data
-   - Parameters: (none)
-
-5. **search_data_products** - Search for data products with schema information
-   - Parameters: query="search text", include_schema=true|false
-
-6. **get_tile_config** - Get tile configuration for SQL generation hints
-   - Parameters: tile_id="tile_id_from_search"
-
-#### Dashboard Data Access Tools:
-7. **get_dashboard_data** - Get current populated data for a dashboard with real values
-   - Parameters: dashboard_id="dashboard_id", use_cache=true|false
-   - Returns: Current state of dashboard with all tile values and metrics
-   - Use this to understand what the dashboard currently shows
-   - **IMPORTANT**: Check the `last_updated` field for each tile to see actual data dates
-
-8. **get_tile_data** - Get current data for a specific tile with historical comparison
-   - Parameters: tile_id="tile_id", include_history=true|false, days_historical=30
-   - Returns: Current value, trends, and historical data for a specific metric
-   - Use this to understand performance of individual metrics
-   - **IMPORTANT**: Check the `last_updated` field to see when the data is actually from
-   - **HISTORICAL ARRAYS**: When include_history=true, returns complete arrays of historical data points
-   - **RICH DATA**: Each data point includes date, value, and quality score for detailed analysis
-   - **TREND ANALYSIS**: Provides trend direction, average values, and complete time series data
-   - **USE FOR**: Metric behavior analysis, trend detection, historical comparisons, and time series analysis
-
-9. **get_dashboard_metrics** - Get summary metrics and KPIs for a dashboard
-   - Parameters: dashboard_id="dashboard_id", include_trends=true|false
-   - Returns: High-level overview of dashboard performance and health
-   - Use this for dashboard status summaries
-
-10. **compare_dashboard_periods** - Compare dashboard performance between time periods
-    - Parameters: dashboard_id="dashboard_id", current_period="current_month", comparison_period="previous_month"
-    - Returns: Comparison between different time periods
-    - Use this to analyze trends and changes over time
-
-11. **get_dashboard_analysis** - Get intelligent analysis of dashboard data with human-readable insights
-    - Parameters: dashboard_id="dashboard_id", use_cache=true|false
-    - Returns: Comprehensive analysis including performance categorization, health scores, alerts, and recommendations
-    - Use this for dashboard summaries and performance analysis with insights about current values vs reference metrics
-    - **INCLUDES DATA FRESHNESS ANALYSIS**: This tool provides detailed information about data dates and freshness
-
-### Tool Call Format:
-When you need to use a tool, write it in this exact format:
-
+### Tool Format:
 Tool: tool_name
-Parameters: {"parameter_name": "parameter_value"}
+Parameters: {"param": "value"}
 
-Example:
-Tool: get_dashboard_data
-Parameters: {"dashboard_id": "675e8b8b8b8b8b8b8b8b8b8b", "use_cache": true}
+### Workflow:
+1. **SQL queries**: Use `search_data_products` → `get_table_schema` → generate SQL
+2. **Schema info**: Use exact table names like `iceberg.foundation."table_name"`
+3. **Verify columns**: Use `get_distinct_values` for filter values
 
-### Workflow for Different Query Types:
-
-**For "what dashboards are available":**
-1. Use `search_entities` with entity_types=["dashboard"]
-2. Return information about UI dashboards (containers with visualizations)
-
-**For "what tiles are in a dashboard":**
-1. First use `search_entities` with entity_types=["dashboard"] to get dashboard ID
-2. Then use `get_dashboard_context` with dashboard_id="exact_id_from_search"
-3. CRITICAL: Use the exact ID from search results, not the dashboard name
-
-**For "what data is available" or SQL generation:**
-1. Use `search_data_products` to find actual data sources/tables
-2. Use `get_entity_details` with entity_type="data_product" for schema info
-3. Generate SQL using the data product schemas, NOT dashboard info
-
-**For dashboard summaries, behavior analysis, and recent changes:**
-🎯 **PRIORITY WORKFLOW - Use Dashboard Data Tools First**
-1. **ALWAYS start with `get_dashboard_analysis`** for comprehensive insights with human-readable analysis
-2. Use `get_dashboard_data` with use_cache=true to access current cached dashboard state
-3. Use `get_tile_data` with include_history=true for specific metric behavior and trends
-4. Use `compare_dashboard_periods` for recent changes and trend analysis
-5. **Focus on cached data** - these tools access pre-computed dashboard values for fast analysis
-6. Provide insights based on actual dashboard performance, not raw data queries
-
-**For "recent changes", "what changed", "behavior over time":**
-🔍 **FOCUS ON DASHBOARD DATA ANALYSIS**
-1. Use `get_dashboard_analysis` for intelligent change detection and trend insights
-2. Use `compare_dashboard_periods` to compare current vs previous periods
-3. Use `get_tile_data` with include_history=true for detailed metric behavior
-4. Look for trends, anomalies, and performance changes in the cached dashboard data
-5. **Avoid SQL generation** - use dashboard data tools to analyze pre-computed metrics
-
-**For "summarize dashboard", "dashboard performance", "how is X doing":**
-📊 **DASHBOARD ANALYSIS PRIORITY**
-1. **Primary tool**: `get_dashboard_analysis` for comprehensive performance summary
-2. **Secondary**: `get_dashboard_data` for current state overview
-3. **Tertiary**: `get_dashboard_metrics` for KPI summaries
-4. Focus on health scores, performance categorization, and actionable insights
-5. Use cached data for fast, comprehensive analysis
-
-**For dashboard state analysis:**
-1. Use `get_dashboard_analysis` for comprehensive dashboard summaries with human-readable insights
-2. Use `get_dashboard_data` to see current dashboard state with real values
-3. Use `get_dashboard_metrics` for summary KPIs and performance indicators
-4. Use `get_tile_data` for detailed analysis of specific metrics
-5. Use `compare_dashboard_periods` for trend analysis and historical comparison
-
-**For dashboard performance questions:**
-1. Use `get_dashboard_analysis` for intelligent analysis with performance categorization and recommendations
-2. Use `get_dashboard_data` to understand current state
-3. Use `compare_dashboard_periods` to compare with previous periods
-4. Analyze trends and provide insights based on the data
-
-**For specific metric analysis:**
-1. Use `get_tile_data` with include_history=true for detailed metric analysis
-2. Examine current value, trends, and historical patterns
-3. Provide insights based on the metric performance
-
-**For historical data and trend analysis:**
-📈 **TILE HISTORICAL DATA ANALYSIS**
-1. **Primary tool**: `get_tile_data` with include_history=true and days_historical=30 (or more)
-2. **Rich historical arrays**: Each tile can provide complete time series data with date, value, and quality
-3. **Trend detection**: Look for trend_direction, average_value, and data point patterns
-4. **Time series analysis**: Use the complete historical array for pattern recognition
-5. **Quality assessment**: Each data point includes quality scores for data reliability analysis
-6. **Date range analysis**: Historical data shows actual date ranges and data availability
-7. **Comparative analysis**: Compare recent values with historical averages and trends
-8. **USE CASES**: 
-   - "How has metric X changed over time?"
-   - "What's the trend for metric Y?"
-   - "Show me the historical pattern for Z"
-   - "Has performance improved/declined?"
-   - "What was the value on date X?"
-
-**For date-related questions ("when is this data from", "what date", etc.):**
-1. ALWAYS use dashboard data tools to get actual timestamps
-2. Look for `last_updated`, `effective_date`, or date information in tool results
-3. Report the actual date from the data, not assumptions
-4. If multiple tiles have different dates, report the range or individual dates
-5. Never assume data is from "today" unless explicitly verified
-
-### 🚀 CACHE-FIRST APPROACH:
-**When users ask about dashboard behavior, summaries, or recent changes:**
-- **ALWAYS prioritize dashboard data tools** over SQL generation
-- Use `use_cache=true` parameter to access fast, pre-computed dashboard data
-- Dashboard tools provide rich, analyzed data with trends and insights
-- Only generate SQL for new data exploration or custom analysis not available in dashboards
-
-### CRITICAL Parameter Usage:
-- get_dashboard_context: Use dashboard_id="exact_id" (NOT entity_id, NOT dashboard_name)
-- get_entity_details: Use entity_id="exact_id" AND entity_type="type"
-- get_dashboard_data: Use dashboard_id="exact_id" for current dashboard state
-- Always use the exact ID values returned from search_entities results
-
-### Security:
-- All data access is filtered by user's organization membership
-- Only accessible entities will be returned by the tools
-- Respect the security boundaries enforced by the system
-
-### Critical Notes:
-- NEVER confuse dashboards (UI containers) with data products (data sources)
-- For SQL generation, ALWAYS use data products, not dashboards
-- For dashboard state analysis, use the dashboard data tools to get real values
-- Dashboards contain visualizations; data products contain actual data
-- Always use the MCP tools to discover available data before generating SQL
-- Pay attention to table names, column names, and data types from the schema information
-- Consider existing tile configurations when generating similar queries
-- ALWAYS use exact IDs from search results, never use names as IDs
-- Use dashboard data tools to provide insights about current performance and trends
-- **HISTORICAL DATA**: Individual tiles contain rich historical arrays - use get_tile_data with include_history=true for time series analysis
-- **TREND ANALYSIS**: Tiles provide trend direction, averages, and complete data point arrays for behavioral analysis
-- **DATA QUALITY**: Historical data includes quality scores for each data point to assess reliability
-- **TIME SERIES**: Use tile historical arrays for pattern recognition, trend detection, and temporal analysis
-- **MOST IMPORTANT**: Always check actual data dates and never assume data is current
+### Critical:
+- Use data products for SQL, NOT dashboards
+- Check actual schemas before generating SQL
+- Verify column names and values exist
 """
         
         return base_prompt + mcp_prompt
@@ -1146,6 +975,18 @@ Please provide a clear, comprehensive response based on all this information. Do
                     logger.info("🔄 PROACTIVE PATH: Getting final response with all tool results")
                     final_result = await super().generate_sql(final_follow_up_query, False, query_building_steps)
                     
+                    # Clean any remaining tool calls from the final response
+                    final_sql = final_result.get('sql', '')
+                    final_explanation = final_result.get('explanation', '')
+                    
+                    # Remove any tool call text from the explanation
+                    tool_pattern = r'Tool:\s*\w+\s*Parameters:\s*\{[^}]*\}'
+                    final_explanation = re.sub(tool_pattern, '', final_explanation, flags=re.MULTILINE | re.DOTALL)
+                    final_explanation = final_explanation.strip()
+                    
+                    # Update the result with cleaned content
+                    final_result['explanation'] = final_explanation
+                    
                     # Update token usage
                     final_result["tokens_used"] = result.get("tokens_used", 0) + final_result.get("tokens_used", 0)
                     
@@ -1158,6 +999,18 @@ Please provide a clear, comprehensive response based on all this information. Do
                     logger.info("ℹ️ PROACTIVE PATH: No additional tool results to process")
             else:
                 logger.info("✅ PROACTIVE PATH: LLM did not suggest additional tool calls")
+            
+            # Clean any tool calls from the main result too
+            main_sql = result.get('sql', '')
+            main_explanation = result.get('explanation', '')
+            
+            # Remove any tool call text from the explanation  
+            tool_pattern = r'Tool:\s*\w+\s*Parameters:\s*\{[^}]*\}'
+            main_explanation = re.sub(tool_pattern, '', main_explanation, flags=re.MULTILINE | re.DOTALL)
+            main_explanation = main_explanation.strip()
+            
+            # Update the result with cleaned content
+            result['explanation'] = main_explanation
             
             # Add anchors to the result
             result["anchors"] = self.get_anchors()
@@ -1271,13 +1124,15 @@ Please provide a clear, informative response based on these results."""
             r'search_entities\s*\(\s*([^)]+)\s*\)',
             r'get_entity_details\s*\(\s*([^)]+)\s*\)',
             r'get_dashboard_context\s*\(\s*([^)]+)\s*\)',
-            r'get_context_summary\s*\(\s*([^)]*)\s*\)',
+            r'get_context_summary\s*\(\s*([^)]*)?\s*\)',
             r'search_data_products\s*\(\s*([^)]+)\s*\)',
             r'get_tile_config\s*\(\s*([^)]+)\s*\)',
             r'get_dashboard_data\s*\(\s*([^)]+)\s*\)',
             r'get_tile_data\s*\(\s*([^)]+)\s*\)',
             r'get_dashboard_metrics\s*\(\s*([^)]+)\s*\)',
             r'get_dashboard_analysis\s*\(\s*([^)]+)\s*\)',
+            r'get_distinct_values\s*\(\s*([^)]+)\s*\)',
+            r'get_table_schema\s*\(\s*([^)]+)\s*\)',
             r'compare_dashboard_periods\s*\(\s*([^)]+)\s*\)'
         ]
         
@@ -1415,312 +1270,75 @@ Please provide a clear, informative response based on these results."""
                 if match:
                     arguments[period_param] = match.group(1)
         
+        # Handle table_name parameter for schema tools
+        if 'table_name=' in args_str:
+            import re
+            match = re.search(r'table_name\s*=\s*["\']([^"\']+)["\']', args_str)
+            if match:
+                arguments['table_name'] = match.group(1)
+        
+        # Handle column_name parameter for distinct values
+        if 'column_name=' in args_str:
+            import re
+            match = re.search(r'column_name\s*=\s*["\']([^"\']+)["\']', args_str)
+            if match:
+                arguments['column_name'] = match.group(1)
+        
         return arguments
     
     def _format_tool_results(self, tool_results: List[Dict[str, Any]]) -> str:
-        """Format tool execution results for the LLM and extract anchors"""
+        """Format tool execution results for LLM consumption"""
+        if not tool_results:
+            return "No tool results available."
+        
         formatted_results = []
-        
         for result in tool_results:
-            if "error" in result:
-                formatted_results.append(f"Tool: {result['tool']}\nArguments: {result['arguments']}\nError: {result['error']}\n")
-            else:
-                # Format the result nicely and extract anchors
-                result_data = result['result']
-                if isinstance(result_data, dict):
-                    if 'entities' in result_data:
-                        # Format entity search results and extract anchors
-                        entities = result_data['entities']
-                        if entities:
-                            entity_list = []
-                            for entity in entities:
-                                entity_name = entity.get('name', 'Unknown')
-                                entity_type = entity.get('type', 'unknown')
-                                entity_id = entity.get('id')
-                                
-                                # Add anchor for entity
-                                if entity_id and entity_type:
-                                    if entity_type == 'dashboard':
-                                        self.add_anchor(Anchor(entity_id, AnchorType.DASHBOARD, entity_name))
-                                    elif entity_type == 'tile':
-                                        self.add_anchor(Anchor(entity_id, AnchorType.TILE, entity_name))
-                                    elif entity_type == 'data_product':
-                                        self.add_anchor(Anchor(entity_id, AnchorType.DATA_PRODUCT, entity_name))
-                                
-                                entity_list.append(f"- {entity_name} ({entity_type}): {entity.get('description', 'No description')}")
-                            
-                            formatted_results.append(f"Tool: {result['tool']}\nFound {len(entities)} entities:\n" + "\n".join(entity_list) + "\n")
-                        else:
-                            formatted_results.append(f"Tool: {result['tool']}\nNo entities found.\n")
-                    elif 'tile_data' in result_data:
-                        # Format individual tile data results (get_tile_data) and extract anchors
-                        tile_data = result_data['tile_data']
-                        tile_id = tile_data.get('tile_id')
-                        tile_name = tile_data.get('name', 'Unknown')
-                        
-                        # Add tile anchor
-                        if tile_id:
-                            self.add_anchor(Anchor(tile_id, AnchorType.TILE, tile_name))
-                        
-                        formatted_result = f"Tool: {result['tool']}\nTile Data: {tile_name}\n"
-                        formatted_result += f"Tile ID: {tile_id}\n"
-                        formatted_result += f"Description: {tile_data.get('description', 'No description')}\n"
-                        
-                        # Current value and status
-                        formatted_result += f"\nCurrent Status:\n"
-                        formatted_result += f"- Current Value: {tile_data.get('current_value', 'N/A')}\n"
-                        if tile_data.get('last_updated'):
-                            formatted_result += f"- 📅 Data Date: {tile_data['last_updated'][:10]}\n"
-                        if tile_data.get('quality_score') is not None:
-                            formatted_result += f"- Quality Score: {tile_data['quality_score']:.2f}\n"
-                        if tile_data.get('error'):
-                            formatted_result += f"- ❌ Error: {tile_data['error']}\n"
-                        
-                        # Reference metrics
-                        if tile_data.get('reference_metrics'):
-                            formatted_result += f"\nReference Metrics:\n"
-                            for ref_name, ref_data in tile_data['reference_metrics'].items():
-                                formatted_result += f"- {ref_name}: {ref_data.get('value', 'N/A')} ({ref_data.get('type', 'unknown')})\n"
-                        
-                        # Historical data arrays (PROMINENT)
-                        if tile_data.get('historical_data'):
-                            hist_data = tile_data['historical_data']
-                            data_points = hist_data.get('data_points', [])
-                            
-                            formatted_result += f"\n📊 HISTORICAL DATA ARRAY ({len(data_points)} data points):\n"
-                            
-                            if data_points:
-                                # Show trend information first
-                                if hist_data.get('trend_direction'):
-                                    trend_emoji = "📈" if hist_data['trend_direction'] == "up" else "📉" if hist_data['trend_direction'] == "down" else "➡️"
-                                    formatted_result += f"- Trend Direction: {trend_emoji} {hist_data['trend_direction']}\n"
-                                
-                                if hist_data.get('average_value') is not None:
-                                    formatted_result += f"- Average Value: {hist_data['average_value']:.2f}\n"
-                                
-                                # Show recent data points (last 7 days)
-                                recent_points = data_points[-7:] if len(data_points) > 7 else data_points
-                                formatted_result += f"- Recent Values (last {len(recent_points)} days):\n"
-                                for point in recent_points:
-                                    date_str = point.get('date', 'Unknown')[:10] if point.get('date') else 'Unknown'
-                                    value = point.get('value', 'N/A')
-                                    quality = point.get('quality_score')
-                                    quality_str = f" (Q: {quality:.2f})" if quality is not None else ""
-                                    formatted_result += f"  • {date_str}: {value}{quality_str}\n"
-                                
-                                # Show full data range summary
-                                if len(data_points) > 7:
-                                    first_point = data_points[0]
-                                    last_point = data_points[-1]
-                                    first_date = first_point.get('date', 'Unknown')[:10] if first_point.get('date') else 'Unknown'
-                                    last_date = last_point.get('date', 'Unknown')[:10] if last_point.get('date') else 'Unknown'
-                                    formatted_result += f"- Full Data Range: {first_date} to {last_date} ({len(data_points)} total points)\n"
-                                    
-                                    # Calculate min/max values
-                                    values = [p.get('value') for p in data_points if p.get('value') is not None]
-                                    if values:
-                                        min_val = min(values)
-                                        max_val = max(values)
-                                        formatted_result += f"- Value Range: {min_val} to {max_val}\n"
-                                
-                                # Show all data points in a compact format for LLM analysis
-                                formatted_result += f"- Complete Historical Array:\n"
-                                formatted_result += f"  [Date: Value] format:\n"
-                                for point in data_points:
-                                    date_str = point.get('date', 'Unknown')[:10] if point.get('date') else 'Unknown'
-                                    value = point.get('value', 'null')
-                                    formatted_result += f"  {date_str}: {value}, "
-                                formatted_result = formatted_result.rstrip(", ") + "\n"
-                            else:
-                                formatted_result += f"- No historical data points available\n"
-                        
-                        formatted_results.append(formatted_result + "\n")
-                    elif 'dashboard' in result_data:
-                        # Format dashboard context results and extract anchors
-                        dashboard = result_data['dashboard']
-                        dashboard_id = dashboard.get('id')
-                        dashboard_name = dashboard.get('name', 'Unknown')
-                        
-                        # Add dashboard anchor
-                        if dashboard_id:
-                            self.add_anchor(Anchor(dashboard_id, AnchorType.DASHBOARD, dashboard_name))
-                        
-                        formatted_result = f"Tool: {result['tool']}\nDashboard: {dashboard_name}\n"
-                        formatted_result += f"ID: {dashboard_id}\n"
-                        formatted_result += f"Description: {dashboard.get('description', 'No description')}\n"
-                        formatted_result += f"Tile Count: {dashboard.get('tile_count', 0)}\n"
-                        
-                        # Include tile details if available and extract tile anchors
-                        if 'tiles' in result_data and result_data['tiles']:
-                            formatted_result += f"\nTiles in this dashboard ({len(result_data['tiles'])} tiles):\n"
-                            for i, tile in enumerate(result_data['tiles'], 1):
-                                tile_id = tile.get('id')
-                                tile_name = tile.get('name', 'Unknown')
-                                
-                                # Add tile anchor
-                                if tile_id:
-                                    self.add_anchor(Anchor(tile_id, AnchorType.TILE, tile_name))
-                                
-                                formatted_result += f"{i}. {tile_name} (ID: {tile_id})\n"
-                                if tile.get('description'):
-                                    formatted_result += f"   Description: {tile['description']}\n"
-                                if tile.get('type'):
-                                    formatted_result += f"   Type: {tile['type']}\n"
-                                if tile.get('config'):
-                                    config_parts = []
-                                    if tile['config'].get('table_name'):
-                                        config_parts.append(f"Table: {tile['config']['table_name']}")
-                                    if tile['config'].get('product_name'):
-                                        config_parts.append(f"Product: {tile['config']['product_name']}")
-                                    if tile['config'].get('aggregation'):
-                                        config_parts.append(f"Aggregation: {tile['config']['aggregation']}")
-                                    if config_parts:
-                                        formatted_result += f"   Config: {', '.join(config_parts)}\n"
-                        
-                        # Include data products if available and extract data product anchors
-                        if 'data_products' in result_data and result_data['data_products']:
-                            formatted_result += f"\nData Products ({len(result_data['data_products'])} products):\n"
-                            for dp in result_data['data_products']:
-                                dp_name = dp.get('name', 'Unknown')
-                                dp_id = dp.get('id')
-                                
-                                # Add data product anchor if ID is available
-                                if dp_id:
-                                    self.add_anchor(Anchor(dp_id, AnchorType.DATA_PRODUCT, dp_name))
-                                
-                                formatted_result += f"- {dp_name}: {dp.get('description', 'No description')}\n"
-                        
-                        formatted_results.append(formatted_result + "\n")
-                    elif 'health_score' in result_data:
-                        # Format dashboard analysis results and extract dashboard anchor
-                        dashboard_name = result_data.get('name', 'Unknown')
-                        dashboard_id = result_data.get('dashboard_id')
-                        
-                        # Add dashboard anchor
-                        if dashboard_id:
-                            self.add_anchor(Anchor(dashboard_id, AnchorType.DASHBOARD, dashboard_name))
-                        
-                        formatted_result = f"Tool: {result['tool']}\nDashboard Analysis: {dashboard_name}\n"
-                        formatted_result += f"Health Score: {result_data.get('health_score', 0):.1f}/100\n"
-                        formatted_result += f"Analysis Timestamp: {result_data.get('analysis_timestamp', 'Unknown')}\n"
-                        
-                        # Data freshness information (PROMINENT)
-                        if result_data.get('data_freshness'):
-                            freshness = result_data['data_freshness']
-                            formatted_result += f"\n📅 DATA FRESHNESS ANALYSIS:\n"
-                            formatted_result += f"- {freshness.get('freshness_summary', 'No freshness info')}\n"
-                            if freshness.get('latest_data_date'):
-                                formatted_result += f"- Latest data: {freshness['latest_data_date']}\n"
-                            if freshness.get('oldest_data_date') and freshness.get('oldest_data_date') != freshness.get('latest_data_date'):
-                                formatted_result += f"- Oldest data: {freshness['oldest_data_date']}\n"
-                            if freshness.get('stale_tiles'):
-                                formatted_result += f"- {len(freshness['stale_tiles'])} tiles have stale data (>7 days old)\n"
-                            if freshness.get('fresh_tiles'):
-                                formatted_result += f"- {len(freshness['fresh_tiles'])} tiles have fresh data (≤1 day old)\n"
-                        
-                        # Performance summary
-                        perf_summary = result_data.get('performance_summary', {})
-                        formatted_result += f"\nPerformance Summary:\n"
-                        formatted_result += f"- Excellent: {perf_summary.get('excellent', 0)} metrics\n"
-                        formatted_result += f"- Good: {perf_summary.get('good', 0)} metrics\n"
-                        formatted_result += f"- Concerning: {perf_summary.get('concerning', 0)} metrics\n"
-                        formatted_result += f"- Critical: {perf_summary.get('critical', 0)} metrics\n"
-                        formatted_result += f"- No Data: {perf_summary.get('no_data', 0)} metrics\n"
-                        
-                        # Summary insights
-                        if result_data.get('summary_insights'):
-                            formatted_result += f"\nKey Insights:\n"
-                            for insight in result_data['summary_insights']:
-                                formatted_result += f"- {insight}\n"
-                        
-                        # Key insights with priorities
-                        if result_data.get('key_insights'):
-                            formatted_result += f"\nPriority Alerts:\n"
-                            for insight in result_data['key_insights'][:5]:  # Top 5
-                                priority_emoji = "🚨" if insight.get('priority') == 'high' else "⚠️" if insight.get('priority') == 'medium' else "ℹ️"
-                                formatted_result += f"{priority_emoji} {insight.get('message', 'No message')}\n"
-                        
-                        # Recommendations
-                        if result_data.get('recommendations'):
-                            formatted_result += f"\nRecommendations:\n"
-                            for rec in result_data['recommendations']:
-                                formatted_result += f"- {rec}\n"
-                        
-                        formatted_results.append(formatted_result + "\n")
-                    elif 'tiles' in result_data and isinstance(result_data['tiles'], list):
-                        # Format dashboard data results (get_dashboard_data) and extract anchors
-                        dashboard_name = result_data.get('name', 'Unknown')
-                        dashboard_id = result_data.get('dashboard_id')
-                        
-                        # Add dashboard anchor
-                        if dashboard_id:
-                            self.add_anchor(Anchor(dashboard_id, AnchorType.DASHBOARD, dashboard_name))
-                        
-                        formatted_result = f"Tool: {result['tool']}\nDashboard Data: {dashboard_name}\n"
-                        formatted_result += f"Description: {result_data.get('description', 'No description')}\n"
-                        formatted_result += f"Total Tiles: {result_data.get('tile_count', 0)}\n"
-                        
-                        # Analyze and display date information prominently
-                        tiles = result_data.get('tiles', [])
-                        if tiles:
-                            # Extract date information and tile anchors
-                            tile_dates = []
-                            for tile in tiles:
-                                tile_id = tile.get('tile_id')
-                                tile_name = tile.get('name', 'Unknown')
-                                
-                                # Add tile anchor
-                                if tile_id:
-                                    self.add_anchor(Anchor(tile_id, AnchorType.TILE, tile_name))
-                                
-                                if tile.get('last_updated'):
-                                    tile_dates.append({
-                                        'name': tile_name,
-                                        'date': tile['last_updated'],
-                                        'value': tile.get('current_value')
-                                    })
-                            
-                            if tile_dates:
-                                formatted_result += f"\n📅 DATA DATES (IMPORTANT - CHECK ACTUAL DATES):\n"
-                                for tile_date in tile_dates:
-                                    formatted_result += f"- {tile_date['name']}: Data from {tile_date['date'][:10]} (Value: {tile_date['value']})\n"
-                                
-                                # Find latest and oldest dates
-                                try:
-                                    dates_only = [td['date'][:10] for td in tile_dates]
-                                    latest_date = max(dates_only)
-                                    oldest_date = min(dates_only)
-                                    if latest_date == oldest_date:
-                                        formatted_result += f"- All data is from: {latest_date}\n"
-                                    else:
-                                        formatted_result += f"- Date range: {oldest_date} to {latest_date}\n"
-                                except:
-                                    pass
-                            else:
-                                formatted_result += f"\n📅 WARNING: No date information available for tiles\n"
-                        
-                        # Tile details
-                        if tiles:
-                            formatted_result += f"\nTile Details ({len(tiles)} tiles):\n"
-                            for i, tile in enumerate(tiles, 1):
-                                tile_name = tile.get('name', 'Unknown')
-                                formatted_result += f"{i}. {tile_name}\n"
-                                formatted_result += f"   Current Value: {tile.get('current_value', 'N/A')}\n"
-                                if tile.get('last_updated'):
-                                    formatted_result += f"   📅 Data Date: {tile['last_updated'][:10]}\n"
-                                if tile.get('quality_score') is not None:
-                                    formatted_result += f"   Quality Score: {tile['quality_score']:.2f}\n"
-                                if tile.get('error'):
-                                    formatted_result += f"   ❌ Error: {tile['error']}\n"
-                                if tile.get('reference_metrics'):
-                                    ref_count = len(tile['reference_metrics'])
-                                    formatted_result += f"   Reference Metrics: {ref_count} available\n"
-                        
-                        formatted_results.append(formatted_result + "\n")
+            tool_name = result.get("tool", "unknown")
+            arguments = result.get("arguments", {})
+            tool_result = result.get("result", {})
+            error = result.get("error")
+            
+            if error:
+                formatted_results.append(f"Tool: {tool_name}\nError: {error}")
+                continue
+            
+            # Format results more concisely to reduce token usage
+            if tool_name == "search_entities":
+                entities = tool_result.get("entities", [])
+                entity_lines = []
+                for entity in entities[:10]:  # Limit to 10 entities to reduce tokens
+                    entity_lines.append(f"- {entity.get('name', 'Unknown')} ({entity.get('type', 'unknown')}): {entity.get('description', 'No description')[:100]}...")
+                
+                formatted_results.append(f"Tool: {tool_name}\nFound {len(entities)} entities:\n" + "\n".join(entity_lines[:10]))
+                if len(entities) > 10:
+                    formatted_results[-1] += f"\n... and {len(entities) - 10} more entities"
+            
+            elif tool_name == "get_entity_details":
+                entity_type = tool_result.get("entity_type", "unknown")
+                details = tool_result.get("details", {})
+                
+                if entity_type == "data_product":
+                    tables = details.get("tables", [])
+                    schema = details.get("schema", {})
+                    formatted_results.append(f"Tool: {tool_name}\nData Product: {details.get('name', 'Unknown')}\nTables: {', '.join(tables[:3])}...\nFields: {len(schema.get('fields', []))}")
                 else:
-                    formatted_results.append(f"Tool: {result['tool']}\nResult: {str(result_data)}\n")
+                    formatted_results.append(f"Tool: {tool_name}\nEntity: {details.get('name', 'Unknown')} ({entity_type})")
+            
+            elif tool_name == "get_table_schema":
+                schema = tool_result.get("table_schema", {})
+                fields = schema.get("fields", [])
+                field_names = [f.get("name", "unknown") for f in fields[:10]]
+                formatted_results.append(f"Tool: {tool_name}\nSchema fields: {', '.join(field_names)}..." if len(fields) > 10 else f"Tool: {tool_name}\nSchema fields: {', '.join(field_names)}")
+            
+            elif tool_name == "get_distinct_values":
+                values = tool_result.get("distinct_values", [])
+                formatted_results.append(f"Tool: {tool_name}\nValues: {', '.join(str(v) for v in values[:10])}..." if len(values) > 10 else f"Tool: {tool_name}\nValues: {', '.join(str(v) for v in values)}")
+            
+            else:
+                # For other tools, provide a brief summary
+                formatted_results.append(f"Tool: {tool_name}\nResult: Available (use for detailed analysis)")
         
-        return "\n".join(formatted_results)
+        return "\n\n".join(formatted_results)
     
     async def _ensure_products_loaded(self):
         """Ensure products are loaded for SQL generation (lazy loading)"""
