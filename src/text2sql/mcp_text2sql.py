@@ -149,33 +149,34 @@ class MCPTextToSQL(TextToSQL):
         # Create a much more compact MCP prompt to reduce token usage
         mcp_prompt = """
 
-## MCP Data Context
+## MCP Data Context & Dashboard Cache Integration
 
-### Entity Types:
-- **Data Products**: Tables/schemas for SQL generation
-- **Dashboards**: UI containers (NOT for SQL)
-- **Tiles**: Individual metrics/visualizations
+### Query Types & Approach:
+1. **Dashboard Queries** ("dashboard 1", "summarize dashboard 2", "dashboard performance")
+   - Use CACHED dashboard data from dashboard service
+   - No SQL generation needed - work with pre-computed tile values
+   - Focus on current data, trends, health metrics, tile performance
 
-### Core Tools:
-- `search_entities` - Find available entities
-- `get_entity_details` - Get entity details (use entity_id + entity_type)
-- `search_data_products` - Find data tables with schemas
-- `get_table_schema` - Get table structure (use full table name)
-- `get_distinct_values` - Get column values (use table_name + column_name)
+2. **Data Queries** ("show me sales data", "query user table", "get average revenue")
+   - Use SQL generation with data products/schemas
+   - Generate Trino/SQL queries against raw data tables
 
-### Tool Format:
-Tool: tool_name
-Parameters: {"param": "value"}
+### Tools Available:
+- `get_dashboard_data` - Get CACHED dashboard tile values (for dashboard analysis)
+- `get_dashboard_analysis` - Get dashboard health/performance analysis  
+- `get_tile_data` - Get individual tile performance data
+- `search_data_products` - Find data tables with schemas (for SQL generation)
+- `get_table_schema` - Get table structure (for SQL generation)
+
+### Critical Distinctions:
+- **Dashboards** = UI containers with pre-computed tile values (USE CACHE)
+- **Data Products** = Raw data tables/schemas (GENERATE SQL)
+- **Dashboard analysis** = Work with cached tile values, not raw SQL
+- **Data analysis** = Generate SQL queries against tables
 
 ### Workflow:
-1. **SQL queries**: Use `search_data_products` → `get_table_schema` → generate SQL
-2. **Schema info**: Use exact table names like `iceberg.foundation."table_name"`
-3. **Verify columns**: Use `get_distinct_values` for filter values
-
-### Critical:
-- Use data products for SQL, NOT dashboards
-- Check actual schemas before generating SQL
-- Verify column names and values exist
+- Dashboard queries → Use dashboard service cache → Analyze tile values/trends
+- Data queries → Use schema discovery → Generate SQL → Execute against tables
 """
         
         return base_prompt + mcp_prompt
@@ -290,9 +291,16 @@ Parameters: {"param": "value"}
                 entity_types=[EntityType.DASHBOARD]
             )
             
+            # Log available dashboards for better debugging
+            dashboard_names = [d.name for d in dashboards]
+            logger.info(f"🔍 Available dashboards ({len(dashboards)}): {dashboard_names}")
+            
             # Check if position is valid
             if position > len(dashboards):
                 logger.warning(f"❌ Position {position} exceeds available dashboards ({len(dashboards)})")
+                if len(dashboards) > 0:
+                    logger.info(f"💡 Available positions: 1-{len(dashboards)}")
+                    logger.info(f"💡 Dashboard list: {', '.join(f'{i+1}. {d.name}' for i, d in enumerate(dashboards))}")
                 return None
             
             # Get dashboard at position (convert to 0-based index)
@@ -518,6 +526,21 @@ Respond with only the JSON object, no additional text."""
             extracted_dashboard_name = dashboard_num
             logger.info(f"🔍 Extracted numeric dashboard reference: {dashboard_num}")
         
+        # Look for ordinal dashboard references (first, second, third, etc.)
+        if not extracted_dashboard_name:
+            ordinal_patterns = {
+                'first': '1', 'second': '2', 'third': '3', 'fourth': '4', 'fifth': '5',
+                'sixth': '6', 'seventh': '7', 'eighth': '8', 'ninth': '9', 'tenth': '10',
+                '1st': '1', '2nd': '2', '3rd': '3', '4th': '4', '5th': '5',
+                '6th': '6', '7th': '7', '8th': '8', '9th': '9', '10th': '10'
+            }
+            
+            for ordinal, number in ordinal_patterns.items():
+                if re.search(rf'\b{ordinal}\s+dashboard\b', query, re.IGNORECASE):
+                    extracted_dashboard_name = number
+                    logger.info(f"🔍 Extracted ordinal dashboard reference: {ordinal} -> {number}")
+                    break
+        
         # Look for quoted dashboard names
         if not extracted_dashboard_name:
             quoted_match = re.search(r'"([^"]+)"', query)
@@ -561,486 +584,203 @@ Respond with only the JSON object, no additional text."""
         }
 
     async def generate_sql(self, query: str, reset_chat: bool = True, query_building_steps: list = None) -> Dict[str, Any]:
-        """Generate SQL with enhanced context and tool execution"""
+        """Generate SQL with enhanced context and tool execution - SIMPLIFIED APPROACH"""
         
         # Clear anchors from any previous queries
         self.clear_anchors()
         
-        # Enhance the query with context
-        enhanced_query = await self._enhance_prompt_with_context(query)
+        logger.info(f"🎯 Processing query: {query}")
         
-        # Use LLM to analyze query intent instead of hardcoded keywords
-        logger.info("🧠 Analyzing query intent with LLM...")
-        query_analysis = await self._analyze_query_intent(query)
+        # SIMPLE APPROACH: Check if this is a dashboard query first
+        dashboard_number = self._extract_dashboard_number(query)
+        if dashboard_number:
+            logger.info(f"🎯 DASHBOARD QUERY DETECTED: Dashboard {dashboard_number}")
+            return await self._handle_dashboard_query(query, dashboard_number, reset_chat, query_building_steps)
         
-        needs_dashboard_search = query_analysis.get("needs_dashboard_search", False)
-        needs_dashboard_data = query_analysis.get("needs_dashboard_data", False)
-        needs_data_product_search = query_analysis.get("needs_data_product_search", False)
-        extracted_dashboard_name = query_analysis.get("extracted_dashboard_name")
-        query_type = query_analysis.get("query_type", "general")
+        # Not a dashboard query - use regular flow
+        logger.info("🔄 REGULAR QUERY: Using standard text2sql flow")
+        result = await super().generate_sql(query, reset_chat=reset_chat, query_building_steps=query_building_steps)
+        result["anchors"] = self.get_anchors()
+        return result
+    
+    def _extract_dashboard_number(self, query: str) -> Optional[str]:
+        """Simple extraction of dashboard number from query"""
+        query_lower = query.lower()
         
-        logger.info(f"🎯 Query analysis: type={query_type}, dashboard_search={needs_dashboard_search}, "
-                   f"dashboard_data={needs_dashboard_data}, data_search={needs_data_product_search}, "
-                   f"extracted_name='{extracted_dashboard_name}'")
+        # Look for dashboard references
+        if 'dashboard' not in query_lower:
+            return None
         
-        # Proactively execute MCP tools if needed
-        tool_results = []
-        if self.security_context and (needs_dashboard_search or needs_data_product_search or needs_dashboard_data):
-            logger.info(f"🔍 Detected query needs MCP tools based on LLM analysis")
-            logger.info(f"🔍 Security context available: user_id={self.security_context.user_id}, orgs={len(self.security_context.organization_ids)}")
-            logger.info(f"🎯 PROACTIVE EXECUTION PATH: Will execute tools before calling LLM")
+        # Extract number
+        numeric_match = re.search(r'dashboard\s+(\d+)', query, re.IGNORECASE)
+        if numeric_match:
+            return numeric_match.group(1)
+        
+        # Extract ordinals
+        ordinal_patterns = {
+            'first': '1', 'second': '2', 'third': '3', '1st': '1', '2nd': '2', '3rd': '3'
+        }
+        for ordinal, number in ordinal_patterns.items():
+            if re.search(rf'\b{ordinal}\s+dashboard\b', query, re.IGNORECASE):
+                return number
+        
+        return None
+    
+    async def _handle_dashboard_query(self, query: str, dashboard_number: str, reset_chat: bool, query_building_steps: list) -> Dict[str, Any]:
+        """Handle dashboard-specific queries using cached dashboard data - NO CUSTOM SQL"""
+        
+        logger.info(f"🎯 Handling dashboard {dashboard_number} query using CACHED DATA")
+        
+        # Step 1: Resolve dashboard number to actual dashboard
+        try:
+            dashboard_id = await self._resolve_positional_dashboard_reference(dashboard_number)
+            if not dashboard_id:
+                return {
+                    "sql": "",
+                    "explanation": f"Dashboard {dashboard_number} not found. You may not have access to this dashboard or it may not exist.",
+                    "execution_result": {"result_type": "error", "value": "Dashboard not found", "success": False},
+                    "anchors": self.get_anchors()
+                }
             
-            if needs_dashboard_search or needs_dashboard_data:
-                try:
-                    logger.info("🔄 Proactively searching for dashboards...")
-                    
-                    # Use extracted dashboard name from LLM analysis
-                    dashboard_query = extracted_dashboard_name
-                    logger.info(f"🎯 Using LLM-extracted dashboard name: '{dashboard_query}'")
-                    
-                    # Check if this is a positional reference (number)
-                    resolved_dashboard_id = None
-                    if dashboard_query and dashboard_query.isdigit():
-                        logger.info(f"🔢 Detected positional dashboard reference: {dashboard_query}")
-                        resolved_dashboard_id = await self._resolve_positional_dashboard_reference(dashboard_query)
-                        if resolved_dashboard_id:
-                            logger.info(f"✅ Resolved position {dashboard_query} to dashboard ID: {resolved_dashboard_id}")
-                    
-                    # If we have a resolved dashboard ID, get it directly
-                    if resolved_dashboard_id:
-                        logger.info(f"🔄 Getting dashboard context directly for resolved ID: {resolved_dashboard_id}")
-                        try:
-                            dashboard_context = await asyncio.wait_for(
-                                self.mcp_context.get_dashboard_context(
-                                    resolved_dashboard_id, self.security_context
-                                ),
-                                timeout=60.0
-                            )
-                            
-                            if dashboard_context:
-                                logger.info(f"✅ Got direct dashboard context: {dashboard_context.metadata.name}")
-                                
-                                # Create a synthetic entity for the tool results
-                                dashboard_entities = [dashboard_context.metadata]
-                                
-                                tool_results.append({
-                                    "tool": "search_entities",
-                                    "arguments": {"entity_types": ["dashboard"], "query": dashboard_query},
-                                    "result": {"entities": [
-                                        {
-                                            "id": dashboard_context.metadata.id,
-                                            "name": dashboard_context.metadata.name,
-                                            "type": dashboard_context.metadata.entity_type.value,
-                                            "description": dashboard_context.metadata.description
-                                        }
-                                    ]},
-                                    "message": f"Found dashboard {dashboard_query}: {dashboard_context.metadata.name}"
-                                })
-                                
-                                # Add dashboard context result directly
-                                result_data = {
-                                    "dashboard": {
-                                        "id": dashboard_context.metadata.id,
-                                        "name": dashboard_context.metadata.name,
-                                        "description": dashboard_context.metadata.description,
-                                        "tile_count": dashboard_context.tile_count
-                                    },
-                                    "data_products": [
-                                        {
-                                            "name": dp.metadata.name,
-                                            "description": dp.metadata.description,
-                                            "tables": dp.tables
-                                        }
-                                        for dp in dashboard_context.data_products
-                                    ]
-                                }
-                                
-                                # Include tile information if available
-                                if hasattr(dashboard_context, 'tiles') and dashboard_context.tiles:
-                                    result_data["tiles"] = dashboard_context.tiles
-                                    logger.info(f"✅ Including {len(dashboard_context.tiles)} tile details")
-                                
-                                tool_results.append({
-                                    "tool": "get_dashboard_context",
-                                    "arguments": {"dashboard_id": resolved_dashboard_id},
-                                    "result": result_data,
-                                    "message": f"Dashboard context for '{dashboard_context.metadata.name}'"
-                                })
-                                
-                                logger.info(f"✅ Successfully resolved and retrieved dashboard {dashboard_query}")
-                            else:
-                                logger.warning(f"❌ Could not get context for resolved dashboard ID: {resolved_dashboard_id}")
-                                resolved_dashboard_id = None  # Fall back to search
-                        except Exception as e:
-                            logger.error(f"❌ Error getting context for resolved dashboard: {e}")
-                            resolved_dashboard_id = None  # Fall back to search
-                    
-                    # If no resolved ID or resolution failed, fall back to search
-                    if not resolved_dashboard_id:
-                        logger.info(f"🔄 Falling back to search for dashboard query: {dashboard_query}")
-                        # Add timeout to prevent hanging
-                        try:
-                            logger.info(f"🔄 Calling mcp_context.search_entities with query='{dashboard_query}'")
-                            dashboard_entities = await asyncio.wait_for(
-                                self.mcp_context.search_entities(
-                                    self.security_context,
-                                    entity_types=[EntityType.DASHBOARD],
-                                    query=dashboard_query
-                                ),
-                                timeout=60.0  # 60 second timeout
-                            )
-                            logger.info(f"✅ search_entities returned {len(dashboard_entities)} results")
-                        except asyncio.TimeoutError:
-                            logger.error("❌ Dashboard search timed out after 60 seconds")
-                            tool_results.append({
-                                "tool": "search_entities",
-                                "arguments": {"entity_types": ["dashboard"], "query": dashboard_query},
-                                "error": "Search operation timed out"
-                            })
-                            dashboard_entities = []
-                        except Exception as search_error:
-                            logger.error(f"❌ Dashboard search failed with error: {search_error}")
-                            import traceback
-                            logger.error(f"❌ Search error traceback: {traceback.format_exc()}")
-                            tool_results.append({
-                                "tool": "search_entities",
-                                "arguments": {"entity_types": ["dashboard"], "query": dashboard_query},
-                                "error": str(search_error)
-                            })
-                            dashboard_entities = []
-                    
-                    # If we found a specific dashboard and the query is about tiles, get dashboard context
-                    if dashboard_entities and query_type == "dashboard_tiles" and not needs_dashboard_data:
-                        logger.info("🔄 Getting dashboard context for tiles query...")
-                        for entity in dashboard_entities[:1]:  # Just get the first match
-                            try:
-                                logger.info(f"🔄 Getting context for dashboard: {entity.name} (ID: {entity.id})")
-                                
-                                # Add timeout to dashboard context retrieval
-                                try:
-                                    dashboard_context = await asyncio.wait_for(
-                                        self.mcp_context.get_dashboard_context(
-                                            entity.id, self.security_context
-                                        ),
-                                        timeout=60.0  # 60 second timeout
-                                    )
-                                except asyncio.TimeoutError:
-                                    logger.error(f"❌ Dashboard context retrieval timed out for {entity.name}")
-                                    dashboard_context = None
-                                
-                                if dashboard_context:
-                                    logger.info(f"✅ Got dashboard context: {dashboard_context.metadata.name}, tiles: {dashboard_context.tile_count}, data_products: {len(dashboard_context.data_products)}")
-                                    
-                                    result_data = {
-                                        "dashboard": {
-                                            "id": dashboard_context.metadata.id,
-                                            "name": dashboard_context.metadata.name,
-                                            "description": dashboard_context.metadata.description,
-                                            "tile_count": dashboard_context.tile_count
-                                        },
-                                        "data_products": [
-                                            {
-                                                "name": dp.metadata.name,
-                                                "description": dp.metadata.description,
-                                                "tables": dp.tables
-                                            }
-                                            for dp in dashboard_context.data_products
-                                        ]
-                                    }
-                                    
-                                    # Include tile information if available
-                                    if hasattr(dashboard_context, 'tiles') and dashboard_context.tiles:
-                                        result_data["tiles"] = dashboard_context.tiles
-                                        logger.info(f"✅ Including {len(dashboard_context.tiles)} tile details")
-                                    
-                                    tool_results.append({
-                                        "tool": "get_dashboard_context",
-                                        "arguments": {"dashboard_id": entity.id},
-                                        "result": result_data
-                                    })
-                                    logger.info(f"✅ Got dashboard context for {entity.name}")
-                                    break
-                                else:
-                                    logger.warning(f"❌ No dashboard context returned for {entity.name}")
-                            except Exception as e:
-                                logger.error(f"❌ Error getting dashboard context for {entity.name}: {e}")
-                                import traceback
-                                logger.error(f"❌ Full traceback: {traceback.format_exc()}")
-                    
-                except Exception as e:
-                    logger.error(f"❌ Error searching for dashboards: {e}")
-                    import traceback
-                    logger.error(f"❌ Full traceback: {traceback.format_exc()}")
-                    tool_results.append({
-                        "tool": "search_entities",
-                        "arguments": {"entity_types": ["dashboard"]},
-                        "error": str(e)
-                    })
+            logger.info(f"✅ Resolved dashboard {dashboard_number} to ID: {dashboard_id}")
             
-            if needs_data_product_search:
-                try:
-                    logger.info("🔄 Proactively searching for data products...")
-                    data_product_entities = await self.mcp_context.search_entities(
-                        self.security_context,
-                        entity_types=[EntityType.DATA_PRODUCT]
-                    )
-                    tool_results.append({
-                        "tool": "search_entities", 
-                        "arguments": {"entity_types": ["data_product"]},
-                        "result": {"entities": [
-                            {
-                                "id": e.id,
-                                "name": e.name,
-                                "type": e.entity_type.value,
-                                "description": e.description
-                            }
-                            for e in data_product_entities
-                        ]}
-                    })
-                    logger.info(f"✅ Found {len(data_product_entities)} data products")
-                except Exception as e:
-                    logger.error(f"❌ Error searching for data products: {e}")
-                    tool_results.append({
-                        "tool": "search_entities",
-                        "arguments": {"entity_types": ["data_product"]},
-                        "error": str(e)
-                    })
-        else:
-            if not self.security_context:
-                logger.error("❌ No security context available for tool execution")
-            else:
-                logger.info("ℹ️ No tools needed based on analysis")
+        except Exception as e:
+            logger.error(f"❌ Error resolving dashboard {dashboard_number}: {e}")
+            return {
+                "sql": "",
+                "explanation": f"Error finding dashboard {dashboard_number}: {str(e)}",
+                "execution_result": {"result_type": "error", "value": str(e), "success": False},
+                "anchors": self.get_anchors()
+            }
         
-        # Log the tool results we collected
-        logger.info(f"🔍 Collected {len(tool_results)} tool results from proactive execution")
-        for i, result in enumerate(tool_results):
-            logger.info(f"🔍 Tool result {i+1}: {result['tool']} - {'success' if 'result' in result else 'error'}")
+        # Step 2: Get CACHED dashboard data (not just context)
+        try:
+            logger.info(f"🔄 Getting CACHED dashboard data for dashboard {dashboard_id}")
+            dashboard_data = await self.mcp_context.get_dashboard_data(dashboard_id, use_cache=True, security_ctx=self.security_context)
+            
+            if not dashboard_data:
+                return {
+                    "sql": "",
+                    "explanation": f"Could not access dashboard {dashboard_number} data. You may not have permission to view this dashboard.",
+                    "execution_result": {"result_type": "error", "value": "Access denied", "success": False},
+                    "anchors": self.get_anchors()
+                }
+            
+            logger.info(f"✅ Got CACHED dashboard data: {dashboard_data['name']} with {len(dashboard_data['tiles'])} tiles")
+            
+            # Add dashboard anchor
+            self.add_anchor_from_entity(dashboard_id, EntityType.DASHBOARD, dashboard_data['name'])
+            
+        except Exception as e:
+            logger.error(f"❌ Error getting cached dashboard data: {e}")
+            return {
+                "sql": "",
+                "explanation": f"Error accessing dashboard {dashboard_number} data: {str(e)}",
+                "execution_result": {"result_type": "error", "value": str(e), "success": False},
+                "anchors": self.get_anchors()
+            }
         
-        # If we have tool results, create an enhanced prompt with the results
-        if tool_results:
-            logger.info(f"🎯 PROACTIVE PATH: Using {len(tool_results)} proactive tool results")
-            tool_results_text = self._format_tool_results(tool_results)
-            
-            logger.info(f"🔄 Creating enhanced prompt with {len(tool_results)} tool results")
-            logger.info(f"🔄 Tool results text length: {len(tool_results_text)} characters")
-            
-            # Create a minimal enhanced query for token efficiency
-            enhanced_query_with_tools = f"""{query}
+        # Step 3: Format cached data for LLM (focusing on actual data, not schemas)
+        dashboard_info = self._format_cached_dashboard_data_for_llm(dashboard_data)
+        
+        # Step 4: Create enhanced query with ACTUAL DATA CONTEXT (not SQL schemas)
+        enhanced_query = f"""User query: {query}
 
-## Context Found:
-{tool_results_text}
+DASHBOARD DATA (CACHED):
+{dashboard_info}
 
-Provide a complete answer based on the information above. Do not suggest additional tools."""
-            
-            logger.info(f"🔄 Enhanced query length: {len(enhanced_query_with_tools)} characters")
-            logger.info(f"🔄 Enhanced query preview: {enhanced_query_with_tools[:200]}...")
-            
-            # Generate response with the tool results included - ALWAYS reset chat for efficiency
-            logger.info("🔄 Calling super().generate_sql with enhanced query...")
-            result = await super().generate_sql(enhanced_query_with_tools, reset_chat=True, query_building_steps=query_building_steps)
-            
-            # Debug: Log the result to see if tool calls are in the response
-            logger.info(f"🔍 PROACTIVE PATH: LLM response length: {len(result.get('explanation', ''))}")
-            logger.info(f"🔍 PROACTIVE PATH: Response preview: {result.get('explanation', '')[:300]}...")
-            
-            # Check if the LLM still suggested tool calls despite the enhanced prompt
-            response_text = result.get("explanation", "")
-            suggested_tool_calls = self._extract_tool_calls(response_text)
-            if suggested_tool_calls:
-                logger.warning(f"⚠️ PROACTIVE PATH: LLM still suggested {len(suggested_tool_calls)} tool calls despite enhanced prompt!")
-                for i, call in enumerate(suggested_tool_calls):
-                    logger.warning(f"⚠️ PROACTIVE PATH: Suggested tool {i+1}: {call['name']} with args {call['arguments']}")
-                
-                # Execute the additional tool calls suggested by the LLM
-                logger.info(f"🔄 PROACTIVE PATH: Executing {len(suggested_tool_calls)} additional tool calls")
-                
-                additional_tool_results = []
-                for tool_call in suggested_tool_calls:
-                    try:
-                        logger.info(f"🔄 PROACTIVE PATH: Executing additional tool: {tool_call['name']} with args: {tool_call['arguments']}")
-                        
-                        # Add timeout to tool execution
-                        try:
-                            additional_result = await asyncio.wait_for(
-                                self._execute_tool(tool_call["name"], tool_call["arguments"]),
-                                timeout=60.0  # 60 second timeout
-                            )
-                        except asyncio.TimeoutError:
-                            logger.error(f"❌ Additional tool execution timed out for {tool_call['name']}")
-                            additional_result = {"error": "Tool execution timed out after 60 seconds"}
-                        
-                        logger.info(f"✅ PROACTIVE PATH: Additional tool {tool_call['name']} executed successfully")
-                        additional_tool_results.append({
-                            "tool": tool_call["name"],
-                            "arguments": tool_call["arguments"],
-                            "result": additional_result
-                        })
-                    except Exception as e:
-                        logger.error(f"❌ PROACTIVE PATH: Error executing additional tool {tool_call['name']}: {e}")
-                        import traceback
-                        logger.error(f"❌ PROACTIVE PATH: Full traceback: {traceback.format_exc()}")
-                        additional_tool_results.append({
-                            "tool": tool_call["name"],
-                            "arguments": tool_call["arguments"],
-                            "error": str(e)
-                        })
-                
-                # If we executed additional tools, send the results back to the LLM for a final response
-                if additional_tool_results:
-                    logger.info(f"🔄 PROACTIVE PATH: Sending {len(additional_tool_results)} additional tool results back to LLM")
-                    additional_tool_results_text = self._format_tool_results(additional_tool_results)
-                    
-                    # Create a follow-up prompt with the additional tool results
-                    final_follow_up_query = f"""Based on all the information below, please provide a complete answer to the original query: "{query}"
+Based on the CURRENT DASHBOARD DATA above, provide insights about the dashboard's performance, tile values, trends, and any analysis requested. This is REAL DATA from the dashboard cache - use it to answer questions about current state, changes, performance, and insights.
 
-## Previously Retrieved Information:
-{tool_results_text}
-
-## Additional Tool Results:
-{additional_tool_results_text}
-
-Please provide a clear, comprehensive response based on all this information. Do not suggest any additional tools."""
-                    
-                    # Get final response from LLM
-                    logger.info("🔄 PROACTIVE PATH: Getting final response with all tool results")
-                    final_result = await super().generate_sql(final_follow_up_query, False, query_building_steps)
-                    
-                    # Clean any remaining tool calls from the final response
-                    final_sql = final_result.get('sql', '')
-                    final_explanation = final_result.get('explanation', '')
-                    
-                    # Remove any tool call text from the explanation
-                    tool_pattern = r'Tool:\s*\w+\s*Parameters:\s*\{[^}]*\}'
-                    final_explanation = re.sub(tool_pattern, '', final_explanation, flags=re.MULTILINE | re.DOTALL)
-                    final_explanation = final_explanation.strip()
-                    
-                    # Update the result with cleaned content
-                    final_result['explanation'] = final_explanation
-                    
-                    # Update token usage
-                    final_result["tokens_used"] = result.get("tokens_used", 0) + final_result.get("tokens_used", 0)
-                    
-                    # Add anchors to the result
-                    final_result["anchors"] = self.get_anchors()
-                    
-                    logger.info("✅ PROACTIVE PATH: Generated final response with all tool results")
-                    return final_result
-                else:
-                    logger.info("ℹ️ PROACTIVE PATH: No additional tool results to process")
-            else:
-                logger.info("✅ PROACTIVE PATH: LLM did not suggest additional tool calls")
-            
-            # Clean any tool calls from the main result too
-            main_sql = result.get('sql', '')
-            main_explanation = result.get('explanation', '')
-            
-            # Remove any tool call text from the explanation  
-            tool_pattern = r'Tool:\s*\w+\s*Parameters:\s*\{[^}]*\}'
-            main_explanation = re.sub(tool_pattern, '', main_explanation, flags=re.MULTILINE | re.DOTALL)
-            main_explanation = main_explanation.strip()
-            
-            # Update the result with cleaned content
-            result['explanation'] = main_explanation
-            
-            # Add anchors to the result
-            result["anchors"] = self.get_anchors()
-            
-            logger.info("✅ Generated response with proactive MCP tool results")
-            return result
-        else:
-            logger.info("ℹ️ No tool results collected, proceeding with normal flow")
+DO NOT generate SQL queries - use the provided dashboard data to answer the question."""
         
-        # No proactive tools needed, try the original approach
-        # Check if this query might need SQL generation (load products if needed)
-        needs_sql_generation = not (needs_dashboard_search and not needs_data_product_search)
-        if needs_sql_generation:
-            await self._ensure_products_loaded()
+        # Step 5: Call LLM with cached data context
+        logger.info("🔄 Calling LLM with CACHED dashboard data (no SQL generation)")
+        result = await super().generate_sql(enhanced_query, reset_chat=True, query_building_steps=query_building_steps)
         
-        # Call parent method to get initial response
-        logger.info("🔄 FALLBACK PATH: No proactive tools executed, calling LLM directly")
-        initial_result = await super().generate_sql(query, reset_chat=True, query_building_steps=query_building_steps)
+        # Override SQL generation - this should be explanatory only
+        result["sql"] = ""  # No SQL needed when using cached data
+        result["execution_result"] = {
+            "result_type": "dashboard_data", 
+            "value": "Data retrieved from dashboard cache", 
+            "success": True,
+            "dashboard_data": dashboard_data
+        }
         
-        # Check if the response contains tool calls that need to be executed (fallback)
-        response_text = initial_result.get("explanation", "")
+        # Add anchors
+        result["anchors"] = self.get_anchors()
         
-        logger.info(f"🔍 FALLBACK PATH: Checking for tool calls in LLM response (length: {len(response_text)})")
-        logger.info(f"🔍 FALLBACK PATH: Response preview: {response_text[:200]}...")
+        logger.info("✅ Dashboard query completed using CACHED DATA (no SQL execution)")
+        return result
+    
+    def _format_cached_dashboard_data_for_llm(self, dashboard_data: Dict[str, Any]) -> str:
+        """Format ACTUAL cached dashboard data for LLM analysis"""
         
-        # Look for tool calls in the response (e.g., search_entities(...))
-        tool_calls = self._extract_tool_calls(response_text)
+        info_parts = [
+            f"🎯 DASHBOARD: {dashboard_data['name']}",
+            f"📝 Description: {dashboard_data.get('description', 'No description')}",
+            f"📊 Total Tiles: {dashboard_data['tile_count']}"
+        ]
         
-        logger.info(f"🔍 FALLBACK PATH: Extracted {len(tool_calls)} tool calls from response")
-        for i, call in enumerate(tool_calls):
-            logger.info(f"🔍 FALLBACK PATH: Tool call {i+1}: {call['name']} with args {call['arguments']}")
-        
-        if tool_calls and self.security_context:
-            logger.info(f"🔄 FALLBACK PATH: Executing {len(tool_calls)} tool calls from LLM response")
+        # Add current tile VALUES and performance data
+        if dashboard_data.get('tiles'):
+            info_parts.append(f"\n💡 CURRENT TILE DATA ({len(dashboard_data['tiles'])} tiles):")
             
-            # Execute the tools and collect results
-            fallback_tool_results = []
-            for tool_call in tool_calls:
-                try:
-                    logger.info(f"🔄 Executing tool: {tool_call['name']} with args: {tool_call['arguments']}")
-                    
-                    # Add timeout to tool execution
-                    try:
-                        result = await asyncio.wait_for(
-                            self._execute_tool(tool_call["name"], tool_call["arguments"]),
-                            timeout=60.0  # 60 second timeout
-                        )
-                    except asyncio.TimeoutError:
-                        logger.error(f"❌ Tool execution timed out for {tool_call['name']}")
-                        result = {"error": "Tool execution timed out after 60 seconds"}
-                    
-                    logger.info(f"✅ Tool {tool_call['name']} executed successfully")
-                    fallback_tool_results.append({
-                        "tool": tool_call["name"],
-                        "arguments": tool_call["arguments"],
-                        "result": result
-                    })
-                except Exception as e:
-                    logger.error(f"❌ Error executing tool {tool_call['name']}: {e}")
-                    import traceback
-                    logger.error(f"❌ Full traceback: {traceback.format_exc()}")
-                    fallback_tool_results.append({
-                        "tool": tool_call["name"],
-                        "arguments": tool_call["arguments"],
-                        "error": str(e)
-                    })
-            
-            # If we executed tools, send the results back to the LLM for a final response
-            if fallback_tool_results:
-                logger.info(f"🔄 Sending {len(fallback_tool_results)} tool results back to LLM")
-                tool_results_text = self._format_tool_results(fallback_tool_results)
+            for i, tile in enumerate(dashboard_data['tiles'][:15], 1):  # Show more tiles since this is actual data
+                tile_name = tile.get("name", "Unknown")
+                current_value = tile.get("current_value")
+                quality_score = tile.get("quality_score")
+                error = tile.get("error")
+                last_updated = tile.get("last_updated")
                 
-                # Create a follow-up prompt with the tool results
-                follow_up_query = f"""Based on the tool execution results below, please provide a complete answer to the original query: "{query}"
-
-Tool Results:
-{tool_results_text}
-
-Please provide a clear, informative response based on these results."""
+                # Format value display
+                value_display = "No data"
+                if error:
+                    value_display = f"❌ Error: {error}"
+                elif current_value is not None:
+                    value_display = f"📈 {current_value}"
+                    if quality_score is not None:
+                        value_display += f" (quality: {quality_score:.1f}%)"
                 
-                # Get final response from LLM
-                final_result = await super().generate_sql(follow_up_query, False, query_building_steps)
+                # Format time information
+                time_info = ""
+                if last_updated:
+                    time_info = f" | Updated: {last_updated}"
                 
-                # Update token usage
-                final_result["tokens_used"] = initial_result.get("tokens_used", 0) + final_result.get("tokens_used", 0)
+                info_parts.append(f"{i:2d}. {tile_name}: {value_display}{time_info}")
                 
-                # Add anchors to the result
-                final_result["anchors"] = self.get_anchors()
+                # Add reference metrics if available
+                ref_metrics = tile.get("reference_metrics")
+                if ref_metrics:
+                    trends = []
+                    for ref_name, ref_data in ref_metrics.items():
+                        if ref_data.get("value") is not None:
+                            trends.append(f"{ref_name}: {ref_data['value']}")
+                    if trends:
+                        info_parts.append(f"     📊 Trends: {', '.join(trends)}")
                 
-                logger.info("✅ Generated final response with tool results")
-                return final_result
-        else:
-            if not tool_calls:
-                logger.info("ℹ️ No tool calls found in LLM response")
-            if not self.security_context:
-                logger.warning("⚠️ No security context available for tool execution")
+                # Add tile anchor
+                if tile.get("tile_id"):
+                    self.add_anchor_from_entity(tile["tile_id"], EntityType.TILE, tile_name)
         
-        # No tool calls found or no security context, return original result
-        initial_result["anchors"] = self.get_anchors()
-        return initial_result
+        # Add summary statistics
+        if dashboard_data.get('tiles'):
+            tiles = dashboard_data['tiles']
+            tiles_with_data = sum(1 for t in tiles if t.get('current_value') is not None and t.get('error') is None)
+            tiles_with_errors = sum(1 for t in tiles if t.get('error') is not None)
+            total_tiles = len(tiles)
+            
+            info_parts.append(f"\n📊 DASHBOARD HEALTH:")
+            info_parts.append(f"   ✅ Tiles with data: {tiles_with_data}/{total_tiles} ({tiles_with_data/total_tiles*100:.1f}%)")
+            if tiles_with_errors > 0:
+                info_parts.append(f"   ❌ Tiles with errors: {tiles_with_errors}")
+            
+            # Calculate quality average
+            quality_scores = [t.get('quality_score') for t in tiles if t.get('quality_score') is not None]
+            if quality_scores:
+                avg_quality = sum(quality_scores) / len(quality_scores)
+                info_parts.append(f"   📈 Average quality: {avg_quality:.1f}%")
+        
+        return "\n".join(info_parts)
     
     def _extract_tool_calls(self, response_text: str) -> List[Dict[str, Any]]:
         """Extract tool calls from LLM response text"""
@@ -1235,13 +975,55 @@ Please provide a clear, informative response based on these results."""
             # Format results more concisely to reduce token usage
             if tool_name == "search_entities":
                 entities = tool_result.get("entities", [])
-                entity_lines = []
-                for entity in entities[:10]:  # Limit to 10 entities to reduce tokens
-                    entity_lines.append(f"- {entity.get('name', 'Unknown')} ({entity.get('type', 'unknown')}): {entity.get('description', 'No description')[:100]}...")
                 
-                formatted_results.append(f"Tool: {tool_name}\nFound {len(entities)} entities:\n" + "\n".join(entity_lines[:10]))
-                if len(entities) > 10:
-                    formatted_results[-1] += f"\n... and {len(entities) - 10} more entities"
+                # Separate entities by type for clearer presentation
+                dashboards = [e for e in entities if e.get('type') == 'dashboard']
+                tiles = [e for e in entities if e.get('type') == 'tile']  
+                data_products = [e for e in entities if e.get('type') == 'data_product']
+                
+                result_parts = []
+                
+                # Format dashboards prominently
+                if dashboards:
+                    dashboard_lines = []
+                    for dashboard in dashboards[:5]:  # Limit for tokens
+                        name = dashboard.get('name', 'Unknown')
+                        desc = dashboard.get('description', 'No description')[:100]
+                        dashboard_lines.append(f"📊 {name}: {desc}")
+                    
+                    result_parts.append(f"🎯 DASHBOARDS FOUND ({len(dashboards)}):\n" + "\n".join(dashboard_lines))
+                    if len(dashboards) > 5:
+                        result_parts[-1] += f"\n... and {len(dashboards) - 5} more dashboards"
+                
+                # Format tiles if present
+                if tiles:
+                    tile_lines = []
+                    for tile in tiles[:5]:  # Limit for tokens
+                        name = tile.get('name', 'Unknown')
+                        desc = tile.get('description', 'No description')[:80]
+                        tile_lines.append(f"📈 {name}: {desc}")
+                    
+                    result_parts.append(f"📊 DASHBOARD TILES ({len(tiles)}):\n" + "\n".join(tile_lines))
+                    if len(tiles) > 5:
+                        result_parts[-1] += f"\n... and {len(tiles) - 5} more tiles"
+                
+                # Format data products if present  
+                if data_products:
+                    dp_lines = []
+                    for dp in data_products[:5]:  # Limit for tokens
+                        name = dp.get('name', 'Unknown')
+                        desc = dp.get('description', 'No description')[:80]
+                        dp_lines.append(f"🗄️ {name}: {desc}")
+                    
+                    result_parts.append(f"📋 DATA PRODUCTS ({len(data_products)}):\n" + "\n".join(dp_lines))
+                    if len(data_products) > 5:
+                        result_parts[-1] += f"\n... and {len(data_products) - 5} more data products"
+                
+                # Combine all parts
+                if result_parts:
+                    formatted_results.append(f"Tool: {tool_name}\n" + "\n\n".join(result_parts))
+                else:
+                    formatted_results.append(f"Tool: {tool_name}\nNo entities found")
             
             elif tool_name == "get_entity_details":
                 entity_type = tool_result.get("entity_type", "unknown")
@@ -1267,20 +1049,47 @@ Please provide a clear, informative response based on these results."""
             elif tool_name == "get_dashboard_context":
                 context = tool_result.get("dashboard", {})
                 tiles = tool_result.get("tiles", [])
+                data_products = tool_result.get("data_products", [])
                 tile_count = context.get("tile_count", 0)
                 
+                dashboard_name = context.get('name', 'Unknown Dashboard')
+                dashboard_desc = context.get('description', 'No description')
+                
+                # Create comprehensive dashboard summary
+                summary_parts = [
+                    f"🎯 DASHBOARD: {dashboard_name}",
+                    f"📝 Description: {dashboard_desc}",
+                    f"📊 Total Tiles: {tile_count}"
+                ]
+                
+                # Add tile details if available
                 if tiles:
-                    tile_list = []
-                    for tile in tiles[:10]:  # Limit to reduce tokens
+                    tile_lines = []
+                    for tile in tiles[:8]:  # Show more tiles since this is dashboard-specific
                         tile_name = tile.get("name", "Unknown")
                         tile_desc = tile.get("description", "No description")[:100]
-                        tile_list.append(f"  • {tile_name}: {tile_desc}")
+                        tile_lines.append(f"  📈 {tile_name}: {tile_desc}")
                     
-                    formatted_results.append(f"Tool: {tool_name}\nDashboard: {context.get('name', 'Unknown')} ({tile_count} tiles)\nTiles:\n" + "\n".join(tile_list))
-                    if len(tiles) > 10:
-                        formatted_results[-1] += f"\n  ... and {len(tiles) - 10} more tiles"
-                else:
-                    formatted_results.append(f"Tool: {tool_name}\nDashboard: {context.get('name', 'Unknown')} (no tile details available)")
+                    summary_parts.append(f"🔍 DASHBOARD TILES:")
+                    summary_parts.extend(tile_lines)
+                    if len(tiles) > 8:
+                        summary_parts.append(f"  ... and {len(tiles) - 8} more tiles")
+                
+                # Add data source information
+                if data_products:
+                    dp_lines = []
+                    for dp in data_products[:3]:  # Limit data products to save tokens
+                        dp_name = dp.get("name", "Unknown")
+                        tables = dp.get("tables", [])
+                        table_info = f" (tables: {', '.join(tables[:2])}{'...' if len(tables) > 2 else ''})" if tables else ""
+                        dp_lines.append(f"  🗄️ {dp_name}{table_info}")
+                    
+                    summary_parts.append(f"📋 DATA SOURCES ({len(data_products)}):")
+                    summary_parts.extend(dp_lines)
+                    if len(data_products) > 3:
+                        summary_parts.append(f"  ... and {len(data_products) - 3} more data sources")
+                
+                formatted_results.append(f"Tool: {tool_name}\n" + "\n".join(summary_parts))
             
             elif tool_name == "get_dashboard_data":
                 dashboard = tool_result.get("dashboard", {})
