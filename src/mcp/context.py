@@ -122,21 +122,16 @@ class DashboardProvider(EntityProvider):
             logger.info(f"🔍 DashboardProvider: Getting entities for user {security_ctx.user_id}")
             logger.info(f"🔍 DashboardProvider: User organizations: {security_ctx.organization_ids}")
             
-            # Build query for user's organizations
-            query = None
-            for org_id in security_ctx.organization_ids:
-                if query is None:
-                    query = (Dashboard.organization_id == org_id)
-                else:
-                    query = query | (Dashboard.organization_id == org_id)
-            
-            # Add public dashboards
-            if query is not None:
-                query = query | (Dashboard.is_public == True)
+            # Build more efficient query using MongoDB $in operator
+            if security_ctx.organization_ids:
+                # Use MongoDB $in operator for better performance with multiple organization IDs
+                query = (Dashboard.organization_id.in_(security_ctx.organization_ids)) | (Dashboard.is_public == True)
             else:
+                # User has no organizations, only show public dashboards
+                logger.warning(f"User {security_ctx.user_id} has no organizations - only showing public dashboards")
                 query = (Dashboard.is_public == True)
             
-            logger.info(f"🔍 DashboardProvider: Executing MongoDB query...")
+            logger.info(f"🔍 DashboardProvider: Executing optimized MongoDB query...")
             dashboards = await engine.find(Dashboard, query)
             logger.info(f"🔍 DashboardProvider: Found {len(dashboards)} dashboards from MongoDB")
             
@@ -144,7 +139,7 @@ class DashboardProvider(EntityProvider):
             for dashboard in dashboards:
                 logger.info(f"🔍 DashboardProvider: Processing dashboard {dashboard.name} (org: {dashboard.organization_id}, public: {getattr(dashboard, 'is_public', False)})")
                 
-                # Check if user has access
+                # Double-check access (redundant but safe)
                 has_access = (
                     getattr(dashboard, 'is_public', False) or 
                     dashboard.organization_id in security_ctx.organization_ids
@@ -236,29 +231,34 @@ class TileProvider(EntityProvider):
     async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
         """Get tiles accessible to the user"""
         try:
-            # Build query for user's organizations
-            query = None
-            for org_id in security_ctx.organization_ids:
-                if query is None:
-                    query = (Tile.organization_id == org_id)
-                else:
-                    query = query | (Tile.organization_id == org_id)
+            logger.info(f"🔍 TileProvider: Getting entities for user {security_ctx.user_id}")
+            logger.info(f"🔍 TileProvider: User organizations: {security_ctx.organization_ids}")
             
-            # Also include tiles without organization_id (legacy/public tiles)
-            if query is not None:
-                query = query | (Tile.organization_id == None)
+            # Build more efficient query using MongoDB $in operator
+            if security_ctx.organization_ids:
+                # Use MongoDB $in operator for better performance with multiple organization IDs
+                # Also include tiles without organization_id (legacy/public tiles)
+                query = (Tile.organization_id.in_(security_ctx.organization_ids)) | (Tile.organization_id == None)
             else:
+                # User has no organizations, only show legacy/public tiles
+                logger.warning(f"User {security_ctx.user_id} has no organizations - only showing legacy/public tiles")
                 query = (Tile.organization_id == None)
             
+            logger.info(f"🔍 TileProvider: Executing optimized MongoDB query...")
             tiles = await engine.find(Tile, query)
+            logger.info(f"🔍 TileProvider: Found {len(tiles)} tiles from MongoDB")
             
             entities = []
             for tile in tiles:
-                # Check if user has access
+                logger.info(f"🔍 TileProvider: Processing tile {tile.name} (org: {tile.organization_id})")
+                
+                # Double-check access (redundant but safe)
                 has_access = (
                     tile.organization_id is None or 
                     tile.organization_id in security_ctx.organization_ids
                 )
+                
+                logger.info(f"🔍 TileProvider: Access check for {tile.name}: {has_access}")
                 
                 if has_access:
                     permissions = [PermissionLevel.READ]
@@ -277,6 +277,7 @@ class TileProvider(EntityProvider):
                         permissions=permissions
                     ))
             
+            logger.info(f"✅ TileProvider: Returning {len(entities)} accessible entities")
             return entities
         except Exception as e:
             logger.error(f"❌ TileProvider: Error getting tiles: {e}")

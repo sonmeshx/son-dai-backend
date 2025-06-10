@@ -108,7 +108,7 @@ class PostgresService:
             JOIN public."user" u ON ua.user_id = u.id
             JOIN public.account a ON ua.account_id = a.id
             WHERE u.identifier = $1
-            ORDER BY a.name
+            ORDER BY a.display_name
             """
             
             logger.info("🔄 Acquiring connection from pool...")
@@ -118,8 +118,6 @@ class PostgresService:
             async def execute_query():
                 async with self._pool.acquire() as conn:
                     logger.info("✅ Connection acquired, executing query...")
-                    logger.info(f"🔍 Executing query: {query}")
-                    logger.info(f"🔍 Query parameter: user_identifier={user_identifier}")
                     rows = await conn.fetch(query, user_identifier)
                     logger.info(f"✅ Query executed, got {len(rows)} rows")
                     return rows
@@ -129,13 +127,29 @@ class PostgresService:
             
             organizations = []
             for row in rows:
-                organizations.append({
+                org_data = {
                     "id": str(row['id']),
                     "name": row['name'],
                     "created_at": row['created_at'].isoformat() if row['created_at'] else None
-                })
+                }
+                organizations.append(org_data)
+                logger.info(f"✅ Found organization membership: {org_data['name']} (ID: {org_data['id']})")
             
             logger.info(f"✅ Found {len(organizations)} organizations for user identifier {user_identifier}")
+            if len(organizations) == 0:
+                logger.warning(f"⚠️ No organizations found for user {user_identifier} - user may not have any organization memberships")
+                # Let's also check if the user exists at all
+                user_check_query = "SELECT identifier, first_name, last_name FROM public.\"user\" WHERE identifier = $1"
+                try:
+                    async with self._pool.acquire() as conn:
+                        user_rows = await conn.fetch(user_check_query, user_identifier)
+                        if user_rows:
+                            logger.info(f"✅ User exists: {user_rows[0]['first_name']} {user_rows[0]['last_name']}")
+                        else:
+                            logger.warning(f"⚠️ User {user_identifier} does not exist in the database")
+                except Exception as e:
+                    logger.error(f"❌ Error checking user existence: {e}")
+            
             return organizations
                 
         except asyncio.TimeoutError:
@@ -185,8 +199,6 @@ class PostgresService:
             async def execute_query():
                 async with self._pool.acquire() as conn:
                     logger.info("✅ Connection acquired for user details, executing query...")
-                    logger.info(f"🔍 Executing user details query: {query}")
-                    logger.info(f"🔍 Query parameter: user_identifier={user_identifier}")
                     row = await conn.fetchrow(query, user_identifier)
                     logger.info("✅ User details query executed")
                     return row
