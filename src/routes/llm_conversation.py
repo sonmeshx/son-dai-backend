@@ -204,14 +204,17 @@ async def call_llm_with_tools(messages: List[Dict[str, str]], tools: List[Dict[s
     tools_description += "}\n"
     tools_description += "</tool>\n"
     tools_description += "```\n\n"
-    tools_description += "IMPORTANT GUIDELINES:\n"
-    tools_description += "1. If you don't need to use a tool, just respond normally.\n"
-    tools_description += "2. If a tool returns an empty list [] or empty result, it means no matching items were found with your search criteria.\n"
-    tools_description += "3. When a search returns no results, DO NOT search again with the same terms. Either:\n"
+    tools_description += "CRITICAL RESPONSE GUIDELINES:\n"
+    tools_description += "1. ALWAYS provide a clear, narrative response to the user - don't just use tools without explanation.\n"
+    tools_description += "2. After using tools, provide meaningful content that answers the user's question.\n"
+    tools_description += "3. If you don't need to use a tool, just respond normally with helpful information.\n"
+    tools_description += "4. If a tool returns an empty list [] or empty result, tell the user no matching items were found and suggest alternatives.\n"
+    tools_description += "5. When a search returns no results, DO NOT search again with the same terms. Either:\n"
     tools_description += "   - Try different/broader search terms if you believe the item might exist\n"
     tools_description += "   - Tell the user that you couldn't find any matches and suggest alternatives\n"
     tools_description += "   - Respond with your best information without using tools\n"
-    tools_description += "4. For specific items (like 'HKG to DXB volume tile'), if your search returns nothing, it likely doesn't exist in the system.\n"
+    tools_description += "6. For specific items (like 'HKG to DXB volume tile'), if your search returns nothing, it likely doesn't exist in the system.\n"
+    tools_description += "7. NEVER respond with only tool calls - always include explanatory text for the user.\n"
     
     # Find or create system message
     system_message_found = False
@@ -303,8 +306,29 @@ def clean_content(content: str):
         Cleaned content
     """
     import re
-    content = re.sub(r"<tool>.*?</tool>", "", content, flags=re.DOTALL)
-    content = re.sub(r"<thinking>.*?</thinking>", "", content, flags=re.DOTALL)
+    
+    # Remove <thinking> blocks (case insensitive)
+    content = re.sub(r"<thinking>.*?</thinking>", "", content, flags=re.DOTALL | re.IGNORECASE)
+    
+    # Remove <tool> blocks (case insensitive)
+    content = re.sub(r"<tool>.*?</tool>", "", content, flags=re.DOTALL | re.IGNORECASE)
+    
+    # Remove JSON tool call objects that might be left
+    content = re.sub(r'\{\s*"name"\s*:\s*"[^"]*",\s*"parameters"\s*:\s*\{[^}]*\}\s*\}', '', content, flags=re.DOTALL | re.IGNORECASE)
+    
+    # Remove "Tool:" prefixed lines
+    content = re.sub(r'^Tool:\s*\w+\s*$', '', content, flags=re.MULTILINE | re.IGNORECASE)
+    
+    # Remove "Parameters:" followed by JSON
+    content = re.sub(r'^Parameters:\s*\{.*?\}', '', content, flags=re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    
+    # Remove any remaining function call patterns like search_entities(entity_types=["dashboard"])
+    content = re.sub(r'\w+\s*\([^)]*\)', '', content, flags=re.MULTILINE)
+    
+    # Clean up multiple newlines and whitespace
+    content = re.sub(r'\n\s*\n', '\n\n', content)  # Multiple newlines to double newlines
+    content = re.sub(r'\n{3,}', '\n\n', content)   # More than 2 newlines to just 2
+    
     return content.strip()
 
 # Define available tools for the LLM to use

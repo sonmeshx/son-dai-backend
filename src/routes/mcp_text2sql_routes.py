@@ -193,27 +193,20 @@ async def generate_sql_with_mcp(
                 else:
                     logger.warning("⚠️ Failed to update conversation title")
             
-            # Get available entities for context
+            # Get available entities for context - ONLY entities that were actually accessed
             available_entities = []
             if request.use_mcp_context and converter.security_context:
                 try:
-                    logger.info("🔄 Getting available entities from cache...")
-                    # Use cached entities instead of querying again
-                    cached_entities = await converter.get_cached_entities()
-                    # Limit to first 10 entities manually
-                    limited_entities = cached_entities[:10]
-                    available_entities = [
-                        {
-                            "id": e.id,
-                            "name": e.name,
-                            "type": e.entity_type.value,
-                            "description": e.description
-                        }
-                        for e in limited_entities
-                    ]
-                    logger.info(f"✅ Found {len(available_entities)} available entities from cache")
+                    # FIXED: Only return entities that were actually accessed via anchors
+                    # This preserves the MCP lightweight design - no upfront loading
+                    anchors = converter.get_anchors()
+                    if anchors:
+                        logger.info(f"🔗 Including {len(anchors)} accessed entities in response")
+                        available_entities = anchors
+                    else:
+                        logger.info("🔗 No entities were accessed during this query")
                 except Exception as e:
-                    logger.warning(f"⚠️ Could not get available entities: {e}")
+                    logger.warning(f"⚠️ Could not get accessed entities: {e}")
             
             # Save assistant response
             logger.info("💾 Saving assistant response...")

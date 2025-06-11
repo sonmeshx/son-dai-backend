@@ -223,9 +223,78 @@ Use available tools to discover data, analyze dashboards, get schemas, and execu
         
         result = await self.mcp_tools.execute_tool(tool_name, arguments, self.security_context)
         
+        # TRACK ACCESSED ENTITIES: Add anchors for entities that were accessed by this tool
+        try:
+            self._add_anchors_from_tool_result(tool_name, result)
+        except Exception as e:
+            logger.warning(f"Could not add anchors from tool result: {e}")
+        
         logger.info(f"MCP tool {tool_name} result: {json.dumps(result, indent=2, default=str)}")
         
         return result
+    
+    def _add_anchors_from_tool_result(self, tool_name: str, result: Dict[str, Any]):
+        """Add anchors for entities accessed by MCP tools"""
+        
+        if tool_name == "search_entities":
+            # For search_entities, add anchors for all returned entities
+            entities = result.get("entities", [])
+            for entity in entities:
+                entity_id = entity.get("id")
+                entity_name = entity.get("name", "Unknown")
+                entity_type = entity.get("type")
+                
+                if entity_id and entity_type:
+                    # Map string type to EntityType enum
+                    type_mapping = {
+                        "dashboard": EntityType.DASHBOARD,
+                        "tile": EntityType.TILE,
+                        "data_product": EntityType.DATA_PRODUCT
+                    }
+                    
+                    if entity_type in type_mapping:
+                        self.add_anchor_from_entity(entity_id, type_mapping[entity_type], entity_name)
+                        logger.debug(f"📎 Added anchor for {entity_type}: {entity_name}")
+        
+        elif tool_name == "get_dashboard_context":
+            # For dashboard context, add anchor for the dashboard
+            dashboard = result.get("dashboard", {})
+            dashboard_id = dashboard.get("id")
+            dashboard_name = dashboard.get("name", "Unknown")
+            
+            if dashboard_id:
+                self.add_anchor_from_entity(dashboard_id, EntityType.DASHBOARD, dashboard_name)
+                logger.debug(f"📎 Added anchor for dashboard: {dashboard_name}")
+        
+        elif tool_name == "get_dashboard_data":
+            # For dashboard data, add anchor for the dashboard
+            dashboard = result.get("dashboard", {})
+            dashboard_id = dashboard.get("id")
+            dashboard_name = dashboard.get("name", "Unknown")
+            
+            if dashboard_id:
+                self.add_anchor_from_entity(dashboard_id, EntityType.DASHBOARD, dashboard_name)
+                logger.debug(f"📎 Added anchor for dashboard: {dashboard_name}")
+        
+        elif tool_name == "get_entity_details":
+            # For entity details, add anchor for the specific entity
+            entity_type = result.get("entity_type")
+            details = result.get("details", {})
+            entity_id = details.get("id")
+            entity_name = details.get("name", "Unknown")
+            
+            if entity_id and entity_type:
+                type_mapping = {
+                    "dashboard": EntityType.DASHBOARD,
+                    "tile": EntityType.TILE,
+                    "data_product": EntityType.DATA_PRODUCT
+                }
+                
+                if entity_type in type_mapping:
+                    self.add_anchor_from_entity(entity_id, type_mapping[entity_type], entity_name)
+                    logger.debug(f"📎 Added anchor for {entity_type}: {entity_name}")
+        
+        # Note: Other tools like execute_sql, get_table_schema don't return entities to anchor
     
     def _looks_like_id(self, value: str) -> bool:
         """Check if a value looks like an ID (ObjectId or UUID) rather than a human-readable name"""
@@ -307,60 +376,34 @@ Use available tools to discover data, analyze dashboards, get schemas, and execu
             logger.error(f"❌ Error resolving positional dashboard reference {dashboard_num}: {e}")
             return None
     
-    async def generate_and_execute_with_retry(
-        self, 
-        query: str, 
-        max_retries: int = 2, 
-        reset_chat: bool = True,
-        query_building_steps: list = None
-    ) -> Dict[str, Any]:
-        """Enhanced generate and execute with MCP context and conversation metadata"""
+    async def generate_and_execute_with_retry(self, query: str, reset_chat: bool = False, max_retries: int = 3, query_building_steps: list = None) -> Dict[str, Any]:
+        """Generate and execute SQL with retry logic and tool support"""
         
-        if not self.security_context:
-            raise ValueError("User context not initialized. Call initialize_user_context() first.")
+        # First check if this is a tool information query
+        if self._is_tool_information_query(query):
+            logger.info("🔧 Detected tool information query - handling directly")
+            return self._handle_tool_information_query(query)
         
-        # Generate conversation metadata for the query
-        try:
-            conversation_metadata = await self.create_conversation_metadata(query)
-            logger.info(f"📝 Generated conversation title: '{conversation_metadata['title']}'")
-        except Exception as e:
-            logger.warning(f"Could not generate conversation metadata: {e}")
-            conversation_metadata = {
-                "title": "Data Query",
-                "type": "general",
-                "user_id": self.security_context.user_id,
-                "dashboard_id": self.dashboard_id
-            }
+        # Check if this is a dashboard availability query
+        if self._is_dashboard_availability_query(query):
+            logger.info("📊 Detected dashboard availability query - handling directly")
+            return await self._handle_dashboard_availability_query(query)
         
-        # LIGHTWEIGHT MCP APPROACH: Don't load all entities upfront
-        # Let the LLM use tools to discover and access data as needed
-        logger.info("🚀 Using lightweight MCP approach - entities will be loaded via tools as needed")
+        # Check if this is a tile/metric availability query
+        if self._is_tile_availability_query(query):
+            logger.info("📈 Detected tile/metric availability query - handling directly")
+            return await self._handle_tile_availability_query(query)
         
-        # If dashboard_id is provided, get dashboard-specific context only when needed
-        if self.dashboard_id:
-            try:
-                dashboard_context = await self.mcp_context.get_dashboard_context(
-                    self.dashboard_id, self.security_context
-                )
-                if dashboard_context:
-                    logger.info(f"Dashboard context: {dashboard_context.metadata.name} "
-                               f"with {len(dashboard_context.data_products)} data products")
-                    
-                    # Update products based on dashboard context
-                    if dashboard_context.data_products:
-                        self.products = [dp.product for dp in dashboard_context.data_products]
-                        logger.info(f"Updated products from dashboard context: "
-                                   f"{[p.name for p in self.products]}")
-            except Exception as e:
-                logger.warning(f"Could not get dashboard context: {e}")
+        # For all other queries, proceed with the normal MCP flow
+        if query_building_steps is None:
+            query_building_steps = []
         
-        # Call the parent method with enhanced context
-        result = await super().generate_and_execute_with_retry(query, max_retries, reset_chat, query_building_steps)
+        # Add context if we have security context
+        if self.security_context:
+            # DON'T populate cache here - let tools handle entity discovery on-demand
+            logger.info("🔑 Security context available - using MCP tool-based approach")
         
-        # Add conversation metadata to the result
-        result["conversation_metadata"] = conversation_metadata
-        
-        return result
+        return await self._generate_sql_with_mcp_tools(query, reset_chat, query_building_steps)
     
     async def _enhance_prompt_with_context(self, user_query: str) -> str:
         """Create minimal enhanced prompt to reduce token usage"""
@@ -1336,6 +1379,7 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
             
             logger.info(f"✅ Got LLM response with {tokens_used} tokens")
             logger.info(f"🔍 Raw response content length: {len(response_content)}")
+            logger.info(f"🔍 Raw response preview: {response_content[:300]}...")
             
             # Parse and execute any tool calls
             tool_calls = parse_tool_calls(response_content)
@@ -1377,7 +1421,7 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                     
                     # Add tool results to chat history
                     temp_chat_history.append({"role": "assistant", "content": response_content})
-                    temp_chat_history.append({"role": "user", "content": f"Tool execution results:\n\n{tool_results_text}\n\nBased on these results, please provide your final answer."})
+                    temp_chat_history.append({"role": "user", "content": f"Tool execution results:\n\n{tool_results_text}\n\nBased on these results, please provide your final answer. Be sure to include a clear explanation of what you found."})
                     
                     # Call LLM again without tools (just for final response)
                     from routes.llm_conversation import call_llm_with_provider
@@ -1387,10 +1431,11 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                         response_content = final_response.get("response", response_content)
                         tokens_used += final_response.get("tokens_used", 0)
                         logger.info(f"✅ Got final response after tool execution, total tokens: {tokens_used}")
+                        logger.info(f"🔍 Final response preview: {response_content[:300]}...")
             
-            # Clean the response content (remove tool blocks)
-            cleaned_content = clean_content(response_content)
-            logger.info(f"🔍 Cleaned content length: {len(cleaned_content)}")
+            # Intelligent content cleaning - preserve meaningful content
+            cleaned_content = self._intelligent_clean_content(response_content)
+            logger.info(f"🔍 After intelligent cleaning - length: {len(cleaned_content)}")
             
             # Check if we have any meaningful content after cleaning
             if not cleaned_content.strip():
@@ -1424,6 +1469,66 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 "anchors": self.get_anchors()
             }
 
+    def _intelligent_clean_content(self, content: str) -> str:
+        """Intelligently clean content while preserving meaningful text"""
+        import re
+        
+        logger.info(f"🧹 Starting intelligent cleaning of content (length: {len(content)})")
+        
+        # First, extract any meaningful content that appears OUTSIDE of tool/thinking blocks
+        # Split content into sections
+        parts = []
+        current_pos = 0
+        
+        # Find all tool and thinking blocks
+        pattern = r'(<thinking>.*?</thinking>|<tool>.*?</tool>)'
+        matches = list(re.finditer(pattern, content, re.DOTALL | re.IGNORECASE))
+        
+        for match in matches:
+            # Add content before this match
+            before_match = content[current_pos:match.start()].strip()
+            if before_match:
+                parts.append(before_match)
+            current_pos = match.end()
+        
+        # Add content after the last match
+        after_last = content[current_pos:].strip()
+        if after_last:
+            parts.append(after_last)
+        
+        # Join meaningful parts
+        meaningful_content = '\n\n'.join(parts).strip()
+        
+        # If we have meaningful content, use it
+        if meaningful_content:
+            logger.info(f"🧹 Found meaningful content outside blocks (length: {len(meaningful_content)})")
+            # Still clean up any remaining artifacts
+            meaningful_content = re.sub(r'\{\s*"name"\s*:\s*"[^"]*",\s*"parameters"\s*:\s*\{[^}]*\}\s*\}', '', meaningful_content, flags=re.DOTALL)
+            meaningful_content = re.sub(r'^Tool:\s*\w+\s*$', '', meaningful_content, flags=re.MULTILINE)
+            meaningful_content = re.sub(r'^Parameters:\s*\{.*?\}', '', meaningful_content, flags=re.MULTILINE | re.DOTALL)
+            meaningful_content = re.sub(r'\n\s*\n', '\n\n', meaningful_content)
+            meaningful_content = re.sub(r'\n{3,}', '\n\n', meaningful_content)
+            return meaningful_content.strip()
+        
+        # If no meaningful content found outside blocks, try to extract from cleaned version
+        logger.info("🧹 No meaningful content found outside blocks, trying full clean")
+        cleaned = clean_content(content)
+        
+        if cleaned.strip():
+            logger.info(f"🧹 Full clean produced content (length: {len(cleaned)})")
+            return cleaned
+        
+        # Last resort: try to find any text that looks like natural language
+        logger.info("🧹 Last resort: looking for natural language patterns")
+        sentences = re.findall(r'[A-Z][^.!?]*[.!?]', content)
+        if sentences:
+            natural_text = ' '.join(sentences[:3])  # Take first 3 sentences
+            logger.info(f"🧹 Found natural language (length: {len(natural_text)})")
+            return natural_text
+        
+        logger.warning("🧹 No meaningful content could be extracted")
+        return ""
+
     def _parse_response(self, response: str) -> Dict:
         """Enhanced parse response with better handling for informational content"""
         logger.info(f"🔍 Parsing response - length: {len(response)}")
@@ -1438,8 +1543,32 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 "is_sql_response": False
             }
         
-        # Call parent method first
-        result = super()._parse_response(response)
+        # ADDITIONAL CLEANING: Remove any remaining tool calls or thinking that might have leaked through
+        import re
+        
+        # Remove any remaining <thinking> blocks
+        cleaned_response = re.sub(r'<thinking>.*?</thinking>', '', response, flags=re.DOTALL | re.IGNORECASE)
+        
+        # Remove any remaining <tool> blocks  
+        cleaned_response = re.sub(r'<tool>.*?</tool>', '', cleaned_response, flags=re.DOTALL | re.IGNORECASE)
+        
+        # Remove any JSON tool calls that might be left
+        cleaned_response = re.sub(r'\{\s*"name"\s*:\s*"[^"]*",\s*"parameters"\s*:\s*\{[^}]*\}\s*\}', '', cleaned_response, flags=re.DOTALL | re.IGNORECASE)
+        
+        # Remove any "Tool:" prefixed lines
+        cleaned_response = re.sub(r'^Tool:\s*\w+\s*$', '', cleaned_response, flags=re.MULTILINE | re.IGNORECASE)
+        
+        # Remove any "Parameters:" prefixed lines  
+        cleaned_response = re.sub(r'^Parameters:\s*\{.*?\}', '', cleaned_response, flags=re.MULTILINE | re.DOTALL | re.IGNORECASE)
+        
+        # Clean up extra whitespace
+        cleaned_response = re.sub(r'\n\s*\n', '\n\n', cleaned_response)  # Multiple newlines to double newlines
+        cleaned_response = cleaned_response.strip()
+        
+        logger.info(f"🔍 After additional cleaning - length: {len(cleaned_response)}")
+        
+        # Call parent method with cleaned response
+        result = super()._parse_response(cleaned_response)
         
         # Add debugging for the result
         logger.info(f"🔍 Parse result - SQL: {bool(result.get('sql'))}, "
@@ -1448,22 +1577,16 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         
         # If it's an informational response but explanation is empty, investigate
         if not result.get('is_sql_response', True) and not result.get('explanation', '').strip():
-            logger.warning("⚠️ Informational response has empty explanation - investigating...")
+            logger.warning("⚠️ Informational response has empty explanation after cleaning - investigating...")
             logger.info(f"🔍 Original response first 500 chars: '{response[:500]}'")
+            logger.info(f"🔍 Cleaned response: '{cleaned_response[:500]}'")
             
-            # Try to extract meaningful content from the original response
-            cleaned_response = response.strip()
-            
-            # Remove any XML tags that might be interfering
-            import re
-            cleaned_response = re.sub(r'<[^>]+>', '', cleaned_response).strip()
-            
-            if cleaned_response:
-                logger.info(f"✅ Recovered content after tag removal - length: {len(cleaned_response)}")
-                result["explanation"] = cleaned_response
+            # If we still have no content, provide a fallback message
+            if not cleaned_response.strip():
+                logger.error("❌ No content remaining after cleaning")
+                result["explanation"] = "Response received but content could not be extracted after cleaning tool calls."
             else:
-                logger.error("❌ Still no content after tag removal")
-                result["explanation"] = "Tool information is available but could not be extracted from the response."
+                result["explanation"] = cleaned_response.strip()
         
         return result
 
@@ -1519,6 +1642,309 @@ These tools let me help you analyze dashboards, discover data sources, generate 
             "is_sql_response": False,
             "anchors": self.get_anchors()
         }
+
+    def _is_dashboard_availability_query(self, query: str) -> bool:
+        """
+        Check if the query is asking about available dashboards
+        
+        Args:
+            query: The user query
+            
+        Returns:
+            True if this is a dashboard availability query
+        """
+        query_lower = query.lower().strip()
+        
+        dashboard_availability_patterns = [
+            # Direct dashboard questions
+            "what dashboards are available",
+            "list all dashboards", 
+            "show me dashboards",
+            "which dashboards do i have",
+            "what dashboards can i access",
+            "available dashboards",
+            "dashboards available",
+            "show dashboards",
+            "list dashboards",
+            
+            # Question format
+            "what dashboards",
+            "which dashboards",
+            "how many dashboards",
+            
+            # With access/permission context
+            "dashboards i can see",
+            "dashboards i have access to",
+        ]
+        
+        return any(pattern in query_lower for pattern in dashboard_availability_patterns)
+    
+    async def _handle_dashboard_availability_query(self, query: str) -> Dict[str, Any]:
+        """
+        Handle dashboard availability queries by returning actual dashboard data directly
+        
+        Args:
+            query: The user query
+            
+        Returns:
+            Response with actual dashboard information
+        """
+        try:
+            # Use the search_entities tool to get actual dashboards
+            dashboard_results = await self._execute_tool("search_entities", {
+                "entity_types": ["dashboard"],
+                "limit": 50
+            })
+            
+            if "error" in dashboard_results:
+                return {
+                    "sql": "",
+                    "explanation": f"I encountered an error while retrieving dashboard information: {dashboard_results['error']}",
+                    "execution_result": {
+                        "result_type": "error",
+                        "value": dashboard_results['error'],
+                        "success": False
+                    },
+                    "retries": 0,
+                    "conversation_id": getattr(self, 'conversation_id', None),
+                    "message_id": getattr(self, 'message_id', None),
+                    "mcp_context_used": True,
+                    "available_entities": []
+                }
+            
+            # Parse the dashboard results - try different possible keys
+            dashboards = []
+            if "results" in dashboard_results:
+                dashboards = dashboard_results["results"]
+            elif "entities" in dashboard_results:
+                dashboards = dashboard_results["entities"]
+            elif "dashboards" in dashboard_results:
+                dashboards = dashboard_results["dashboards"]
+            else:
+                # Log the actual structure to debug
+                logger.warning(f"Unexpected search_entities response structure: {list(dashboard_results.keys())}")
+                # Try to find any list of dictionaries that might be the results
+                for key, value in dashboard_results.items():
+                    if isinstance(value, list) and value and isinstance(value[0], dict):
+                        if "name" in value[0] or "id" in value[0]:
+                            dashboards = value
+                            logger.info(f"Found dashboards in key '{key}': {len(dashboards)} items")
+                            break
+            
+            logger.info(f"🔍 Found {len(dashboards)} dashboards in search results")
+            
+            if not dashboards:
+                explanation = "No dashboards are currently available in your organization."
+            elif len(dashboards) == 1:
+                dashboard = dashboards[0]
+                explanation = f"There is 1 dashboard available:\n\n**{dashboard['name']}**"
+                if dashboard.get('description'):
+                    explanation += f" - {dashboard['description']}"
+                explanation += f"\n\nYou can ask me to show data from this dashboard or ask questions about its metrics."
+            else:
+                explanation = f"There are {len(dashboards)} dashboards available:\n\n"
+                for i, dashboard in enumerate(dashboards, 1):
+                    explanation += f"{i}. **{dashboard['name']}**"
+                    if dashboard.get('description'):
+                        explanation += f" - {dashboard['description']}"
+                    explanation += "\n"
+                explanation += "\nYou can ask me to show data from any of these dashboards or ask questions about their metrics."
+            
+            # Convert dashboard results to available_entities format
+            available_entities = []
+            for dashboard in dashboards:
+                available_entities.append({
+                    "id": dashboard.get("id"),
+                    "type": "dashboard", 
+                    "name": dashboard.get("name")
+                })
+            
+            return {
+                "sql": "",
+                "explanation": explanation,
+                "execution_result": {
+                    "result_type": "information",
+                    "value": explanation,
+                    "success": True
+                },
+                "retries": 0,
+                "conversation_id": getattr(self, 'conversation_id', None),
+                "message_id": getattr(self, 'message_id', None),
+                "mcp_context_used": True,
+                "available_entities": available_entities
+            }
+            
+        except Exception as e:
+            logger.error(f"Error handling dashboard availability query: {e}")
+            return {
+                "sql": "",
+                "explanation": f"I encountered an error while retrieving dashboard information. Please try again.",
+                "execution_result": {
+                    "result_type": "error", 
+                    "value": str(e),
+                    "success": False
+                },
+                "retries": 0,
+                "conversation_id": getattr(self, 'conversation_id', None),
+                "message_id": getattr(self, 'message_id', None),
+                "mcp_context_used": True,
+                "available_entities": []
+            }
+
+    def _is_tile_availability_query(self, query: str) -> bool:
+        """
+        Check if the query is asking about available tiles/metrics
+        
+        Args:
+            query: The user query
+            
+        Returns:
+            True if this is a tile/metric availability query
+        """
+        query_lower = query.lower().strip()
+        
+        tile_availability_patterns = [
+            # Direct tile questions
+            "what tiles are available",
+            "list all tiles",
+            "show me tiles", 
+            "which tiles do i have",
+            "available tiles",
+            "tiles available",
+            "show tiles",
+            "list tiles",
+            
+            # Metric questions
+            "what metrics are available",
+            "list all metrics",
+            "show me metrics",
+            "available metrics", 
+            "metrics available",
+            "show metrics",
+            "list metrics",
+            
+            # Question format
+            "what tiles",
+            "which tiles",
+            "how many tiles",
+            "what metrics",
+            "which metrics", 
+            "how many metrics",
+        ]
+        
+        return any(pattern in query_lower for pattern in tile_availability_patterns)
+    
+    async def _handle_tile_availability_query(self, query: str) -> Dict[str, Any]:
+        """
+        Handle tile/metric availability queries by returning actual tile data directly
+        
+        Args:
+            query: The user query
+            
+        Returns:
+            Response with actual tile information
+        """
+        try:
+            # Use the search_entities tool to get actual tiles
+            tile_results = await self._execute_tool("search_entities", {
+                "entity_types": ["tile"],
+                "limit": 50
+            })
+            
+            if "error" in tile_results:
+                return {
+                    "sql": "",
+                    "explanation": f"I encountered an error while retrieving tile information: {tile_results['error']}",
+                    "execution_result": {
+                        "result_type": "error",
+                        "value": tile_results['error'],
+                        "success": False
+                    },
+                    "retries": 0,
+                    "conversation_id": getattr(self, 'conversation_id', None),
+                    "message_id": getattr(self, 'message_id', None),
+                    "mcp_context_used": True,
+                    "available_entities": []
+                }
+            
+            # Parse the tile results - try different possible keys
+            tiles = []
+            if "results" in tile_results:
+                tiles = tile_results["results"]
+            elif "entities" in tile_results:
+                tiles = tile_results["entities"]
+            elif "tiles" in tile_results:
+                tiles = tile_results["tiles"]
+            else:
+                # Log the actual structure to debug
+                logger.warning(f"Unexpected search_entities response structure: {list(tile_results.keys())}")
+                # Try to find any list of dictionaries that might be the results
+                for key, value in tile_results.items():
+                    if isinstance(value, list) and value and isinstance(value[0], dict):
+                        if "name" in value[0] or "id" in value[0]:
+                            tiles = value
+                            logger.info(f"Found tiles in key '{key}': {len(tiles)} items")
+                            break
+            
+            logger.info(f"🔍 Found {len(tiles)} tiles in search results")
+            
+            if not tiles:
+                explanation = "No tiles/metrics are currently available in your organization."
+            elif len(tiles) == 1:
+                tile = tiles[0]
+                explanation = f"There is 1 tile/metric available:\n\n**{tile['name']}**"
+                if tile.get('description'):
+                    explanation += f" - {tile['description']}"
+                explanation += f"\n\nYou can ask me questions about this metric or request to see its current value."
+            else:
+                explanation = f"There are {len(tiles)} tiles/metrics available:\n\n"
+                for i, tile in enumerate(tiles, 1):
+                    explanation += f"{i}. **{tile['name']}**"
+                    if tile.get('description'):
+                        explanation += f" - {tile['description']}"
+                    explanation += "\n"
+                explanation += "\nYou can ask me questions about any of these metrics or request to see their current values."
+            
+            # Convert tile results to available_entities format
+            available_entities = []
+            for tile in tiles:
+                available_entities.append({
+                    "id": tile.get("id"),
+                    "type": "tile",
+                    "name": tile.get("name")
+                })
+            
+            return {
+                "sql": "",
+                "explanation": explanation,
+                "execution_result": {
+                    "result_type": "information",
+                    "value": explanation,
+                    "success": True
+                },
+                "retries": 0,
+                "conversation_id": getattr(self, 'conversation_id', None),
+                "message_id": getattr(self, 'message_id', None),
+                "mcp_context_used": True,
+                "available_entities": available_entities
+            }
+            
+        except Exception as e:
+            logger.error(f"Error handling tile availability query: {e}")
+            return {
+                "sql": "",
+                "explanation": f"I encountered an error while retrieving tile information. Please try again.",
+                "execution_result": {
+                    "result_type": "error",
+                    "value": str(e),
+                    "success": False
+                },
+                "retries": 0,
+                "conversation_id": getattr(self, 'conversation_id', None),
+                "message_id": getattr(self, 'message_id', None),
+                "mcp_context_used": True,
+                "available_entities": []
+            }
 
 
 class MCPTextToSQLFactory:

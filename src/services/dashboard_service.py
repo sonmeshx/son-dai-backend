@@ -500,7 +500,7 @@ class DashboardService:
         )
         
         # Cache the complete dashboard
-        dashboard_cache_key = f"dashboard:{dashboard.id}"
+        dashboard_cache_key = f"dashboard:{dashboard.id}:hide_future:{False}"
         await metric_cache.set_raw(dashboard_cache_key, populated_dashboard)
         logger.info(f"Cached complete dashboard {dashboard.id}")
         
@@ -1507,10 +1507,10 @@ class DashboardService:
         
         # Try to get from dashboard cache first
         if use_cache and not refresh_cache:
-            dashboard_cache_key = f"dashboard:{dashboard.id}"
+            dashboard_cache_key = f"dashboard:{dashboard.id}:hide_future:{hide_future}"
             cached_dashboard = await metric_cache.get_raw(dashboard_cache_key)
             if cached_dashboard:
-                logger.debug(f"Cache hit for dashboard {dashboard.id}")
+                logger.debug(f"Cache hit for dashboard {dashboard.id} (hide_future={hide_future})")
                 return cached_dashboard
         
         # Get all tiles for this dashboard
@@ -1564,7 +1564,7 @@ class DashboardService:
         
         # Cache the populated dashboard
         if use_cache:
-            dashboard_cache_key = f"dashboard:{dashboard.id}"
+            dashboard_cache_key = f"dashboard:{dashboard.id}:hide_future:{hide_future}"
             await metric_cache.set_raw(dashboard_cache_key, populated_dashboard)
             logger.debug(f"Cached dashboard {dashboard.id}")
         
