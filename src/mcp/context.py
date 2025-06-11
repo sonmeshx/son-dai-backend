@@ -113,64 +113,91 @@ class EntityProvider(ABC):
 class DashboardProvider(EntityProvider):
     """Provider for dashboard entities"""
     
+    def __init__(self):
+        # Cache entities by user to avoid redundant queries
+        self._entity_cache = {}  # key: user_id, value: (entities, timestamp)
+        self._cache_duration = 300  # 5 minutes cache
+    
     def get_entity_type(self) -> EntityType:
         return EntityType.DASHBOARD
     
+    def _get_cache_key(self, security_ctx: SecurityContext) -> str:
+        """Generate cache key based on user and their organizations"""
+        org_ids = sorted(security_ctx.organization_ids) if security_ctx.organization_ids else []
+        return f"{security_ctx.user_id}:{':'.join(org_ids)}"
+    
+    def _is_cache_valid(self, cache_entry: tuple) -> bool:
+        """Check if cache entry is still valid"""
+        if not cache_entry:
+            return False
+        entities, timestamp = cache_entry
+        from datetime import datetime
+        return (datetime.now() - timestamp).seconds < self._cache_duration
+    
     async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
-        """Get dashboards accessible to the user"""
+        """Get dashboards accessible to the user with caching"""
+        
+        # Check cache first
+        cache_key = self._get_cache_key(security_ctx)
+        if cache_key in self._entity_cache and self._is_cache_valid(self._entity_cache[cache_key]):
+            cached_entities, _ = self._entity_cache[cache_key]
+            logger.info(f"🚀 DashboardProvider: Using cached entities ({len(cached_entities)} dashboards) for user {security_ctx.user_id}")
+            return cached_entities
+        
+        # Cache miss - do full query
+        logger.info(f"🔍 DashboardProvider: Cache miss - getting entities for user {security_ctx.user_id}")
+        logger.info(f"🔍 DashboardProvider: User organizations: {security_ctx.organization_ids}")
+        
         try:
-            logger.info(f"🔍 DashboardProvider: Getting entities for user {security_ctx.user_id}")
-            logger.info(f"🔍 DashboardProvider: User organizations: {security_ctx.organization_ids}")
-            
             # Build more efficient query using MongoDB $in operator
             if security_ctx.organization_ids:
                 # Use MongoDB $in operator for better performance with multiple organization IDs
-                query = (Dashboard.organization_id.in_(security_ctx.organization_ids)) | (Dashboard.is_public == True)
+                # Also include dashboards without organization_id (legacy/public dashboards)
+                query = (Dashboard.organization_id.in_(security_ctx.organization_ids)) | (Dashboard.organization_id == None)
+                logger.info("🔍 DashboardProvider: Executing optimized MongoDB query...")
             else:
-                # User has no organizations, only show public dashboards
-                logger.warning(f"User {security_ctx.user_id} has no organizations - only showing public dashboards")
-                query = (Dashboard.is_public == True)
+                # User has no organizations - only show public dashboards
+                query = (Dashboard.organization_id == None)
+                logger.info("🔍 DashboardProvider: User has no organizations - querying public dashboards only...")
             
-            logger.info(f"🔍 DashboardProvider: Executing optimized MongoDB query...")
             dashboards = await engine.find(Dashboard, query)
             logger.info(f"🔍 DashboardProvider: Found {len(dashboards)} dashboards from MongoDB")
             
             entities = []
             for dashboard in dashboards:
-                logger.info(f"🔍 DashboardProvider: Processing dashboard {dashboard.name} (org: {dashboard.organization_id}, public: {getattr(dashboard, 'is_public', False)})")
-                
-                # Double-check access (redundant but safe)
+                # Check access (this is fast since we already filtered by organization)
                 has_access = (
-                    getattr(dashboard, 'is_public', False) or 
+                    dashboard.organization_id is None or  # Public dashboard
                     dashboard.organization_id in security_ctx.organization_ids
                 )
                 
-                logger.info(f"🔍 DashboardProvider: Access check for {dashboard.name}: {has_access}")
-                
                 if has_access:
-                    permissions = [PermissionLevel.READ]
-                    if dashboard.organization_id in security_ctx.organization_ids:
-                        permissions.append(PermissionLevel.WRITE)
+                    logger.info(f"🔍 DashboardProvider: Processing dashboard {dashboard.name} (org: {dashboard.organization_id}, public: {dashboard.organization_id is None})")
                     
-                    entities.append(EntityMetadata(
+                    entity = EntityMetadata(
                         id=str(dashboard.id),
                         name=dashboard.name,
                         entity_type=EntityType.DASHBOARD,
                         description=dashboard.description,
                         organization_id=dashboard.organization_id,
-                        tags=dashboard.tags or [],
                         created_at=dashboard.created_at,
                         updated_at=dashboard.updated_at,
-                        permissions=permissions
-                    ))
+                        permissions=[PermissionLevel.READ]
+                    )
+                    entities.append(entity)
+                    logger.info(f"🔍 DashboardProvider: Access check for {dashboard.name}: True")
             
             logger.info(f"✅ DashboardProvider: Returning {len(entities)} accessible entities")
+            
+            # Cache the results
+            from datetime import datetime
+            self._entity_cache[cache_key] = (entities, datetime.now())
+            logger.info(f"💾 DashboardProvider: Cached {len(entities)} entities for user {security_ctx.user_id}")
+            
             return entities
+            
         except Exception as e:
-            logger.error(f"❌ DashboardProvider: Error getting dashboards: {e}")
-            logger.error(f"❌ DashboardProvider: Error type: {type(e).__name__}")
-            import traceback
-            logger.error(f"❌ DashboardProvider: Full traceback: {traceback.format_exc()}")
+            logger.error(f"❌ DashboardProvider: Error getting entities: {e}")
             return []
     
     async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[DashboardContext]:
@@ -225,65 +252,91 @@ class DashboardProvider(EntityProvider):
 class TileProvider(EntityProvider):
     """Provider for tile entities"""
     
+    def __init__(self):
+        # Cache entities by user to avoid redundant queries
+        self._entity_cache = {}  # key: user_id, value: (entities, timestamp)
+        self._cache_duration = 300  # 5 minutes cache
+    
     def get_entity_type(self) -> EntityType:
         return EntityType.TILE
     
+    def _get_cache_key(self, security_ctx: SecurityContext) -> str:
+        """Generate cache key based on user and their organizations"""
+        org_ids = sorted(security_ctx.organization_ids) if security_ctx.organization_ids else []
+        return f"{security_ctx.user_id}:{':'.join(org_ids)}"
+    
+    def _is_cache_valid(self, cache_entry: tuple) -> bool:
+        """Check if cache entry is still valid"""
+        if not cache_entry:
+            return False
+        entities, timestamp = cache_entry
+        from datetime import datetime
+        return (datetime.now() - timestamp).seconds < self._cache_duration
+    
     async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
-        """Get tiles accessible to the user"""
+        """Get tiles accessible to the user with caching"""
+        
+        # Check cache first
+        cache_key = self._get_cache_key(security_ctx)
+        if cache_key in self._entity_cache and self._is_cache_valid(self._entity_cache[cache_key]):
+            cached_entities, _ = self._entity_cache[cache_key]
+            logger.info(f"🚀 TileProvider: Using cached entities ({len(cached_entities)} tiles) for user {security_ctx.user_id}")
+            return cached_entities
+        
+        # Cache miss - do full query
+        logger.info(f"🔍 TileProvider: Cache miss - getting entities for user {security_ctx.user_id}")
+        logger.info(f"🔍 TileProvider: User organizations: {security_ctx.organization_ids}")
+        
         try:
-            logger.info(f"🔍 TileProvider: Getting entities for user {security_ctx.user_id}")
-            logger.info(f"🔍 TileProvider: User organizations: {security_ctx.organization_ids}")
-            
             # Build more efficient query using MongoDB $in operator
             if security_ctx.organization_ids:
                 # Use MongoDB $in operator for better performance with multiple organization IDs
                 # Also include tiles without organization_id (legacy/public tiles)
                 query = (Tile.organization_id.in_(security_ctx.organization_ids)) | (Tile.organization_id == None)
+                logger.info("🔍 TileProvider: Executing optimized MongoDB query...")
             else:
-                # User has no organizations, only show legacy/public tiles
-                logger.warning(f"User {security_ctx.user_id} has no organizations - only showing legacy/public tiles")
+                # User has no organizations - only show public tiles
                 query = (Tile.organization_id == None)
+                logger.info("🔍 TileProvider: User has no organizations - querying public tiles only...")
             
-            logger.info(f"🔍 TileProvider: Executing optimized MongoDB query...")
             tiles = await engine.find(Tile, query)
             logger.info(f"🔍 TileProvider: Found {len(tiles)} tiles from MongoDB")
             
             entities = []
             for tile in tiles:
-                logger.info(f"🔍 TileProvider: Processing tile {tile.name} (org: {tile.organization_id})")
-                
-                # Double-check access (redundant but safe)
+                # Check access (this is fast since we already filtered by organization)
                 has_access = (
-                    tile.organization_id is None or 
+                    tile.organization_id is None or  # Public tile
                     tile.organization_id in security_ctx.organization_ids
                 )
                 
-                logger.info(f"🔍 TileProvider: Access check for {tile.name}: {has_access}")
-                
                 if has_access:
-                    permissions = [PermissionLevel.READ]
-                    if tile.organization_id in security_ctx.organization_ids:
-                        permissions.append(PermissionLevel.WRITE)
+                    logger.info(f"🔍 TileProvider: Processing tile {tile.name} (org: {tile.organization_id})")
                     
-                    entities.append(EntityMetadata(
+                    entity = EntityMetadata(
                         id=str(tile.id),
                         name=tile.name,
                         entity_type=EntityType.TILE,
                         description=tile.description,
                         organization_id=tile.organization_id,
-                        tags=tile.tags or [],
                         created_at=tile.created_at,
                         updated_at=tile.updated_at,
-                        permissions=permissions
-                    ))
+                        permissions=[PermissionLevel.READ]
+                    )
+                    entities.append(entity)
+                    logger.info(f"🔍 TileProvider: Access check for {tile.name}: True")
             
             logger.info(f"✅ TileProvider: Returning {len(entities)} accessible entities")
+            
+            # Cache the results
+            from datetime import datetime
+            self._entity_cache[cache_key] = (entities, datetime.now())
+            logger.info(f"💾 TileProvider: Cached {len(entities)} entities for user {security_ctx.user_id}")
+            
             return entities
+            
         except Exception as e:
-            logger.error(f"❌ TileProvider: Error getting tiles: {e}")
-            logger.error(f"❌ TileProvider: Error type: {type(e).__name__}")
-            import traceback
-            logger.error(f"❌ TileProvider: Tiles retrieval traceback: {traceback.format_exc()}")
+            logger.error(f"❌ TileProvider: Error getting entities: {e}")
             return []
     
     async def get_entity_details(self, entity_id: str, security_ctx: SecurityContext) -> Optional[TileContext]:
@@ -632,8 +685,13 @@ class MCPContext:
         
         return dashboard_ctx
     
-    async def get_context_summary(self, security_ctx: SecurityContext) -> Dict[str, Any]:
-        """Get a summary of available context for the user"""
+    async def get_context_summary(self, security_ctx: SecurityContext, populate_cache_for: object = None) -> Dict[str, Any]:
+        """Get a summary of available context for the user
+        
+        Args:
+            security_ctx: Security context
+            populate_cache_for: Optional object to populate entity cache for (e.g., MCPTextToSQL instance)
+        """
         summary = {
             "user_id": security_ctx.user_id,
             "organization_count": len(security_ctx.organization_ids),
@@ -641,10 +699,16 @@ class MCPContext:
             "available_entities": []
         }
         
+        # Track entities by type for caching
+        entities_by_type = {}
+        
         for entity_type in EntityType:
             if entity_type in self.providers:
                 entities = await self.providers[entity_type].get_entities(security_ctx)
                 summary["entity_counts"][entity_type.value] = len(entities)
+                
+                # Store entities for caching
+                entities_by_type[entity_type] = entities
                 
                 # Add sample entities for context
                 sample_entities = entities[:5]  # First 5 entities
@@ -655,6 +719,17 @@ class MCPContext:
                         "type": entity.entity_type.value,
                         "description": entity.description
                     })
+        
+        # Populate cache if requested
+        if populate_cache_for and hasattr(populate_cache_for, '_cache_loaded'):
+            logger.info("🔄 Populating entity cache during context summary...")
+            populate_cache_for._cached_dashboards = entities_by_type.get(EntityType.DASHBOARD, [])
+            populate_cache_for._cached_tiles = entities_by_type.get(EntityType.TILE, [])
+            populate_cache_for._cached_data_products = entities_by_type.get(EntityType.DATA_PRODUCT, [])
+            populate_cache_for._cache_loaded = True
+            
+            logger.info(f"✅ Populated cache: {len(populate_cache_for._cached_dashboards)} dashboards, "
+                       f"{len(populate_cache_for._cached_tiles)} tiles, {len(populate_cache_for._cached_data_products)} data products")
         
         return summary
     

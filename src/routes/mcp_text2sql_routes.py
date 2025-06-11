@@ -197,12 +197,11 @@ async def generate_sql_with_mcp(
             available_entities = []
             if request.use_mcp_context and converter.security_context:
                 try:
-                    logger.info("🔄 Getting available entities...")
-                    entities = await converter.mcp_context.search_entities(
-                        converter.security_context
-                    )
+                    logger.info("🔄 Getting available entities from cache...")
+                    # Use cached entities instead of querying again
+                    cached_entities = await converter.get_cached_entities()
                     # Limit to first 10 entities manually
-                    limited_entities = entities[:10]
+                    limited_entities = cached_entities[:10]
                     available_entities = [
                         {
                             "id": e.id,
@@ -212,7 +211,7 @@ async def generate_sql_with_mcp(
                         }
                         for e in limited_entities
                     ]
-                    logger.info(f"✅ Found {len(available_entities)} available entities")
+                    logger.info(f"✅ Found {len(available_entities)} available entities from cache")
                 except Exception as e:
                     logger.warning(f"⚠️ Could not get available entities: {e}")
             

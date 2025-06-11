@@ -85,6 +85,12 @@ class MCPTextToSQL(TextToSQL):
         self._available_product_entities: Optional[List[EntityMetadata]] = None
         self._products_loaded: bool = False
         
+        # Add entity caching to avoid redundant queries
+        self._cached_dashboards: Optional[List[EntityMetadata]] = None
+        self._cached_tiles: Optional[List[EntityMetadata]] = None
+        self._cached_data_products: Optional[List[EntityMetadata]] = None
+        self._cache_loaded: bool = False
+        
         # Anchor tracking
         self._mentioned_anchors: Set[Anchor] = set()
         
@@ -253,23 +259,19 @@ class MCPTextToSQL(TextToSQL):
     async def _resolve_dashboard_name_to_id(self, dashboard_name: str) -> Optional[str]:
         """Try to resolve a dashboard name to its ID by searching"""
         try:
-            # Search for dashboards with this name
-            entities = await self.mcp_context.search_entities(
-                self.security_context,
-                entity_types=[EntityType.DASHBOARD],
-                query=dashboard_name
-            )
+            # Search cached dashboards instead of re-querying
+            dashboards = await self.get_cached_entities([EntityType.DASHBOARD])
             
             # Look for exact name match
-            for entity in entities:
-                if entity.name == dashboard_name:
-                    return entity.id
+            for dashboard in dashboards:
+                if dashboard.name == dashboard_name:
+                    return dashboard.id
             
             # If no exact match, look for partial match
-            for entity in entities:
-                if dashboard_name.lower() in entity.name.lower():
-                    logger.info(f"Found partial match: '{entity.name}' for query '{dashboard_name}'")
-                    return entity.id
+            for dashboard in dashboards:
+                if dashboard_name.lower() in dashboard.name.lower():
+                    logger.info(f"Found partial match: '{dashboard.name}' for query '{dashboard_name}'")
+                    return dashboard.id
             
             return None
         except Exception as e:
@@ -284,12 +286,9 @@ class MCPTextToSQL(TextToSQL):
             if position < 1:
                 return None
             
-            # Get all available dashboards for the user
+            # Get dashboards from cache instead of re-querying
             logger.info(f"🔍 Resolving positional reference: dashboard {position}")
-            dashboards = await self.mcp_context.search_entities(
-                self.security_context,
-                entity_types=[EntityType.DASHBOARD]
-            )
+            dashboards = await self.get_cached_entities([EntityType.DASHBOARD])
             
             # Log available dashboards for better debugging
             dashboard_names = [d.name for d in dashboards]
@@ -339,7 +338,7 @@ class MCPTextToSQL(TextToSQL):
         
         # Get context summary for the LLM
         try:
-            context_summary = await self.mcp_context.get_context_summary(self.security_context)
+            context_summary = await self.mcp_context.get_context_summary(self.security_context, populate_cache_for=self)
             logger.info(f"Available context: {context_summary['entity_counts']}")
         except Exception as e:
             logger.warning(f"Could not get context summary: {e}")
@@ -477,111 +476,70 @@ Respond with only the JSON object, no additional text."""
         """Fallback keyword-based analysis if LLM analysis fails"""
         query_lower = query.lower()
         
-        needs_dashboard_search = any(keyword in query_lower for keyword in [
-            "dashboard", "dashboards", "available dashboard", "what dashboard", 
-            "show dashboard", "list dashboard", "dashboard available",
-            "tiles in", "tiles available", "what tiles", "dashboard tiles",
-            "tiles in dashboard", "tiles in the", "dashboard contains"
-        ])
+        # Dashboard list queries - handle both singular and plural forms
+        dashboard_list_patterns = [
+            "what dashboard", "what dashboards", "which dashboard", "which dashboards", 
+            "show me dashboard", "show me dashboards", "list dashboard", "list dashboards", 
+            "available dashboard", "available dashboards", "dashboard i have", "dashboards i have",
+            "dashboard do i have", "dashboards do i have", "my dashboard", "my dashboards", 
+            "dashboard are available", "dashboards are available", "are available dashboard", 
+            "are available dashboards", "dashboard available", "dashboards available"
+        ]
         
-        needs_dashboard_data = any(keyword in query_lower for keyword in [
-            # Summary and analysis keywords
-            "summarize", "summary", "analyze", "analysis", "overview", "insights",
-            "recent changes", "changes in", "what changed", "what's changed", "behavior", "behaviour",
-            "trends", "trending", "performance", "how is", "how are", "status of", "state of",
-            
-            # Dashboard-specific analysis
-            "dashboard state", "dashboard data", "dashboard performance", "dashboard metrics", 
-            "dashboard analysis", "dashboard health", "dashboard summary", "dashboard overview",
-            "dashboard trends", "dashboard behavior", "dashboard behaviour",
-            
-            # Comparison and temporal analysis
-            "compare dashboard", "dashboard comparison", "recent activity", "latest changes",
-            "current state", "current status", "what's happening", "what is happening",
-            "how things are", "how are things", "what's going on", "what is going on",
-            
-            # Performance and health indicators
-            "health score", "performance score", "kpi", "metrics", "indicators",
-            "alerts", "warnings", "issues", "problems", "anomalies"
-        ]) or (
-            (("show me" in query_lower and "dashboard" in query_lower) and not ("all dashboard" in query_lower or "available dashboard" in query_lower)) or
-            ("provide" in query_lower and ("dashboard" in query_lower or "overview" in query_lower)) or
-            ("give me" in query_lower and "dashboard" in query_lower) or
-            ("tell me about" in query_lower and "dashboard" in query_lower)
-        )
-        
-        needs_data_product_search = any(keyword in query_lower for keyword in [
-            "data available", "what data", "data product", "data source", 
-            "table available", "what table", "show data"
-        ])
-        
-        # Try to extract dashboard name using simple patterns
-        extracted_dashboard_name = None
-        import re
-        
-        # Look for numeric dashboard references first
-        numeric_match = re.search(r'dashboard\s+(\d+)', query, re.IGNORECASE)
-        if numeric_match:
-            dashboard_num = numeric_match.group(1)
-            extracted_dashboard_name = dashboard_num
-            logger.info(f"🔍 Extracted numeric dashboard reference: {dashboard_num}")
-        
-        # Look for ordinal dashboard references (first, second, third, etc.)
-        if not extracted_dashboard_name:
-            ordinal_patterns = {
-                'first': '1', 'second': '2', 'third': '3', 'fourth': '4', 'fifth': '5',
-                'sixth': '6', 'seventh': '7', 'eighth': '8', 'ninth': '9', 'tenth': '10',
-                '1st': '1', '2nd': '2', '3rd': '3', '4th': '4', '5th': '5',
-                '6th': '6', '7th': '7', '8th': '8', '9th': '9', '10th': '10'
+        if any(pattern in query_lower for pattern in dashboard_list_patterns):
+            return {
+                "needs_dashboard_search": True,
+                "needs_dashboard_data": False,
+                "needs_data_product_search": False,
+                "extracted_dashboard_name": None,
+                "query_type": "dashboard_list",
+                "intent_summary": "User wants to know what dashboards they have access to",
+                "simple_analysis": True
             }
-            
-            for ordinal, number in ordinal_patterns.items():
-                if re.search(rf'\b{ordinal}\s+dashboard\b', query, re.IGNORECASE):
-                    extracted_dashboard_name = number
-                    logger.info(f"🔍 Extracted ordinal dashboard reference: {ordinal} -> {number}")
+        
+        # Data/SQL queries
+        data_query_patterns = [
+            "select ", "show me data", "what data", "get data", "find data",
+            "sql", "query", "table", "schema", "average", "count", "sum"
+        ]
+        
+        if any(pattern in query_lower for pattern in data_query_patterns):
+            return {
+                "needs_dashboard_search": False,
+                "needs_dashboard_data": False, 
+                "needs_data_product_search": True,
+                "extracted_dashboard_name": None,
+                "query_type": "data_query",
+                "intent_summary": "User wants to query data",
+                "simple_analysis": True
+            }
+        
+        # Dashboard analysis queries
+        analysis_patterns = [
+            "summarize", "summary", "how is", "performance", "behavior",
+            "recent changes", "what changed", "status", "health", "analysis"
+        ]
+        
+        if any(pattern in query_lower for pattern in analysis_patterns):
+            # Extract dashboard name if mentioned
+            dashboard_name = None
+            for word in ["construction", "demo", "sales", "finance", "marketing"]:
+                if word in query_lower:
+                    dashboard_name = word
                     break
+                    
+            return {
+                "needs_dashboard_search": False,
+                "needs_dashboard_data": True,
+                "needs_data_product_search": False,
+                "extracted_dashboard_name": dashboard_name,
+                "query_type": "dashboard_analysis", 
+                "intent_summary": "User wants dashboard analysis",
+                "simple_analysis": True
+            }
         
-        # Look for quoted dashboard names
-        if not extracted_dashboard_name:
-            quoted_match = re.search(r'"([^"]+)"', query)
-            if quoted_match:
-                potential_name = quoted_match.group(1)
-                if "dashboard" in potential_name.lower() or len(potential_name.split()) > 1:
-                    extracted_dashboard_name = potential_name
-        
-        # Look for common dashboard name patterns
-        if not extracted_dashboard_name:
-            dashboard_patterns = [
-                r'(\w+\s+\w+)\s+dashboard',
-                r'dashboard\s+(\w+\s+\w+)',
-                r'the\s+(\w+\s+\w+)\s+dashboard'
-            ]
-            for pattern in dashboard_patterns:
-                match = re.search(pattern, query, re.IGNORECASE)
-                if match:
-                    extracted_dashboard_name = match.group(1).title()
-                    break
-        
-        # Determine query type
-        if needs_dashboard_data:
-            query_type = "dashboard_analysis"
-        elif needs_dashboard_search and ("tiles" in query_lower):
-            query_type = "dashboard_tiles"
-        elif needs_dashboard_search:
-            query_type = "dashboard_list"
-        elif needs_data_product_search:
-            query_type = "data_query"
-        else:
-            query_type = "general"
-        
-        return {
-            "needs_dashboard_search": needs_dashboard_search,
-            "needs_dashboard_data": needs_dashboard_data,
-            "needs_data_product_search": needs_data_product_search,
-            "extracted_dashboard_name": extracted_dashboard_name,
-            "query_type": query_type,
-            "intent_summary": f"Query about {query_type.replace('_', ' ')}"
-        }
+        # If no pattern matches, fall back to LLM analysis
+        return None
 
     async def generate_sql(self, query: str, reset_chat: bool = True, query_building_steps: list = None) -> Dict[str, Any]:
         """Generate SQL with enhanced context and tool execution - SIMPLIFIED APPROACH"""
@@ -596,6 +554,12 @@ Respond with only the JSON object, no additional text."""
         if dashboard_number:
             logger.info(f"🎯 DASHBOARD QUERY DETECTED: Dashboard {dashboard_number}")
             return await self._handle_dashboard_query(query, dashboard_number, reset_chat, query_building_steps)
+        
+        # Check if this is a dashboard listing query (what dashboards are available, etc.)
+        query_analysis = self._simple_query_analysis(query)
+        if query_analysis and query_analysis.get("query_type") == "dashboard_list":
+            logger.info(f"🎯 DASHBOARD LISTING QUERY DETECTED")
+            return await self._handle_dashboard_listing_query(query, reset_chat, query_building_steps)
         
         # Not a dashboard query - use regular flow
         logger.info("🔄 REGULAR QUERY: Using standard text2sql flow")
@@ -1120,15 +1084,18 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         return "\n\n".join(formatted_results)
     
     async def _ensure_products_loaded(self):
-        """Ensure products are loaded for SQL generation (lazy loading)"""
-        if self._products_loaded or not self._available_product_entities:
+        """Ensure products are loaded for SQL generation (lazy loading from cache)"""
+        if self._products_loaded:
             return
         
         logger.info("🔄 Lazy loading detailed product information for SQL generation...")
         
         try:
+            # Get data products from cache instead of re-querying
+            data_product_entities = await self.get_cached_entities([EntityType.DATA_PRODUCT])
+            
             products = []
-            for entity in self._available_product_entities:
+            for entity in data_product_entities:
                 details = await self.mcp_context.get_entity_details(
                     entity.id, EntityType.DATA_PRODUCT, self.security_context
                 )
@@ -1153,11 +1120,14 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         """Fast keyword-based analysis for common query patterns to avoid LLM calls"""
         query_lower = query.lower().strip()
         
-        # Dashboard list queries
+        # Dashboard list queries - handle both singular and plural forms
         dashboard_list_patterns = [
-            "what dashboards", "which dashboards", "show me dashboards", 
-            "list dashboards", "available dashboards", "dashboards i have",
-            "dashboards do i have", "my dashboards"
+            "what dashboard", "what dashboards", "which dashboard", "which dashboards", 
+            "show me dashboard", "show me dashboards", "list dashboard", "list dashboards", 
+            "available dashboard", "available dashboards", "dashboard i have", "dashboards i have",
+            "dashboard do i have", "dashboards do i have", "my dashboard", "my dashboards", 
+            "dashboard are available", "dashboards are available", "are available dashboard", 
+            "are available dashboards", "dashboard available", "dashboards available"
         ]
         
         if any(pattern in query_lower for pattern in dashboard_list_patterns):
@@ -1215,6 +1185,104 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         # If no pattern matches, fall back to LLM analysis
         return None
 
+    async def _handle_dashboard_listing_query(self, query: str, reset_chat: bool, query_building_steps: list) -> Dict[str, Any]:
+        """Handle dashboard listing queries by providing dashboard information directly"""
+        
+        logger.info("🎯 Handling dashboard listing query - using cached dashboard information")
+        
+        try:
+            # Get dashboards from cache instead of re-querying
+            dashboards = await self.get_cached_entities([EntityType.DASHBOARD])
+            
+            logger.info(f"✅ Retrieved {len(dashboards)} dashboards from cache")
+            
+            if not dashboards:
+                dashboard_info = "You don't currently have access to any dashboards. Please contact your administrator if you believe this is incorrect."
+            else:
+                # Format dashboard information for the LLM
+                dashboard_lines = []
+                for i, dashboard in enumerate(dashboards, 1):
+                    dashboard_line = f"{i}. **{dashboard.name}**"
+                    if dashboard.description:
+                        dashboard_line += f" - {dashboard.description}"
+                    else:
+                        dashboard_line += f" (ID: {dashboard.id})"
+                    dashboard_lines.append(dashboard_line)
+                
+                dashboard_info = f"""Available Dashboards ({len(dashboards)} total):
+
+{chr(10).join(dashboard_lines)}
+
+You can reference these dashboards by number (e.g., "dashboard 1" for the first one) or by name (e.g., "summarize {dashboards[0].name}").
+
+Would you like me to provide more details about any specific dashboard or analyze the data in one of them?"""
+            
+            # Create anchors for discovered dashboards
+            for dashboard in dashboards:
+                self.add_anchor_from_entity(dashboard.id, EntityType.DASHBOARD, dashboard.name)
+            
+            return {
+                "sql": "",  # No SQL needed for dashboard listing
+                "explanation": dashboard_info,
+                "success": True,
+                "dashboards_found": len(dashboards),
+                "conversation_title": "Available Dashboards",
+                "anchors": self.get_anchors()
+            }
+            
+        except Exception as e:
+            logger.error(f"❌ Error handling dashboard listing query: {e}")
+            return {
+                "sql": "",
+                "explanation": f"I encountered an error while retrieving your available dashboards: {str(e)}. Please try again or contact support.",
+                "success": False,
+                "error": str(e),
+                "anchors": self.get_anchors()
+            }
+
+    async def get_cached_entities(self, entity_types: List[EntityType] = None) -> List[EntityMetadata]:
+        """Get entities from cache, loading them once if not already cached"""
+        
+        if not self._cache_loaded:
+            logger.info("🔄 Loading and caching entities for the first time...")
+            
+            # Load all entity types at once for efficiency
+            try:
+                all_entities = await self.mcp_context.search_entities(
+                    self.security_context,
+                    entity_types=None  # Get all types
+                )
+                
+                # Separate by type for caching
+                self._cached_dashboards = [e for e in all_entities if e.entity_type == EntityType.DASHBOARD]
+                self._cached_tiles = [e for e in all_entities if e.entity_type == EntityType.TILE] 
+                self._cached_data_products = [e for e in all_entities if e.entity_type == EntityType.DATA_PRODUCT]
+                
+                self._cache_loaded = True
+                
+                logger.info(f"✅ Cached entities: {len(self._cached_dashboards)} dashboards, "
+                           f"{len(self._cached_tiles)} tiles, {len(self._cached_data_products)} data products")
+                
+            except Exception as e:
+                logger.error(f"❌ Error caching entities: {e}")
+                return []
+        
+        # Return requested entity types from cache
+        if entity_types is None:
+            entity_types = list(EntityType)
+        
+        result = []
+        for entity_type in entity_types:
+            if entity_type == EntityType.DASHBOARD and self._cached_dashboards:
+                result.extend(self._cached_dashboards)
+            elif entity_type == EntityType.TILE and self._cached_tiles:
+                result.extend(self._cached_tiles)
+            elif entity_type == EntityType.DATA_PRODUCT and self._cached_data_products:
+                result.extend(self._cached_data_products)
+        
+        logger.info(f"📋 Retrieved {len(result)} entities from cache for types: {[et.value for et in entity_types]}")
+        return result
+
 
 class MCPTextToSQLFactory:
     """Factory for creating MCP-enhanced TextToSQL instances"""
@@ -1226,81 +1294,26 @@ class MCPTextToSQLFactory:
         access_token: str = None,
         dashboard_id: str = None
     ) -> MCPTextToSQL:
-        """Create and initialize an MCP TextToSQL converter"""
+        """Create and initialize an MCP TextToSQL converter with minimal upfront loading"""
         
         user_id = user.get("sub")
         if not user_id:
             raise ValueError("User ID not found in user token")
         
-        logger.info(f"🏭 Creating MCP converter for user {user_id}")
+        logger.info(f"🏭 Creating lightweight MCP converter for user {user_id}")
         
         # Create the converter
         logger.info("🔄 Instantiating MCPTextToSQL...")
         converter = MCPTextToSQL(pg_conn, dashboard_id, user_id)
         logger.info("✅ MCPTextToSQL instantiated")
         
-        # Initialize user context
-        logger.info("🔄 Initializing user context...")
+        # Initialize user context (lightweight - just security context)
+        logger.info("🔄 Initializing user security context...")
         await converter.initialize_user_context(user, access_token)
-        logger.info("✅ User context initialized")
+        logger.info("✅ User security context initialized")
         
-        # Load products based on context
-        if dashboard_id:
-            logger.info(f"🔄 Loading products for dashboard {dashboard_id}...")
-            try:
-                # Get dashboard-specific products
-                logger.info("🔄 Getting dashboard context...")
-                dashboard_context = await converter.mcp_context.get_dashboard_context(
-                    dashboard_id, converter.security_context
-                )
-                logger.info("✅ Dashboard context retrieved")
-                
-                if dashboard_context and dashboard_context.data_products:
-                    products = [dp.product for dp in dashboard_context.data_products]
-                    converter.update_products(products)
-                    logger.info(f"✅ Loaded {len(products)} products for dashboard {dashboard_id}")
-                else:
-                    logger.info("🔄 No dashboard context, trying dashboard tables...")
-                    # Fallback to dashboard tables
-                    table_names = await get_dashboard_tables(dashboard_id)
-                    if table_names:
-                        products = await get_products_for_tables(pg_conn, table_names)
-                        converter.update_products(products)
-                        logger.info(f"✅ Loaded {len(products)} products from dashboard tables")
-            except Exception as e:
-                logger.error(f"❌ Error loading dashboard products: {e}")
-                # Fallback to all products
-                logger.info("🔄 Falling back to all products...")
-                from postgres.product import get_all_products_by_mesh_id
-                products = await get_all_products_by_mesh_id(pg_conn)
-                converter.update_products(products)
-                logger.info(f"✅ Loaded {len(products)} fallback products")
-        else:
-            logger.info("🔄 Loading basic product entities from MCP context...")
-            # Load only basic product entities (no detailed schemas yet)
-            try:
-                logger.info("🔄 Searching for data product entities...")
-                data_product_entities = await converter.mcp_context.search_entities(
-                    converter.security_context,
-                    entity_types=[EntityType.DATA_PRODUCT]
-                )
-                logger.info(f"✅ Found {len(data_product_entities)} data product entities")
-                
-                # Store entity metadata for later use, but don't load detailed schemas yet
-                # This avoids the expensive get_entity_details calls during initialization
-                converter._available_product_entities = data_product_entities
-                logger.info(f"✅ Stored {len(data_product_entities)} product entities for lazy loading")
-                
-            except Exception as e:
-                logger.error(f"❌ Error loading product entities from MCP context: {e}")
-                # Fallback to all products only if really needed
-                logger.info("🔄 Falling back to all products...")
-                from postgres.product import get_all_products_by_mesh_id
-                products = await get_all_products_by_mesh_id(pg_conn)
-                converter.update_products(products)
-                logger.info(f"✅ Loaded {len(products)} fallback products")
-        
-        logger.info("🎉 MCP converter creation completed")
+        # DO NOT load products/schemas upfront - defer until actually needed
+        logger.info("✅ MCP converter creation completed (lightweight initialization)")
         return converter
 
 
