@@ -161,24 +161,13 @@ class MCPTextToSQL(TextToSQL):
 1. **Dashboard Queries** ("dashboard 1", "summarize dashboard 2", "dashboard performance")
    - Use CACHED dashboard data from dashboard service
    - No SQL generation needed - work with pre-computed tile values
-   - Focus on current data, trends, health metrics, tile performance
 
 2. **Data Queries** ("show me sales data", "query user table", "get average revenue")
    - Use SQL generation with data products/schemas
    - Generate Trino/SQL queries against raw data tables
 
 ### Tools Available:
-- `get_dashboard_data` - Get CACHED dashboard tile values (for dashboard analysis)
-- `get_dashboard_analysis` - Get dashboard health/performance analysis  
-- `get_tile_data` - Get individual tile performance data
-- `search_data_products` - Find data tables with schemas (for SQL generation)
-- `get_table_schema` - Get table structure (for SQL generation)
-
-### Critical Distinctions:
-- **Dashboards** = UI containers with pre-computed tile values (USE CACHE)
-- **Data Products** = Raw data tables/schemas (GENERATE SQL)
-- **Dashboard analysis** = Work with cached tile values, not raw SQL
-- **Data analysis** = Generate SQL queries against tables
+Use available tools to discover data, analyze dashboards, get schemas, and execute SQL as needed.
 
 ### Workflow:
 - Dashboard queries → Use dashboard service cache → Analyze tile values/trends
@@ -257,10 +246,13 @@ class MCPTextToSQL(TextToSQL):
         return False
     
     async def _resolve_dashboard_name_to_id(self, dashboard_name: str) -> Optional[str]:
-        """Try to resolve a dashboard name to its ID by searching"""
+        """Try to resolve a dashboard name to its ID by searching using MCP tools"""
         try:
-            # Search cached dashboards instead of re-querying
-            dashboards = await self.get_cached_entities([EntityType.DASHBOARD])
+            # Use MCP search_entities tool instead of cached entities
+            dashboards = await self.mcp_context.search_entities(
+                self.security_context,
+                entity_types=[EntityType.DASHBOARD]
+            )
             
             # Look for exact name match
             for dashboard in dashboards:
@@ -279,16 +271,20 @@ class MCPTextToSQL(TextToSQL):
             return None
     
     async def _resolve_positional_dashboard_reference(self, dashboard_num: str) -> Optional[str]:
-        """Resolve positional dashboard reference (1, 2, 3) to actual dashboard ID"""
+        """Resolve positional dashboard reference (1, 2, 3) to actual dashboard ID using MCP tools"""
         try:
             # Convert to integer position (1-based)
             position = int(dashboard_num)
             if position < 1:
                 return None
             
-            # Get dashboards from cache instead of re-querying
             logger.info(f"🔍 Resolving positional reference: dashboard {position}")
-            dashboards = await self.get_cached_entities([EntityType.DASHBOARD])
+            
+            # Use MCP search_entities tool instead of cached entities
+            dashboards = await self.mcp_context.search_entities(
+                self.security_context,
+                entity_types=[EntityType.DASHBOARD]
+            )
             
             # Log available dashboards for better debugging
             dashboard_names = [d.name for d in dashboards]
@@ -336,14 +332,11 @@ class MCPTextToSQL(TextToSQL):
                 "dashboard_id": self.dashboard_id
             }
         
-        # Get context summary for the LLM
-        try:
-            context_summary = await self.mcp_context.get_context_summary(self.security_context, populate_cache_for=self)
-            logger.info(f"Available context: {context_summary['entity_counts']}")
-        except Exception as e:
-            logger.warning(f"Could not get context summary: {e}")
+        # LIGHTWEIGHT MCP APPROACH: Don't load all entities upfront
+        # Let the LLM use tools to discover and access data as needed
+        logger.info("🚀 Using lightweight MCP approach - entities will be loaded via tools as needed")
         
-        # If dashboard_id is provided, get dashboard-specific context
+        # If dashboard_id is provided, get dashboard-specific context only when needed
         if self.dashboard_id:
             try:
                 dashboard_context = await self.mcp_context.get_dashboard_context(
@@ -542,12 +535,17 @@ Respond with only the JSON object, no additional text."""
         return None
 
     async def generate_sql(self, query: str, reset_chat: bool = True, query_building_steps: list = None) -> Dict[str, Any]:
-        """Generate SQL with enhanced context and tool execution - SIMPLIFIED APPROACH"""
+        """Generate SQL with enhanced context and tool execution - INTEGRATED WITH PROPER TOOL CALLING"""
         
         # Clear anchors from any previous queries
         self.clear_anchors()
         
         logger.info(f"🎯 Processing query: {query}")
+        
+        # LIGHTWEIGHT APPROACH: Handle tool information queries without MCP system
+        if self._is_tool_information_query(query):
+            logger.info("🎯 TOOL INFORMATION QUERY: Bypassing MCP system")
+            return self._handle_tool_information_query(query)
         
         # SIMPLE APPROACH: Check if this is a dashboard query first
         dashboard_number = self._extract_dashboard_number(query)
@@ -561,11 +559,9 @@ Respond with only the JSON object, no additional text."""
             logger.info(f"🎯 DASHBOARD LISTING QUERY DETECTED")
             return await self._handle_dashboard_listing_query(query, reset_chat, query_building_steps)
         
-        # Not a dashboard query - use regular flow
-        logger.info("🔄 REGULAR QUERY: Using standard text2sql flow")
-        result = await super().generate_sql(query, reset_chat=reset_chat, query_building_steps=query_building_steps)
-        result["anchors"] = self.get_anchors()
-        return result
+        # For regular queries, use the MCP tool-calling system
+        logger.info("🔄 REGULAR QUERY: Using MCP tool-calling system")
+        return await self._generate_sql_with_mcp_tools(query, reset_chat, query_building_steps)
     
     def _extract_dashboard_number(self, query: str) -> Optional[str]:
         """Simple extraction of dashboard number from query"""
@@ -767,7 +763,8 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
             r'get_dashboard_analysis\s*\(\s*([^)]+)\s*\)',
             r'get_distinct_values\s*\(\s*([^)]+)\s*\)',
             r'get_table_schema\s*\(\s*([^)]+)\s*\)',
-            r'compare_dashboard_periods\s*\(\s*([^)]+)\s*\)'
+            r'compare_dashboard_periods\s*\(\s*([^)]+)\s*\)',
+            r'execute_sql\s*\(\s*([^)]+)\s*\)'
         ]
         
         for pattern in function_patterns:
@@ -917,6 +914,21 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
             match = re.search(r'column_name\s*=\s*["\']([^"\']+)["\']', args_str)
             if match:
                 arguments['column_name'] = match.group(1)
+        
+        # Handle sql parameter for execute_sql tool
+        if 'sql=' in args_str:
+            import re
+            # Use a more flexible pattern to handle multiline SQL
+            match = re.search(r'sql\s*=\s*["\']([^"\']+)["\']', args_str, re.DOTALL)
+            if match:
+                arguments['sql'] = match.group(1)
+        
+        # Handle description parameter for execute_sql tool
+        if 'description=' in args_str:
+            import re
+            match = re.search(r'description\s*=\s*["\']([^"\']+)["\']', args_str)
+            if match:
+                arguments['description'] = match.group(1)
         
         return arguments
     
@@ -1077,6 +1089,30 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 summary = tool_result.get("summary", "No summary available")[:200]
                 formatted_results.append(f"Tool: {tool_name}\nHealth Score: {health_score}\nSummary: {summary}...")
             
+            elif tool_name == "execute_sql":
+                # Handle SQL execution results
+                if tool_result.get("execution_summary"):
+                    sql_summary = tool_result.get("execution_summary", "")
+                    row_count = tool_result.get("row_count", 0)
+                    columns = tool_result.get("columns", [])
+                    
+                    result_text = f"Tool: {tool_name}\n{sql_summary}\nColumns: {', '.join(columns)}"
+                    
+                    # Add sample data if available
+                    if tool_result.get("sample_data") and row_count > 0:
+                        result_text += f"\nSample data ({min(5, row_count)} of {row_count} rows):"
+                        for i, row in enumerate(tool_result["sample_data"][:3], 1):  # Show fewer rows in summary
+                            row_str = " | ".join(str(val) if val is not None else "NULL" for val in row)
+                            result_text += f"\n  {i}. {row_str}"
+                        if row_count > 3:
+                            result_text += f"\n  ... and {row_count - 3} more rows"
+                    
+                    formatted_results.append(result_text)
+                else:
+                    # Handle error case
+                    error_msg = tool_result.get("error", "Unknown error")
+                    formatted_results.append(f"Tool: {tool_name}\nSQL Execution Error: {error_msg}")
+            
             else:
                 # For other tools, provide a brief summary
                 formatted_results.append(f"Tool: {tool_name}\nResult: Available (use for detailed analysis)")
@@ -1186,59 +1222,12 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         return None
 
     async def _handle_dashboard_listing_query(self, query: str, reset_chat: bool, query_building_steps: list) -> Dict[str, Any]:
-        """Handle dashboard listing queries by providing dashboard information directly"""
+        """Handle dashboard listing queries using MCP tools instead of upfront loading"""
         
-        logger.info("🎯 Handling dashboard listing query - using cached dashboard information")
+        logger.info("🎯 Handling dashboard listing query - using MCP tools")
         
-        try:
-            # Get dashboards from cache instead of re-querying
-            dashboards = await self.get_cached_entities([EntityType.DASHBOARD])
-            
-            logger.info(f"✅ Retrieved {len(dashboards)} dashboards from cache")
-            
-            if not dashboards:
-                dashboard_info = "You don't currently have access to any dashboards. Please contact your administrator if you believe this is incorrect."
-            else:
-                # Format dashboard information for the LLM
-                dashboard_lines = []
-                for i, dashboard in enumerate(dashboards, 1):
-                    dashboard_line = f"{i}. **{dashboard.name}**"
-                    if dashboard.description:
-                        dashboard_line += f" - {dashboard.description}"
-                    else:
-                        dashboard_line += f" (ID: {dashboard.id})"
-                    dashboard_lines.append(dashboard_line)
-                
-                dashboard_info = f"""Available Dashboards ({len(dashboards)} total):
-
-{chr(10).join(dashboard_lines)}
-
-You can reference these dashboards by number (e.g., "dashboard 1" for the first one) or by name (e.g., "summarize {dashboards[0].name}").
-
-Would you like me to provide more details about any specific dashboard or analyze the data in one of them?"""
-            
-            # Create anchors for discovered dashboards
-            for dashboard in dashboards:
-                self.add_anchor_from_entity(dashboard.id, EntityType.DASHBOARD, dashboard.name)
-            
-            return {
-                "sql": "",  # No SQL needed for dashboard listing
-                "explanation": dashboard_info,
-                "success": True,
-                "dashboards_found": len(dashboards),
-                "conversation_title": "Available Dashboards",
-                "anchors": self.get_anchors()
-            }
-            
-        except Exception as e:
-            logger.error(f"❌ Error handling dashboard listing query: {e}")
-            return {
-                "sql": "",
-                "explanation": f"I encountered an error while retrieving your available dashboards: {str(e)}. Please try again or contact support.",
-                "success": False,
-                "error": str(e),
-                "anchors": self.get_anchors()
-            }
+        # Use the proper MCP tool-calling approach instead of loading all entities upfront
+        return await self._generate_sql_with_mcp_tools(query, reset_chat, query_building_steps)
 
     async def get_cached_entities(self, entity_types: List[EntityType] = None) -> List[EntityMetadata]:
         """Get entities from cache, loading them once if not already cached"""
@@ -1282,6 +1271,254 @@ Would you like me to provide more details about any specific dashboard or analyz
         
         logger.info(f"📋 Retrieved {len(result)} entities from cache for types: {[et.value for et in entity_types]}")
         return result
+
+    async def _generate_sql_with_mcp_tools(self, query: str, reset_chat: bool, query_building_steps: list) -> Dict[str, Any]:
+        """Generate SQL using the proper MCP tool-calling system"""
+        
+        if reset_chat:
+            logger.info("Resetting chat history")
+            self._initialize_chat_history()
+        
+        # Get MCP tools in the format expected by call_llm_with_tools
+        mcp_tool_definitions = await self._get_available_tools()
+        
+        # Convert MCP tool definitions to the format expected by call_llm_with_tools
+        tools_for_llm = []
+        for tool_def in mcp_tool_definitions:
+            tools_for_llm.append({
+                "type": "function", 
+                "function": {
+                    "name": tool_def["name"],
+                    "description": tool_def["description"],
+                    "parameters": tool_def["inputSchema"]
+                }
+            })
+        
+        logger.info(f"🔧 Prepared {len(tools_for_llm)} MCP tools for LLM")
+        
+        # Prepare the user message
+        user_message = query
+        if len(self.chat_history) <= 1:  # Only system message exists
+            # This is the first user message, use the original query
+            pass
+        else:
+            # For subsequent messages, add a reference to the schema
+            user_message = f"Using SCHEMA_ID: {self.schema_id}, answer the following: {query}"
+        
+        # Use a temporary chat history for this specific query
+        temp_chat_history = self.chat_history.copy()
+        temp_chat_history.append({"role": "user", "content": user_message})
+        
+        # Call LLM with MCP tools using the proper tool-calling mechanism
+        from routes.llm_conversation import call_llm_with_tools, parse_tool_calls, clean_content
+        
+        try:
+            logger.info("🔄 Calling LLM with MCP tools...")
+            llm_response = await call_llm_with_tools(temp_chat_history, tools_for_llm, "anthropic")
+            
+            if "error" in llm_response:
+                logger.error(f"❌ LLM error: {llm_response['error']}")
+                return {
+                    "sql": "",
+                    "explanation": f"Error calling LLM: {llm_response['error']}",
+                    "execution_result": {"result_type": "error", "value": llm_response['error'], "success": False},
+                    "anchors": self.get_anchors()
+                }
+            
+            # Extract content from the correct structure
+            response_content = ""
+            tokens_used = llm_response.get("tokens_used", 0)
+            
+            if "choices" in llm_response and llm_response["choices"]:
+                choice = llm_response["choices"][0]
+                if "message" in choice and "content" in choice["message"]:
+                    response_content = choice["message"]["content"]
+            
+            logger.info(f"✅ Got LLM response with {tokens_used} tokens")
+            logger.info(f"🔍 Raw response content length: {len(response_content)}")
+            
+            # Parse and execute any tool calls
+            tool_calls = parse_tool_calls(response_content)
+            
+            if tool_calls:
+                logger.info(f"🔧 Found {len(tool_calls)} tool calls, executing...")
+                
+                # Execute tool calls
+                tool_results = []
+                for tool_call in tool_calls:
+                    tool_name = tool_call["function"]["name"]
+                    try:
+                        arguments = json.loads(tool_call["function"]["arguments"])
+                        logger.info(f"🔧 Executing tool: {tool_name} with args: {arguments}")
+                        
+                        result = await self._execute_tool(tool_name, arguments)
+                        tool_results.append({
+                            "tool": tool_name,
+                            "arguments": arguments,
+                            "result": result
+                        })
+                        
+                        logger.info(f"✅ Tool {tool_name} executed successfully")
+                        
+                    except Exception as e:
+                        logger.error(f"❌ Error executing tool {tool_name}: {e}")
+                        tool_results.append({
+                            "tool": tool_name,
+                            "arguments": arguments,
+                            "error": str(e)
+                        })
+                
+                # If we executed tools, call LLM again with the results
+                if tool_results:
+                    logger.info("🔄 Calling LLM again with tool results...")
+                    
+                    # Format tool results for LLM
+                    tool_results_text = self._format_tool_results(tool_results)
+                    
+                    # Add tool results to chat history
+                    temp_chat_history.append({"role": "assistant", "content": response_content})
+                    temp_chat_history.append({"role": "user", "content": f"Tool execution results:\n\n{tool_results_text}\n\nBased on these results, please provide your final answer."})
+                    
+                    # Call LLM again without tools (just for final response)
+                    from routes.llm_conversation import call_llm_with_provider
+                    final_response = await call_llm_with_provider(temp_chat_history, "anthropic")
+                    
+                    if "error" not in final_response:
+                        response_content = final_response.get("response", response_content)
+                        tokens_used += final_response.get("tokens_used", 0)
+                        logger.info(f"✅ Got final response after tool execution, total tokens: {tokens_used}")
+            
+            # Clean the response content (remove tool blocks)
+            cleaned_content = clean_content(response_content)
+            logger.info(f"🔍 Cleaned content length: {len(cleaned_content)}")
+            
+            # Check if we have any meaningful content after cleaning
+            if not cleaned_content.strip():
+                logger.warning("⚠️ Cleaned content is empty, using original response")
+                cleaned_content = response_content
+            
+            # Parse the final response
+            result = self._parse_response(cleaned_content)
+            result["tokens_used"] = tokens_used
+            result["anchors"] = self.get_anchors()
+            
+            # IMPORTANT: Ensure explanation is not empty for informational responses
+            if not result.get("is_sql_response", True) and not result.get("explanation", "").strip():
+                logger.warning("⚠️ Informational response has empty explanation, using cleaned content")
+                result["explanation"] = cleaned_content.strip()
+            
+            logger.info(f"🔍 Final result - SQL length: {len(result.get('sql', ''))}, Explanation length: {len(result.get('explanation', ''))}, Is SQL: {result.get('is_sql_response', 'Unknown')}")
+            
+            # Clean SQL if present
+            if result.get("sql"):
+                result["sql"] = self._clean_sql_query(result["sql"])
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"❌ Error in MCP tool-calling system: {e}")
+            return {
+                "sql": "",
+                "explanation": f"Error in MCP system: {str(e)}",
+                "execution_result": {"result_type": "error", "value": str(e), "success": False},
+                "anchors": self.get_anchors()
+            }
+
+    def _parse_response(self, response: str) -> Dict:
+        """Enhanced parse response with better handling for informational content"""
+        logger.info(f"🔍 Parsing response - length: {len(response)}")
+        
+        # First check what we received
+        if not response or not response.strip():
+            logger.warning("⚠️ Empty response received in _parse_response")
+            return {
+                "sql": "",
+                "explanation": "No response received from the LLM.",
+                "full_response": response,
+                "is_sql_response": False
+            }
+        
+        # Call parent method first
+        result = super()._parse_response(response)
+        
+        # Add debugging for the result
+        logger.info(f"🔍 Parse result - SQL: {bool(result.get('sql'))}, "
+                   f"Explanation length: {len(result.get('explanation', ''))}, "
+                   f"Is SQL: {result.get('is_sql_response')}")
+        
+        # If it's an informational response but explanation is empty, investigate
+        if not result.get('is_sql_response', True) and not result.get('explanation', '').strip():
+            logger.warning("⚠️ Informational response has empty explanation - investigating...")
+            logger.info(f"🔍 Original response first 500 chars: '{response[:500]}'")
+            
+            # Try to extract meaningful content from the original response
+            cleaned_response = response.strip()
+            
+            # Remove any XML tags that might be interfering
+            import re
+            cleaned_response = re.sub(r'<[^>]+>', '', cleaned_response).strip()
+            
+            if cleaned_response:
+                logger.info(f"✅ Recovered content after tag removal - length: {len(cleaned_response)}")
+                result["explanation"] = cleaned_response
+            else:
+                logger.error("❌ Still no content after tag removal")
+                result["explanation"] = "Tool information is available but could not be extracted from the response."
+        
+        return result
+
+    def _is_tool_information_query(self, query: str) -> bool:
+        """Detect if query is asking for tool information"""
+        query_lower = query.lower().strip()
+        
+        tool_info_patterns = [
+            "what tools", "which tools", "available tools", "list tools",
+            "tools are there", "tools available", "what functions", 
+            "available functions", "what can you do", "capabilities"
+        ]
+        
+        return any(pattern in query_lower for pattern in tool_info_patterns)
+    
+    def _handle_tool_information_query(self, query: str) -> Dict[str, Any]:
+        """Handle tool information queries without using MCP system"""
+        
+        tool_info = """I have access to 14 specialized tools organized into three categories:
+
+**🔍 Search and Discovery Tools:**
+- `search_entities` - Find dashboards, tiles, or data products
+- `get_entity_details` - Get detailed information about a specific item
+- `get_dashboard_context` - Get comprehensive dashboard context
+- `get_context_summary` - Get overview of all available entities
+- `search_data_products` - Find data tables for SQL queries
+
+**📊 Dashboard Analysis Tools:**
+- `get_dashboard_data` - Get current dashboard tile values
+- `get_tile_data` - Get specific visualization data
+- `get_dashboard_metrics` - Get dashboard KPIs and metrics
+- `get_dashboard_analysis` - Get intelligent dashboard insights
+- `compare_dashboard_periods` - Compare performance over time
+- `get_tile_config` - Get visualization configuration
+
+**🗄️ SQL and Data Tools:**
+- `get_table_schema` - Get detailed table structure
+- `get_distinct_values` - Get unique column values
+- `execute_sql` - Execute SQL queries and get results
+
+These tools let me help you analyze dashboards, discover data sources, generate SQL queries, and provide insights. What would you like to explore?"""
+        
+        return {
+            "sql": "",
+            "explanation": tool_info,
+            "execution_result": {
+                "result_type": "information",
+                "value": tool_info,
+                "success": True
+            },
+            "retries": 0,
+            "tokens_used": 0,  # No LLM call needed
+            "is_sql_response": False,
+            "anchors": self.get_anchors()
+        }
 
 
 class MCPTextToSQLFactory:

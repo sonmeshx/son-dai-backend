@@ -37,6 +37,7 @@ class ToolType(Enum):
     GET_DASHBOARD_ANALYSIS = "get_dashboard_analysis"
     GET_DISTINCT_VALUES = "get_distinct_values"
     GET_TABLE_SCHEMA = "get_table_schema"
+    EXECUTE_SQL = "execute_sql"
 
 
 class DashboardPeriod(Enum):
@@ -84,7 +85,7 @@ class MCPTools:
         return {
             "search_entities": ToolDefinition(
                 name="search_entities",
-                description="Search for available entities. IMPORTANT: Dashboards are UI containers with visualizations/tiles, while data products are actual data sources/tables with schemas. Use this to discover what's available:\n- 'dashboard': UI dashboards containing visualizations and tiles\n- 'data_product': Actual data sources/tables with schemas for SQL queries\n- 'tile': Individual visualizations within dashboards",
+                description="Search for available entities. IMPORTANT: Dashboards are UI containers with visualizations/tiles, while data products are actual data sources/tables with schemas. Use this to discover what's available:\n- 'dashboard': UI dashboards containing visualizations and tiles\n- 'data_product': Actual data sources/tables with schemas for SQL queries\n- 'tile' (visualizations)",
                 parameters=[
                     ToolParameter(
                         name="query",
@@ -351,6 +352,26 @@ class MCPTools:
                     )
                 ],
                 tool_type=ToolType.GET_TABLE_SCHEMA
+            ),
+            
+            "execute_sql": ToolDefinition(
+                name="execute_sql",
+                description="Execute a SQL query and return the results. Use this to:\n- Test generated SQL queries\n- Answer data questions that require actual query execution\n- Iteratively refine queries based on results\n- Verify query correctness before presenting final answers",
+                parameters=[
+                    ToolParameter(
+                        name="sql",
+                        type="string",
+                        description="The SQL query to execute (will be automatically limited to 100 rows for safety)",
+                        required=True
+                    ),
+                    ToolParameter(
+                        name="description",
+                        type="string",
+                        description="Brief description of what this query is trying to achieve",
+                        required=False
+                    )
+                ],
+                tool_type=ToolType.EXECUTE_SQL
             )
         }
     
@@ -437,6 +458,8 @@ class MCPTools:
                 return await self._get_distinct_values(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_TABLE_SCHEMA:
                 return await self._get_table_schema(arguments, security_ctx)
+            elif tool.tool_type == ToolType.EXECUTE_SQL:
+                return await self._execute_sql(arguments, security_ctx)
             else:
                 return {"error": f"Tool type {tool.tool_type} not implemented"}
         
@@ -876,6 +899,86 @@ IMPORTANT:
             "table_schema": schema,
             "formatted": f"Table schema retrieved successfully. Use this to understand the structure of a table before writing SQL queries."
         }
+
+    async def _execute_sql(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
+        """Execute a SQL query and return the results"""
+        sql = args.get("sql")
+        description = args.get("description")
+        
+        if not sql:
+            return {"error": "sql is required"}
+        
+        logger.info(f"Executing SQL via MCP tool: {description or 'No description'}")
+        
+        results = await self.mcp_context.execute_sql(sql, security_ctx)
+        
+        if not results:
+            return {"error": f"SQL execution failed: {sql}"}
+        
+        # Format results for LLM
+        if results.get("success"):
+            formatted_response = {
+                "execution_summary": results["summary"],
+                "row_count": results["row_count"],
+                "columns": results["columns"],
+                "execution_time_ms": results.get("execution_time_ms"),
+                "sample_data": results.get("sample_data", []),
+                "full_data": results.get("data", [])
+            }
+            
+            # Create a human-readable summary
+            if results["row_count"] > 0:
+                formatted_response["formatted"] = f"""SQL Query Executed Successfully:
+
+Query: {results['sql_executed']}
+Results: {results['row_count']} rows returned
+Columns: {', '.join(results['columns'])}
+
+Sample Data (first {min(5, results['row_count'])} rows):
+{self._format_table_data(results['columns'], results.get('sample_data', []))}
+
+Use this data to answer the user's question or refine the query if needed."""
+            else:
+                formatted_response["formatted"] = f"""SQL Query Executed Successfully:
+
+Query: {results['sql_executed']}
+Results: No rows returned (empty result set)
+Columns: {', '.join(results['columns'])}
+
+The query executed without errors but returned no data."""
+            
+            return formatted_response
+        else:
+            return {
+                "error": results.get("error", "Unknown execution error"),
+                "sql_executed": results.get("sql_executed", sql),
+                "formatted": f"""SQL Query Failed:
+
+Query: {results.get('sql_executed', sql)}
+Error: {results.get('error', 'Unknown error')}
+
+Please check the query syntax and table/column names."""
+            }
+    
+    def _format_table_data(self, columns: List[str], data: List[List[Any]]) -> str:
+        """Format table data for display to LLM"""
+        if not data or not columns:
+            return "No data to display"
+        
+        # Create a simple table format
+        lines = []
+        
+        # Header
+        header = " | ".join(columns)
+        lines.append(header)
+        lines.append("-" * len(header))
+        
+        # Data rows
+        for row in data:
+            row_str = " | ".join(str(val) if val is not None else "NULL" for val in row)
+            lines.append(row_str)
+        
+        return "\n".join(lines)
 
 
 def create_mcp_tools(mcp_context: MCPContext) -> MCPTools:

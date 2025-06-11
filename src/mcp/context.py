@@ -1570,6 +1570,79 @@ class MCPContext:
         
         return recommendations
 
+    async def execute_sql(self, sql: str, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
+        """Execute a SQL query and return formatted results"""
+        try:
+            # Import here to avoid circular imports
+            from services.trino_runner import TrinoRunner
+            from utils.sql_validation import validate_table_name
+            import re
+            
+            # Clean the SQL query (remove trailing semicolons, add LIMIT if needed)
+            cleaned_sql = sql.strip()
+            if cleaned_sql.endswith(';'):
+                cleaned_sql = cleaned_sql[:-1]
+            
+            # Add safety LIMIT if not present and it's a SELECT query that might return many rows
+            sql_lower = cleaned_sql.lower()
+            has_limit = "limit " in sql_lower
+            is_select = sql_lower.strip().startswith("select")
+            is_aggregate_query = any(agg in sql_lower for agg in ["count(", "sum(", "min(", "max(", "avg("]) and "group by" not in sql_lower
+            is_describe_query = sql_lower.startswith("describe ") or sql_lower.startswith("show ")
+            
+            if is_select and not has_limit and not is_aggregate_query and not is_describe_query:
+                cleaned_sql = f"{cleaned_sql} LIMIT 100"
+                logger.info("Added LIMIT 100 to SQL query for safety")
+            
+            # Create a TrinoRunner instance
+            trino_runner = TrinoRunner()
+            
+            logger.info(f"Executing SQL query: {cleaned_sql[:200]}...")
+            
+            # Execute the query
+            result = await trino_runner.execute_query_sync(cleaned_sql)
+            
+            if result and result.get('success', False):
+                # Format the results for LLM consumption
+                formatted_result = {
+                    "sql_executed": cleaned_sql,
+                    "success": True,
+                    "row_count": len(result.get('data', [])),
+                    "columns": result.get('columns', []),
+                    "data": result.get('data', []),
+                    "execution_time_ms": result.get('execution_time_ms'),
+                    "summary": f"Query executed successfully. Returned {len(result.get('data', []))} rows."
+                }
+                
+                # Add sample data for LLM (first few rows)
+                if result.get('data'):
+                    sample_size = min(5, len(result['data']))
+                    formatted_result["sample_data"] = result['data'][:sample_size]
+                    if len(result['data']) > sample_size:
+                        formatted_result["summary"] += f" Showing first {sample_size} rows."
+                
+                logger.info(f"SQL execution successful: {len(result.get('data', []))} rows returned")
+                return formatted_result
+                
+            else:
+                error_msg = result.get('error', 'Unknown error') if result else 'No result returned'
+                logger.error(f"SQL execution failed: {error_msg}")
+                return {
+                    "sql_executed": cleaned_sql,
+                    "success": False,
+                    "error": error_msg,
+                    "summary": f"Query execution failed: {error_msg}"
+                }
+                
+        except Exception as e:
+            logger.error(f"Error executing SQL query: {e}")
+            return {
+                "sql_executed": sql,
+                "success": False,
+                "error": str(e),
+                "summary": f"Query execution failed with exception: {str(e)}"
+            }
+
     async def get_distinct_values(self, table_name: str, column_name: str, limit: int, security_ctx: SecurityContext) -> List[str]:
         """Get distinct values for a specific column in a table"""
         try:
