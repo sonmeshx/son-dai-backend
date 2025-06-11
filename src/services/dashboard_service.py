@@ -1005,7 +1005,7 @@ class DashboardService:
     async def _get_latest_date_for_tile(self, tile: Tile, hide_future: bool = False) -> datetime:
         """
         Get the latest date available for a tile's data source.
-        If hide_future is True, returns today's date.
+        If hide_future is True, returns the latest date that is <= today.
         Otherwise returns the latest date in the data source.
         
         Args:
@@ -1015,9 +1015,6 @@ class DashboardService:
         Returns:
             The latest date available in the data source
         """
-        if hide_future:
-            return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-            
         try:
             # Extract config values
             catalog = tile.config.get("catalog", "iceberg")
@@ -1030,10 +1027,20 @@ class DashboardService:
                 return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
             
             # Build the query to get the latest date
-            query = f"""
-            SELECT MAX(CAST(\"{date_column}\" AS DATE)) as max_date
-            FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
-            """
+            if hide_future:
+                # When hiding future dates, get the latest date that is <= today
+                today_str = datetime.now(UTC).strftime('%Y-%m-%d')
+                query = f"""
+                SELECT MAX(CAST(\"{date_column}\" AS DATE)) as max_date
+                FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+                WHERE CAST(\"{date_column}\" AS DATE) <= DATE '{today_str}'
+                """
+            else:
+                # When showing all dates, get the absolute latest date
+                query = f"""
+                SELECT MAX(CAST(\"{date_column}\" AS DATE)) as max_date
+                FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
+                """
             
             # Execute the query
             success, results = await self.trino_runner.execute_query(query)
