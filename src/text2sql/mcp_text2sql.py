@@ -51,54 +51,36 @@ class Anchor:
 
 
 class MCPTextToSQL(TextToSQL):
-    """Enhanced TextToSQL with MCP context integration"""
+    """MCP-enhanced TextToSQL with tool calling and anchor tracking"""
     
     def __init__(self, pg_conn: asyncpg.Connection, dashboard_id: str = None, user_id: str = None):
         # Initialize with empty products list first - we'll load them later
-        logger.info(f"🔧 Initializing MCPTextToSQL for user {user_id}")
-        super().__init__(products=[])
+        super().__init__([], [])
         
-        # Store MCP-specific attributes
         self.pg_conn = pg_conn
         self.dashboard_id = dashboard_id
         self.user_id = user_id
         
-        # Initialize MCP components
-        logger.info("🔄 Creating MCP context...")
-        self.mcp_context = MCPContext(pg_conn)
-        logger.info("✅ MCP context created")
+        # MCP components
+        self.mcp_context = None
+        self.security_context = None
+        self._anchors: List[Anchor] = []
         
-        logger.info("🔄 Creating MCP tools...")
-        self.mcp_tools = create_mcp_tools(self.mcp_context)
-        logger.info("✅ MCP tools created")
+        # Context tracking - defer loading until needed
+        self._products_loaded = False
+        self._schemas_loaded = False
         
-        self.security_context: Optional[SecurityContext] = None
+        # Lightweight initialization - no upfront data loading
+        logger.info("🚀 MCPTextToSQL initialized (lightweight mode)")
         
-        # Store user context
-        self.user_dict: Optional[dict] = None
-        self.access_token: Optional[str] = None
-        
-        # Add conversation context attributes
-        self.conversation_id: Optional[str] = None
-        
-        # Store available product entities for lazy loading
-        self._available_product_entities: Optional[List[EntityMetadata]] = None
-        self._products_loaded: bool = False
-        
-        # Add entity caching to avoid redundant queries
-        self._cached_dashboards: Optional[List[EntityMetadata]] = None
-        self._cached_tiles: Optional[List[EntityMetadata]] = None
-        self._cached_data_products: Optional[List[EntityMetadata]] = None
-        self._cache_loaded: bool = False
-        
-        # Anchor tracking
-        self._mentioned_anchors: Set[Anchor] = set()
-        
-        logger.info("✅ MCPTextToSQL initialization completed")
+        # Conversation tracking
+        self.conversation_id = None
+        self.message_id = None
+        self.is_new_conversation = False  # Flag to track if this is a new conversation
     
     def add_anchor(self, anchor: Anchor):
         """Add an anchor to the mentioned objects set"""
-        self._mentioned_anchors.add(anchor)
+        self._anchors.append(anchor)
         logger.debug(f"📎 Added anchor: {anchor.type.value} '{anchor.name}' ({anchor.id})")
     
     def add_anchor_from_entity(self, entity_id: str, entity_type: EntityType, entity_name: str):
@@ -119,11 +101,11 @@ class MCPTextToSQL(TextToSQL):
     
     def get_anchors(self) -> List[Dict[str, str]]:
         """Get all mentioned anchors as dictionaries for API response"""
-        return [anchor.to_dict() for anchor in self._mentioned_anchors]
+        return [anchor.to_dict() for anchor in self._anchors]
     
     def clear_anchors(self):
         """Clear all tracked anchors (useful for new queries)"""
-        self._mentioned_anchors.clear()
+        self._anchors.clear()
         logger.debug("📎 Cleared all anchors")
     
     def update_products(self, products: List[Product]):
@@ -1321,7 +1303,7 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         if reset_chat:
             logger.info("Resetting chat history")
             self._initialize_chat_history()
-        
+
         # Get MCP tools in the format expected by call_llm_with_tools
         mcp_tool_definitions = await self._get_available_tools()
         
@@ -1457,6 +1439,16 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
             # Clean SQL if present
             if result.get("sql"):
                 result["sql"] = self._clean_sql_query(result["sql"])
+
+            # Add conversation metadata for new conversations (title generation)
+            if self.security_context and getattr(self, 'is_new_conversation', False):
+                try:
+                    logger.info("📝 Creating conversation metadata for new conversation")
+                    conversation_metadata = await self.create_conversation_metadata(query)
+                    result["conversation_metadata"] = conversation_metadata
+                    logger.info(f"✅ Added conversation metadata with title: '{conversation_metadata.get('title', 'Unknown')}'")
+                except Exception as e:
+                    logger.warning(f"⚠️ Could not create conversation metadata: {e}")
             
             return result
             
@@ -1680,99 +1672,82 @@ These tools let me help you analyze dashboards, discover data sources, generate 
         return any(pattern in query_lower for pattern in dashboard_availability_patterns)
     
     async def _handle_dashboard_availability_query(self, query: str) -> Dict[str, Any]:
-        """
-        Handle dashboard availability queries by returning actual dashboard data directly
-        
-        Args:
-            query: The user query
-            
-        Returns:
-            Response with actual dashboard information
-        """
+        """Handle queries asking about available dashboards with factual API data"""
         try:
-            # Use the search_entities tool to get actual dashboards
-            dashboard_results = await self._execute_tool("search_entities", {
-                "entity_types": ["dashboard"],
-                "limit": 50
-            })
+            # Ensure we have security context
+            if not self.security_context:
+                raise ValueError("Security context not available")
             
-            if "error" in dashboard_results:
-                return {
-                    "sql": "",
-                    "explanation": f"I encountered an error while retrieving dashboard information: {dashboard_results['error']}",
-                    "execution_result": {
-                        "result_type": "error",
-                        "value": dashboard_results['error'],
-                        "success": False
-                    },
-                    "retries": 0,
-                    "conversation_id": getattr(self, 'conversation_id', None),
-                    "message_id": getattr(self, 'message_id', None),
-                    "mcp_context_used": True,
-                    "available_entities": []
-                }
+            # Get dashboard data directly from API
+            logger.info("🔄 Fetching dashboard data from API...")
+            api_response = await self.mcp_context.search_entities(
+                self.security_context,
+                entity_types=[EntityType.DASHBOARD]
+            )
             
-            # Parse the dashboard results - try different possible keys
+            # Extract dashboard information
             dashboards = []
-            if "results" in dashboard_results:
-                dashboards = dashboard_results["results"]
-            elif "entities" in dashboard_results:
-                dashboards = dashboard_results["entities"]
-            elif "dashboards" in dashboard_results:
-                dashboards = dashboard_results["dashboards"]
-            else:
-                # Log the actual structure to debug
-                logger.warning(f"Unexpected search_entities response structure: {list(dashboard_results.keys())}")
-                # Try to find any list of dictionaries that might be the results
-                for key, value in dashboard_results.items():
-                    if isinstance(value, list) and value and isinstance(value[0], dict):
-                        if "name" in value[0] or "id" in value[0]:
-                            dashboards = value
-                            logger.info(f"Found dashboards in key '{key}': {len(dashboards)} items")
-                            break
-            
-            logger.info(f"🔍 Found {len(dashboards)} dashboards in search results")
-            
-            if not dashboards:
-                explanation = "No dashboards are currently available in your organization."
-            elif len(dashboards) == 1:
-                dashboard = dashboards[0]
-                explanation = f"There is 1 dashboard available:\n\n**{dashboard['name']}**"
-                if dashboard.get('description'):
-                    explanation += f" - {dashboard['description']}"
-                explanation += f"\n\nYou can ask me to show data from this dashboard or ask questions about its metrics."
-            else:
-                explanation = f"There are {len(dashboards)} dashboards available:\n\n"
-                for i, dashboard in enumerate(dashboards, 1):
-                    explanation += f"{i}. **{dashboard['name']}**"
-                    if dashboard.get('description'):
-                        explanation += f" - {dashboard['description']}"
-                    explanation += "\n"
-                explanation += "\nYou can ask me to show data from any of these dashboards or ask questions about their metrics."
-            
-            # Convert dashboard results to available_entities format
-            available_entities = []
-            for dashboard in dashboards:
-                available_entities.append({
-                    "id": dashboard.get("id"),
-                    "type": "dashboard", 
-                    "name": dashboard.get("name")
+            for entity in api_response:
+                dashboards.append({
+                    "id": entity.id,
+                    "name": entity.name,
+                    "description": entity.description or "No description available",
+                    "permissions": [p.value for p in entity.permissions] if entity.permissions else []
                 })
             
-            return {
+            logger.info(f"✅ Found {len(dashboards)} accessible dashboards")
+            
+            # Create factual explanation
+            if not dashboards:
+                explanation = "You don't have access to any dashboards at this time."
+            elif len(dashboards) == 1:
+                dashboard = dashboards[0]
+                explanation = f"You have access to 1 dashboard:\n\n• **{dashboard['name']}** - {dashboard['description']}"
+            else:
+                explanation = f"You have access to {len(dashboards)} dashboards:\n\n"
+                for dashboard in dashboards:
+                    explanation += f"• **{dashboard['name']}** - {dashboard['description']}\n"
+            
+            # Add anchors for accessed dashboards
+            for dashboard in dashboards:
+                self.add_anchor_from_entity(
+                    dashboard["id"], 
+                    EntityType.DASHBOARD, 
+                    dashboard["name"]
+                )
+            
+            # Create conversation metadata for title generation
+            conversation_metadata = None
+            if self.security_context and getattr(self, 'is_new_conversation', False):
+                try:
+                    logger.info("📝 Creating conversation metadata for dashboard availability query")
+                    conversation_metadata = await self.create_conversation_metadata(query)
+                    logger.info(f"✅ Created conversation metadata with title: '{conversation_metadata.get('title', 'Unknown')}'")
+                except Exception as e:
+                    logger.warning(f"⚠️ Could not create conversation metadata: {e}")
+            
+            result = {
                 "sql": "",
                 "explanation": explanation,
                 "execution_result": {
                     "result_type": "information",
                     "value": explanation,
-                    "success": True
+                    "success": True,
+                    "dashboards": dashboards  # Include raw data for programmatic access
                 },
                 "retries": 0,
                 "conversation_id": getattr(self, 'conversation_id', None),
                 "message_id": getattr(self, 'message_id', None),
                 "mcp_context_used": True,
-                "available_entities": available_entities
+                "available_entities": dashboards,
+                "anchors": self.get_anchors()
             }
+            
+            # Add conversation metadata if available
+            if conversation_metadata:
+                result["conversation_metadata"] = conversation_metadata
+                
+            return result
             
         except Exception as e:
             logger.error(f"Error handling dashboard availability query: {e}")
@@ -1780,7 +1755,7 @@ These tools let me help you analyze dashboards, discover data sources, generate 
                 "sql": "",
                 "explanation": f"I encountered an error while retrieving dashboard information. Please try again.",
                 "execution_result": {
-                    "result_type": "error", 
+                    "result_type": "error",
                     "value": str(e),
                     "success": False
                 },
@@ -1788,146 +1763,114 @@ These tools let me help you analyze dashboards, discover data sources, generate 
                 "conversation_id": getattr(self, 'conversation_id', None),
                 "message_id": getattr(self, 'message_id', None),
                 "mcp_context_used": True,
-                "available_entities": []
+                "available_entities": [],
+                "anchors": self.get_anchors()
             }
 
     def _is_tile_availability_query(self, query: str) -> bool:
-        """
-        Check if the query is asking about available tiles/metrics
+        """Check if this is a query about available tiles/metrics"""
         
-        Args:
-            query: The user query
-            
-        Returns:
-            True if this is a tile/metric availability query
-        """
-        query_lower = query.lower().strip()
-        
-        tile_availability_patterns = [
+        # Patterns that indicate tile/metric availability questions
+        tile_patterns = [
             # Direct tile questions
-            "what tiles are available",
-            "list all tiles",
-            "show me tiles", 
-            "which tiles do i have",
-            "available tiles",
-            "tiles available",
-            "show tiles",
-            "list tiles",
+            r'(?i)what\s+tiles?\s+(?:are\s+)?available',
+            r'(?i)(?:show|list)\s+(?:me\s+)?(?:all\s+)?tiles?',
+            r'(?i)(?:show|list)\s+(?:me\s+)?(?:all\s+)?metrics?',
+            r'(?i)what\s+metrics?\s+(?:are\s+)?available',
+            r'(?i)what\s+charts?\s+(?:are\s+)?available',
+            r'(?i)(?:show|list)\s+(?:me\s+)?(?:all\s+)?charts?',
             
-            # Metric questions
-            "what metrics are available",
-            "list all metrics",
-            "show me metrics",
-            "available metrics", 
-            "metrics available",
-            "show metrics",
-            "list metrics",
+            # Dashboard tile questions  
+            r'(?i)what\s+tiles?\s+(?:are\s+)?in\s+(?:the\s+)?[^?]*dashboard',
+            r'(?i)(?:show|list)\s+tiles?\s+in\s+(?:the\s+)?[^?]*dashboard',
+            r'(?i)tiles?\s+in\s+(?:the\s+)?[^?]*dashboard',
+            r'(?i)(?:show|list)\s+(?:me\s+)?tiles?\s+(?:for|in|from)\s+[^?]*',
             
-            # Question format
-            "what tiles",
-            "which tiles",
-            "how many tiles",
-            "what metrics",
-            "which metrics", 
-            "how many metrics",
+            # More specific patterns
+            r'(?i)(?:details?\s+(?:about|of)\s+)?tiles?\s+in\s+[^?]*',
+            r'(?i)information\s+(?:about|on)\s+tiles?\s+in\s+[^?]*',
+            r'(?i)(?:can\s+you\s+)?(?:show|tell)\s+me\s+(?:about\s+)?(?:the\s+)?tiles?\s+in\s+[^?]*'
         ]
         
-        return any(pattern in query_lower for pattern in tile_availability_patterns)
-    
+        return any(re.search(pattern, query) for pattern in tile_patterns)
+
     async def _handle_tile_availability_query(self, query: str) -> Dict[str, Any]:
-        """
-        Handle tile/metric availability queries by returning actual tile data directly
-        
-        Args:
-            query: The user query
-            
-        Returns:
-            Response with actual tile information
-        """
+        """Handle queries asking about available tiles/metrics with factual API data"""
         try:
-            # Use the search_entities tool to get actual tiles
-            tile_results = await self._execute_tool("search_entities", {
-                "entity_types": ["tile"],
-                "limit": 50
-            })
+            # Ensure we have security context
+            if not self.security_context:
+                raise ValueError("Security context not available")
             
-            if "error" in tile_results:
-                return {
-                    "sql": "",
-                    "explanation": f"I encountered an error while retrieving tile information: {tile_results['error']}",
-                    "execution_result": {
-                        "result_type": "error",
-                        "value": tile_results['error'],
-                        "success": False
-                    },
-                    "retries": 0,
-                    "conversation_id": getattr(self, 'conversation_id', None),
-                    "message_id": getattr(self, 'message_id', None),
-                    "mcp_context_used": True,
-                    "available_entities": []
-                }
+            # Get tile data directly from API
+            logger.info("🔄 Fetching tile data from API...")
+            api_response = await self.mcp_context.search_entities(
+                self.security_context,
+                entity_types=[EntityType.TILE]
+            )
             
-            # Parse the tile results - try different possible keys
+            # Extract tile information
             tiles = []
-            if "results" in tile_results:
-                tiles = tile_results["results"]
-            elif "entities" in tile_results:
-                tiles = tile_results["entities"]
-            elif "tiles" in tile_results:
-                tiles = tile_results["tiles"]
-            else:
-                # Log the actual structure to debug
-                logger.warning(f"Unexpected search_entities response structure: {list(tile_results.keys())}")
-                # Try to find any list of dictionaries that might be the results
-                for key, value in tile_results.items():
-                    if isinstance(value, list) and value and isinstance(value[0], dict):
-                        if "name" in value[0] or "id" in value[0]:
-                            tiles = value
-                            logger.info(f"Found tiles in key '{key}': {len(tiles)} items")
-                            break
-            
-            logger.info(f"🔍 Found {len(tiles)} tiles in search results")
-            
-            if not tiles:
-                explanation = "No tiles/metrics are currently available in your organization."
-            elif len(tiles) == 1:
-                tile = tiles[0]
-                explanation = f"There is 1 tile/metric available:\n\n**{tile['name']}**"
-                if tile.get('description'):
-                    explanation += f" - {tile['description']}"
-                explanation += f"\n\nYou can ask me questions about this metric or request to see its current value."
-            else:
-                explanation = f"There are {len(tiles)} tiles/metrics available:\n\n"
-                for i, tile in enumerate(tiles, 1):
-                    explanation += f"{i}. **{tile['name']}**"
-                    if tile.get('description'):
-                        explanation += f" - {tile['description']}"
-                    explanation += "\n"
-                explanation += "\nYou can ask me questions about any of these metrics or request to see their current values."
-            
-            # Convert tile results to available_entities format
-            available_entities = []
-            for tile in tiles:
-                available_entities.append({
-                    "id": tile.get("id"),
-                    "type": "tile",
-                    "name": tile.get("name")
+            for entity in api_response:
+                tiles.append({
+                    "id": entity.id,
+                    "name": entity.name,
+                    "description": entity.description or "No description available",
+                    "permissions": [p.value for p in entity.permissions] if entity.permissions else []
                 })
             
-            return {
+            logger.info(f"✅ Found {len(tiles)} accessible tiles")
+            
+            # Create factual explanation
+            if not tiles:
+                explanation = "You don't have access to any tiles at this time."
+            elif len(tiles) == 1:
+                tile = tiles[0]
+                explanation = f"You have access to 1 tile:\n\n• **{tile['name']}** - {tile['description']}"
+            else:
+                explanation = f"You have access to {len(tiles)} tiles:\n\n"
+                for tile in tiles:
+                    explanation += f"• **{tile['name']}** - {tile['description']}\n"
+            
+            # Add anchors for accessed tiles
+            for tile in tiles:
+                self.add_anchor_from_entity(
+                    tile["id"], 
+                    EntityType.TILE, 
+                    tile["name"]
+                )
+            
+            # Create conversation metadata for title generation
+            conversation_metadata = None
+            if self.security_context and getattr(self, 'is_new_conversation', False):
+                try:
+                    logger.info("📝 Creating conversation metadata for tile availability query")
+                    conversation_metadata = await self.create_conversation_metadata(query)
+                    logger.info(f"✅ Created conversation metadata with title: '{conversation_metadata.get('title', 'Unknown')}'")
+                except Exception as e:
+                    logger.warning(f"⚠️ Could not create conversation metadata: {e}")
+            
+            result = {
                 "sql": "",
                 "explanation": explanation,
                 "execution_result": {
                     "result_type": "information",
                     "value": explanation,
-                    "success": True
+                    "success": True,
+                    "tiles": tiles  # Include raw data for programmatic access
                 },
                 "retries": 0,
                 "conversation_id": getattr(self, 'conversation_id', None),
                 "message_id": getattr(self, 'message_id', None),
                 "mcp_context_used": True,
-                "available_entities": available_entities
+                "available_entities": tiles,
+                "anchors": self.get_anchors()
             }
+            
+            # Add conversation metadata if available
+            if conversation_metadata:
+                result["conversation_metadata"] = conversation_metadata
+                
+            return result
             
         except Exception as e:
             logger.error(f"Error handling tile availability query: {e}")
@@ -1943,7 +1886,8 @@ These tools let me help you analyze dashboards, discover data sources, generate 
                 "conversation_id": getattr(self, 'conversation_id', None),
                 "message_id": getattr(self, 'message_id', None),
                 "mcp_context_used": True,
-                "available_entities": []
+                "available_entities": [],
+                "anchors": self.get_anchors()
             }
 
 
