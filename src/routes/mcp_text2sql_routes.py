@@ -74,7 +74,8 @@ class MCPTextToSQLRequest(BaseModel):
 
 class MCPTextToSQLResponse(BaseModel):
     sql: str
-    explanation: str
+    content: str  # Main response content for UI rendering
+    explanation: str  # SQL explanation (only when SQL is generated)
     execution_result: Dict[str, Any]
     retries: int
     conversation_id: str
@@ -156,6 +157,8 @@ async def generate_sql_with_mcp(
             logger.info("🔄 Setting conversation context...")
             converter.conversation_id = conversation_id
             converter.user_id = user_id
+            # Mark if this is a new conversation for proper title generation
+            converter.is_new_conversation = not request.conversation_id
             logger.info("✅ Conversation context set")
             
             # Generate SQL with MCP context
@@ -177,7 +180,19 @@ async def generate_sql_with_mcp(
             execution_result = result.get("execution_result", {})
             retries = result.get("retries", 0)
             
-            logger.info(f"📊 Result: SQL length={len(sql)}, Success={execution_result.get('success', False)}")
+            # Determine content and explanation based on whether SQL was generated
+            is_sql_response = result.get("is_sql_response", bool(sql))
+            
+            if is_sql_response and sql:
+                # SQL was generated - content is the explanation, explanation explains the SQL
+                content = explanation  # Main response content for UI
+                sql_explanation = explanation  # Keep explanation for SQL
+            else:
+                # No SQL generated (informational response) - content is the explanation, no SQL explanation needed
+                content = explanation  # Main response content for UI  
+                sql_explanation = ""  # No SQL explanation needed for non-SQL responses
+            
+            logger.info(f"📊 Result: SQL length={len(sql)}, Content length={len(content)}, Is SQL response={is_sql_response}")
             
             # Update conversation title if this is a new conversation and we have metadata
             conversation_metadata = result.get("conversation_metadata")
@@ -208,13 +223,13 @@ async def generate_sql_with_mcp(
                 except Exception as e:
                     logger.warning(f"⚠️ Could not get accessed entities: {e}")
             
-            # Save assistant response
+            # Save assistant response - use content as the main message content
             logger.info("💾 Saving assistant response...")
             assistant_message = await conversation_service.add_message(
                 conversation_id=conversation_id,
                 user_id=user_id,
                 role=MessageRole.ASSISTANT,
-                content=explanation,
+                content=content,  # Use content (main response) for storage
                 tokens_used=result.get("tokens_used", 0),
                 sql_generated=sql,
                 execution_success=execution_result.get("success", False),
@@ -226,7 +241,8 @@ async def generate_sql_with_mcp(
             
             response = MCPTextToSQLResponse(
                 sql=sql,
-                explanation=explanation,
+                content=content,  # Main response content for UI rendering
+                explanation=sql_explanation,  # SQL explanation (empty for non-SQL responses)
                 execution_result=execution_result,
                 retries=retries,
                 conversation_id=conversation_id,

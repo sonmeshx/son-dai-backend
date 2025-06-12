@@ -40,7 +40,8 @@ class ExecutionResult(BaseModel):
 
 class TextToSQLResponse(BaseModel):
     sql: str
-    explanation: str
+    content: str  # Main response content for UI rendering
+    explanation: str  # SQL explanation (only when SQL is generated)
     execution_result: ExecutionResult
     retries: int
     conversation_id: str  # Add conversation_id to response
@@ -160,6 +161,18 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
     execution_result = result.get("execution_result", {})
     retries = result.get("retries", 0)
     
+    # Determine content and explanation based on whether SQL was generated
+    is_sql_response = result.get("is_sql_response", bool(sql))
+    
+    if is_sql_response and sql:
+        # SQL was generated - content is the explanation, explanation explains the SQL
+        content = explanation  # Main response content for UI
+        sql_explanation = explanation  # Keep explanation for SQL
+    else:
+        # No SQL generated (informational response) - content is the explanation, no SQL explanation needed
+        content = explanation  # Main response content for UI  
+        sql_explanation = ""  # No SQL explanation needed for non-SQL responses
+    
     # Update conversation title if this is a new conversation
     if not request.conversation_id:
         # This is a new conversation, generate and update the title
@@ -174,12 +187,12 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
         else:
             logger.warning("⚠️ Failed to update conversation title")
     
-    # Save assistant response to conversation history
+    # Save assistant response to conversation history - use content as the main message content
     assistant_message = await conversation_service.add_message(
         conversation_id=conversation_id,
         user_id=user_id,
         role=MessageRole.ASSISTANT,
-        content=explanation,
+        content=content,  # Use content (main response) for storage
         tokens_used=result.get("tokens_used", 0),
         sql_generated=result.get("sql", ""),
         execution_success=execution_result.get("success", False),
@@ -190,7 +203,8 @@ async def generate_sql_api(request: TextToSQLRequest, user: dict = Depends(get_c
     
     response = {
         "sql": result.get("sql", ""),
-        "explanation": explanation,
+        "content": content,  # Main response content for UI rendering
+        "explanation": sql_explanation,  # SQL explanation (empty for non-SQL responses)
         "execution_result": execution_result,
         "retries": retries,
         "conversation_id": conversation_id,
@@ -288,12 +302,15 @@ async def get_conversation_messages(conversation_id: str, user: dict = Depends(g
         # Convert to serializable format
         result = []
         for message in messages:
+            # Determine if this message has SQL and should include an explanation
+            has_sql = bool(message.sql_generated and message.sql_generated.strip())
+            
             # Create a message dictionary with standard fields
             message_dict = {
                 "id": str(message.id),
                 "role": message.role,
-                "content": message.content,
-                "explanation": message.content,  # Add explanation field that mirrors content for consistency
+                "content": message.content,  # Main content for UI rendering
+                "explanation": message.content if has_sql else "",  # Only provide explanation for SQL responses
                 "timestamp": message.timestamp.isoformat(),
                 "tokens_used": message.tokens_used,
                 "sql_generated": message.sql_generated,
