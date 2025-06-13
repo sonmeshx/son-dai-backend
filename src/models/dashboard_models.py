@@ -110,6 +110,7 @@ class TileConfig(BaseModel):
     value_column: str
     quality_table_suffix: str = "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
     aggregation: AggregationType
+    glow_metric: Optional[ReferenceMetricType] = None  # Reference metric type to use for tile background color
     filters: Dict[str, Any] = {}  # Additional filters for the query
     
     # Field for derived tiles functionality
