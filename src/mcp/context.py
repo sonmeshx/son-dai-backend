@@ -538,38 +538,38 @@ class MCPContext:
         query: str = None,
         filters: Dict[str, Any] = None
     ) -> List[EntityMetadata]:
-        """Search for entities across all providers"""
-        logger.info(f"🔍 MCPContext: search_entities called with types={entity_types}, query='{query}'")
+        """Search for entities matching the given criteria"""
+        logger.info(f"🔍 MCPContext: Starting search with query '{query}', types {entity_types}")
         
-        if entity_types is None:
-            entity_types = list(EntityType)
-        
-        logger.info(f"🔍 MCPContext: Searching entity types: {[et.value for et in entity_types]}")
-        
+        # If no entity types specified, search all types
+        if not entity_types:
+            entity_types = [EntityType.DASHBOARD, EntityType.TILE, EntityType.DATA_PRODUCT]
+            
         all_entities = []
-        for entity_type in entity_types:
-            if entity_type in self.providers:
-                logger.info(f"🔍 MCPContext: Getting entities from {entity_type.value} provider...")
-                entities = await self.providers[entity_type].get_entities(security_ctx, filters)
-                logger.info(f"🔍 MCPContext: Got {len(entities)} entities from {entity_type.value} provider")
-                
-                # Apply text search if query provided
-                if query:
-                    query_lower = query.lower()
-                    logger.info(f"🔍 MCPContext: Applying text filter with query '{query_lower}'")
-                    original_count = len(entities)
-                    entities = [
-                        e for e in entities 
-                        if (query_lower in e.name.lower() or 
-                            (e.description and query_lower in e.description.lower()) or
-                            any(query_lower in tag.lower() for tag in e.tags))
-                    ]
-                    logger.info(f"🔍 MCPContext: Text filter reduced {original_count} to {len(entities)} entities")
-                
-                all_entities.extend(entities)
-            else:
-                logger.warning(f"⚠️ MCPContext: No provider found for entity type {entity_type.value}")
         
+        # Only get entities from providers that match the requested types
+        if EntityType.DASHBOARD in entity_types:
+            logger.info("🔍 MCPContext: Getting entities from dashboard provider...")
+            dashboard_entities = await self.providers[EntityType.DASHBOARD].get_entities(security_ctx, filters)
+            logger.info(f"🔍 MCPContext: Got {len(dashboard_entities)} entities from dashboard provider")
+            all_entities.extend(dashboard_entities)
+            
+        if EntityType.TILE in entity_types:
+            logger.info("🔍 MCPContext: Getting entities from tile provider...")
+            # Pass the query directly to the provider to use MongoDB's text search
+            tile_filters = filters or {}
+            if query:
+                tile_filters['text_search'] = query
+            tile_entities = await self.providers[EntityType.TILE].get_entities(security_ctx, tile_filters)
+            logger.info(f"🔍 MCPContext: Got {len(tile_entities)} entities from tile provider")
+            all_entities.extend(tile_entities)
+            
+        if EntityType.DATA_PRODUCT in entity_types:
+            logger.info("🔍 MCPContext: Getting entities from data_product provider...")
+            data_product_entities = await self.providers[EntityType.DATA_PRODUCT].get_entities(security_ctx, filters)
+            logger.info(f"🔍 MCPContext: Got {len(data_product_entities)} entities from data_product provider")
+            all_entities.extend(data_product_entities)
+            
         logger.info(f"✅ MCPContext: search_entities returning {len(all_entities)} total entities")
         return all_entities
     
