@@ -1584,7 +1584,7 @@ class DashboardService:
             tile: The tile to get chart data for
             days_historical: Number of historical days to fetch
             days_prediction: Number of prediction days to fetch
-            hide_future: Whether to hide future dates
+            hide_future: Whether to hide future dates (only affects historical data, predictions are always shown)
             
         Returns:
             TileChartData with historical and prediction data points
@@ -1600,9 +1600,9 @@ class DashboardService:
             # Get historical data points in a single optimized query
             historical_data = await self._get_chart_data_range(tile.config, start_date, latest_date)
             
-            # Get prediction data points if not hiding future
+            # Get prediction data points if days_prediction > 0 (always fetch predictions)
             prediction_data = []
-            if not hide_future and days_prediction > 0:
+            if days_prediction > 0:
                 # Check if tile has prediction configuration
                 prediction_table = None
                 prediction_date_col = None
