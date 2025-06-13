@@ -11,6 +11,9 @@ class PostgresService:
     """Service for interacting with PostgreSQL database"""
     
     _pool = None
+    _initialization_lock = asyncio.Lock()
+    _last_init_attempt = 0
+    _init_retry_delay = 5  # seconds
     
     @property
     async def pool(self):
@@ -27,32 +30,55 @@ class PostgresService:
     
     @classmethod
     async def init_pool(cls):
-        """Initialize the PostgreSQL connection pool"""
-        if cls._pool is not None:
-            logger.info("Closing existing PostgreSQL connection pool")
-            await cls._pool.close()
-            cls._pool = None
+        """Initialize the PostgreSQL connection pool with retry logic"""
+        async with cls._initialization_lock:
+            current_time = asyncio.get_event_loop().time()
             
-        logger.info("Initializing PostgreSQL connection pool")
-        try:
-            # Use existing config, no modifications
-            cls._pool = await asyncpg.create_pool(
-                dsn=config.postgres_dsn,
-                min_size=config.postgres_pool_min_size,
-                max_size=config.postgres_pool_max_size,
-                command_timeout=60,  # Add command timeout
-                server_settings={
-                    'application_name': 'foundation-micro',
-                    'tcp_keepalives_idle': '600',
-                    'tcp_keepalives_interval': '30',
-                    'tcp_keepalives_count': '3'
-                }
-            )
-            logger.info(f"PostgreSQL connection pool initialized successfully with min_size={config.postgres_pool_min_size}, max_size={config.postgres_pool_max_size}")
-        except Exception as e:
-            logger.error(f"Failed to initialize PostgreSQL connection pool: {e}")
-            logger.error(f"PostgreSQL pool initialization traceback: {traceback.format_exc()}")
-            raise
+            # If we recently tried to initialize, wait before retrying
+            if cls._last_init_attempt > 0 and current_time - cls._last_init_attempt < cls._init_retry_delay:
+                logger.warning("Skipping pool initialization - too soon after last attempt")
+                return
+                
+            cls._last_init_attempt = current_time
+            
+            if cls._pool is not None:
+                try:
+                    # Test the pool
+                    async with cls._pool.acquire() as conn:
+                        await conn.execute('SELECT 1')
+                    logger.info("Existing PostgreSQL connection pool is valid")
+                    return
+                except Exception as e:
+                    logger.warning(f"Existing pool is invalid, will recreate: {e}")
+                    await cls._pool.close()
+                    cls._pool = None
+            
+            logger.info("Initializing PostgreSQL connection pool")
+            try:
+                # Use existing config, no modifications
+                cls._pool = await asyncpg.create_pool(
+                    dsn=config.postgres_dsn,
+                    min_size=config.postgres_pool_min_size,
+                    max_size=config.postgres_pool_max_size,
+                    command_timeout=60,  # Add command timeout
+                    server_settings={
+                        'application_name': 'foundation-micro',
+                        'tcp_keepalives_idle': '600',
+                        'tcp_keepalives_interval': '30',
+                        'tcp_keepalives_count': '3'
+                    }
+                )
+                
+                # Test the pool
+                async with cls._pool.acquire() as conn:
+                    await conn.execute('SELECT 1')
+                    
+                logger.info(f"PostgreSQL connection pool initialized successfully with min_size={config.postgres_pool_min_size}, max_size={config.postgres_pool_max_size}")
+            except Exception as e:
+                logger.error(f"Failed to initialize PostgreSQL connection pool: {e}")
+                logger.error(f"PostgreSQL pool initialization traceback: {traceback.format_exc()}")
+                cls._pool = None
+                raise
 
     @classmethod
     async def close(cls):

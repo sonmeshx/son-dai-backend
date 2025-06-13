@@ -54,29 +54,25 @@ class MCPTextToSQL(TextToSQL):
     """MCP-enhanced TextToSQL with tool calling and anchor tracking"""
     
     def __init__(self, pg_conn: asyncpg.Connection, dashboard_id: str = None, user_id: str = None):
-        # Initialize with empty products list first - we'll load them later
+        # Initialize parent class with empty products and schemas
         super().__init__([], [])
         
-        self.pg_conn = pg_conn
+        # MCP-specific initialization
         self.dashboard_id = dashboard_id
         self.user_id = user_id
-        
-        # MCP components
-        self.mcp_context = None
+        self.user_dict = None
+        self.access_token = None
         self.security_context = None
-        self._anchors: List[Anchor] = []
+        self._anchors = []
         
-        # Context tracking - defer loading until needed
-        self._products_loaded = False
-        self._schemas_loaded = False
+        # Initialize MCP context
+        from mcp.context import MCPContext
+        self.mcp_context = MCPContext(pg_conn)
         
-        # Lightweight initialization - no upfront data loading
-        logger.info("🚀 MCPTextToSQL initialized (lightweight mode)")
+        # Initialize tools
+        self.tools = create_mcp_tools(self.mcp_context)
         
-        # Conversation tracking
-        self.conversation_id = None
-        self.message_id = None
-        self.is_new_conversation = False  # Flag to track if this is a new conversation
+        logger.info(f"✅ MCPTextToSQL initialized with dashboard_id={dashboard_id}, user_id={user_id}")
     
     def add_anchor(self, anchor: Anchor):
         """Add an anchor to the mentioned objects set"""
@@ -123,6 +119,10 @@ class MCPTextToSQL(TextToSQL):
         self.user_dict = user
         self.access_token = access_token
         
+        if not self.mcp_context:
+            logger.error("❌ MCP context not initialized")
+            raise ValueError("MCP context not initialized")
+        
         logger.info("🔄 Creating security context...")
         self.security_context = await self.mcp_context.create_security_context(user, access_token)
         logger.info("✅ Security context created")
@@ -164,119 +164,80 @@ Use available tools to discover data, analyze dashboards, get schemas, and execu
             logger.warning("Security context not initialized, no MCP tools available")
             return []
         
-        return self.mcp_tools.get_tool_definitions()
+        return self.tools.get_tool_definitions()
     
     async def _execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
-        """Execute an MCP tool"""
-        if not self.security_context:
-            return {"error": "Security context not initialized"}
-        
-        logger.info(f"Executing MCP tool: {tool_name} with args: {arguments}")
-        
-        # Fix common parameter mapping issues
-        if tool_name == "get_dashboard_context":
-            # If LLM used entity_id instead of dashboard_id, map it
-            if "entity_id" in arguments and "dashboard_id" not in arguments:
-                arguments["dashboard_id"] = arguments.pop("entity_id")
-                logger.info(f"Mapped entity_id to dashboard_id for get_dashboard_context: {arguments}")
-            
-            # If dashboard_id looks like a name instead of an ID, try to resolve it
-            dashboard_id = arguments.get("dashboard_id")
-            if dashboard_id and not self._looks_like_id(dashboard_id):
-                logger.info(f"Dashboard ID looks like a name, trying to resolve: {dashboard_id}")
-                resolved_id = await self._resolve_dashboard_name_to_id(dashboard_id)
-                if resolved_id:
-                    arguments["dashboard_id"] = resolved_id
-                    logger.info(f"Resolved dashboard name '{dashboard_id}' to ID: {resolved_id}")
-                else:
-                    logger.warning(f"Could not resolve dashboard name to ID: {dashboard_id}")
-        
-        elif tool_name == "get_entity_details":
-            # If entity_id looks like a name, try to resolve it based on entity_type
-            entity_id = arguments.get("entity_id")
-            entity_type = arguments.get("entity_type")
-            if entity_id and entity_type and not self._looks_like_id(entity_id):
-                logger.info(f"Entity ID looks like a name, trying to resolve: {entity_id} (type: {entity_type})")
-                if entity_type == "dashboard":
-                    resolved_id = await self._resolve_dashboard_name_to_id(entity_id)
-                    if resolved_id:
-                        arguments["entity_id"] = resolved_id
-                        logger.info(f"Resolved dashboard name '{entity_id}' to ID: {resolved_id}")
-        
-        result = await self.mcp_tools.execute_tool(tool_name, arguments, self.security_context)
-        
-        # TRACK ACCESSED ENTITIES: Add anchors for entities that were accessed by this tool
+        """Execute a tool and return its result"""
         try:
-            self._add_anchors_from_tool_result(tool_name, result)
-        except Exception as e:
-            logger.warning(f"Could not add anchors from tool result: {e}")
-        
-        logger.info(f"MCP tool {tool_name} result: {json.dumps(result, indent=2, default=str)}")
-        
-        return result
-    
-    def _add_anchors_from_tool_result(self, tool_name: str, result: Dict[str, Any]):
-        """Add anchors for entities accessed by MCP tools"""
-        
-        if tool_name == "search_entities":
-            # For search_entities, add anchors for all returned entities
-            entities = result.get("entities", [])
-            for entity in entities:
-                entity_id = entity.get("id")
-                entity_name = entity.get("name", "Unknown")
-                entity_type = entity.get("type")
+            if tool_name == "search_entities":
+                # Extract search parameters
+                query = arguments.get("query", "")
+                entity_types = arguments.get("entity_types", [])
                 
-                if entity_id and entity_type:
-                    # Map string type to EntityType enum
-                    type_mapping = {
-                        "dashboard": EntityType.DASHBOARD,
-                        "tile": EntityType.TILE,
-                        "data_product": EntityType.DATA_PRODUCT
-                    }
-                    
-                    if entity_type in type_mapping:
-                        self.add_anchor_from_entity(entity_id, type_mapping[entity_type], entity_name)
-                        logger.debug(f"📎 Added anchor for {entity_type}: {entity_name}")
-        
-        elif tool_name == "get_dashboard_context":
-            # For dashboard context, add anchor for the dashboard
-            dashboard = result.get("dashboard", {})
-            dashboard_id = dashboard.get("id")
-            dashboard_name = dashboard.get("name", "Unknown")
-            
-            if dashboard_id:
-                self.add_anchor_from_entity(dashboard_id, EntityType.DASHBOARD, dashboard_name)
-                logger.debug(f"📎 Added anchor for dashboard: {dashboard_name}")
-        
-        elif tool_name == "get_dashboard_data":
-            # For dashboard data, add anchor for the dashboard
-            dashboard = result.get("dashboard", {})
-            dashboard_id = dashboard.get("id")
-            dashboard_name = dashboard.get("name", "Unknown")
-            
-            if dashboard_id:
-                self.add_anchor_from_entity(dashboard_id, EntityType.DASHBOARD, dashboard_name)
-                logger.debug(f"📎 Added anchor for dashboard: {dashboard_name}")
-        
-        elif tool_name == "get_entity_details":
-            # For entity details, add anchor for the specific entity
-            entity_type = result.get("entity_type")
-            details = result.get("details", {})
-            entity_id = details.get("id")
-            entity_name = details.get("name", "Unknown")
-            
-            if entity_id and entity_type:
-                type_mapping = {
-                    "dashboard": EntityType.DASHBOARD,
-                    "tile": EntityType.TILE,
-                    "data_product": EntityType.DATA_PRODUCT
+                # Perform the search
+                entities = await self.mcp_context.search_entities(
+                    query=query,
+                    entity_types=entity_types
+                )
+                
+                # Check for exact match
+                exact_match_found = False
+                if query and entities:
+                    # Check if any entity name exactly matches the query (case-insensitive)
+                    exact_match_found = any(
+                        entity.get("name", "").lower() == query.lower()
+                        for entity in entities
+                    )
+                
+                return {
+                    "entities": entities,
+                    "exact_match_found": exact_match_found
                 }
                 
-                if entity_type in type_mapping:
-                    self.add_anchor_from_entity(entity_id, type_mapping[entity_type], entity_name)
-                    logger.debug(f"📎 Added anchor for {entity_type}: {entity_name}")
-        
-        # Note: Other tools like execute_sql, get_table_schema don't return entities to anchor
+            elif tool_name == "get_entity_details":
+                entity_id = arguments.get("entity_id")
+                entity_type = arguments.get("entity_type")
+                
+                if not entity_id or not entity_type:
+                    return {"error": "Missing entity_id or entity_type"}
+                
+                details = await self.mcp_context.get_entity_details(
+                    entity_id=entity_id,
+                    entity_type=entity_type
+                )
+                
+                return {
+                    "entity_type": entity_type,
+                    "details": details
+                }
+                
+            else:
+                return {"error": f"Unknown tool: {tool_name}"}
+                
+        except Exception as e:
+            logger.error(f"Error executing tool {tool_name}: {str(e)}")
+            return {"error": str(e)}
+
+    def _add_anchors_from_tool_result(self, tool_name: str, result: Dict[str, Any]) -> bool:
+        """Add anchors from tool results to the context and return True if exact match found"""
+        if tool_name == "search_entities" and "entities" in result:
+            query = result.get("query_used", "").lower()
+            exact_match_found = False
+            
+            for entity in result["entities"]:
+                if "id" in entity and "name" in entity and "type" in entity:
+                    self.add_anchor_from_entity(
+                        entity["id"],
+                        EntityType(entity["type"]),
+                        entity["name"]
+                    )
+                    # Check for exact match
+                    if entity["name"].lower() == query:
+                        exact_match_found = True
+                        logger.info(f"✅ Found exact match for query '{query}': {entity['name']}")
+            
+            return exact_match_found
+        return False
     
     def _looks_like_id(self, value: str) -> bool:
         """Check if a value looks like an ID (ObjectId or UUID) rather than a human-readable name"""
@@ -289,10 +250,6 @@ Use available tools to discover data, analyze dashboards, get schemas, and execu
         # Check for UUID format
         if re.match(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', value):
             return True
-        
-        # If it contains spaces or special characters, it's likely a name
-        if ' ' in value or '(' in value or ')' in value:
-            return False
         
         return False
     
@@ -958,24 +915,20 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         return arguments
     
     def _format_tool_results(self, tool_results: List[Dict[str, Any]]) -> str:
-        """Format tool execution results for LLM consumption"""
-        if not tool_results:
-            return "No tool results available."
-        
+        """Format tool results for LLM consumption"""
         formatted_results = []
-        for result in tool_results:
-            tool_name = result.get("tool", "unknown")
-            arguments = result.get("arguments", {})
-            tool_result = result.get("result", {})
-            error = result.get("error")
+        
+        for tool_result in tool_results:
+            tool_name = tool_result.get("tool")
+            result = tool_result.get("result", {})
             
-            if error:
-                formatted_results.append(f"Tool: {tool_name}\nError: {error}")
+            if "error" in result:
+                formatted_results.append(f"Tool: {tool_name}\nError: {result['error']}")
                 continue
-            
+                
             # Format results more concisely to reduce token usage
             if tool_name == "search_entities":
-                entities = tool_result.get("entities", [])
+                entities = result.get("entities", [])
                 
                 # Separate entities by type for clearer presentation
                 dashboards = [e for e in entities if e.get('type') == 'dashboard']
@@ -987,48 +940,46 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 # Format dashboards prominently
                 if dashboards:
                     dashboard_lines = []
-                    for dashboard in dashboards[:5]:  # Limit for tokens
+                    for dashboard in dashboards:
                         name = dashboard.get('name', 'Unknown')
-                        desc = dashboard.get('description', 'No description')[:100]
+                        desc = dashboard.get('description', 'No description')
                         dashboard_lines.append(f"📊 {name}: {desc}")
                     
                     result_parts.append(f"🎯 DASHBOARDS FOUND ({len(dashboards)}):\n" + "\n".join(dashboard_lines))
-                    if len(dashboards) > 5:
-                        result_parts[-1] += f"\n... and {len(dashboards) - 5} more dashboards"
                 
                 # Format tiles if present
                 if tiles:
                     tile_lines = []
-                    for tile in tiles[:5]:  # Limit for tokens
+                    for tile in tiles:
                         name = tile.get('name', 'Unknown')
-                        desc = tile.get('description', 'No description')[:80]
+                        desc = tile.get('description', 'No description')
                         tile_lines.append(f"📈 {name}: {desc}")
                     
                     result_parts.append(f"📊 DASHBOARD TILES ({len(tiles)}):\n" + "\n".join(tile_lines))
-                    if len(tiles) > 5:
-                        result_parts[-1] += f"\n... and {len(tiles) - 5} more tiles"
                 
                 # Format data products if present  
                 if data_products:
                     dp_lines = []
-                    for dp in data_products[:5]:  # Limit for tokens
+                    for dp in data_products:
                         name = dp.get('name', 'Unknown')
-                        desc = dp.get('description', 'No description')[:80]
+                        desc = dp.get('description', 'No description')
                         dp_lines.append(f"🗄️ {name}: {desc}")
                     
                     result_parts.append(f"📋 DATA PRODUCTS ({len(data_products)}):\n" + "\n".join(dp_lines))
-                    if len(data_products) > 5:
-                        result_parts[-1] += f"\n... and {len(data_products) - 5} more data products"
                 
                 # Combine all parts
                 if result_parts:
                     formatted_results.append(f"Tool: {tool_name}\n" + "\n\n".join(result_parts))
                 else:
                     formatted_results.append(f"Tool: {tool_name}\nNo entities found")
+                
+                # Add exact match flag if present
+                if result.get("exact_match_found"):
+                    formatted_results[-1] += "\n\n✅ EXACT MATCH FOUND - No need for additional searches"
             
             elif tool_name == "get_entity_details":
-                entity_type = tool_result.get("entity_type", "unknown")
-                details = tool_result.get("details", {})
+                entity_type = result.get("entity_type", "unknown")
+                details = result.get("details", {})
                 
                 if entity_type == "data_product":
                     tables = details.get("tables", [])
@@ -1037,110 +988,9 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 else:
                     formatted_results.append(f"Tool: {tool_name}\nEntity: {details.get('name', 'Unknown')} ({entity_type})")
             
-            elif tool_name == "get_table_schema":
-                schema = tool_result.get("table_schema", {})
-                fields = schema.get("fields", [])
-                field_names = [f.get("name", "unknown") for f in fields[:10]]
-                formatted_results.append(f"Tool: {tool_name}\nSchema fields: {', '.join(field_names)}..." if len(fields) > 10 else f"Tool: {tool_name}\nSchema fields: {', '.join(field_names)}")
-            
-            elif tool_name == "get_distinct_values":
-                values = tool_result.get("distinct_values", [])
-                formatted_results.append(f"Tool: {tool_name}\nValues: {', '.join(str(v) for v in values[:10])}..." if len(values) > 10 else f"Tool: {tool_name}\nValues: {', '.join(str(v) for v in values)}")
-            
-            elif tool_name == "get_dashboard_context":
-                context = tool_result.get("dashboard", {})
-                tiles = tool_result.get("tiles", [])
-                data_products = tool_result.get("data_products", [])
-                tile_count = context.get("tile_count", 0)
-                
-                dashboard_name = context.get('name', 'Unknown Dashboard')
-                dashboard_desc = context.get('description', 'No description')
-                
-                # Create comprehensive dashboard summary
-                summary_parts = [
-                    f"🎯 DASHBOARD: {dashboard_name}",
-                    f"📝 Description: {dashboard_desc}",
-                    f"📊 Total Tiles: {tile_count}"
-                ]
-                
-                # Add tile details if available
-                if tiles:
-                    tile_lines = []
-                    for tile in tiles[:8]:  # Show more tiles since this is dashboard-specific
-                        tile_name = tile.get("name", "Unknown")
-                        tile_desc = tile.get("description", "No description")[:100]
-                        tile_lines.append(f"  📈 {tile_name}: {tile_desc}")
-                    
-                    summary_parts.append(f"🔍 DASHBOARD TILES:")
-                    summary_parts.extend(tile_lines)
-                    if len(tiles) > 8:
-                        summary_parts.append(f"  ... and {len(tiles) - 8} more tiles")
-                
-                # Add data source information
-                if data_products:
-                    dp_lines = []
-                    for dp in data_products[:3]:  # Limit data products to save tokens
-                        dp_name = dp.get("name", "Unknown")
-                        tables = dp.get("tables", [])
-                        table_info = f" (tables: {', '.join(tables[:2])}{'...' if len(tables) > 2 else ''})" if tables else ""
-                        dp_lines.append(f"  🗄️ {dp_name}{table_info}")
-                    
-                    summary_parts.append(f"📋 DATA SOURCES ({len(data_products)}):")
-                    summary_parts.extend(dp_lines)
-                    if len(data_products) > 3:
-                        summary_parts.append(f"  ... and {len(data_products) - 3} more data sources")
-                
-                formatted_results.append(f"Tool: {tool_name}\n" + "\n".join(summary_parts))
-            
-            elif tool_name == "get_dashboard_data":
-                dashboard = tool_result.get("dashboard", {})
-                tiles = tool_result.get("tiles", [])
-                
-                if tiles:
-                    tile_list = []
-                    for tile in tiles[:5]:  # Fewer tiles for data to save tokens
-                        tile_name = tile.get("name", "Unknown")
-                        tile_value = tile.get("current_value", "N/A")
-                        tile_list.append(f"  • {tile_name}: {tile_value}")
-                    
-                    formatted_results.append(f"Tool: {tool_name}\nDashboard: {dashboard.get('name', 'Unknown')}\nTile Data:\n" + "\n".join(tile_list))
-                    if len(tiles) > 5:
-                        formatted_results[-1] += f"\n  ... and {len(tiles) - 5} more tiles"
-                else:
-                    formatted_results.append(f"Tool: {tool_name}\nDashboard: {dashboard.get('name', 'Unknown')} (no tile data)")
-            
-            elif tool_name == "get_dashboard_analysis":
-                health_score = tool_result.get("health_score", "N/A")
-                summary = tool_result.get("summary", "No summary available")[:200]
-                formatted_results.append(f"Tool: {tool_name}\nHealth Score: {health_score}\nSummary: {summary}...")
-            
-            elif tool_name == "execute_sql":
-                # Handle SQL execution results
-                if tool_result.get("execution_summary"):
-                    sql_summary = tool_result.get("execution_summary", "")
-                    row_count = tool_result.get("row_count", 0)
-                    columns = tool_result.get("columns", [])
-                    
-                    result_text = f"Tool: {tool_name}\n{sql_summary}\nColumns: {', '.join(columns)}"
-                    
-                    # Add sample data if available
-                    if tool_result.get("sample_data") and row_count > 0:
-                        result_text += f"\nSample data ({min(5, row_count)} of {row_count} rows):"
-                        for i, row in enumerate(tool_result["sample_data"][:3], 1):  # Show fewer rows in summary
-                            row_str = " | ".join(str(val) if val is not None else "NULL" for val in row)
-                            result_text += f"\n  {i}. {row_str}"
-                        if row_count > 3:
-                            result_text += f"\n  ... and {row_count - 3} more rows"
-                    
-                    formatted_results.append(result_text)
-                else:
-                    # Handle error case
-                    error_msg = tool_result.get("error", "Unknown error")
-                    formatted_results.append(f"Tool: {tool_name}\nSQL Execution Error: {error_msg}")
-            
             else:
-                # For other tools, provide a brief summary
-                formatted_results.append(f"Tool: {tool_name}\nResult: Available (use for detailed analysis)")
+                # For other tools, just include the raw result
+                formatted_results.append(f"Tool: {tool_name}\n{json.dumps(result, indent=2)}")
         
         return "\n\n".join(formatted_results)
     
@@ -1911,17 +1761,25 @@ class MCPTextToSQLFactory:
         
         # Create the converter
         logger.info("🔄 Instantiating MCPTextToSQL...")
-        converter = MCPTextToSQL(pg_conn, dashboard_id, user_id)
-        logger.info("✅ MCPTextToSQL instantiated")
-        
-        # Initialize user context (lightweight - just security context)
-        logger.info("🔄 Initializing user security context...")
-        await converter.initialize_user_context(user, access_token)
-        logger.info("✅ User security context initialized")
-        
-        # DO NOT load products/schemas upfront - defer until actually needed
-        logger.info("✅ MCP converter creation completed (lightweight initialization)")
-        return converter
+        try:
+            converter = MCPTextToSQL(pg_conn, dashboard_id, user_id)
+            logger.info("✅ MCPTextToSQL instantiated")
+            
+            # Initialize user context (lightweight - just security context)
+            logger.info("🔄 Initializing user security context...")
+            await converter.initialize_user_context(user, access_token)
+            logger.info("✅ User security context initialized")
+            
+            # DO NOT load products/schemas upfront - defer until actually needed
+            logger.info("✅ MCP converter creation completed (lightweight initialization)")
+            return converter
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to create MCP converter: {e}")
+            logger.error(f"❌ Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCP converter creation traceback: {traceback.format_exc()}")
+            raise
 
 
 # Global cache for converters (similar to existing pattern)
