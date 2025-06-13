@@ -513,7 +513,13 @@ class MCPContext:
             logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
             import traceback
             logger.error(f"❌ MCPContext: Security context creation traceback: {traceback.format_exc()}")
-            raise
+            # Return a minimal security context with just the user ID if we can't get org IDs
+            logger.warning("⚠️ Returning minimal security context with just user ID")
+            return SecurityContext(
+                user_id=user_id,
+                organization_ids=[],
+                access_token=access_token
+            )
         
         logger.info("🔄 Creating SecurityContext object...")
         security_context = SecurityContext(

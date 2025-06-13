@@ -54,29 +54,25 @@ class MCPTextToSQL(TextToSQL):
     """MCP-enhanced TextToSQL with tool calling and anchor tracking"""
     
     def __init__(self, pg_conn: asyncpg.Connection, dashboard_id: str = None, user_id: str = None):
-        # Initialize with empty products list first - we'll load them later
+        # Initialize parent class with empty products and schemas
         super().__init__([], [])
         
-        self.pg_conn = pg_conn
+        # MCP-specific initialization
         self.dashboard_id = dashboard_id
         self.user_id = user_id
-        
-        # MCP components
-        self.mcp_context = None
+        self.user_dict = None
+        self.access_token = None
         self.security_context = None
-        self._anchors: List[Anchor] = []
+        self._anchors = []
         
-        # Context tracking - defer loading until needed
-        self._products_loaded = False
-        self._schemas_loaded = False
+        # Initialize MCP context
+        from mcp.context import MCPContext
+        self.mcp_context = MCPContext(pg_conn)
         
-        # Lightweight initialization - no upfront data loading
-        logger.info("🚀 MCPTextToSQL initialized (lightweight mode)")
+        # Initialize tools
+        self.tools = create_mcp_tools(self.mcp_context)
         
-        # Conversation tracking
-        self.conversation_id = None
-        self.message_id = None
-        self.is_new_conversation = False  # Flag to track if this is a new conversation
+        logger.info(f"✅ MCPTextToSQL initialized with dashboard_id={dashboard_id}, user_id={user_id}")
     
     def add_anchor(self, anchor: Anchor):
         """Add an anchor to the mentioned objects set"""
@@ -123,6 +119,10 @@ class MCPTextToSQL(TextToSQL):
         self.user_dict = user
         self.access_token = access_token
         
+        if not self.mcp_context:
+            logger.error("❌ MCP context not initialized")
+            raise ValueError("MCP context not initialized")
+        
         logger.info("🔄 Creating security context...")
         self.security_context = await self.mcp_context.create_security_context(user, access_token)
         logger.info("✅ Security context created")
@@ -164,7 +164,7 @@ Use available tools to discover data, analyze dashboards, get schemas, and execu
             logger.warning("Security context not initialized, no MCP tools available")
             return []
         
-        return self.mcp_tools.get_tool_definitions()
+        return self.tools.get_tool_definitions()
     
     async def _execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Execute an MCP tool"""
@@ -203,7 +203,7 @@ Use available tools to discover data, analyze dashboards, get schemas, and execu
                         arguments["entity_id"] = resolved_id
                         logger.info(f"Resolved dashboard name '{entity_id}' to ID: {resolved_id}")
         
-        result = await self.mcp_tools.execute_tool(tool_name, arguments, self.security_context)
+        result = await self.tools.execute_tool(tool_name, arguments, self.security_context)
         
         # TRACK ACCESSED ENTITIES: Add anchors for entities that were accessed by this tool
         try:
@@ -1911,17 +1911,25 @@ class MCPTextToSQLFactory:
         
         # Create the converter
         logger.info("🔄 Instantiating MCPTextToSQL...")
-        converter = MCPTextToSQL(pg_conn, dashboard_id, user_id)
-        logger.info("✅ MCPTextToSQL instantiated")
-        
-        # Initialize user context (lightweight - just security context)
-        logger.info("🔄 Initializing user security context...")
-        await converter.initialize_user_context(user, access_token)
-        logger.info("✅ User security context initialized")
-        
-        # DO NOT load products/schemas upfront - defer until actually needed
-        logger.info("✅ MCP converter creation completed (lightweight initialization)")
-        return converter
+        try:
+            converter = MCPTextToSQL(pg_conn, dashboard_id, user_id)
+            logger.info("✅ MCPTextToSQL instantiated")
+            
+            # Initialize user context (lightweight - just security context)
+            logger.info("🔄 Initializing user security context...")
+            await converter.initialize_user_context(user, access_token)
+            logger.info("✅ User security context initialized")
+            
+            # DO NOT load products/schemas upfront - defer until actually needed
+            logger.info("✅ MCP converter creation completed (lightweight initialization)")
+            return converter
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to create MCP converter: {e}")
+            logger.error(f"❌ Error type: {type(e).__name__}")
+            import traceback
+            logger.error(f"❌ MCP converter creation traceback: {traceback.format_exc()}")
+            raise
 
 
 # Global cache for converters (similar to existing pattern)
