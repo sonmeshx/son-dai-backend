@@ -1097,6 +1097,7 @@ class DashboardService:
 
             # Calculate Reference Metrics
             reference_values = []
+            prediction_metadata = None
             for ref_metric in tile.reference_metrics:
                 ref_value = await self._calculate_single_reference_metric(
                     tile, ref_metric, tile.config, final_date, value
@@ -1106,6 +1107,31 @@ class DashboardService:
                     type=ref_metric.type,
                     value=ref_value, 
                 ))
+
+                # Fetch metadata if this is a prediction metric with metadata_table
+                if ref_metric.type == ReferenceMetricType.PREDICTION:
+                    metadata_table = ref_metric.params.get("metadata_table")
+                    prediction_value_col = ref_metric.params.get("prediction_value_column")
+                    if metadata_table and prediction_value_col:
+                        try:
+                            # Query to get the latest metadata record for the prediction value column
+                            metadata_query = f"""
+                            SELECT metadata, created_at
+                            FROM "{self.trino_runner._get_connection().catalog}"."{self.trino_runner._get_connection().schema}"."{metadata_table}"
+                            WHERE metadata LIKE '%"target_column": "{prediction_value_col}"%'
+                            ORDER BY created_at DESC
+                            LIMIT 1
+                            """
+                            
+                            success, metadata_results = await self.trino_runner.execute_query(metadata_query)
+                            
+                            if success and metadata_results and len(metadata_results) > 0:
+                                prediction_metadata = {
+                                    "metadata": metadata_results[0].get("metadata"),
+                                    "created_at": metadata_results[0].get("created_at")
+                                }
+                        except Exception as e:
+                            logger.error(f"Error fetching prediction metadata: {e}")
             
             # Construct PopulatedTileData
             populated_data = PopulatedTileData(
@@ -1114,7 +1140,7 @@ class DashboardService:
                 reference_values=reference_values,
                 error=error,
                 effective_date=final_date,
-                metadata={} 
+                metadata={"prediction_metadata": prediction_metadata} if prediction_metadata else {}
             )
 
             # Construct PopulatedDashboardTile

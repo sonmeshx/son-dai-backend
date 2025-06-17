@@ -6,7 +6,7 @@ data entities (dashboards, tiles, data products) to the LLM in a secure, filtere
 The context respects user security boundaries and organization access controls.
 """
 
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Dict, Any, Optional, Union, Tuple, Set
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
@@ -1310,4 +1310,105 @@ def format_data_product_context_for_llm(ctx: DataProductContext) -> str:
                 field_desc += f": {field['description']}"
             parts.append(field_desc)
     
-    return "\n".join(parts) 
+    return "\n".join(parts)
+
+
+class DataPrivacyGuard:
+    """Guard to ensure no sensitive data is sent to the LLM"""
+    
+    # Set of tools that are allowed to be used
+    ALLOWED_TOOLS = {
+        "get_table_schema",
+        "get_distinct_values"
+    }
+    
+    # Set of fields that are safe to include in metadata
+    SAFE_METADATA_FIELDS = {
+        "id", "name", "description", "type", "created_at", "updated_at",
+        "status", "version", "owner", "tags", "metadata", "config",
+        "quality_score", "error", "last_updated"
+    }
+    
+    # Maximum number of items allowed in a list
+    MAX_LIST_ITEMS = 1000
+    
+    # Patterns that indicate sensitive data
+    SENSITIVE_PATTERNS = {
+        "password", "secret", "key", "token", "credential",
+        "ssn", "social", "security", "number", "phone",
+        "email", "address", "name", "dob", "birth"
+    }
+    
+    # Fields that indicate actual data rows
+    DATA_ROW_INDICATORS = [
+        "data", "rows", "records", "items", "values",
+        "results", "entries", "list", "array"
+    ]
+
+    @classmethod
+    def log_privacy_violation(cls, tool_name: str, result: Any, reason: str):
+        """
+        Log a privacy violation for monitoring and alerting
+        
+        Args:
+            tool_name: Name of the tool that produced the result
+            result: The result that violated privacy rules
+            reason: Reason for the violation
+        """
+        import json
+        from datetime import datetime
+        
+        violation_log = {
+            "timestamp": datetime.now().isoformat(),
+            "tool_name": tool_name,
+            "violation_reason": reason,
+            "result_type": type(result).__name__,
+            "result_keys": list(result.keys()) if isinstance(result, dict) else None,
+            "result_length": len(result) if hasattr(result, '__len__') else None
+        }
+        
+        # Log the violation
+        logger.error(f"🚨 PRIVACY VIOLATION DETECTED: {json.dumps(violation_log, indent=2)}")
+        
+        # In a production environment, you might want to:
+        # 1. Send to a security monitoring system
+        # 2. Alert administrators
+        # 3. Store in a security audit log
+        # 4. Trigger automated responses 
+
+    @classmethod
+    def validate_tool_result(cls, tool_name: str, result: Any) -> Tuple[bool, str]:
+        """Validate a tool result against privacy rules"""
+        try:
+            # First check if the tool is allowed
+            if tool_name not in cls.ALLOWED_TOOLS:
+                return False, "This feature will be enabled with self-hosted LLM"
+                
+            # For now, only allow get_table_schema and get_distinct_values
+            if tool_name not in ["get_table_schema", "get_distinct_values"]:
+                return False, "This feature will be enabled with self-hosted LLM"
+                
+            return True, "Result is safe"
+                
+        except Exception as e:
+            logger.error(f"Error validating tool result for {tool_name}: {e}")
+            return False, "This feature will be enabled with self-hosted LLM"
+
+    @classmethod
+    def sanitize_result(cls, tool_name: str, result: Any) -> Any:
+        """Sanitize a tool result to ensure it's safe for LLM consumption"""
+        try:
+            # Validate first
+            is_safe, reason = cls.validate_tool_result(tool_name, result)
+            if not is_safe:
+                # Log the privacy violation
+                cls.log_privacy_violation(tool_name, result, reason)
+                logger.warning(f"Tool {tool_name} result failed validation: {reason}")
+                return {"error": "This feature will be enabled with self-hosted LLM"}
+            
+            # If validation passes, return the original result
+            return result
+                
+        except Exception as e:
+            logger.error(f"Error sanitizing tool result for {tool_name}: {e}")
+            return {"error": "This feature will be enabled with self-hosted LLM"} 

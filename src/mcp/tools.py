@@ -410,34 +410,45 @@ class MCPTools:
         tool = self.tools[tool_name]
         
         try:
+            # Execute the tool
             if tool.tool_type == ToolType.SEARCH_ENTITIES:
-                return await self._search_entities(arguments, security_ctx)
+                result = await self._search_entities(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_ENTITY_DETAILS:
-                return await self._get_entity_details(arguments, security_ctx)
+                result = await self._get_entity_details(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_DASHBOARD_CONTEXT:
-                return await self._get_dashboard_context(arguments, security_ctx)
+                result = await self._get_dashboard_context(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_CONTEXT_SUMMARY:
-                return await self._get_context_summary(arguments, security_ctx)
+                result = await self._get_context_summary(arguments, security_ctx)
             elif tool.tool_type == ToolType.SEARCH_DATA_PRODUCTS:
-                return await self._search_data_products(arguments, security_ctx)
+                result = await self._search_data_products(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_TILE_CONFIG:
-                return await self._get_tile_config(arguments, security_ctx)
+                result = await self._get_tile_config(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_DASHBOARD_DATA:
-                return await self._get_dashboard_data(arguments, security_ctx)
+                result = await self._get_dashboard_data(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_TILE_DATA:
-                return await self._get_tile_data(arguments, security_ctx)
+                result = await self._get_tile_data(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_DASHBOARD_METRICS:
-                return await self._get_dashboard_metrics(arguments, security_ctx)
+                result = await self._get_dashboard_metrics(arguments, security_ctx)
             elif tool.tool_type == ToolType.COMPARE_DASHBOARD_PERIODS:
-                return await self._compare_dashboard_periods(arguments, security_ctx)
+                result = await self._compare_dashboard_periods(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_DISTINCT_VALUES:
-                return await self._get_distinct_values(arguments, security_ctx)
+                result = await self._get_distinct_values(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_TABLE_SCHEMA:
-                return await self._get_table_schema(arguments, security_ctx)
+                result = await self._get_table_schema(arguments, security_ctx)
             elif tool.tool_type == ToolType.EXECUTE_SQL:
-                return await self._execute_sql(arguments, security_ctx)
+                result = await self._execute_sql(arguments, security_ctx)
             else:
                 return {"error": f"Tool type {tool.tool_type} not implemented"}
+            
+            # Apply data privacy guard
+            from .context import DataPrivacyGuard
+            sanitized_result = DataPrivacyGuard.sanitize_result(tool_name, result)
+            
+            # Log if sanitization occurred
+            if sanitized_result.get("_sanitized"):
+                logger.warning(f"Tool {tool_name} result was sanitized: {sanitized_result.get('_message')}")
+            
+            return sanitized_result
         
         except Exception as e:
             logger.error(f"Error executing tool {tool_name}: {e}")
