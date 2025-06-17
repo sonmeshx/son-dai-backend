@@ -1617,9 +1617,9 @@ class DashboardService:
                         break
                 
                 if prediction_table and prediction_date_col and prediction_value_col:
-                    # Get prediction data
-                    pred_start_date = latest_date + timedelta(days=1)
-                    pred_end_date = pred_start_date + timedelta(days=days_prediction - 1)
+                    # Get prediction data - now including historical predictions
+                    pred_start_date = start_date  # Start from the same date as historical data
+                    pred_end_date = latest_date + timedelta(days=days_prediction - 1)
                     
                     pred_config = {
                         "table_name": prediction_table,
