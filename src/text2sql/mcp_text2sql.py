@@ -176,6 +176,14 @@ Use available tools to discover data schemas, get distinct values, and generate 
     async def _execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Execute a tool and return its result"""
         try:
+            # Check if tool is allowed
+            if tool_name not in DataPrivacyGuard.ALLOWED_TOOLS:
+                return {
+                    "error": "this feature will be enabled with self-hosted LLM",
+                    "result_type": "error",
+                    "success": False
+                }
+            
             if tool_name == "search_entities":
                 # Extract search parameters
                 query = arguments.get("query", "")
@@ -200,40 +208,79 @@ Use available tools to discover data schemas, get distinct values, and generate 
                     "entities": entities,
                     "exact_match_found": exact_match_found
                 }
-                
             elif tool_name == "get_entity_details":
+                # Extract entity ID and type
                 entity_id = arguments.get("entity_id")
                 entity_type = arguments.get("entity_type")
                 
-                if not entity_id or not entity_type:
-                    result = {"error": "Missing entity_id or entity_type"}
-                else:
-                    details = await self.mcp_context.get_entity_details(
-                        entity_id=entity_id,
-                        entity_type=entity_type
-                    )
-                    
-                    result = {
-                        "entity_type": entity_type,
-                        "details": details
-                    }
+                # Get entity details
+                details = await self.mcp_context.get_entity_details(
+                    entity_id=entity_id,
+                    entity_type=entity_type
+                )
                 
+                result = {
+                    "details": details
+                }
+            elif tool_name == "get_distinct_values":
+                # Extract parameters
+                table_name = arguments.get("table_name")
+                column_name = arguments.get("column_name")
+                limit = arguments.get("limit", 100)
+                
+                # Get distinct values
+                values, has_more = await self.get_distinct_values(
+                    table_name=table_name,
+                    column_name=column_name,
+                    limit=limit
+                )
+                
+                result = {
+                    "values": values,
+                    "has_more": has_more
+                }
+            elif tool_name == "get_table_schema":
+                # Extract table name
+                table_name = arguments.get("table_name")
+                
+                # Get table schema
+                schema = await self.mcp_context.get_table_schema(
+                    table_name=table_name
+                )
+                
+                result = {
+                    "schema": schema
+                }
+            elif tool_name == "execute_sql":
+                # Extract SQL query
+                sql = arguments.get("sql")
+                
+                # Execute SQL
+                execution_result = await self.execute_sql(sql)
+                
+                result = {
+                    "execution_result": execution_result
+                }
             else:
-                result = {"error": f"Unknown tool: {tool_name}"}
+                # For any other tool, use the MCP context's execute_tool method
+                result = await self.mcp_context.execute_tool(tool_name, arguments)
             
-            # Apply data privacy guard
-            from mcp.context import DataPrivacyGuard
+            # Sanitize the result
             sanitized_result = DataPrivacyGuard.sanitize_result(tool_name, result)
             
-            # Log if sanitization occurred
-            if sanitized_result.get("_sanitized"):
-                logger.warning(f"Tool {tool_name} result was sanitized: {sanitized_result.get('_message')}")
+            # If sanitization resulted in an error, return it
+            if isinstance(sanitized_result, dict) and "error" in sanitized_result:
+                return sanitized_result
             
             return sanitized_result
-                
+            
         except Exception as e:
-            logger.error(f"Error executing tool {tool_name}: {str(e)}")
-            return {"error": str(e)}
+            logger.error(f"❌ Error executing tool {tool_name}: {e}")
+            return {
+                "error": str(e),
+                "result_type": "error",
+                "success": False
+            }
 
     def _add_anchors_from_tool_result(self, tool_name: str, result: Dict[str, Any]) -> bool:
         """Add anchors from tool results to the context and return True if exact match found"""
@@ -402,6 +449,23 @@ Use available tools to discover data schemas, get distinct values, and generate 
         simple_result = self._simple_query_analysis(query)
         if simple_result:
             logger.info(f"🚀 FAST PATH: Used simple analysis - {simple_result['query_type']}")
+            
+            # Check if the tool is allowed based on query type
+            if simple_result["query_type"] == "data_query":
+                if "get_table_schema" not in DataPrivacyGuard.ALLOWED_TOOLS and "get_distinct_values" not in DataPrivacyGuard.ALLOWED_TOOLS:
+                    return {
+                        "error": "this feature will be enabled with self-hosted LLM",
+                        "query_type": "error",
+                        "intent_summary": "Feature not available in current environment"
+                    }
+            elif simple_result["query_type"] == "dashboard_list":
+                if "search_entities" not in DataPrivacyGuard.ALLOWED_TOOLS:
+                    return {
+                        "error": "this feature will be enabled with self-hosted LLM",
+                        "query_type": "error",
+                        "intent_summary": "Feature not available in current environment"
+                    }
+            
             return simple_result
         
         # Fall back to LLM analysis for complex queries
@@ -446,15 +510,29 @@ Examples:
 Respond with only the JSON object, no additional text."""
 
         try:
-            result = await self.llm_provider.generate_response([
+            response, tokens = await self.llm_provider.generate_response([
                 {"role": "user", "content": analysis_prompt}
             ])
             
-            analysis_text = result.get('response', '').strip()
-            
             # Parse JSON response
             import json
-            analysis = json.loads(analysis_text)
+            analysis = json.loads(response)
+            
+            # Check if the tool is allowed based on query type
+            if analysis["query_type"] == "data_query":
+                if "get_table_schema" not in DataPrivacyGuard.ALLOWED_TOOLS and "get_distinct_values" not in DataPrivacyGuard.ALLOWED_TOOLS:
+                    return {
+                        "error": "this feature will be enabled with self-hosted LLM",
+                        "query_type": "error",
+                        "intent_summary": "Feature not available in current environment"
+                    }
+            elif analysis["query_type"] == "dashboard_list":
+                if "search_entities" not in DataPrivacyGuard.ALLOWED_TOOLS:
+                    return {
+                        "error": "this feature will be enabled with self-hosted LLM",
+                        "query_type": "error",
+                        "intent_summary": "Feature not available in current environment"
+                    }
             
             logger.info(f"🧠 LLM query analysis: {analysis}")
             return analysis
@@ -506,8 +584,12 @@ Respond with only the JSON object, no additional text."""
                 "simple_analysis": True
             }
         
-        # If no pattern matches, return None to trigger LLM analysis
-        return None
+        # If no pattern matches, return error response
+        return {
+            "error": "this feature will be enabled with self-hosted LLM",
+            "query_type": "error",
+            "intent_summary": "Feature not available in current environment"
+        }
 
     async def generate_sql(self, query: str, reset_chat: bool = True, query_building_steps: list = None) -> Dict[str, Any]:
         """Generate SQL with enhanced context and tool execution - INTEGRATED WITH PROPER TOOL CALLING"""
@@ -1150,28 +1232,22 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         return result
 
     async def _generate_sql_with_mcp_tools(self, query: str, reset_chat: bool, query_building_steps: list) -> Dict[str, Any]:
-        """Generate SQL using the proper MCP tool-calling system"""
+        """Generate SQL using MCP tools for context"""
         
-        if reset_chat:
-            logger.info("Resetting chat history")
-            self._initialize_chat_history()
-
-        # Get MCP tools in the format expected by call_llm_with_tools
-        mcp_tool_definitions = await self._get_available_tools()
+        # Analyze query intent first
+        intent_analysis = await self._analyze_query_intent(query)
         
-        # Convert MCP tool definitions to the format expected by call_llm_with_tools
-        tools_for_llm = []
-        for tool_def in mcp_tool_definitions:
-            tools_for_llm.append({
-                "type": "function", 
-                "function": {
-                    "name": tool_def["name"],
-                    "description": tool_def["description"],
-                    "parameters": tool_def["inputSchema"]
-                }
-            })
+        # Check for error in intent analysis
+        if "error" in intent_analysis:
+            return {
+                "sql": "",
+                "explanation": intent_analysis["error"],
+                "execution_result": {"result_type": "error", "value": intent_analysis["error"], "success": False},
+                "anchors": self.get_anchors()
+            }
         
-        logger.info(f"🔧 Prepared {len(tools_for_llm)} MCP tools for LLM")
+        # Get available tools for this query
+        tools_for_llm = await self._get_available_tools()
         
         # Prepare the user message
         user_message = query
@@ -1213,59 +1289,43 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
             
             logger.info(f"✅ Got LLM response with {tokens_used} tokens")
             logger.info(f"🔍 Raw response content length: {len(response_content)}")
-            logger.info(f"🔍 Raw response preview: {response_content[:300]}...")
             
-            # Parse and execute any tool calls
+            # Parse tool calls from the response
             tool_calls = parse_tool_calls(response_content)
+            tool_results = []
             
-            if tool_calls:
-                logger.info(f"🔧 Found {len(tool_calls)} tool calls, executing...")
+            # Execute each tool call
+            for tool_call in tool_calls:
+                tool_name = tool_call.get("name")
+                arguments = tool_call.get("parameters", {})
                 
-                # Execute tool calls
-                tool_results = []
-                for tool_call in tool_calls:
-                    tool_name = tool_call["function"]["name"]
-                    try:
-                        arguments = json.loads(tool_call["function"]["arguments"])
-                        logger.info(f"🔧 Executing tool: {tool_name} with args: {arguments}")
-                        
-                        result = await self._execute_tool(tool_name, arguments)
-                        tool_results.append({
-                            "tool": tool_name,
-                            "arguments": arguments,
-                            "result": result
-                        })
-                        
-                        logger.info(f"✅ Tool {tool_name} executed successfully")
-                        
-                    except Exception as e:
-                        logger.error(f"❌ Error executing tool {tool_name}: {e}")
-                        tool_results.append({
-                            "tool": tool_name,
-                            "arguments": arguments,
-                            "error": str(e)
-                        })
+                # Execute the tool
+                result = await self._execute_tool(tool_name, arguments)
+                tool_results.append(result)
                 
-                # If we executed tools, call LLM again with the results
-                if tool_results:
-                    logger.info("🔄 Calling LLM again with tool results...")
-                    
-                    # Format tool results for LLM
-                    tool_results_text = self._format_tool_results(tool_results)
-                    
-                    # Add tool results to chat history
-                    temp_chat_history.append({"role": "assistant", "content": response_content})
-                    temp_chat_history.append({"role": "user", "content": f"Tool execution results:\n\n{tool_results_text}\n\nBased on these results, please provide your final answer. Be sure to include a clear explanation of what you found."})
-                    
-                    # Call LLM again without tools (just for final response)
-                    from routes.llm_conversation import call_llm_with_provider
-                    final_response = await call_llm_with_provider(temp_chat_history, "anthropic")
-                    
-                    if "error" not in final_response:
-                        response_content = final_response.get("response", response_content)
-                        tokens_used += final_response.get("tokens_used", 0)
-                        logger.info(f"✅ Got final response after tool execution, total tokens: {tokens_used}")
-                        logger.info(f"🔍 Final response preview: {response_content[:300]}...")
+                # Add anchors from tool results
+                self._add_anchors_from_tool_result(tool_name, result)
+            
+            # If we executed tools, call LLM again with the results
+            if tool_results:
+                logger.info("🔄 Calling LLM again with tool results...")
+                
+                # Format tool results for LLM
+                tool_results_text = self._format_tool_results(tool_results)
+                
+                # Add tool results to chat history
+                temp_chat_history.append({"role": "assistant", "content": response_content})
+                temp_chat_history.append({"role": "user", "content": f"Tool execution results:\n\n{tool_results_text}\n\nBased on these results, please provide your final answer. Be sure to include a clear explanation of what you found."})
+                
+                # Call LLM again without tools (just for final response)
+                from routes.llm_conversation import call_llm_with_provider
+                final_response = await call_llm_with_provider(temp_chat_history, "anthropic")
+                
+                if "error" not in final_response:
+                    response_content = final_response.get("response", response_content)
+                    tokens_used += final_response.get("tokens_used", 0)
+                    logger.info(f"✅ Got final response after tool execution, total tokens: {tokens_used}")
+                    logger.info(f"🔍 Final response preview: {response_content[:300]}...")
             
             # Intelligent content cleaning - preserve meaningful content
             cleaned_content = self._intelligent_clean_content(response_content)
