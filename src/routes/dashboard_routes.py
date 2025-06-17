@@ -410,6 +410,11 @@ async def create_tile(tile: Tile):
                     status_code=400,
                     detail=f"PREDICTION reference metric '{metric.name}' has non-integer 'days_ahead' param: {metric.params.get('days_ahead')}"
                 )
+            if "metadata_table" in metric.params and not isinstance(metric.params.get("metadata_table"), str):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"PREDICTION reference metric '{metric.name}' has non-string 'metadata_table' param: {metric.params.get('metadata_table')}"
+                )
                 
         # MOVING_AVERAGE validation
         elif metric.type == ReferenceMetricType.MOVING_AVERAGE:
@@ -507,6 +512,11 @@ async def update_tile(tile_id: str, tile_update: Tile):
                  raise HTTPException(
                     status_code=400,
                     detail=f"PREDICTION reference metric '{metric.name}' has non-integer 'days_ahead' param: {metric.params.get('days_ahead')}"
+                )
+            if "metadata_table" in metric.params and not isinstance(metric.params.get("metadata_table"), str):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"PREDICTION reference metric '{metric.name}' has non-string 'metadata_table' param: {metric.params.get('metadata_table')}"
                 )
 
         # MOVING_AVERAGE validation

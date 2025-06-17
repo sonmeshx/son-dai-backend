@@ -56,6 +56,7 @@ class ReferenceMetric(BaseModel):
     # For PREDICTION, params must contain `prediction_table_name` (str),
     #   `prediction_date_column` (str), `prediction_value_column` (str),
     #   and optionally `days_ahead` (int, default 1).
+    #   Optionally `metadata_table` (str) can be provided to fetch model metadata.
     
 
     # TODO: Add validation (model_validator) to ensure correct params are present for type.
