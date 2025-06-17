@@ -139,6 +139,7 @@ class Tile(Model):
     product_name: Optional[str] = None  # Associated product name for reference and filtering
     reference_metrics: List[ReferenceMetric] = [] # Field(default_factory=list)  # Reference metrics are now defined directly on the tile
     change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
+    glow_metric: Optional[ReferenceMetricType] = None  # Reference metric type to use for tile background color 
 
     # Fields for derived tiles
     is_derived: bool = False  # Whether this tile is derived from another tile

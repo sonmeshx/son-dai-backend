@@ -969,612 +969,82 @@ class MCPContext:
             return None
     
     async def compare_dashboard_periods(self, dashboard_id: str, current_period, comparison_period, metrics: List[str], security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
-        """Compare dashboard performance between different time periods"""
+        """Compare dashboard metrics between two time periods"""
         try:
-            from datetime import datetime, timedelta
-            from dateutil.relativedelta import relativedelta
-            
-            # Get current dashboard data
+            # Get dashboard data for both periods
             current_data = await self.get_dashboard_data(dashboard_id, True, security_ctx)
             if not current_data:
                 return None
             
-            # Calculate date ranges based on periods
-            now = datetime.now()
-            current_start, current_end = self._calculate_period_dates(now, current_period)
-            comparison_start, comparison_end = self._calculate_period_dates(now, comparison_period)
+            # Calculate dates for both periods
+            current_dates = self._calculate_period_dates(datetime.now(), current_period)
+            comparison_dates = self._calculate_period_dates(datetime.now(), comparison_period)
             
-            # For now, return a simplified comparison based on current data
-            # In a full implementation, you would query historical data for the comparison period
+            # For now, return a simplified comparison structure
+            # In a full implementation, you would fetch data for both periods
             comparison_result = {
                 "dashboard_id": dashboard_id,
-                "name": current_data["name"],
+                "dashboard_name": current_data.get("name", "Unknown"),
                 "current_period": {
-                    "period": current_period.value,
-                    "start_date": current_start.isoformat(),
-                    "end_date": current_end.isoformat(),
-                    "data": current_data
+                    "period": current_period,
+                    "start_date": current_dates["start_date"].isoformat(),
+                    "end_date": current_dates["end_date"].isoformat(),
+                    "tile_count": len(current_data.get("tiles", []))
                 },
                 "comparison_period": {
-                    "period": comparison_period.value,
-                    "start_date": comparison_start.isoformat(),
-                    "end_date": comparison_end.isoformat(),
-                    "note": "Historical data comparison would require additional implementation"
+                    "period": comparison_period,
+                    "start_date": comparison_dates["start_date"].isoformat(),
+                    "end_date": comparison_dates["end_date"].isoformat()
                 },
-                "summary": {
-                    "total_tiles": len(current_data["tiles"]),
-                    "comparison_available": False,
-                    "note": "This is a simplified comparison. Full historical comparison requires additional data retrieval."
-                }
+                "metrics": metrics,
+                "comparison_available": False,
+                "note": "Period comparison requires historical data access which is not fully implemented"
             }
             
             return comparison_result
             
         except Exception as e:
-            logger.error(f"❌ MCPContext: Error comparing dashboard periods for {dashboard_id}: {e}")
-            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
-            import traceback
-            logger.error(f"❌ MCPContext: Dashboard comparison traceback: {traceback.format_exc()}")
+            logger.error(f"Error comparing dashboard periods: {e}")
             return None
-    
+
     def _calculate_period_dates(self, reference_date: datetime, period):
         """Calculate start and end dates for a given period"""
-        from datetime import datetime, timedelta
-        
         try:
-            from dateutil.relativedelta import relativedelta
-        except ImportError:
-            # Fallback if dateutil is not available
+            # Simple period calculation - in production you'd use a proper date library
             def relativedelta(months=0, years=0):
                 # Simple approximation for month/year calculations
-                if years:
-                    return timedelta(days=365 * years)
-                elif months:
-                    return timedelta(days=30 * months)
-                else:
-                    return timedelta()
-        
-        if period.value == "current_month":
-            start = reference_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            try:
-                end = start + relativedelta(months=1) - timedelta(days=1)
-            except:
-                # Fallback calculation
-                if start.month == 12:
-                    end = start.replace(year=start.year+1, month=1, day=1) - timedelta(days=1)
-                else:
-                    end = start.replace(month=start.month+1, day=1) - timedelta(days=1)
-        elif period.value == "previous_month":
-            try:
-                start = (reference_date.replace(day=1) - relativedelta(months=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-            except:
-                # Fallback calculation
-                if reference_date.month == 1:
-                    start = reference_date.replace(year=reference_date.year-1, month=12, day=1, hour=0, minute=0, second=0, microsecond=0)
-                else:
-                    start = reference_date.replace(month=reference_date.month-1, day=1, hour=0, minute=0, second=0, microsecond=0)
-            end = reference_date.replace(day=1) - timedelta(days=1)
-        elif period.value == "current_quarter":
-            quarter_start_month = ((reference_date.month - 1) // 3) * 3 + 1
-            start = reference_date.replace(month=quarter_start_month, day=1, hour=0, minute=0, second=0, microsecond=0)
-            try:
-                end = start + relativedelta(months=3) - timedelta(days=1)
-            except:
-                # Fallback calculation
-                end_month = quarter_start_month + 2
-                if end_month > 12:
-                    end = start.replace(year=start.year+1, month=end_month-12, day=1) - timedelta(days=1)
-                else:
-                    end = start.replace(month=end_month+1, day=1) - timedelta(days=1)
-        elif period.value == "previous_quarter":
-            current_quarter_start = ((reference_date.month - 1) // 3) * 3 + 1
-            try:
-                start = (reference_date.replace(month=current_quarter_start, day=1) - relativedelta(months=3)).replace(hour=0, minute=0, second=0, microsecond=0)
-            except:
-                # Fallback calculation
-                prev_quarter_start = current_quarter_start - 3
-                if prev_quarter_start <= 0:
-                    start = reference_date.replace(year=reference_date.year-1, month=prev_quarter_start+12, day=1, hour=0, minute=0, second=0, microsecond=0)
-                else:
-                    start = reference_date.replace(month=prev_quarter_start, day=1, hour=0, minute=0, second=0, microsecond=0)
-            end = reference_date.replace(month=current_quarter_start, day=1) - timedelta(days=1)
-        elif period.value == "current_year":
-            start = reference_date.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-            end = reference_date.replace(month=12, day=31, hour=23, minute=59, second=59, microsecond=999999)
-        elif period.value == "previous_year":
-            start = reference_date.replace(year=reference_date.year-1, month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-            end = reference_date.replace(year=reference_date.year-1, month=12, day=31, hour=23, minute=59, second=59, microsecond=999999)
-        elif period.value == "last_30_days":
-            end = reference_date
-            start = reference_date - timedelta(days=30)
-        elif period.value == "last_7_days":
-            end = reference_date
-            start = reference_date - timedelta(days=7)
-        elif period.value == "same_period_last_year":
-            start = reference_date.replace(year=reference_date.year-1) - timedelta(days=30)
-            end = reference_date.replace(year=reference_date.year-1)
-        else:
-            # Default to last 30 days
-            end = reference_date
-            start = reference_date - timedelta(days=30)
-        
-        return start, end
-
-    async def get_dashboard_analysis(self, dashboard_id: str, use_cache: bool, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
-        """Get intelligent analysis of dashboard data with human-readable insights"""
-        try:
-            # Get the raw dashboard data first
-            dashboard_data = await self.get_dashboard_data(dashboard_id, use_cache, security_ctx)
-            if not dashboard_data:
-                return None
+                from datetime import timedelta
+                days = years * 365 + months * 30
+                return timedelta(days=days)
             
-            # Analyze each tile and generate insights
-            tile_analyses = []
-            performance_summary = {
-                "excellent": 0,
-                "good": 0,
-                "concerning": 0,
-                "critical": 0,
-                "no_data": 0
-            }
+            if period == "current_month":
+                start_date = reference_date.replace(day=1)
+                end_date = reference_date
+            elif period == "previous_month":
+                start_date = (reference_date.replace(day=1) - relativedelta(months=1))
+                end_date = reference_date.replace(day=1) - timedelta(days=1)
+            elif period == "last_30_days":
+                start_date = reference_date - timedelta(days=30)
+                end_date = reference_date
+            elif period == "last_7_days":
+                start_date = reference_date - timedelta(days=7)
+                end_date = reference_date
+            else:
+                # Default to current month
+                start_date = reference_date.replace(day=1)
+                end_date = reference_date
             
-            # Track date information across all tiles
-            tile_dates = []
-            current_time = datetime.now()
-            
-            for tile in dashboard_data["tiles"]:
-                tile_analysis = self._analyze_tile_performance(tile)
-                tile_analyses.append(tile_analysis)
-                
-                # Update performance summary
-                performance_summary[tile_analysis["performance_category"]] += 1
-                
-                # Collect date information
-                if tile.get("last_updated"):
-                    try:
-                        tile_date = datetime.fromisoformat(tile["last_updated"].replace('Z', '+00:00'))
-                        tile_dates.append({
-                            "tile_name": tile["name"],
-                            "date": tile_date,
-                            "date_str": tile["last_updated"]
-                        })
-                    except:
-                        pass
-            
-            # Generate overall dashboard insights
-            total_tiles = len(dashboard_data["tiles"])
-            health_score = self._calculate_dashboard_health_score(tile_analyses)
-            
-            # Analyze date freshness
-            date_analysis = self._analyze_data_freshness(tile_dates, current_time)
-            
-            # Create human-readable summary
-            summary_insights = self._generate_dashboard_summary_insights(
-                dashboard_data, tile_analyses, performance_summary, health_score, date_analysis
-            )
-            
-            # Identify key trends and alerts
-            key_insights = self._identify_key_insights(tile_analyses, date_analysis)
-            
-            analysis = {
-                "dashboard_id": dashboard_id,
-                "name": dashboard_data["name"],
-                "description": dashboard_data["description"],
-                "analysis_timestamp": datetime.now().isoformat(),
-                "health_score": health_score,
-                "performance_summary": performance_summary,
-                "data_freshness": date_analysis,
-                "summary_insights": summary_insights,
-                "key_insights": key_insights,
-                "tile_analyses": tile_analyses,
-                "recommendations": self._generate_recommendations(tile_analyses, health_score, date_analysis)
-            }
-            
-            return analysis
-            
-        except Exception as e:
-            logger.error(f"❌ MCPContext: Error analyzing dashboard {dashboard_id}: {e}")
-            logger.error(f"❌ MCPContext: Error type: {type(e).__name__}")
-            import traceback
-            logger.error(f"❌ MCPContext: Dashboard analysis traceback: {traceback.format_exc()}")
-            return None
-    
-    def _analyze_data_freshness(self, tile_dates: List[Dict[str, Any]], current_time: datetime) -> Dict[str, Any]:
-        """Analyze the freshness of tile data dates"""
-        if not tile_dates:
             return {
-                "overall_freshness": "no_data",
-                "freshness_summary": "No data timestamps available",
-                "stale_tiles": [],
-                "fresh_tiles": [],
-                "total_tiles_with_dates": 0
+                "start_date": start_date,
+                "end_date": end_date
             }
-        
-        # Sort by date to find latest and oldest
-        sorted_dates = sorted(tile_dates, key=lambda x: x["date"])
-        latest_date = sorted_dates[-1]["date"]
-        oldest_date = sorted_dates[0]["date"]
-        
-        # Ensure consistent timezone handling
-        from datetime import timezone
-        
-        # Make current_time timezone-aware if it isn't already
-        if current_time.tzinfo is None:
-            current_time = current_time.replace(tzinfo=timezone.utc)
-        
-        # Convert tile dates to timezone-aware if they aren't already
-        def make_timezone_aware(dt):
-            if dt.tzinfo is None:
-                return dt.replace(tzinfo=timezone.utc)
-            return dt
-        
-        latest_date = make_timezone_aware(latest_date)
-        oldest_date = make_timezone_aware(oldest_date)
-        
-        # Calculate freshness
-        latest_age_days = (current_time - latest_date).days
-        oldest_age_days = (current_time - oldest_date).days
-        date_range_days = (latest_date - oldest_date).days
-        
-        # Categorize tiles by freshness
-        fresh_tiles = []
-        stale_tiles = []
-        
-        for tile_date in tile_dates:
-            tile_dt = make_timezone_aware(tile_date["date"])
-            age_days = (current_time - tile_dt).days
-            if age_days <= 1:
-                fresh_tiles.append({
-                    "name": tile_date["tile_name"],
-                    "date": tile_date["date_str"],
-                    "age_days": age_days
-                })
-            elif age_days > 7:
-                stale_tiles.append({
-                    "name": tile_date["tile_name"],
-                    "date": tile_date["date_str"],
-                    "age_days": age_days
-                })
-        
-        # Determine overall freshness
-        if latest_age_days <= 1:
-            overall_freshness = "very_fresh"
-        elif latest_age_days <= 3:
-            overall_freshness = "fresh"
-        elif latest_age_days <= 7:
-            overall_freshness = "moderate"
-        elif latest_age_days <= 30:
-            overall_freshness = "stale"
-        else:
-            overall_freshness = "very_stale"
-        
-        # Generate summary
-        if latest_age_days == 0:
-            freshness_summary = f"Data is current as of today ({latest_date.strftime('%Y-%m-%d')})"
-        elif latest_age_days == 1:
-            freshness_summary = f"Data is from yesterday ({latest_date.strftime('%Y-%m-%d')})"
-        elif latest_age_days <= 7:
-            freshness_summary = f"Data is {latest_age_days} days old (latest: {latest_date.strftime('%Y-%m-%d')})"
-        else:
-            freshness_summary = f"Data is {latest_age_days} days old (latest: {latest_date.strftime('%Y-%m-%d')})"
-        
-        if date_range_days > 0:
-            freshness_summary += f". Data spans {date_range_days} days (oldest: {oldest_date.strftime('%Y-%m-%d')})"
-        
-        return {
-            "overall_freshness": overall_freshness,
-            "latest_data_date": latest_date.strftime('%Y-%m-%d'),
-            "oldest_data_date": oldest_date.strftime('%Y-%m-%d'),
-            "latest_age_days": latest_age_days,
-            "oldest_age_days": oldest_age_days,
-            "freshness_summary": freshness_summary,
-            "stale_tiles": stale_tiles,
-            "fresh_tiles": fresh_tiles,
-            "date_range_days": date_range_days,
-            "total_tiles_with_dates": len(tile_dates)
-        }
-    
-    def _analyze_tile_performance(self, tile: Dict[str, Any]) -> Dict[str, Any]:
-        """Analyze individual tile performance against reference metrics"""
-        current_value = tile.get("current_value")
-        reference_metrics = tile.get("reference_metrics", {})
-        quality_score = tile.get("quality_score")
-        error = tile.get("error")
-        last_updated = tile.get("last_updated")
-        
-        analysis = {
-            "tile_id": tile["tile_id"],
-            "name": tile["name"],
-            "current_value": current_value,
-            "quality_score": quality_score,
-            "error": error,
-            "last_updated": last_updated,
-            "performance_category": "no_data",
-            "insights": [],
-            "alerts": [],
-            "reference_comparisons": []
-        }
-        
-        # Add date-specific insights
-        if last_updated:
-            try:
-                tile_date = datetime.fromisoformat(last_updated.replace('Z', '+00:00'))
-                current_time = datetime.now()
-                age_days = (current_time - tile_date).days
-                
-                if age_days == 0:
-                    analysis["insights"].append(f"📅 Data is current as of today ({tile_date.strftime('%Y-%m-%d')})")
-                elif age_days == 1:
-                    analysis["insights"].append(f"📅 Data is from yesterday ({tile_date.strftime('%Y-%m-%d')})")
-                elif age_days <= 7:
-                    analysis["insights"].append(f"📅 Data is {age_days} days old (from {tile_date.strftime('%Y-%m-%d')})")
-                elif age_days <= 30:
-                    analysis["alerts"].append(f"📅 Data is {age_days} days old (from {tile_date.strftime('%Y-%m-%d')}) - may be stale")
-                else:
-                    analysis["alerts"].append(f"📅 Data is {age_days} days old (from {tile_date.strftime('%Y-%m-%d')}) - significantly stale")
-            except:
-                analysis["insights"].append(f"📅 Data timestamp: {last_updated}")
-        else:
-            analysis["alerts"].append("📅 No data timestamp available")
-        
-        # Check for errors first
-        if error:
-            analysis["performance_category"] = "critical"
-            analysis["alerts"].append(f"Data error: {error}")
-            analysis["insights"].append(f"This metric is currently experiencing data issues and needs attention.")
-            return analysis
-        
-        # Check if we have data
-        if current_value is None:
-            analysis["performance_category"] = "no_data"
-            analysis["insights"].append("No current data available for this metric.")
-            return analysis
-        
-        # Analyze quality score
-        if quality_score is not None:
-            if quality_score < 0.5:
-                analysis["alerts"].append(f"Low data quality score: {quality_score:.2f}")
-                analysis["insights"].append("Data quality is below acceptable thresholds.")
-            elif quality_score > 0.9:
-                analysis["insights"].append("Excellent data quality.")
-        
-        # Analyze against reference metrics
-        performance_indicators = []
-        
-        for ref_name, ref_data in reference_metrics.items():
-            ref_value = ref_data.get("value")
-            ref_type = ref_data.get("type", "").lower()
-            
-            if ref_value is not None and isinstance(current_value, (int, float)) and isinstance(ref_value, (int, float)):
-                comparison = self._compare_values(current_value, ref_value, ref_type, ref_name)
-                analysis["reference_comparisons"].append(comparison)
-                performance_indicators.append(comparison["performance_impact"])
-        
-        # Determine overall performance category
-        if performance_indicators:
-            if any(p == "critical" for p in performance_indicators):
-                analysis["performance_category"] = "critical"
-            elif any(p == "concerning" for p in performance_indicators):
-                analysis["performance_category"] = "concerning"
-            elif any(p == "excellent" for p in performance_indicators):
-                analysis["performance_category"] = "excellent"
-            else:
-                analysis["performance_category"] = "good"
-        else:
-            # No reference metrics to compare against
-            if quality_score and quality_score > 0.8:
-                analysis["performance_category"] = "good"
-            else:
-                analysis["performance_category"] = "concerning"
-        
-        # Generate insights based on comparisons
-        if analysis["reference_comparisons"]:
-            for comp in analysis["reference_comparisons"]:
-                analysis["insights"].append(comp["insight"])
-                if comp["alert"]:
-                    analysis["alerts"].append(comp["alert"])
-        
-        return analysis
-    
-    def _compare_values(self, current: float, reference: float, ref_type: str, ref_name: str) -> Dict[str, Any]:
-        """Compare current value against a reference value"""
-        difference = current - reference
-        percent_diff = (difference / reference * 100) if reference != 0 else 0
-        
-        comparison = {
-            "reference_name": ref_name,
-            "current_value": current,
-            "reference_value": reference,
-            "difference": difference,
-            "percent_difference": percent_diff,
-            "performance_impact": "good",
-            "insight": "",
-            "alert": None
-        }
-        
-        # Determine if this is good or bad based on reference type and metric context
-        is_positive_change = difference > 0
-        
-        # For cost, accident, error metrics - lower is better
-        if any(keyword in ref_name.lower() for keyword in ["cost", "accident", "error", "incident", "failure", "downtime"]):
-            if is_positive_change:
-                if abs(percent_diff) > 20:
-                    comparison["performance_impact"] = "critical"
-                    comparison["alert"] = f"{ref_name} increased by {percent_diff:.1f}% - significant concern"
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {percent_diff:.1f}% higher than the reference value of {reference}, indicating a concerning trend."
-                elif abs(percent_diff) > 10:
-                    comparison["performance_impact"] = "concerning"
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {percent_diff:.1f}% above the reference value of {reference}."
-                else:
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is slightly above the reference value of {reference}."
-            else:
-                if abs(percent_diff) > 10:
-                    comparison["performance_impact"] = "excellent"
-                    comparison["insight"] = f"Excellent: Current {ref_name.lower()} of {current} is {abs(percent_diff):.1f}% lower than the reference value of {reference}."
-                else:
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is performing well compared to the reference value of {reference}."
-        
-        # For productivity, efficiency, output metrics - higher is better
-        elif any(keyword in ref_name.lower() for keyword in ["productivity", "efficiency", "output", "revenue", "profit", "completion", "availability"]):
-            if is_positive_change:
-                if abs(percent_diff) > 10:
-                    comparison["performance_impact"] = "excellent"
-                    comparison["insight"] = f"Excellent: Current {ref_name.lower()} of {current} is {percent_diff:.1f}% higher than the reference value of {reference}."
-                else:
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is performing well above the reference value of {reference}."
-            else:
-                if abs(percent_diff) > 20:
-                    comparison["performance_impact"] = "critical"
-                    comparison["alert"] = f"{ref_name} decreased by {abs(percent_diff):.1f}% - requires attention"
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {abs(percent_diff):.1f}% lower than the reference value of {reference}, indicating underperformance."
-                elif abs(percent_diff) > 10:
-                    comparison["performance_impact"] = "concerning"
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is {abs(percent_diff):.1f}% below the reference value of {reference}."
-                else:
-                    comparison["insight"] = f"Current {ref_name.lower()} of {current} is slightly below the reference value of {reference}."
-        
-        # For neutral metrics or unknown types
-        else:
-            if abs(percent_diff) > 20:
-                comparison["performance_impact"] = "concerning"
-                comparison["insight"] = f"Current {ref_name.lower()} of {current} differs significantly ({percent_diff:.1f}%) from the reference value of {reference}."
-            elif abs(percent_diff) > 10:
-                comparison["insight"] = f"Current {ref_name.lower()} of {current} differs moderately ({percent_diff:.1f}%) from the reference value of {reference}."
-            else:
-                comparison["insight"] = f"Current {ref_name.lower()} of {current} is close to the reference value of {reference}."
-        
-        return comparison
-    
-    def _calculate_dashboard_health_score(self, tile_analyses: List[Dict[str, Any]]) -> float:
-        """Calculate overall dashboard health score (0-100)"""
-        if not tile_analyses:
-            return 0.0
-        
-        score_map = {
-            "excellent": 100,
-            "good": 80,
-            "concerning": 40,
-            "critical": 10,
-            "no_data": 0
-        }
-        
-        total_score = sum(score_map.get(analysis["performance_category"], 0) for analysis in tile_analyses)
-        return total_score / len(tile_analyses)
-    
-    def _generate_dashboard_summary_insights(self, dashboard_data: Dict[str, Any], tile_analyses: List[Dict[str, Any]], 
-                                           performance_summary: Dict[str, int], health_score: float, date_analysis: Dict[str, Any]) -> List[str]:
-        """Generate human-readable summary insights"""
-        insights = []
-        total_tiles = len(dashboard_data["tiles"])
-        
-        # Overall health assessment
-        if health_score >= 80:
-            insights.append(f"🟢 Dashboard is performing excellently with a health score of {health_score:.1f}/100.")
-        elif health_score >= 60:
-            insights.append(f"🟡 Dashboard is performing adequately with a health score of {health_score:.1f}/100.")
-        elif health_score >= 40:
-            insights.append(f"🟠 Dashboard shows concerning performance with a health score of {health_score:.1f}/100.")
-        else:
-            insights.append(f"🔴 Dashboard requires immediate attention with a health score of {health_score:.1f}/100.")
-        
-        # Performance breakdown
-        if performance_summary["excellent"] > 0:
-            insights.append(f"✨ {performance_summary['excellent']} metrics are performing excellently.")
-        
-        if performance_summary["critical"] > 0:
-            insights.append(f"🚨 {performance_summary['critical']} metrics require immediate attention.")
-        
-        if performance_summary["concerning"] > 0:
-            insights.append(f"⚠️ {performance_summary['concerning']} metrics show concerning trends.")
-        
-        if performance_summary["no_data"] > 0:
-            insights.append(f"📊 {performance_summary['no_data']} metrics have no current data available.")
-        
-        # Data coverage
-        data_coverage = ((total_tiles - performance_summary["no_data"]) / total_tiles * 100) if total_tiles > 0 else 0
-        if data_coverage < 80:
-            insights.append(f"📉 Data coverage is {data_coverage:.1f}% - consider investigating missing data sources.")
-        
-        # Date freshness
-        insights.append(f"📅 Date freshness analysis: {date_analysis['freshness_summary']}")
-        
-        return insights
-    
-    def _identify_key_insights(self, tile_analyses: List[Dict[str, Any]], date_analysis: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Identify the most important insights and trends"""
-        key_insights = []
-        
-        # Find tiles with critical issues
-        critical_tiles = [analysis for analysis in tile_analyses if analysis["performance_category"] == "critical"]
-        for tile in critical_tiles:
-            key_insights.append({
-                "type": "critical_alert",
-                "tile_name": tile["name"],
-                "message": f"Critical issue with {tile['name']}: {'; '.join(tile['alerts'])}",
-                "priority": "high"
-            })
-        
-        # Find excellent performers
-        excellent_tiles = [analysis for analysis in tile_analyses if analysis["performance_category"] == "excellent"]
-        if excellent_tiles:
-            best_performer = max(excellent_tiles, key=lambda x: len([c for c in x["reference_comparisons"] if c["performance_impact"] == "excellent"]))
-            key_insights.append({
-                "type": "positive_highlight",
-                "tile_name": best_performer["name"],
-                "message": f"{best_performer['name']} is performing exceptionally well.",
-                "priority": "medium"
-            })
-        
-        # Find significant changes
-        for analysis in tile_analyses:
-            for comparison in analysis["reference_comparisons"]:
-                if abs(comparison["percent_difference"]) > 25:
-                    key_insights.append({
-                        "type": "significant_change",
-                        "tile_name": analysis["name"],
-                        "message": f"{analysis['name']}: {comparison['insight']}",
-                        "priority": "high" if comparison["performance_impact"] in ["critical", "concerning"] else "medium"
-                    })
-        
-        # Sort by priority
-        priority_order = {"high": 0, "medium": 1, "low": 2}
-        key_insights.sort(key=lambda x: priority_order.get(x["priority"], 2))
-        
-        return key_insights[:10]  # Return top 10 insights
-    
-    def _generate_recommendations(self, tile_analyses: List[Dict[str, Any]], health_score: float, date_analysis: Dict[str, Any]) -> List[str]:
-        """Generate actionable recommendations"""
-        recommendations = []
-        
-        # Critical issues first
-        critical_count = sum(1 for analysis in tile_analyses if analysis["performance_category"] == "critical")
-        if critical_count > 0:
-            recommendations.append(f"🚨 Immediate action required: Address {critical_count} critical metric(s) showing errors or severe underperformance.")
-        
-        # Data quality issues
-        low_quality_tiles = [analysis for analysis in tile_analyses if analysis.get("quality_score", 1) < 0.7]
-        if low_quality_tiles:
-            recommendations.append(f"🔧 Improve data quality for {len(low_quality_tiles)} metric(s) with quality scores below 70%.")
-        
-        # Missing data
-        no_data_count = sum(1 for analysis in tile_analyses if analysis["performance_category"] == "no_data")
-        if no_data_count > 0:
-            recommendations.append(f"📊 Investigate and restore data for {no_data_count} metric(s) with missing values.")
-        
-        # Performance optimization
-        concerning_count = sum(1 for analysis in tile_analyses if analysis["performance_category"] == "concerning")
-        if concerning_count > 0:
-            recommendations.append(f"📈 Monitor and optimize {concerning_count} metric(s) showing concerning trends.")
-        
-        # Overall health
-        if health_score < 60:
-            recommendations.append("🎯 Consider a comprehensive review of dashboard metrics and data sources to improve overall performance.")
-        
-        # Date-specific recommendations
-        if date_analysis["stale_tiles"]:
-            recommendations.append(f"🔧 Consider updating data for {len(date_analysis['stale_tiles'])} tile(s) with stale data.")
-        
-        return recommendations
+        except Exception as e:
+            logger.error(f"Error calculating period dates: {e}")
+            # Fallback to current month
+            return {
+                "start_date": reference_date.replace(day=1),
+                "end_date": reference_date
+            }
 
     async def execute_sql(self, sql: str, security_ctx: SecurityContext) -> Optional[Dict[str, Any]]:
         """Execute a SQL query and return formatted results"""

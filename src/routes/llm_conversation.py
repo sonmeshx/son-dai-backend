@@ -590,8 +590,13 @@ async def converse_with_llm(
                             "You are a helpful AI assistant that helps users access and understand their data. "
                             "You have access to dashboards, tiles, and data products. "
                             "You can search for data assets and generate SQL queries to analyze data. "
-                            "IMPORTANT: When generating SQL, the data stays private and is not exposed to you. "
-                            "You should use the generate_sql function to create queries that will be executed locally."
+                            "IMPORTANT RULES:\n"
+                            "1. When generating SQL, the data stays private and is not exposed to you. "
+                            "2. You can only see metadata (schemas, table names, column names, distinct values) and entity information (dashboard names, tile names, product names). "
+                            "3. You cannot see actual data rows or query results - only metadata about the results. "
+                            "4. The analysis feature has been removed - you cannot provide dashboard analysis or performance insights. "
+                            "5. Use the generate_sql function to create queries that will be executed locally. "
+                            "6. For data questions, focus on helping users write the right SQL queries rather than analyzing the data directly."
                         )
                     }
                 ],
@@ -736,20 +741,57 @@ async def converse_with_llm(
                     "result": tool_result["result"]
                 })
                 
-                # Format the tool result for easier LLM consumption
-                formatted_result = json.dumps(tool_result["result"], indent=2)
-                result_summary = f"Tool '{tool_call['function']['name']}' returned: {formatted_result}"
+                # Format the tool result for LLM - only metadata, not actual data
+                tool_name = tool_call["function"]["name"]
+                result = tool_result["result"]
+                
+                # Create metadata-only summary for LLM
+                if tool_name == "get_distinct_values":
+                    # Distinct values are allowed
+                    values = result.get("values", [])
+                    table_name = result.get("table_name", "unknown")
+                    column_name = result.get("column_name", "unknown")
+                    formatted_result = f"Table: {table_name}, Column: {column_name}, Values: {', '.join(str(v) for v in values[:20])}{'...' if len(values) > 20 else ''}"
+                elif tool_name == "get_table_schema":
+                    # Schema information is metadata
+                    schema = result.get("schema", {})
+                    table_name = result.get("table_name", "unknown")
+                    fields = schema.get("fields", [])
+                    formatted_result = f"Table: {table_name}, Fields: {', '.join(f['name'] for f in fields[:10])}{'...' if len(fields) > 10 else ''}"
+                elif tool_name == "execute_sql":
+                    # Only return metadata about SQL results, not the actual data
+                    row_count = result.get("row_count", 0)
+                    column_count = result.get("column_count", 0)
+                    columns = result.get("columns", [])
+                    formatted_result = f"Query executed successfully. Results: {row_count} rows, {column_count} columns. Columns: {', '.join(columns[:5])}{'...' if len(columns) > 5 else ''}"
+                elif tool_name == "search_entities":
+                    # Only return entity metadata, not detailed data
+                    entities = result.get("entities", [])
+                    entity_counts = {}
+                    for entity in entities:
+                        entity_type = entity.get("type", "unknown")
+                        entity_counts[entity_type] = entity_counts.get(entity_type, 0) + 1
+                    
+                    formatted_result = f"Found entities: {', '.join([f'{count} {entity_type}' for entity_type, count in entity_counts.items()])}"
+                else:
+                    # For other tools, extract only metadata fields
+                    if isinstance(result, dict):
+                        metadata_fields = {}
+                        for key, value in result.items():
+                            if key in ["name", "description", "type", "id", "count", "total", "status", "message"]:
+                                metadata_fields[key] = value
+                        
+                        if metadata_fields:
+                            formatted_result = json.dumps(metadata_fields, indent=2)
+                        else:
+                            formatted_result = "Operation completed successfully"
+                    else:
+                        formatted_result = "Operation completed successfully"
+                
+                result_summary = f"Tool '{tool_name}' returned: {formatted_result}"
                 tool_results.append(result_summary)
                 
-                # Add tool result to conversation - use specific format based on tool results
-                has_results = True
-                if isinstance(tool_result["result"], list) and len(tool_result["result"]) == 0:
-                    has_results = False
-                elif isinstance(tool_result["result"], dict):
-                    if "tables" in tool_result["result"] and len(tool_result["result"]["tables"]) == 0:
-                        has_results = False
-                
-                # Always add the function response to conversation
+                # Add tool result to conversation - only metadata
                 conversations[conversation_id]["messages"].append({
                     "role": "function",
                     "name": tool_call["function"]["name"],
@@ -757,6 +799,15 @@ async def converse_with_llm(
                 })
                 
                 # Add hint for empty results, even on first call
+                has_results = True
+                if isinstance(result, list) and len(result) == 0:
+                    has_results = False
+                elif isinstance(result, dict):
+                    if "tables" in result and len(result["tables"]) == 0:
+                        has_results = False
+                    elif "entities" in result and len(result["entities"]) == 0:
+                        has_results = False
+                
                 if not has_results:
                     # Add a hint to the LLM to try another approach
                     conversations[conversation_id]["messages"].append({

@@ -34,7 +34,6 @@ class ToolType(Enum):
     GET_TILE_DATA = "get_tile_data"
     GET_DASHBOARD_METRICS = "get_dashboard_metrics"
     COMPARE_DASHBOARD_PERIODS = "compare_dashboard_periods"
-    GET_DASHBOARD_ANALYSIS = "get_dashboard_analysis"
     GET_DISTINCT_VALUES = "get_distinct_values"
     GET_TABLE_SCHEMA = "get_table_schema"
     EXECUTE_SQL = "execute_sql"
@@ -292,27 +291,6 @@ class MCPTools:
                 tool_type=ToolType.COMPARE_DASHBOARD_PERIODS
             ),
             
-            "get_dashboard_analysis": ToolDefinition(
-                name="get_dashboard_analysis",
-                description="Get intelligent analysis of dashboard data with human-readable insights about current values vs reference metrics. This provides comprehensive analysis including performance categorization, health scores, alerts, and actionable recommendations. Use this for dashboard summaries and performance analysis.",
-                parameters=[
-                    ToolParameter(
-                        name="dashboard_id",
-                        type="string",
-                        description="ID of the dashboard to analyze",
-                        required=True
-                    ),
-                    ToolParameter(
-                        name="use_cache",
-                        type="boolean",
-                        description="Whether to use cached data (faster) or refresh from source",
-                        required=False,
-                        default=True
-                    )
-                ],
-                tool_type=ToolType.GET_DASHBOARD_ANALYSIS
-            ),
-            
             "get_distinct_values": ToolDefinition(
                 name="get_distinct_values",
                 description="Get distinct values for a specific column in a table. Use this when you need to see what values are available in a column before writing SQL filters. Essential for understanding categorical data and ensuring correct filter values.",
@@ -452,8 +430,6 @@ class MCPTools:
                 return await self._get_dashboard_metrics(arguments, security_ctx)
             elif tool.tool_type == ToolType.COMPARE_DASHBOARD_PERIODS:
                 return await self._compare_dashboard_periods(arguments, security_ctx)
-            elif tool.tool_type == ToolType.GET_DASHBOARD_ANALYSIS:
-                return await self._get_dashboard_analysis(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_DISTINCT_VALUES:
                 return await self._get_distinct_values(arguments, security_ctx)
             elif tool.tool_type == ToolType.GET_TABLE_SCHEMA:
@@ -846,24 +822,6 @@ IMPORTANT:
             "formatted": f"Dashboard performance comparison result retrieved successfully. Use this to analyze trends and changes in dashboard metrics over time."
         }
     
-    async def _get_dashboard_analysis(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
-        """Get dashboard analysis"""
-        dashboard_id = args.get("dashboard_id")
-        use_cache = args.get("use_cache", True)
-        
-        if not dashboard_id:
-            return {"error": "dashboard_id is required"}
-        
-        analysis = await self.mcp_context.get_dashboard_analysis(dashboard_id, use_cache, security_ctx)
-        
-        if not analysis:
-            return {"error": f"Dashboard analysis not found or access denied: {dashboard_id}"}
-        
-        return {
-            "dashboard_analysis": analysis,
-            "formatted": f"Dashboard analysis retrieved successfully. Use this for dashboard summaries and performance analysis."
-        }
-
     async def _get_distinct_values(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:
         """Get distinct values for a specific column in a table"""
         table_name = args.get("table_name")

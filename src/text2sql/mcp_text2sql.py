@@ -137,23 +137,30 @@ class MCPTextToSQL(TextToSQL):
         # Create a much more compact MCP prompt to reduce token usage
         mcp_prompt = """
 
-## MCP Data Context & Dashboard Cache Integration
+## MCP Data Context & Privacy Rules
+
+### IMPORTANT DATA PRIVACY RULES:
+1. **No Actual Data Rows**: You can only see metadata (schemas, table names, column names) and distinct values
+2. **No Analysis Features**: Dashboard analysis and performance insights are not available
+3. **SQL Execution**: When SQL is executed, you only see metadata about results (row count, column names), not the actual data
+4. **Distinct Values Only**: You can see distinct values from columns to help with SQL generation, but not actual data rows
 
 ### Query Types & Approach:
-1. **Dashboard Queries** ("dashboard 1", "summarize dashboard 2", "dashboard performance")
-   - Use CACHED dashboard data from dashboard service
-   - No SQL generation needed - work with pre-computed tile values
+1. **Dashboard Queries** ("dashboard 1", "show me dashboard 2")
+   - Use CACHED dashboard metadata from dashboard service
+   - Focus on helping users understand what dashboards are available
 
 2. **Data Queries** ("show me sales data", "query user table", "get average revenue")
    - Use SQL generation with data products/schemas
    - Generate Trino/SQL queries against raw data tables
+   - You can see distinct values to help with filter conditions
 
 ### Tools Available:
-Use available tools to discover data, analyze dashboards, get schemas, and execute SQL as needed.
+Use available tools to discover data schemas, get distinct values, and generate SQL. Remember: you cannot see actual data rows.
 
 ### Workflow:
-- Dashboard queries → Use dashboard service cache → Analyze tile values/trends
-- Data queries → Use schema discovery → Generate SQL → Execute against tables
+- Dashboard queries → Use dashboard service cache → Show available dashboards/tiles
+- Data queries → Use schema discovery → Get distinct values → Generate SQL → Execute against tables
 """
         
         return base_prompt + mcp_prompt
@@ -489,31 +496,7 @@ Respond with only the JSON object, no additional text."""
                 "simple_analysis": True
             }
         
-        # Dashboard analysis queries
-        analysis_patterns = [
-            "summarize", "summary", "how is", "performance", "behavior",
-            "recent changes", "what changed", "status", "health", "analysis"
-        ]
-        
-        if any(pattern in query_lower for pattern in analysis_patterns):
-            # Extract dashboard name if mentioned
-            dashboard_name = None
-            for word in ["construction", "demo", "sales", "finance", "marketing"]:
-                if word in query_lower:
-                    dashboard_name = word
-                    break
-                    
-            return {
-                "needs_dashboard_search": False,
-                "needs_dashboard_data": True,
-                "needs_data_product_search": False,
-                "extracted_dashboard_name": dashboard_name,
-                "query_type": "dashboard_analysis", 
-                "intent_summary": "User wants dashboard analysis",
-                "simple_analysis": True
-            }
-        
-        # If no pattern matches, fall back to LLM analysis
+        # If no pattern matches, return None to trigger LLM analysis
         return None
 
     async def generate_sql(self, query: str, reset_chat: bool = True, query_building_steps: list = None) -> Dict[str, Any]:
@@ -915,7 +898,7 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         return arguments
     
     def _format_tool_results(self, tool_results: List[Dict[str, Any]]) -> str:
-        """Format tool results for LLM consumption"""
+        """Format tool results for LLM consumption - only metadata and distinct values allowed"""
         formatted_results = []
         
         for tool_result in tool_results:
@@ -988,9 +971,42 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 else:
                     formatted_results.append(f"Tool: {tool_name}\nEntity: {details.get('name', 'Unknown')} ({entity_type})")
             
+            elif tool_name == "get_distinct_values":
+                # This is the only tool that can return actual data values
+                values = result.get("values", [])
+                table_name = result.get("table_name", "unknown")
+                column_name = result.get("column_name", "unknown")
+                formatted_results.append(f"Tool: {tool_name}\nTable: {table_name}\nColumn: {column_name}\nDistinct values: {', '.join(str(v) for v in values[:20])}{'...' if len(values) > 20 else ''}")
+            
+            elif tool_name == "get_table_schema":
+                # Schema information is metadata, safe to include
+                schema = result.get("schema", {})
+                table_name = result.get("table_name", "unknown")
+                fields = schema.get("fields", [])
+                formatted_results.append(f"Tool: {tool_name}\nTable: {table_name}\nFields: {', '.join(f['name'] for f in fields[:10])}{'...' if len(fields) > 10 else ''}")
+            
+            elif tool_name == "execute_sql":
+                # For SQL execution, only return metadata about the results, not the actual data
+                row_count = result.get("row_count", 0)
+                column_count = result.get("column_count", 0)
+                columns = result.get("columns", [])
+                formatted_results.append(f"Tool: {tool_name}\nQuery executed successfully\nResults: {row_count} rows, {column_count} columns\nColumns: {', '.join(columns[:5])}{'...' if len(columns) > 5 else ''}")
+            
             else:
-                # For other tools, just include the raw result
-                formatted_results.append(f"Tool: {tool_name}\n{json.dumps(result, indent=2)}")
+                # For other tools, only include metadata, not actual data
+                if isinstance(result, dict):
+                    # Extract only metadata fields
+                    metadata_fields = {}
+                    for key, value in result.items():
+                        if key in ["name", "description", "type", "id", "count", "total", "status", "message"]:
+                            metadata_fields[key] = value
+                    
+                    if metadata_fields:
+                        formatted_results.append(f"Tool: {tool_name}\n{json.dumps(metadata_fields, indent=2)}")
+                    else:
+                        formatted_results.append(f"Tool: {tool_name}\nOperation completed successfully")
+                else:
+                    formatted_results.append(f"Tool: {tool_name}\nOperation completed successfully")
         
         return "\n\n".join(formatted_results)
     
@@ -1066,30 +1082,6 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 "extracted_dashboard_name": None,
                 "query_type": "data_query",
                 "intent_summary": "User wants to query data",
-                "simple_analysis": True
-            }
-        
-        # Dashboard analysis queries
-        analysis_patterns = [
-            "summarize", "summary", "how is", "performance", "behavior",
-            "recent changes", "what changed", "status", "health", "analysis"
-        ]
-        
-        if any(pattern in query_lower for pattern in analysis_patterns):
-            # Extract dashboard name if mentioned
-            dashboard_name = None
-            for word in ["construction", "demo", "sales", "finance", "marketing"]:
-                if word in query_lower:
-                    dashboard_name = word
-                    break
-                    
-            return {
-                "needs_dashboard_search": False,
-                "needs_dashboard_data": True,
-                "needs_data_product_search": False,
-                "extracted_dashboard_name": dashboard_name,
-                "query_type": "dashboard_analysis", 
-                "intent_summary": "User wants dashboard analysis",
                 "simple_analysis": True
             }
         
