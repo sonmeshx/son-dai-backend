@@ -187,6 +187,7 @@ class PopulatedTileData(BaseModel):
     error: Optional[str] = None  # Error message if the tile failed to load
     effective_date: Optional[datetime] = None # Date for which the value was fetched
     reference_values: List[ReferenceValue] = []  # Reference values and change percentages
+    glow_metric: Optional[ReferenceMetricType] = None  # Reference metric type to use for tile background color
     
     model_config = {
         "populate_by_name": True,
