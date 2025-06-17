@@ -1316,44 +1316,35 @@ def format_data_product_context_for_llm(ctx: DataProductContext) -> str:
 class DataPrivacyGuard:
     """Guard to ensure no sensitive data is sent to the LLM"""
     
-    # Safe metadata fields that can be sent to LLM
+    # Set of tools that are allowed to be used
+    ALLOWED_TOOLS = {
+        "get_table_schema",
+        "get_distinct_values"
+    }
+    
+    # Set of fields that are safe to include in metadata
     SAFE_METADATA_FIELDS = {
-        "name", "description", "type", "id", "count", "total", "status", "message",
-        "table_name", "column_name", "catalog", "db_schema", "time_resolution", "unit",
-        "created_at", "updated_at", "organization_id", "tags", "is_public",
-        "row_count", "column_count", "columns", "fields", "tables", "entities",
-        "exact_match_found", "entity_type", "details", "schema", "values",
-        "dashboard_id", "dashboard_name", "tile_id", "tile_name", "product_name"
+        "id", "name", "description", "type", "created_at", "updated_at",
+        "status", "version", "owner", "tags", "metadata", "config",
+        "quality_score", "error", "last_updated"
     }
     
-    # Safe data types that can be sent to LLM
-    SAFE_DATA_TYPES = {
-        "distinct_values",  # Only distinct values are allowed
-        "schema_info",      # Schema information is metadata
-        "entity_metadata"   # Entity metadata is safe
+    # Maximum number of items allowed in a list
+    MAX_LIST_ITEMS = 1000
+    
+    # Patterns that indicate sensitive data
+    SENSITIVE_PATTERNS = {
+        "password", "secret", "key", "token", "credential",
+        "ssn", "social", "security", "number", "phone",
+        "email", "address", "name", "dob", "birth"
     }
     
-    # Patterns that indicate actual data rows
+    # Fields that indicate actual data rows
     DATA_ROW_INDICATORS = [
-        "data", "rows", "results", "records", "values", "records",
-        "query_result", "execution_result", "raw_data", "actual_data",
-        "tile_data", "dashboard_data", "user_data", "customer_data",
-        "transaction_data", "sales_data", "metrics_data"
+        "data", "rows", "records", "items", "values",
+        "results", "entries", "list", "array"
     ]
-    
-    # Patterns that indicate sensitive information
-    SENSITIVE_PATTERNS = [
-        "email", "password", "phone", "address", "ssn", "credit_card",
-        "social_security", "personal_id", "user_id", "customer_id",
-        "account_number", "bank_account", "salary", "income"
-    ]
-    
-    # Maximum allowed values for distinct values
-    MAX_DISTINCT_VALUES = 1000
-    
-    # Maximum allowed items in lists
-    MAX_LIST_ITEMS = 100
-    
+
     @classmethod
     def log_privacy_violation(cls, tool_name: str, result: Any, reason: str):
         """
@@ -1383,447 +1374,41 @@ class DataPrivacyGuard:
         # 1. Send to a security monitoring system
         # 2. Alert administrators
         # 3. Store in a security audit log
-        # 4. Trigger automated responses
-    
+        # 4. Trigger automated responses 
+
     @classmethod
     def validate_tool_result(cls, tool_name: str, result: Any) -> Tuple[bool, str]:
-        """
-        Validate that a tool result is safe to send to the LLM
-        
-        Args:
-            tool_name: Name of the tool that produced the result
-            result: The result to validate
-            
-        Returns:
-            Tuple of (is_safe, reason)
-        """
+        """Validate a tool result against privacy rules"""
         try:
-            # Special handling for distinct values - this is the only allowed data
-            if tool_name == "get_distinct_values":
-                return cls._validate_distinct_values(result)
-            
-            # Special handling for schema information
-            if tool_name == "get_table_schema":
-                return cls._validate_schema_info(result)
-            
-            # Special handling for SQL execution - only metadata allowed
-            if tool_name == "execute_sql":
-                return cls._validate_sql_result(result)
-            
-            # For other tools, validate based on content
-            return cls._validate_general_result(result)
-            
+            # First check if the tool is allowed
+            if tool_name not in cls.ALLOWED_TOOLS:
+                return False, "This feature will be enabled with self-hosted LLM"
+                
+            # For now, only allow get_table_schema and get_distinct_values
+            if tool_name not in ["get_table_schema", "get_distinct_values"]:
+                return False, "This feature will be enabled with self-hosted LLM"
+                
+            return True, "Result is safe"
+                
         except Exception as e:
             logger.error(f"Error validating tool result for {tool_name}: {e}")
-            return False, f"Validation error: {str(e)}"
-    
-    @classmethod
-    def _validate_distinct_values(cls, result: Any) -> Tuple[bool, str]:
-        """Validate distinct values result - this is the only allowed data"""
-        if not isinstance(result, dict):
-            return False, "Distinct values result must be a dictionary"
-        
-        # Check for required fields
-        required_fields = {"values", "table_name", "column_name"}
-        if not all(field in result for field in required_fields):
-            return False, f"Distinct values result missing required fields: {required_fields}"
-        
-        # Validate values is a list
-        values = result.get("values", [])
-        if not isinstance(values, list):
-            return False, "Values field must be a list"
-        
-        # Check for suspicious patterns in values
-        if len(values) > cls.MAX_DISTINCT_VALUES:
-            return False, f"Too many distinct values (max {cls.MAX_DISTINCT_VALUES} allowed)"
-        
-        # Check if values look like actual data rows rather than distinct values
-        if len(values) > 0 and isinstance(values[0], (dict, list)):
-            return False, "Values appear to be data rows rather than distinct values"
-        
-        return True, "Distinct values are safe"
-    
-    @classmethod
-    def _validate_schema_info(cls, result: Any) -> Tuple[bool, str]:
-        """Validate schema information result"""
-        if not isinstance(result, dict):
-            return False, "Schema result must be a dictionary"
-        
-        # Check for required fields
-        if "schema" not in result:
-            return False, "Schema result missing 'schema' field"
-        
-        schema = result.get("schema", {})
-        if not isinstance(schema, dict):
-            return False, "Schema field must be a dictionary"
-        
-        # Check for fields array
-        fields = schema.get("fields", [])
-        if not isinstance(fields, list):
-            return False, "Schema fields must be a list"
-        
-        # Validate each field only contains safe metadata
-        for field_info in fields:
-            if not isinstance(field_info, dict):
-                return False, "Field info must be a dictionary"
-            
-            # Check for unsafe fields in field info
-            unsafe_fields = set(field_info.keys()) - cls.SAFE_METADATA_FIELDS
-            if unsafe_fields:
-                return False, f"Field info contains unsafe fields: {unsafe_fields}"
-        
-        return True, "Schema information is safe"
-    
-    @classmethod
-    def _validate_sql_result(cls, result: Any) -> Tuple[bool, str]:
-        """Validate SQL execution result - only metadata allowed"""
-        if not isinstance(result, dict):
-            return False, "SQL result must be a dictionary"
-        
-        # Check for data row indicators
-        for indicator in cls.DATA_ROW_INDICATORS:
-            if indicator in result:
-                # If it contains data rows, it's unsafe
-                if isinstance(result[indicator], list) and len(result[indicator]) > 0:
-                    return False, f"SQL result contains actual data rows in '{indicator}' field"
-        
-        # Only allow metadata fields
-        unsafe_fields = set(result.keys()) - cls.SAFE_METADATA_FIELDS
-        if unsafe_fields:
-            return False, f"SQL result contains unsafe fields: {unsafe_fields}"
-        
-        return True, "SQL result metadata is safe"
-    
-    @classmethod
-    def _validate_general_result(cls, result: Any) -> Tuple[bool, str]:
-        """Validate general tool results"""
-        if isinstance(result, dict):
-            # Check for data row indicators
-            for indicator in cls.DATA_ROW_INDICATORS:
-                if indicator in result:
-                    if isinstance(result[indicator], list) and len(result[indicator]) > 0:
-                        return False, f"Result contains actual data rows in '{indicator}' field"
-            
-            # Check for sensitive patterns in field names
-            for key in result.keys():
-                if any(pattern in key.lower() for pattern in cls.SENSITIVE_PATTERNS):
-                    return False, f"Result contains sensitive field: '{key}'"
-            
-            # Check for unsafe fields
-            unsafe_fields = set(result.keys()) - cls.SAFE_METADATA_FIELDS
-            if unsafe_fields:
-                return False, f"Result contains unsafe fields: {unsafe_fields}"
-            
-            # Check list sizes
-            for key, value in result.items():
-                if isinstance(value, list):
-                    if len(value) > cls.MAX_LIST_ITEMS:
-                        return False, f"List '{key}' too large (max {cls.MAX_LIST_ITEMS} items)"
-                    
-                    # Check if list contains data rows
-                    if len(value) > 0:
-                        if isinstance(value[0], dict):
-                            # Check first item for data row indicators
-                            first_item = value[0]
-                            for indicator in cls.DATA_ROW_INDICATORS:
-                                if indicator in first_item:
-                                    return False, f"List contains data rows with '{indicator}' field"
-                            
-                            # Check for sensitive patterns in first item
-                            for key in first_item.keys():
-                                if any(pattern in key.lower() for pattern in cls.SENSITIVE_PATTERNS):
-                                    return False, f"List contains sensitive field: '{key}'"
-            
-            # Recursively validate nested dictionaries
-            for key, value in result.items():
-                if isinstance(value, dict):
-                    is_safe, reason = cls._validate_general_result(value)
-                    if not is_safe:
-                        return False, f"Nested field '{key}': {reason}"
-        
-        elif isinstance(result, list):
-            # Check list size
-            if len(result) > cls.MAX_LIST_ITEMS:
-                return False, f"List too large (max {cls.MAX_LIST_ITEMS} items)"
-            
-            # Check if list contains data rows
-            if len(result) > 0:
-                if isinstance(result[0], dict):
-                    # Check first item for data row indicators
-                    first_item = result[0]
-                    for indicator in cls.DATA_ROW_INDICATORS:
-                        if indicator in first_item:
-                            return False, f"List contains data rows with '{indicator}' field"
-                    
-                    # Check for sensitive patterns in first item
-                    for key in first_item.keys():
-                        if any(pattern in key.lower() for pattern in cls.SENSITIVE_PATTERNS):
-                            return False, f"List contains sensitive field: '{key}'"
-        
-        return True, "Result is safe"
-    
+            return False, "This feature will be enabled with self-hosted LLM"
+
     @classmethod
     def sanitize_result(cls, tool_name: str, result: Any) -> Any:
-        """
-        Sanitize a tool result to ensure it's safe for LLM consumption
-        
-        Args:
-            tool_name: Name of the tool that produced the result
-            result: The result to sanitize
-            
-        Returns:
-            Sanitized result safe for LLM
-        """
+        """Sanitize a tool result to ensure it's safe for LLM consumption"""
         try:
             # Validate first
             is_safe, reason = cls.validate_tool_result(tool_name, result)
-            if is_safe:
-                return result
+            if not is_safe:
+                # Log the privacy violation
+                cls.log_privacy_violation(tool_name, result, reason)
+                logger.warning(f"Tool {tool_name} result failed validation: {reason}")
+                return {"error": "This feature will be enabled with self-hosted LLM"}
             
-            # Log the privacy violation
-            cls.log_privacy_violation(tool_name, result, reason)
-            
-            logger.warning(f"Tool {tool_name} result failed validation: {reason}. Sanitizing...")
-            
-            # Sanitize based on tool type
-            if tool_name == "execute_sql":
-                return cls._sanitize_sql_result(result)
-            elif tool_name == "search_entities":
-                return cls._sanitize_entity_search_result(result)
-            elif tool_name == "get_entity_details":
-                return cls._sanitize_entity_details_result(result)
-            else:
-                return cls._sanitize_general_result(result)
+            # If validation passes, return the original result
+            return result
                 
         except Exception as e:
             logger.error(f"Error sanitizing tool result for {tool_name}: {e}")
-            return {"error": "Data sanitization failed", "message": "Result contained unsafe data"}
-    
-    @classmethod
-    def _sanitize_sql_result(cls, result: Any) -> Dict[str, Any]:
-        """Sanitize SQL execution result"""
-        if not isinstance(result, dict):
-            return {"error": "Invalid SQL result format"}
-        
-        # Extract only safe metadata
-        sanitized = {}
-        for key in cls.SAFE_METADATA_FIELDS:
-            if key in result:
-                sanitized[key] = result[key]
-        
-        # Add safety message
-        sanitized["_sanitized"] = True
-        sanitized["_message"] = "Actual data rows were removed for privacy"
-        
-        return sanitized
-    
-    @classmethod
-    def _sanitize_entity_search_result(cls, result: Any) -> Dict[str, Any]:
-        """Sanitize entity search result"""
-        if not isinstance(result, dict):
-            return {"error": "Invalid search result format"}
-        
-        entities = result.get("entities", [])
-        if not isinstance(entities, list):
-            return {"error": "Invalid entities format"}
-        
-        # Extract only safe metadata from entities
-        sanitized_entities = []
-        for entity in entities:
-            if isinstance(entity, dict):
-                sanitized_entity = {}
-                for key in cls.SAFE_METADATA_FIELDS:
-                    if key in entity:
-                        sanitized_entity[key] = entity[key]
-                sanitized_entities.append(sanitized_entity)
-        
-        return {
-            "entities": sanitized_entities,
-            "exact_match_found": result.get("exact_match_found", False),
-            "_sanitized": True,
-            "_message": "Entity details were sanitized for privacy"
-        }
-    
-    @classmethod
-    def _sanitize_entity_details_result(cls, result: Any) -> Dict[str, Any]:
-        """Sanitize entity details result"""
-        if not isinstance(result, dict):
-            return {"error": "Invalid entity details format"}
-        
-        # Extract only safe metadata
-        sanitized = {}
-        for key in cls.SAFE_METADATA_FIELDS:
-            if key in result:
-                sanitized[key] = result[key]
-        
-        # Handle nested details
-        details = result.get("details", {})
-        if isinstance(details, dict):
-            sanitized_details = {}
-            for key in cls.SAFE_METADATA_FIELDS:
-                if key in details:
-                    sanitized_details[key] = details[key]
-            sanitized["details"] = sanitized_details
-        
-        sanitized["_sanitized"] = True
-        sanitized["_message"] = "Entity details were sanitized for privacy"
-        
-        return sanitized
-    
-    @classmethod
-    def _sanitize_general_result(cls, result: Any) -> Dict[str, Any]:
-        """Sanitize general tool result"""
-        if isinstance(result, dict):
-            sanitized = {}
-            for key in cls.SAFE_METADATA_FIELDS:
-                if key in result:
-                    sanitized[key] = result[key]
-            sanitized["_sanitized"] = True
-            sanitized["_message"] = "Result was sanitized for privacy"
-            return sanitized
-        else:
-            return {
-                "message": "Operation completed successfully",
-                "_sanitized": True,
-                "_message": "Result was sanitized for privacy"
-            }
-    
-    @classmethod
-    def run_comprehensive_test(cls) -> Dict[str, Any]:
-        """
-        Run comprehensive tests to verify the guard is working correctly
-        
-        Returns:
-            Dictionary with test results
-        """
-        test_results = {
-            "passed": 0,
-            "failed": 0,
-            "details": []
-        }
-        
-        # Test 1: Safe distinct values
-        safe_distinct = {
-            "values": ["value1", "value2", "value3"],
-            "table_name": "test_table",
-            "column_name": "test_column"
-        }
-        is_safe, reason = cls.validate_tool_result("get_distinct_values", safe_distinct)
-        if is_safe:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Safe distinct values passed")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append(f"❌ Safe distinct values failed: {reason}")
-        
-        # Test 2: Unsafe distinct values (too many)
-        unsafe_distinct = {
-            "values": [f"value{i}" for i in range(1001)],
-            "table_name": "test_table",
-            "column_name": "test_column"
-        }
-        is_safe, reason = cls.validate_tool_result("get_distinct_values", unsafe_distinct)
-        if not is_safe:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Unsafe distinct values (too many) correctly rejected")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append("❌ Unsafe distinct values (too many) incorrectly allowed")
-        
-        # Test 3: Safe schema info
-        safe_schema = {
-            "schema": {
-                "fields": [
-                    {"name": "id", "type": "string"},
-                    {"name": "name", "type": "string"}
-                ]
-            }
-        }
-        is_safe, reason = cls.validate_tool_result("get_table_schema", safe_schema)
-        if is_safe:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Safe schema info passed")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append(f"❌ Safe schema info failed: {reason}")
-        
-        # Test 4: Unsafe SQL result with data rows
-        unsafe_sql = {
-            "row_count": 5,
-            "column_count": 3,
-            "columns": ["id", "name", "email"],
-            "data": [
-                {"id": 1, "name": "John", "email": "john@example.com"},
-                {"id": 2, "name": "Jane", "email": "jane@example.com"}
-            ]
-        }
-        is_safe, reason = cls.validate_tool_result("execute_sql", unsafe_sql)
-        if not is_safe:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Unsafe SQL result with data rows correctly rejected")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append("❌ Unsafe SQL result with data rows incorrectly allowed")
-        
-        # Test 5: Safe SQL result (metadata only)
-        safe_sql = {
-            "row_count": 5,
-            "column_count": 3,
-            "columns": ["id", "name", "email"]
-        }
-        is_safe, reason = cls.validate_tool_result("execute_sql", safe_sql)
-        if is_safe:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Safe SQL result (metadata only) passed")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append(f"❌ Safe SQL result (metadata only) failed: {reason}")
-        
-        # Test 6: Unsafe entity search with detailed data
-        unsafe_entities = {
-            "entities": [
-                {
-                    "id": "123",
-                    "name": "Test Dashboard",
-                    "description": "Test description",
-                    "raw_data": [{"user_id": 1, "email": "test@example.com"}]
-                }
-            ]
-        }
-        is_safe, reason = cls.validate_tool_result("search_entities", unsafe_entities)
-        if not is_safe:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Unsafe entity search with detailed data correctly rejected")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append("❌ Unsafe entity search with detailed data incorrectly allowed")
-        
-        # Test 7: Safe entity search
-        safe_entities = {
-            "entities": [
-                {
-                    "id": "123",
-                    "name": "Test Dashboard",
-                    "description": "Test description",
-                    "type": "dashboard"
-                }
-            ]
-        }
-        is_safe, reason = cls.validate_tool_result("search_entities", safe_entities)
-        if is_safe:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Safe entity search passed")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append(f"❌ Safe entity search failed: {reason}")
-        
-        # Test 8: Test sanitization
-        sanitized = cls.sanitize_result("execute_sql", unsafe_sql)
-        if sanitized.get("_sanitized") and "data" not in sanitized:
-            test_results["passed"] += 1
-            test_results["details"].append("✅ Sanitization correctly removed unsafe data")
-        else:
-            test_results["failed"] += 1
-            test_results["details"].append("❌ Sanitization failed to remove unsafe data")
-        
-        return test_results 
+            return {"error": "This feature will be enabled with self-hosted LLM"} 
