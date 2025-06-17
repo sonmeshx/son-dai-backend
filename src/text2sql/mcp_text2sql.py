@@ -196,7 +196,7 @@ Use available tools to discover data schemas, get distinct values, and generate 
                         for entity in entities
                     )
                 
-                return {
+                result = {
                     "entities": entities,
                     "exact_match_found": exact_match_found
                 }
@@ -206,20 +206,30 @@ Use available tools to discover data schemas, get distinct values, and generate 
                 entity_type = arguments.get("entity_type")
                 
                 if not entity_id or not entity_type:
-                    return {"error": "Missing entity_id or entity_type"}
-                
-                details = await self.mcp_context.get_entity_details(
-                    entity_id=entity_id,
-                    entity_type=entity_type
-                )
-                
-                return {
-                    "entity_type": entity_type,
-                    "details": details
-                }
+                    result = {"error": "Missing entity_id or entity_type"}
+                else:
+                    details = await self.mcp_context.get_entity_details(
+                        entity_id=entity_id,
+                        entity_type=entity_type
+                    )
+                    
+                    result = {
+                        "entity_type": entity_type,
+                        "details": details
+                    }
                 
             else:
-                return {"error": f"Unknown tool: {tool_name}"}
+                result = {"error": f"Unknown tool: {tool_name}"}
+            
+            # Apply data privacy guard
+            from mcp.context import DataPrivacyGuard
+            sanitized_result = DataPrivacyGuard.sanitize_result(tool_name, result)
+            
+            # Log if sanitization occurred
+            if sanitized_result.get("_sanitized"):
+                logger.warning(f"Tool {tool_name} result was sanitized: {sanitized_result.get('_message')}")
+            
+            return sanitized_result
                 
         except Exception as e:
             logger.error(f"Error executing tool {tool_name}: {str(e)}")
