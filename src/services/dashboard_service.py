@@ -1140,7 +1140,8 @@ class DashboardService:
                 reference_values=reference_values,
                 error=error,
                 effective_date=final_date,
-                metadata={"prediction_metadata": prediction_metadata} if prediction_metadata else {}
+                metadata={"prediction_metadata": prediction_metadata} if prediction_metadata else {},
+                glow_metric=tile.glow_metric or tile.config.get("glow_metric")
             )
 
             # Construct PopulatedDashboardTile
