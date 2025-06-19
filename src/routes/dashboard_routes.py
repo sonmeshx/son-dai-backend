@@ -814,7 +814,7 @@ async def create_derived_tile(
             parent_tile_id=str(parent_tile.id),
             dimension_value=dimension_value,
             created_by=parent_tile.created_by,
-            metadata=parent_tile.metadata.copy() if parent_tile.metadata else {},
+            metadata=parent_tile.metadata.copy() if parent_tile.metadata else None,
             organization_id=parent_tile.organization_id,
             tags=parent_tile.tags.copy() if parent_tile.tags else []
         )

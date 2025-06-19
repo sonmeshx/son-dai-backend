@@ -168,6 +168,13 @@ class MCPTools:
                         description="Whether to include detailed schema information (table columns, types, etc.)",
                         required=False,
                         default=True
+                    ),
+                    ToolParameter(
+                        name="limit",
+                        type="integer",
+                        description="Maximum number of data products to return (default: 20, to prevent token explosion)",
+                        required=False,
+                        default=20
                     )
                 ],
                 tool_type=ToolType.SEARCH_DATA_PRODUCTS
@@ -672,10 +679,19 @@ IMPORTANT:
         query = args.get("query")
         include_schema = args.get("include_schema", True)
         
+        # Pass query and limit as filters to enable provider-level filtering
+        filters = {}
+        if query:
+            filters['query'] = query
+        
+        # Add limit to prevent token explosion
+        filters['limit'] = args.get("limit", 20)
+        
         entities = await self.mcp_context.search_entities(
             security_ctx=security_ctx,
             entity_types=[EntityType.DATA_PRODUCT],
-            query=query
+            query=query,
+            filters=filters
         )
         
         data_products = []
@@ -703,7 +719,8 @@ IMPORTANT:
             "data_products": data_products,
             "total_found": len(data_products),
             "query_used": query,
-            "schema_included": include_schema
+            "schema_included": include_schema,
+            "limited_results": len(entities) >= filters.get('limit', 20)
         }
     
     async def _get_tile_config(self, args: Dict[str, Any], security_ctx: SecurityContext) -> Dict[str, Any]:

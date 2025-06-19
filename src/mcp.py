@@ -52,7 +52,7 @@ class MCP:
     async def search(
         self, 
         query: str,
-        limit: int = 10,
+        limit: int = 100,
         organization_ids: Optional[List[str]] = None
     ) -> Dict[str, Any]:
         """
@@ -107,7 +107,7 @@ class MCP:
     async def search_dashboards(
         self, 
         query: str,
-        limit: int = 10,
+        limit: int = 100,
         organization_ids: Optional[List[str]] = None
     ) -> List[Dict[str, Any]]:
         """
@@ -136,7 +136,7 @@ class MCP:
     async def search_tiles(
         self, 
         query: str,
-        limit: int = 10,
+        limit: int = 100,
         organization_ids: Optional[List[str]] = None
     ) -> List[Dict[str, Any]]:
         """
@@ -165,7 +165,7 @@ class MCP:
     async def search_data_products(
         self, 
         query: str,
-        limit: int = 10,
+        limit: int = 100,
         organization_ids: Optional[List[str]] = None
     ) -> List[Dict[str, Any]]:
         """

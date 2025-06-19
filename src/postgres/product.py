@@ -107,47 +107,92 @@ def serialize_product(product_record, schema_fields_records) -> Product:
     )
 
 async def get_all_products_by_mesh_id(conn: asyncpg.Connection, mesh_id: Optional[int] = None) -> List[Product]:
-    # Query to fetch products, with optional mesh_id filtering
+    # Single optimized query to fetch products and their schema fields in one go
     if mesh_id is not None:
         # When mesh_id is provided, only fetch products with that mesh_id
-        products_query = """
+        combined_query = """
         SELECT p.id, p.identifier, p.account_id, p.urn, p.label, p.description, p.product_type, 
                p.entity_info_id, p.compute_id, p.sanitized_name, p.name, p.is_system, 
                p.state__code, p.state__reason, p.state__healthy, p.host_mesh_id,
-               pt.full_table_name as table_name, pt.engine
+               pt.full_table_name as table_name, pt.engine,
+               sf.name as field_name, sf.description as field_description, sf.type as field_type, 
+               sf.primary as field_primary, sf.optional as field_optional, sf.data_type as field_data_type, 
+               sf.meta as field_meta, sf.classification as field_classification, sf.sensitivity as field_sensitivity
         FROM public.product p
         LEFT JOIN public.product_table pt ON p.id = pt.product_id
-        WHERE p.host_mesh_id = $1 AND pt.full_table_name is not null;
+        LEFT JOIN public.schema_field sf ON sf.schema_id = pt.schema_id
+        WHERE p.host_mesh_id = $1 AND pt.full_table_name is not null
+        ORDER BY p.id, sf.name;
         """
-        products_records = await conn.fetch(products_query, mesh_id)
+        records = await conn.fetch(combined_query, mesh_id)
     else:
         # When mesh_id is None, fetch all products
-        products_query = """
+        combined_query = """
         SELECT p.id, p.identifier, p.account_id, p.urn, p.label, p.description, p.product_type, 
                p.entity_info_id, p.compute_id, p.sanitized_name, p.name, p.is_system, 
                p.state__code, p.state__reason, p.state__healthy, p.host_mesh_id,
-               pt.full_table_name as table_name, pt.engine
+               pt.full_table_name as table_name, pt.engine,
+               sf.name as field_name, sf.description as field_description, sf.type as field_type, 
+               sf.primary as field_primary, sf.optional as field_optional, sf.data_type as field_data_type, 
+               sf.meta as field_meta, sf.classification as field_classification, sf.sensitivity as field_sensitivity
         FROM public.product p
         LEFT JOIN public.product_table pt ON p.id = pt.product_id
-        WHERE pt.full_table_name is not null;
+        LEFT JOIN public.schema_field sf ON sf.schema_id = pt.schema_id
+        WHERE pt.full_table_name is not null
+        ORDER BY p.id, sf.name;
         """
-        products_records = await conn.fetch(products_query)
+        records = await conn.fetch(combined_query)
     
+    # Group records by product_id to handle the one-to-many relationship
+    products_dict = {}
+    for record in records:
+        product_id = record['id']
+        
+        # If this is the first time we see this product, initialize it
+        if product_id not in products_dict:
+            products_dict[product_id] = {
+                'product_record': {
+                    'id': record['id'],
+                    'identifier': record['identifier'],
+                    'account_id': record['account_id'],
+                    'urn': record['urn'],
+                    'label': record['label'],
+                    'description': record['description'],
+                    'product_type': record['product_type'],
+                    'entity_info_id': record['entity_info_id'],
+                    'compute_id': record['compute_id'],
+                    'sanitized_name': record['sanitized_name'],
+                    'name': record['name'],
+                    'is_system': record['is_system'],
+                    'state__code': record['state__code'],
+                    'state__reason': record['state__reason'],
+                    'state__healthy': record['state__healthy'],
+                    'host_mesh_id': record['host_mesh_id'],
+                    'table_name': record['table_name'],
+                    'engine': record['engine']
+                },
+                'schema_fields': []
+            }
+        
+        # Add schema field if it exists (LEFT JOIN might return NULL fields)
+        if record['field_name'] is not None:
+            schema_field = {
+                'name': record['field_name'],
+                'description': record['field_description'],
+                'type': record['field_type'],
+                'primary': record['field_primary'],
+                'optional': record['field_optional'],
+                'data_type': record['field_data_type'],
+                'meta': record['field_meta'],
+                'classification': record['field_classification'],
+                'sensitivity': record['field_sensitivity']
+            }
+            products_dict[product_id]['schema_fields'].append(schema_field)
+    
+    # Convert to Product instances
     products = []
-    for product_record in products_records:
-        # Query to fetch schema fields related to the product
-        schema_field_query = """
-        SELECT sf.name, sf.description, sf.type, sf.primary, sf.optional, sf.data_type, sf.meta, sf.classification, sf.sensitivity
-        FROM public.schema_field sf
-        INNER JOIN public.product_table pt ON sf.schema_id = pt.schema_id
-        WHERE pt.product_id = $1;
-        """
-        
-        # Execute the query to fetch related schema fields
-        schema_fields_records = await conn.fetch(schema_field_query, product_record['id'])
-        
-        # Use the serialize_product function to create the Product instance
-        product = serialize_product(product_record, schema_fields_records)
+    for product_data in products_dict.values():
+        product = serialize_product(product_data['product_record'], product_data['schema_fields'])
         products.append(product)
     
     return products
