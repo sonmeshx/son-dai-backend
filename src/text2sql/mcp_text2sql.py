@@ -6,21 +6,24 @@ providing the LLM with secure, filtered access to data entities for SQL generati
 """
 
 import logging
-from typing import Dict, Any, List, Optional, Set
+from typing import Dict, Any, List, Optional, Set, Tuple
 from dataclasses import dataclass
 from enum import Enum
 import asyncpg
 import json
 import asyncio
 import re
+import time
+import uuid
 
 from text2sql.text2sql import TextToSQL
-from mcp.context import MCPContext, SecurityContext, EntityType, EntityMetadata
+from mcp.context import MCPContext, SecurityContext, EntityType, EntityMetadata, DataPrivacyGuard
 from mcp.tools import MCPTools, create_mcp_tools
 from services.user_service import user_service
 from postgres.product import Product, get_products_for_tables
 from text2sql.dashboard_utils import get_dashboard_tables
 from text2sql.conversation_utils import generate_conversation_title, create_conversation_metadata
+from text2sql.llm_provider import LLMProvider, LLMRequestError
 
 logger = logging.getLogger(__name__)
 
@@ -173,109 +176,69 @@ Use available tools to discover data schemas, get distinct values, and generate 
         
         return self.tools.get_tool_definitions()
     
+    def _validate_tool_call(self, tool_call: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
+        """Validate a tool call before execution"""
+        if not isinstance(tool_call, dict):
+            return False, "Invalid tool call format", {}
+        
+        # Extract tool name from different formats
+        tool_name = None
+        arguments = {}
+        
+        if "function" in tool_call:
+            # Anthropic format
+            tool_name = tool_call["function"].get("name")
+            arguments_str = tool_call["function"].get("arguments", "{}")
+            try:
+                arguments = json.loads(arguments_str) if arguments_str else {}
+            except json.JSONDecodeError:
+                return False, "Invalid JSON in tool arguments", {}
+        elif "name" in tool_call:
+            # Direct format
+            tool_name = tool_call.get("name")
+            arguments = tool_call.get("parameters", {})
+        
+        if not tool_name:
+            return False, "Tool name missing", {}
+        
+        # Validate tool exists
+        if tool_name not in self.tools.tools:
+            available_tools = list(self.tools.tools.keys())
+            return False, f"Unknown tool: {tool_name}. Available: {available_tools}", {}
+        
+        return True, "Valid", {"tool_name": tool_name, "arguments": arguments}
+    
+    def _log_tool_error(self, tool_name: str, error: Exception, context: Dict[str, Any] = None):
+        """Log tool errors with full context for debugging"""
+        logger.error(f"❌ Tool execution error: {tool_name}")
+        logger.error(f"❌ Error: {str(error)}")
+        logger.error(f"❌ Error type: {type(error).__name__}")
+        
+        if context:
+            logger.error(f"❌ Context: {json.dumps(context, indent=2, default=str)}")
+        
+        import traceback
+        logger.error(f"❌ Stack trace: {traceback.format_exc()}")
+    
     async def _execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
-        """Execute a tool and return its result"""
+        """Execute a tool and return its result - delegate to MCPTools"""
         try:
-            # Check if tool is allowed
-            if tool_name not in DataPrivacyGuard.ALLOWED_TOOLS:
-                return {
-                    "error": "this feature will be enabled with self-hosted LLM",
-                    "result_type": "error",
-                    "success": False
-                }
+            # Always use the centralized tool execution
+            result = await self.tools.execute_tool(tool_name, arguments, self.security_context)
             
-            if tool_name == "search_entities":
-                # Extract search parameters
-                query = arguments.get("query", "")
-                entity_types = arguments.get("entity_types", [])
-                
-                # Perform the search
-                entities = await self.mcp_context.search_entities(
-                    query=query,
-                    entity_types=entity_types
-                )
-                
-                # Check for exact match
-                exact_match_found = False
-                if query and entities:
-                    # Check if any entity name exactly matches the query (case-insensitive)
-                    exact_match_found = any(
-                        entity.get("name", "").lower() == query.lower()
-                        for entity in entities
-                    )
-                
-                result = {
-                    "entities": entities,
-                    "exact_match_found": exact_match_found
-                }
-            elif tool_name == "get_entity_details":
-                # Extract entity ID and type
-                entity_id = arguments.get("entity_id")
-                entity_type = arguments.get("entity_type")
-                
-                # Get entity details
-                details = await self.mcp_context.get_entity_details(
-                    entity_id=entity_id,
-                    entity_type=entity_type
-                )
-                
-                result = {
-                    "details": details
-                }
-            elif tool_name == "get_distinct_values":
-                # Extract parameters
-                table_name = arguments.get("table_name")
-                column_name = arguments.get("column_name")
-                limit = arguments.get("limit", 100)
-                
-                # Get distinct values
-                values, has_more = await self.get_distinct_values(
-                    table_name=table_name,
-                    column_name=column_name,
-                    limit=limit
-                )
-                
-                result = {
-                    "values": values,
-                    "has_more": has_more
-                }
-            elif tool_name == "get_table_schema":
-                # Extract table name
-                table_name = arguments.get("table_name")
-                
-                # Get table schema
-                schema = await self.mcp_context.get_table_schema(
-                    table_name=table_name
-                )
-                
-                result = {
-                    "schema": schema
-                }
-            elif tool_name == "execute_sql":
-                # Extract SQL query
-                sql = arguments.get("sql")
-                
-                # Execute SQL
-                execution_result = await self.execute_sql(sql)
-                
-                result = {
-                    "execution_result": execution_result
-                }
-            else:
-                # For any other tool, use the MCP context's execute_tool method
-                result = await self.mcp_context.execute_tool(tool_name, arguments)
+            # Log successful execution
+            logger.debug(f"✅ Tool {tool_name} executed successfully")
             
-            # Sanitize the result
-            sanitized_result = DataPrivacyGuard.sanitize_result(tool_name, result)
-            
-            # If sanitization resulted in an error, return it
-            if isinstance(sanitized_result, dict) and "error" in sanitized_result:
-                return sanitized_result
-            
-            return sanitized_result
+            return result
             
         except Exception as e:
-            logger.error(f"❌ Error executing tool {tool_name}: {e}")
+            # Log detailed error information
+            self._log_tool_error(tool_name, e, {
+                "arguments": arguments,
+                "security_context_user": getattr(self.security_context, 'user_id', 'unknown'),
+                "tool_available": tool_name in self.tools.tools if self.tools else False
+            })
+            
             return {
                 "error": str(e),
                 "result_type": "error",
@@ -510,7 +473,7 @@ Examples:
 Respond with only the JSON object, no additional text."""
 
         try:
-            response, tokens = await self.llm_provider.generate_response([
+            response, tokens = self.llm_provider.generate_response([
                 {"role": "user", "content": analysis_prompt}
             ])
             
@@ -1075,7 +1038,17 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 schema = result.get("schema", {})
                 table_name = result.get("table_name", "unknown")
                 fields = schema.get("fields", [])
-                formatted_results.append(f"Tool: {tool_name}\nTable: {table_name}\nFields: {', '.join(f['name'] for f in fields[:10])}{'...' if len(fields) > 10 else ''}")
+                
+                # Format fields with their data types for better SQL generation
+                field_info = []
+                for field in fields:
+                    field_name = field.get("name", "unknown")
+                    field_type = field.get("type", "unknown")
+                    field_info.append(f"{field_name} ({field_type})")
+                
+                # Include all fields, not just the first 10
+                fields_text = "\n".join(field_info)
+                formatted_results.append(f"Tool: {tool_name}\nTable: {table_name}\nSchema:\n{fields_text}")
             
             elif tool_name == "execute_sql":
                 # For SQL execution, only return metadata about the results, not the actual data
@@ -1083,6 +1056,52 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 column_count = result.get("column_count", 0)
                 columns = result.get("columns", [])
                 formatted_results.append(f"Tool: {tool_name}\nQuery executed successfully\nResults: {row_count} rows, {column_count} columns\nColumns: {', '.join(columns[:5])}{'...' if len(columns) > 5 else ''}")
+            
+            elif tool_name == "search_data_products":
+                # Format data products with schema information
+                data_products = result.get("data_products", [])
+                total_found = result.get("total_found", 0)
+                query_used = result.get("query_used", "")
+                
+                if not data_products:
+                    formatted_results.append(f"Tool: {tool_name}\nNo data products found for query: '{query_used}'")
+                else:
+                    result_parts = [f"🗄️ DATA PRODUCTS FOUND ({total_found}):\n"]
+                    
+                    for dp in data_products[:100]:  # Limit to first 100 to avoid token explosion
+                        name = dp.get("name", "Unknown")
+                        description = dp.get("description", "No description")
+                        tables = dp.get("tables", [])
+                        schema = dp.get("schema", {})
+                        
+                        # Add basic info
+                        result_parts.append(f"📋 **{name}**")
+                        result_parts.append(f"   Description: {description}")
+                        
+                        # Add table information with clear formatting
+                        if tables:
+                            result_parts.append(f"   📊 TABLES: {', '.join(tables[:3])}{'...' if len(tables) > 3 else ''}")
+                            # Make the first table name very obvious for schema lookups
+                            if tables:
+                                result_parts.append(f"   🎯 PRIMARY TABLE FOR SCHEMA: {tables[0]}")
+                        
+                        # Add schema information (critical for SQL generation)
+                        if schema and "fields" in schema:
+                            fields = schema["fields"][:10]  # First 10 fields
+                            field_info = []
+                            for field in fields:
+                                field_name = field.get("name", "unknown")
+                                field_type = field.get("type", "unknown")
+                                field_info.append(f"{field_name} ({field_type})")
+                            
+                            if field_info:
+                                result_parts.append(f"   📋 Schema: {', '.join(field_info)}")
+                                if len(schema.get("fields", [])) > 10:
+                                    result_parts.append(f"   ... and {len(schema['fields']) - 10} more fields")
+                        
+                        result_parts.append("")  # Empty line between products
+                    
+                    formatted_results.append(f"Tool: {tool_name}\n" + "\n".join(result_parts))
             
             else:
                 # For other tools, only include metadata, not actual data
@@ -1189,31 +1208,23 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         return await self._generate_sql_with_mcp_tools(query, reset_chat, query_building_steps)
 
     async def get_cached_entities(self, entity_types: List[EntityType] = None) -> List[EntityMetadata]:
-        """Get entities from cache, loading them once if not already cached"""
+        """Get entities from cache with proper synchronization"""
         
-        if not self._cache_loaded:
-            logger.info("🔄 Loading and caching entities for the first time...")
-            
-            # Load all entity types at once for efficiency
-            try:
-                all_entities = await self.mcp_context.search_entities(
-                    self.security_context,
-                    entity_types=None  # Get all types
-                )
-                
-                # Separate by type for caching
-                self._cached_dashboards = [e for e in all_entities if e.entity_type == EntityType.DASHBOARD]
-                self._cached_tiles = [e for e in all_entities if e.entity_type == EntityType.TILE] 
-                self._cached_data_products = [e for e in all_entities if e.entity_type == EntityType.DATA_PRODUCT]
-                
-                self._cache_loaded = True
-                
-                logger.info(f"✅ Cached entities: {len(self._cached_dashboards)} dashboards, "
-                           f"{len(self._cached_tiles)} tiles, {len(self._cached_data_products)} data products")
-                
-            except Exception as e:
-                logger.error(f"❌ Error caching entities: {e}")
-                return []
+        # Ensure we have a cache lock
+        if not hasattr(self, '_cache_lock'):
+            self._cache_lock = asyncio.Lock()
+        
+        # Initialize cache attributes if not present
+        if not hasattr(self, '_cache_loaded'):
+            self._cache_loaded = False
+            self._cached_dashboards = []
+            self._cached_tiles = []
+            self._cached_data_products = []
+        
+        # Load cache safely with lock
+        async with self._cache_lock:
+            if not self._cache_loaded:
+                await self._load_entity_cache()
         
         # Return requested entity types from cache
         if entity_types is None:
@@ -1221,23 +1232,49 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
         
         result = []
         for entity_type in entity_types:
-            if entity_type == EntityType.DASHBOARD and self._cached_dashboards:
+            if entity_type == EntityType.DASHBOARD and hasattr(self, '_cached_dashboards'):
                 result.extend(self._cached_dashboards)
-            elif entity_type == EntityType.TILE and self._cached_tiles:
+            elif entity_type == EntityType.TILE and hasattr(self, '_cached_tiles'):
                 result.extend(self._cached_tiles)
-            elif entity_type == EntityType.DATA_PRODUCT and self._cached_data_products:
+            elif entity_type == EntityType.DATA_PRODUCT and hasattr(self, '_cached_data_products'):
                 result.extend(self._cached_data_products)
         
         logger.info(f"📋 Retrieved {len(result)} entities from cache for types: {[et.value for et in entity_types]}")
         return result
+    
+    async def _load_entity_cache(self):
+        """Load entities into cache - should only be called within cache lock"""
+        logger.info("🔄 Loading and caching entities for the first time...")
+        
+        try:
+            all_entities = await self.mcp_context.search_entities(
+                self.security_context,
+                entity_types=None  # Get all types
+            )
+            
+            # Separate by type for caching
+            self._cached_dashboards = [e for e in all_entities if e.entity_type == EntityType.DASHBOARD]
+            self._cached_tiles = [e for e in all_entities if e.entity_type == EntityType.TILE] 
+            self._cached_data_products = [e for e in all_entities if e.entity_type == EntityType.DATA_PRODUCT]
+            
+            self._cache_loaded = True
+            
+            logger.info(f"✅ Cached entities: {len(self._cached_dashboards)} dashboards, "
+                       f"{len(self._cached_tiles)} tiles, {len(self._cached_data_products)} data products")
+            
+        except Exception as e:
+            logger.error(f"❌ Error caching entities: {e}")
+            # Initialize empty caches on error
+            self._cached_dashboards = []
+            self._cached_tiles = []
+            self._cached_data_products = []
+            self._cache_loaded = False  # Allow retry on next call
 
     async def _generate_sql_with_mcp_tools(self, query: str, reset_chat: bool, query_building_steps: list) -> Dict[str, Any]:
-        """Generate SQL using MCP tools for context"""
+        """Generate SQL using a clear 4-step MCP tools flow"""
         
-        # Analyze query intent first
+        # Check for error in intent analysis first
         intent_analysis = await self._analyze_query_intent(query)
-        
-        # Check for error in intent analysis
         if "error" in intent_analysis:
             return {
                 "sql": "",
@@ -1246,113 +1283,58 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 "anchors": self.get_anchors()
             }
         
-        # Get available tools for this query
-        tools_for_llm = await self._get_available_tools()
-        
-        # Prepare the user message
-        user_message = query
-        if len(self.chat_history) <= 1:  # Only system message exists
-            # This is the first user message, use the original query
-            pass
-        else:
-            # For subsequent messages, add a reference to the schema
-            user_message = f"Using SCHEMA_ID: {self.schema_id}, answer the following: {query}"
-        
-        # Use a temporary chat history for this specific query
-        temp_chat_history = self.chat_history.copy()
-        temp_chat_history.append({"role": "user", "content": user_message})
-        
-        # Call LLM with MCP tools using the proper tool-calling mechanism
-        from routes.llm_conversation import call_llm_with_tools, parse_tool_calls, clean_content
+        logger.info("🚀 Starting 4-step MCP SQL generation flow")
+        logger.info("📋 STEP 1: Data Discovery")
+        logger.info("⚙️ STEP 2: SQL Generation") 
+        logger.info("🔄 STEP 3: SQL Execution")
+        logger.info("📊 STEP 4: Result Assembly")
         
         try:
-            logger.info("🔄 Calling LLM with MCP tools...")
-            llm_response = await call_llm_with_tools(temp_chat_history, tools_for_llm, "anthropic")
+            # STEP 1: Data Discovery - Find relevant data products and schemas
+            logger.info("📋 STEP 1: Discovering relevant data products...")
+            data_discovery_result = await self._discover_data_for_query(query)
             
-            if "error" in llm_response:
-                logger.error(f"❌ LLM error: {llm_response['error']}")
+            if "error" in data_discovery_result:
                 return {
                     "sql": "",
-                    "explanation": f"Error calling LLM: {llm_response['error']}",
-                    "execution_result": {"result_type": "error", "value": llm_response['error'], "success": False},
+                    "explanation": data_discovery_result["error"],
+                    "execution_result": {"result_type": "error", "value": data_discovery_result["error"], "success": False},
                     "anchors": self.get_anchors()
                 }
             
-            # Extract content from the correct structure
-            response_content = ""
-            tokens_used = llm_response.get("tokens_used", 0)
+            # STEP 2: SQL Generation with complete context
+            logger.info("⚙️ STEP 2: Generating SQL with complete schema context...")
+            sql_generation_result = await self._generate_sql_with_context(query, data_discovery_result)
             
-            if "choices" in llm_response and llm_response["choices"]:
-                choice = llm_response["choices"][0]
-                if "message" in choice and "content" in choice["message"]:
-                    response_content = choice["message"]["content"]
+            if "error" in sql_generation_result:
+                return {
+                    "sql": "",
+                    "explanation": sql_generation_result["error"],
+                    "execution_result": {"result_type": "error", "value": sql_generation_result["error"], "success": False},
+                    "anchors": self.get_anchors()
+                }
             
-            logger.info(f"✅ Got LLM response with {tokens_used} tokens")
-            logger.info(f"🔍 Raw response content length: {len(response_content)}")
+            # STEP 3: SQL Execution
+            logger.info("🔄 STEP 3: Executing generated SQL...")
+            result = sql_generation_result
             
-            # Parse tool calls from the response
-            tool_calls = parse_tool_calls(response_content)
-            tool_results = []
-            
-            # Execute each tool call
-            for tool_call in tool_calls:
-                tool_name = tool_call.get("name")
-                arguments = tool_call.get("parameters", {})
-                
-                # Execute the tool
-                result = await self._execute_tool(tool_name, arguments)
-                tool_results.append(result)
-                
-                # Add anchors from tool results
-                self._add_anchors_from_tool_result(tool_name, result)
-            
-            # If we executed tools, call LLM again with the results
-            if tool_results:
-                logger.info("🔄 Calling LLM again with tool results...")
-                
-                # Format tool results for LLM
-                tool_results_text = self._format_tool_results(tool_results)
-                
-                # Add tool results to chat history
-                temp_chat_history.append({"role": "assistant", "content": response_content})
-                temp_chat_history.append({"role": "user", "content": f"Tool execution results:\n\n{tool_results_text}\n\nBased on these results, please provide your final answer. Be sure to include a clear explanation of what you found."})
-                
-                # Call LLM again without tools (just for final response)
-                from routes.llm_conversation import call_llm_with_provider
-                final_response = await call_llm_with_provider(temp_chat_history, "anthropic")
-                
-                if "error" not in final_response:
-                    response_content = final_response.get("response", response_content)
-                    tokens_used += final_response.get("tokens_used", 0)
-                    logger.info(f"✅ Got final response after tool execution, total tokens: {tokens_used}")
-                    logger.info(f"🔍 Final response preview: {response_content[:300]}...")
-            
-            # Intelligent content cleaning - preserve meaningful content
-            cleaned_content = self._intelligent_clean_content(response_content)
-            logger.info(f"🔍 After intelligent cleaning - length: {len(cleaned_content)}")
-            
-            # Check if we have any meaningful content after cleaning
-            if not cleaned_content.strip():
-                logger.warning("⚠️ Cleaned content is empty, using original response")
-                cleaned_content = response_content
-            
-            # Parse the final response
-            result = self._parse_response(cleaned_content)
-            result["tokens_used"] = tokens_used
-            result["anchors"] = self.get_anchors()
-            
-            # IMPORTANT: Ensure explanation is not empty for informational responses
-            if not result.get("is_sql_response", True) and not result.get("explanation", "").strip():
-                logger.warning("⚠️ Informational response has empty explanation, using cleaned content")
-                result["explanation"] = cleaned_content.strip()
-            
-            logger.info(f"🔍 Final result - SQL length: {len(result.get('sql', ''))}, Explanation length: {len(result.get('explanation', ''))}, Is SQL: {result.get('is_sql_response', 'Unknown')}")
-            
-            # Clean SQL if present
             if result.get("sql"):
                 result["sql"] = self._clean_sql_query(result["sql"])
-
-            # Add conversation metadata for new conversations (title generation)
+                
+                if result.get("is_sql_response", False):
+                    execution_result = await self.execute_sql(result["sql"], query)
+                    result["execution_result"] = execution_result
+                    
+                    if execution_result.get("success", False):
+                        logger.info("✅ SQL execution successful")
+                    else:
+                        logger.warning(f"⚠️ SQL execution failed: {execution_result.get('error', 'Unknown error')}")
+            
+            # STEP 4: Add metadata
+            result["anchors"] = self.get_anchors()
+            result["tokens_used"] = data_discovery_result.get("tokens_used", 0) + sql_generation_result.get("tokens_used", 0)
+            
+            # Add conversation metadata for new conversations
             if self.security_context and getattr(self, 'is_new_conversation', False):
                 try:
                     logger.info("📝 Creating conversation metadata for new conversation")
@@ -1362,76 +1344,276 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 except Exception as e:
                     logger.warning(f"⚠️ Could not create conversation metadata: {e}")
             
+            logger.info("✅ 4-step MCP SQL generation flow completed successfully")
             return result
             
         except Exception as e:
-            logger.error(f"❌ Error in MCP tool-calling system: {e}")
+            logger.error(f"❌ Error in 4-step MCP flow: {e}")
             return {
                 "sql": "",
                 "explanation": f"Error in MCP system: {str(e)}",
                 "execution_result": {"result_type": "error", "value": str(e), "success": False},
                 "anchors": self.get_anchors()
             }
+    
+    async def _discover_data_for_query(self, query: str) -> Dict[str, Any]:
+        """Step 1: Discover relevant data products and schemas for the query"""
+        
+        # Create a focused prompt for data discovery
+        discovery_prompt = f"""You are a data discovery assistant. Your job is to find the most relevant data products for this query:
 
-    def _intelligent_clean_content(self, content: str) -> str:
-        """Intelligently clean content while preserving meaningful text"""
+QUERY: "{query}"
+
+Use the available tools to:
+1. Search for data products related to the query keywords (ALWAYS set include_schema=true to get table names)
+2. Get detailed schemas ONLY for tables that were found in the search results
+3. Provide a summary of what data is available
+
+Available tools:
+- search_data_products: Find data products by keyword (ALWAYS use include_schema=true)
+- get_table_schema: Get detailed schema for specific tables
+
+CRITICAL RULES:
+1. ALWAYS call search_data_products with include_schema=true to get table names
+2. ONLY use table names that are returned from the search_data_products tool
+3. DO NOT assume or invent table names that don't exist
+4. If search_data_products returns no relevant results, clearly state that no relevant data was found
+5. Only call get_table_schema for tables that actually exist in the search results
+
+Be systematic and thorough. Search broadly first, then get specific schemas for ONLY the tables that were actually found.
+
+IMPORTANT: Focus only on data discovery. Do NOT generate SQL yet. Just find and analyze the available data."""
+
+        # Get available tools
+        tools_for_llm = await self._get_available_tools()
+        formatted_tools = []
+        for tool_def in tools_for_llm:
+            formatted_tools.append({
+                "type": "function", 
+                "function": {
+                    "name": tool_def["name"],
+                    "description": tool_def["description"],
+                    "parameters": tool_def["inputSchema"]
+                }
+            })
+        
+        # Call LLM for data discovery only
+        from routes.llm_conversation import call_llm_with_tools, parse_tool_calls
+        
+        discovery_chat = [{"role": "user", "content": discovery_prompt}]
+        
+        logger.info("🔍 Calling LLM for data discovery...")
+        llm_response = await call_llm_with_tools(discovery_chat, formatted_tools, "anthropic")
+        
+        if "error" in llm_response:
+            return {"error": f"Data discovery failed: {llm_response['error']}"}
+        
+        # Extract and execute tool calls
+        response_content = ""
+        tokens_used = llm_response.get("tokens_used", 0)
+        
+        if "choices" in llm_response and llm_response["choices"]:
+            choice = llm_response["choices"][0]
+            if "message" in choice and "content" in choice["message"]:
+                response_content = choice["message"]["content"]
+        
+        tool_calls = parse_tool_calls(response_content)
+        all_tool_results = []
+        
+        # Keep track of available tables from search results
+        available_tables = set()
+        
+        # Execute all tool calls for data discovery
+        for tool_call in tool_calls:
+            try:
+                is_valid, validation_message, validation_data = self._validate_tool_call(tool_call)
+                
+                if not is_valid:
+                    logger.warning(f"⚠️ Invalid tool call during discovery: {validation_message}")
+                    continue
+                
+                tool_name = validation_data["tool_name"]
+                arguments = validation_data["arguments"]
+                
+                # Special validation for get_table_schema - only allow if table was found in search
+                if tool_name == "get_table_schema":
+                    table_name = arguments.get("table_name", "")
+                    if table_name not in available_tables and available_tables:
+                        logger.warning(f"⚠️ Skipping schema lookup for non-existent table: {table_name}")
+                        logger.warning(f"⚠️ Available tables: {list(available_tables)}")
+                        continue
+                
+                result = await self._execute_tool(tool_name, arguments)
+                all_tool_results.append({
+                    "tool": tool_name,
+                    "result": result
+                })
+                
+                # Track available tables from search_data_products results
+                if tool_name == "search_data_products" and "data_products" in result:
+                    for dp in result["data_products"]:
+                        tables = dp.get("tables", [])
+                        available_tables.update(tables)
+                    logger.info(f"📋 Found {len(available_tables)} available tables: {list(available_tables)}")
+                
+                self._add_anchors_from_tool_result(tool_name, result)
+                
+            except Exception as e:
+                logger.error(f"❌ Error in discovery tool call {tool_call}: {e}")
+        
+        # Get final discovery summary with all results
+        if all_tool_results:
+            tool_results_text = self._format_tool_results(all_tool_results)
+            discovery_chat.append({"role": "assistant", "content": response_content})
+            discovery_chat.append({"role": "user", "content": f"Tool results:\n\n{tool_results_text}\n\nBased on these results, provide a summary of the available data for the query: '{query}'. List the most relevant tables and their key columns. If no relevant data was found, clearly state that."})
+            
+            from routes.llm_conversation import call_llm_with_provider
+            summary_response = await call_llm_with_provider(discovery_chat, "anthropic")
+            
+            if "error" not in summary_response:
+                tokens_used += summary_response.get("tokens_used", 0)
+                
+                # Handle different response formats from call_llm_with_provider
+                if "choices" in summary_response and summary_response["choices"]:
+                    discovery_summary = summary_response["choices"][0]["message"]["content"]
+                else:
+                    discovery_summary = summary_response.get("response", "")
+                
+                if not discovery_summary or not discovery_summary.strip():
+                    logger.warning("⚠️ Empty discovery summary from LLM, using tool results instead")
+                    discovery_summary = tool_results_text
+            else:
+                logger.warning(f"⚠️ Error in discovery summary: {summary_response.get('error', 'Unknown error')}")
+                discovery_summary = tool_results_text
+        else:
+            discovery_summary = "No tool calls were made during data discovery. No relevant data products found."
+            
+        logger.info(f"📋 Discovery summary length: {len(discovery_summary)}")
+        logger.info(f"📋 Discovery summary preview: {discovery_summary[:300]}...")
+        
+        return {
+            "discovery_summary": discovery_summary,
+            "tool_results": all_tool_results,
+            "tokens_used": tokens_used
+        }
+    
+    async def _generate_sql_with_context(self, query: str, discovery_result: Dict[str, Any]) -> Dict[str, Any]:
+        """Step 2: Generate SQL with complete data context"""
+        
+        discovery_summary = discovery_result.get("discovery_summary", "")
+        
+        # Create focused SQL generation prompt
+        sql_prompt = f"""You are a SQL expert. Generate a SQL query for this request:
+
+QUERY: "{query}"
+
+AVAILABLE DATA:
+{discovery_summary}
+
+Based on the available data above, generate the most appropriate SQL query. Use the exact table names and column names provided in the data discovery.
+
+IMPORTANT RULES:
+1. Use only tables and columns that were found in the data discovery
+2. If no relevant data was found, explain why the query cannot be executed
+3. Use proper Trino/SQL syntax
+4. Include clear explanations of what the query does
+
+Generate your response in this format:
+```sql
+[YOUR SQL QUERY HERE]
+```
+
+Explanation: [Clear explanation of what the query does and what data it returns]"""
+
+        # Call LLM for SQL generation (no tools needed)
+        from routes.llm_conversation import call_llm_with_provider
+        
+        sql_chat = [{"role": "user", "content": sql_prompt}]
+        
+        logger.info("⚙️ Calling LLM for SQL generation...")
+        logger.info(f"🔍 SQL prompt length: {len(sql_prompt)}")
+        logger.info(f"🔍 Discovery summary being sent: {discovery_summary[:500]}...")
+        
+        sql_response = await call_llm_with_provider(sql_chat, "anthropic")
+        
+        if "error" in sql_response:
+            return {"error": f"SQL generation failed: {sql_response['error']}"}
+        
+        logger.info(f"🔍 Raw SQL response: {sql_response}")
+        
+        # Handle different response formats from call_llm_with_provider
+        if "choices" in sql_response and sql_response["choices"]:
+            response_content = sql_response["choices"][0]["message"]["content"]
+        else:
+            response_content = sql_response.get("response", "")
+        
+        tokens_used = sql_response.get("tokens_used", 0)
+        
+        logger.info(f"🔍 SQL generation response length: {len(response_content)}")
+        logger.info(f"🔍 SQL generation response preview: {response_content[:300]}...")
+        
+        # Add debugging for empty responses
+        if not response_content or not response_content.strip():
+            logger.error("❌ Empty response from SQL generation LLM call")
+            logger.error(f"❌ Full sql_response: {sql_response}")
+            return {
+                "sql": "",
+                "explanation": "No response received from SQL generation step. The LLM may not have provided a response.",
+                "execution_result": {"result_type": "error", "value": "Empty SQL generation response", "success": False},
+                "tokens_used": tokens_used
+            }
+        
+        # Parse the SQL response
+        result = self._parse_response(response_content)
+        result["tokens_used"] = tokens_used
+        
+        return result
+
+    def _clean_content(self, content: str) -> str:
+        """Simple, reliable content cleaning"""
         import re
         
-        logger.info(f"🧹 Starting intelligent cleaning of content (length: {len(content)})")
+        logger.info(f"🧹 Cleaning content (length: {len(content)})")
         
-        # First, extract any meaningful content that appears OUTSIDE of tool/thinking blocks
-        # Split content into sections
-        parts = []
-        current_pos = 0
+        if not content or not content.strip():
+            logger.warning("🧹 Empty content received")
+            return ""
         
-        # Find all tool and thinking blocks
-        pattern = r'(<thinking>.*?</thinking>|<tool>.*?</tool>)'
-        matches = list(re.finditer(pattern, content, re.DOTALL | re.IGNORECASE))
+        # For the new streamlined flow, be more conservative with cleaning
+        # Only remove obvious artifacts, preserve explanatory content
+        cleaned = content
         
-        for match in matches:
-            # Add content before this match
-            before_match = content[current_pos:match.start()].strip()
-            if before_match:
-                parts.append(before_match)
-            current_pos = match.end()
+        # Remove thinking blocks (these are always artifacts)
+        cleaned = re.sub(r'<thinking>.*?</thinking>', '', cleaned, flags=re.DOTALL | re.IGNORECASE)
         
-        # Add content after the last match
-        after_last = content[current_pos:].strip()
-        if after_last:
-            parts.append(after_last)
+        # Remove tool blocks (these are always artifacts)
+        cleaned = re.sub(r'<tool>.*?</tool>', '', cleaned, flags=re.DOTALL | re.IGNORECASE)
         
-        # Join meaningful parts
-        meaningful_content = '\n\n'.join(parts).strip()
+        # Only remove standalone JSON tool calls, not JSON in explanations
+        cleaned = re.sub(r'^\s*\{\s*"name"\s*:\s*"[^"]*".*?\}\s*$', '', cleaned, flags=re.MULTILINE | re.DOTALL)
         
-        # If we have meaningful content, use it
-        if meaningful_content:
-            logger.info(f"🧹 Found meaningful content outside blocks (length: {len(meaningful_content)})")
-            # Still clean up any remaining artifacts
-            meaningful_content = re.sub(r'\{\s*"name"\s*:\s*"[^"]*",\s*"parameters"\s*:\s*\{[^}]*\}\s*\}', '', meaningful_content, flags=re.DOTALL)
-            meaningful_content = re.sub(r'^Tool:\s*\w+\s*$', '', meaningful_content, flags=re.MULTILINE)
-            meaningful_content = re.sub(r'^Parameters:\s*\{.*?\}', '', meaningful_content, flags=re.MULTILINE | re.DOTALL)
-            meaningful_content = re.sub(r'\n\s*\n', '\n\n', meaningful_content)
-            meaningful_content = re.sub(r'\n{3,}', '\n\n', meaningful_content)
-            return meaningful_content.strip()
+        # Remove "Tool:" prefixed lines (these are artifacts)
+        cleaned = re.sub(r'^Tool:\s*\w+\s*$', '', cleaned, flags=re.MULTILINE | re.IGNORECASE)
         
-        # If no meaningful content found outside blocks, try to extract from cleaned version
-        logger.info("🧹 No meaningful content found outside blocks, trying full clean")
-        cleaned = clean_content(content)
+        # Remove "Parameters:" prefixed lines (these are artifacts)
+        cleaned = re.sub(r'^Parameters:\s*\{.*?\}$', '', cleaned, flags=re.MULTILINE | re.IGNORECASE)
         
-        if cleaned.strip():
-            logger.info(f"🧹 Full clean produced content (length: {len(cleaned)})")
-            return cleaned
+        # Clean up excessive whitespace but preserve structure
+        cleaned = re.sub(r'\n\s*\n\s*\n+', '\n\n', cleaned)  # Multiple blank lines to double
+        cleaned = cleaned.strip()
         
-        # Last resort: try to find any text that looks like natural language
-        logger.info("🧹 Last resort: looking for natural language patterns")
-        sentences = re.findall(r'[A-Z][^.!?]*[.!?]', content)
-        if sentences:
-            natural_text = ' '.join(sentences[:3])  # Take first 3 sentences
-            logger.info(f"🧹 Found natural language (length: {len(natural_text)})")
-            return natural_text
+        logger.info(f"🧹 Cleaned content (final length: {len(cleaned)})")
         
-        logger.warning("🧹 No meaningful content could be extracted")
-        return ""
+        # If cleaning removed everything, return original with minimal cleanup
+        if not cleaned and content.strip():
+            logger.warning("🧹 Cleaning removed all content, returning original with minimal cleanup")
+            minimal_cleaned = content.strip()
+            # Only remove obvious thinking blocks from original
+            minimal_cleaned = re.sub(r'<thinking>.*?</thinking>', '', minimal_cleaned, flags=re.DOTALL | re.IGNORECASE)
+            minimal_cleaned = minimal_cleaned.strip()
+            return minimal_cleaned
+        
+        return cleaned
 
     def _parse_response(self, response: str) -> Dict:
         """Enhanced parse response with better handling for informational content"""
@@ -1447,27 +1629,8 @@ DO NOT generate SQL queries - use the provided dashboard data to answer the ques
                 "is_sql_response": False
             }
         
-        # ADDITIONAL CLEANING: Remove any remaining tool calls or thinking that might have leaked through
-        import re
-        
-        # Remove any remaining <thinking> blocks
-        cleaned_response = re.sub(r'<thinking>.*?</thinking>', '', response, flags=re.DOTALL | re.IGNORECASE)
-        
-        # Remove any remaining <tool> blocks  
-        cleaned_response = re.sub(r'<tool>.*?</tool>', '', cleaned_response, flags=re.DOTALL | re.IGNORECASE)
-        
-        # Remove any JSON tool calls that might be left
-        cleaned_response = re.sub(r'\{\s*"name"\s*:\s*"[^"]*",\s*"parameters"\s*:\s*\{[^}]*\}\s*\}', '', cleaned_response, flags=re.DOTALL | re.IGNORECASE)
-        
-        # Remove any "Tool:" prefixed lines
-        cleaned_response = re.sub(r'^Tool:\s*\w+\s*$', '', cleaned_response, flags=re.MULTILINE | re.IGNORECASE)
-        
-        # Remove any "Parameters:" prefixed lines  
-        cleaned_response = re.sub(r'^Parameters:\s*\{.*?\}', '', cleaned_response, flags=re.MULTILINE | re.DOTALL | re.IGNORECASE)
-        
-        # Clean up extra whitespace
-        cleaned_response = re.sub(r'\n\s*\n', '\n\n', cleaned_response)  # Multiple newlines to double newlines
-        cleaned_response = cleaned_response.strip()
+                            # Use our standardized content cleaning
+        cleaned_response = self._clean_content(response)
         
         logger.info(f"🔍 After additional cleaning - length: {len(cleaned_response)}")
         

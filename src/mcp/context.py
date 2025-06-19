@@ -404,7 +404,7 @@ class DataProductProvider(EntityProvider):
         return EntityType.DATA_PRODUCT
     
     async def get_entities(self, security_ctx: SecurityContext, filters: Dict[str, Any] = None) -> List[EntityMetadata]:
-        """Get data products accessible to the user"""
+        """Get data products accessible to the user with optional filtering"""
         try:
             # Get a fresh connection from the pool for each request
             from services.postgres_service import postgres_service
@@ -424,6 +424,25 @@ class DataProductProvider(EntityProvider):
                     permissions=[PermissionLevel.READ]
                 ))
             
+            # Apply query-based filtering if provided
+            if filters and 'query' in filters and filters['query']:
+                query = filters['query'].lower()
+                filtered_entities = []
+                for entity in entities:
+                    # Search in name and description
+                    if (query in entity.name.lower() or 
+                        (entity.description and query in entity.description.lower())):
+                        filtered_entities.append(entity)
+                entities = filtered_entities
+                logger.info(f"📋 DataProductProvider: Filtered to {len(entities)} products matching query '{query}'")
+            
+            # Limit to prevent token explosion - max 20 products with schemas
+            max_products = filters.get('limit', 20) if filters else 20
+            if len(entities) > max_products:
+                logger.warning(f"📋 DataProductProvider: Limiting results from {len(entities)} to {max_products} products to prevent token explosion")
+                entities = entities[:max_products]
+            
+            logger.info(f"📋 DataProductProvider: Returning {len(entities)} data products")
             return entities
         except Exception as e:
             logger.error(f"❌ DataProductProvider: Error getting data products: {e}")
@@ -566,7 +585,11 @@ class MCPContext:
             
         if EntityType.DATA_PRODUCT in entity_types:
             logger.info("🔍 MCPContext: Getting entities from data_product provider...")
-            data_product_entities = await self.providers[EntityType.DATA_PRODUCT].get_entities(security_ctx, filters)
+            # Pass filters including query to the data product provider
+            dp_filters = filters.copy() if filters else {}
+            if query and 'query' not in dp_filters:
+                dp_filters['query'] = query
+            data_product_entities = await self.providers[EntityType.DATA_PRODUCT].get_entities(security_ctx, dp_filters)
             logger.info(f"🔍 MCPContext: Got {len(data_product_entities)} entities from data_product provider")
             all_entities.extend(data_product_entities)
             
@@ -1319,7 +1342,9 @@ class DataPrivacyGuard:
     # Set of tools that are allowed to be used
     ALLOWED_TOOLS = {
         "get_table_schema",
-        "get_distinct_values"
+        "get_distinct_values", 
+        "search_data_products",
+        "search_entities"
     }
     
     # Set of fields that are safe to include in metadata
@@ -1380,12 +1405,8 @@ class DataPrivacyGuard:
     def validate_tool_result(cls, tool_name: str, result: Any) -> Tuple[bool, str]:
         """Validate a tool result against privacy rules"""
         try:
-            # First check if the tool is allowed
+            # Check if the tool is allowed
             if tool_name not in cls.ALLOWED_TOOLS:
-                return False, "This feature will be enabled with self-hosted LLM"
-                
-            # For now, only allow get_table_schema and get_distinct_values
-            if tool_name not in ["get_table_schema", "get_distinct_values"]:
                 return False, "This feature will be enabled with self-hosted LLM"
                 
             return True, "Result is safe"
