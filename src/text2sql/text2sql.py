@@ -2,7 +2,6 @@ import re
 import logging
 from typing import List, Dict, Any, Optional, Tuple
 from models.data import Product
-from dotenv import load_dotenv
 from config import config
 from text2sql.llm_provider import LLMProvider, create_llm_provider, LLMRequestError
 from services.trino_runner import TrinoRunner
@@ -26,8 +25,6 @@ logger = logging.getLogger(__name__)
 DISTINCT_VALUES_LIMIT = 250  # Maximum number of distinct values to return
 DISTINCT_VALUES_CACHE_TTL = 300  # Cache TTL in seconds (5 minutes)
 
-# Load environment variables from .env file
-load_dotenv()
 
 class TextToSQL:
     def __init__(self, products: List[Product], llm_provider: LLMProvider = None):

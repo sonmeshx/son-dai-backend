@@ -5,54 +5,32 @@ A microservice for handling data operations and user feedback.
 ## Local Development Setup
 
 ### Prerequisites
-- Python 3.13+
+- Python 3.11+ (or 3.13+) environment with uv package installed
 - MongoDB
 - PostgreSQL
 - Trino (for data queries)
+- Ollama (for LLM functionality)
 
 ### Environment Variables
-Create a `.env` file in the project root with the following variables:
+Copy `.env.local` to `.env` and update values as needed:
 
-```env
-# Database
-MONGODB_URL=mongodb://localhost:27017
-POSTGRES_URL={oh that's secret}
-TRINO_HOST=localhost
-TRINO_PORT=8080
-TRINO_USER=admin
-TRINO_CATALOG=hive
-TRINO_SCHEMA=default
-
-# Security
-SECRET_KEY=your-secret-key-here
-AUTH0_DOMAIN=your-tenant.auth0.com
-AUTH0_CLIENT_ID=your-client-id
-AUTH0_CLIENT_SECRET=your-client-secret
-AUTH0_AUDIENCE=your-api-identifier
-
-# Zendesk (for feedback)
-ZENDESK_BASE_URL=https://your-domain.zendesk.com
-ZENDESK_API_TOKEN=your-api-token
-ZENDESK_EMAIL=your-email@domain.com
-
-# S3 (optional, for file storage)
-S3_BUCKET_NAME=your-bucket
-S3_REGION=your-region
-AWS_ACCESS_KEY_ID=your-access-key
-AWS_SECRET_ACCESS_KEY=your-secret-key
+```bash
+cp .env.local .env
 ```
 
 ### Installation
 
 1. Install dependencies:
 ```bash
-uv sync
+uv pip install -r pyproject.toml
 ```
 
 2. Start the development server:
 ```bash
 uvicorn src.main:app --reload
 ```
+Note: When running locally, you may need to add the current directory to the Python path in `main.py` by including:
+`sys.path.append(os.path.dirname(os.path.abspath(__file__)))`
 
 ## Security Model
 

@@ -1294,16 +1294,16 @@ class DashboardService:
                             try:
                                 values.append(str(float(v)))
                             except (ValueError, TypeError):
-                                values.append(f"'{str(v).replace("'", "''")}'")
+                                values.append(f"""'{str(v).replace("'", "''")}'""")
                         elif isinstance(v, str):
                             # Check string length limit for each item
                             if len(v) > 1000:
                                 raise ValueError(f"String value in list exceeds maximum length of 1000 characters")
-                            values.append(f"'{str(v).replace("'", "''")}'")
+                            values.append(f"""'{str(v).replace("'", "''")}'""")
                         elif isinstance(v, bool):
                             values.append(str(v).lower())
                         else:
-                            values.append(f"'{str(v).replace("'", "''")}'")
+                            values.append(f"""'{str(v).replace("'", "''")}'""")
                     values_str = ", ".join(values)
                     return f'"{column}" {"IN" if operator == "in" else "NOT IN"} ({values_str})'
                 else:

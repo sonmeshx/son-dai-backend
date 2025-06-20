@@ -1,5 +1,10 @@
-import sys 
+import sys
+
+from dotenv import load_dotenv
+
 sys.dont_write_bytecode = True
+load_dotenv()
+
 
 from fastapi import FastAPI, Depends, status, Request
 from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service, Query, get_llm_query_service
