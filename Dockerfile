@@ -1,45 +1,61 @@
+FROM python:3.13-alpine3.20 AS builder
+
+# Install build dependencies
+RUN apk add --no-cache \
+    gcc \
+    musl-dev \
+    postgresql-dev \
+    git \
+    librdkafka-dev
+
+# Set up work directory
+WORKDIR /app
+
+# Copy dependency files first (better layer caching)
+COPY pyproject.toml README.md uv.lock ./
+
+# Install Python build tools
+RUN pip install --no-cache-dir uv
+
+# Install dependencies with uv
+RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
+    uv sync --no-dev && \
+    uv cache clean
+
+# Final stage - minimal runtime image
 FROM python:3.13-alpine3.20
 
-RUN addgroup -g 2000 app \
- && adduser -u 1000 -G app -D -s /bin/nologin app
+# Create non-root user
+RUN addgroup -g 2000 app && \
+    adduser -u 1000 -G app -D -s /bin/nologin app
 
- ENV PROJECT_LOCATION="/app" \
-    PATH="/app/.venv/bin:$PATH"
+# Install only runtime dependencies
+RUN apk add --no-cache \
+    librdkafka \
+    postgresql-libs && \
+    rm -rf /var/cache/apk/*
+
+# Set environment
+ENV PROJECT_LOCATION="/app" \
+    PATH="/app/.venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR $PROJECT_LOCATION
 
-RUN apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
-    bash \
-    librdkafka \
-    librdkafka-dev \
-    postgresql-libs
+# Copy virtual environment from builder
+COPY --from=builder --chown=app:app /app/.venv /app/.venv
 
-RUN apk add --no-cache --virtual .build-deps gcc musl-dev postgresql-dev git
+# Copy application code
+COPY --chown=app:app migrations/ /app/migrations/
+COPY --chown=app:app src/ /app/
 
-COPY migrations/ /app/migrations/
+# Install only runtime tools
+RUN pip install --no-cache-dir uvicorn && \
+    rm -rf /root/.cache
 
-COPY src/ pyproject.toml README.md uv.lock $PROJECT_LOCATION/
-
-# RUN ls /app/migrations
-
-RUN pip install --no-cache-dir --upgrade \
-    invoke uv uvicorn \
-    "wheel>=0.38.0" \
-    "setuptools>=65.5.1"
-
-RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
-    uv sync
-
-
-RUN uv cache clean && \
-    pip uninstall uv -y && \
-    apk del .build-deps && \
-    rm -rf \
-      /root/ \
-      /tmp/* \
-      /var/cache/apk/* \
-      .netrc .ssh .github .git .aws .azure
-
+# Switch to non-root user
 USER app
 
-CMD uvicorn main:app --host 0.0.0.0 --port 8000
+# Use exec form for better signal handling
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
