@@ -473,7 +473,7 @@ Examples:
 Respond with only the JSON object, no additional text."""
 
         try:
-            response, tokens = self.llm_provider.generate_response([
+            response = self.llm_provider.generate_response([
                 {"role": "user", "content": analysis_prompt}
             ])
             

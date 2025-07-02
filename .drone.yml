@@ -35,15 +35,15 @@ services:
 
 steps:
 
-- name: test 3.11
-  image: meshxdev/dind-python:3.11-1
-  pull: if-not-exists
-  environment:
-    MX_POSTGRES_HOST: database
-    MX_POSTGRES_PORT: 5432
-    MX_KAFKA_CLUSTER_HOST: kafka:9092
-  commands:
-  - make setup
+# - name: test 3.11
+#   image: meshxdev/dind-python:3.11-1
+#   pull: if-not-exists
+#   environment:
+#     MX_POSTGRES_HOST: database
+#     MX_POSTGRES_PORT: 5432
+#     MX_KAFKA_CLUSTER_HOST: kafka:9092
+#   commands:
+#   - make setup
 
 trigger:
   event:

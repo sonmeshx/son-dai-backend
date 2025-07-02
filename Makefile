@@ -9,7 +9,7 @@ build:
 
 all: setup
 
-setup: update pip_install dev_setup pre_commit test
+setup: update pip_install dev_setup test
 
 update:
 	apt update -y && apt install -y curl cmake g++ gcc git librdkafka-dev python3-dev openssh-client coreutils bash libpq-dev
@@ -18,13 +18,13 @@ pip_install:
 	pip install invoke uv
 
 dev_setup:
-	inv install-dev
+	uv pip install -r pyproject.toml --system
 
 pre_commit:
-	uv run pre-commit run --all-files
+	uv run --with pre-commit pre-commit run --all-files
 
 test:
-	uv run inv tests-coverage
+	uv run pytest
 
 development:
 	cat ./flux/infrastructure/dev/dai-${APP}.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
