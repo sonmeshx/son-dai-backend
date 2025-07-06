@@ -6,7 +6,7 @@ sys.dont_write_bytecode = True
 load_dotenv()
 
 
-from fastapi import FastAPI, Depends, status, Request
+from fastapi import FastAPI, Depends, status, Request, HTTPException
 from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service, Query, get_llm_query_service
 from routes.text2sql_routes import router as text2sql_router
 from routes.mcp_text2sql_routes import router as mcp_text2sql_router
@@ -79,12 +79,19 @@ async def lifespan(app: FastAPI):
     await postgres_service.close()
     logger.info("Shutting down application...")
 
+docs_config = {
+    "docs_url": "/docs",
+    "redoc_url": "/redoc", 
+    "openapi_url": "/openapi.json"
+}
+
 app = FastAPI(
     root_path="", 
     title="Mini-Foundation API", 
     version="2.0", 
     lifespan=lifespan,
-    redirect_slashes=False  # Disable automatic redirect for URLs without trailing slash
+    redirect_slashes=False,  # Disable automatic redirect for URLs without trailing slash
+    **docs_config
 )
 
 # CORS middleware  
@@ -227,6 +234,20 @@ app.include_router(auth_router)
 @app.get("/")
 async def read_root(user: dict = Depends(get_current_user)):
     return {"message": f"Hello, {user['sub']}, we're at version 2025-05-12"}
+
+@app.get("/health")
+async def health_check():
+    """Public health check endpoint"""
+    return {
+        "status": "healthy",
+        "environment": getattr(config, 'env', 'unknown'),
+        "debug": getattr(config, 'debug', False),
+        "docs_enabled": app.docs_url is not None,
+        "docs_url": app.docs_url,
+        "redoc_url": app.redoc_url,
+        "openapi_url": app.openapi_url,
+        "all_routes": [{"path": route.path, "methods": getattr(route, 'methods', [])} for route in app.routes]
+    }
 
 @app.get("/test-postgres-only")
 async def test_postgres_only():

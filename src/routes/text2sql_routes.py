@@ -453,17 +453,6 @@ async def get_user_statistics(user: dict = Depends(get_current_user), days: int 
         logger.error(f"Error getting statistics for user {user_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to get user statistics: {str(e)}")
 
-@router.get("/health")
-async def health_check():
-    """Health check endpoint"""
-    try:
-        # Just check if we can create a converter
-        converter = await get_converter()
-        return {"status": "healthy", "converter_initialized": converter is not None}
-    except Exception as e:
-        logger.error(f"Health check failed: {e}", exc_info=True)
-        return {"status": "unhealthy", "error": str(e)}
-
 @router.get("/sample_queries", response_model=List[SampleQuery])
 async def get_sample_queries():
     """
