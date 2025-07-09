@@ -2,13 +2,6 @@ kind: pipeline
 name: test
 
 trigger:
-  ref:
-    include:
-    - refs/heads/master
-    - refs/heads/dev
-    - refs/heads/staging
-    - refs/heads/demo
-    - refs/heads/slim
   event:
     exclude:
     - promote
