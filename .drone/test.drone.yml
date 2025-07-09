@@ -4,14 +4,17 @@ name: test
 trigger:
   event:
     exclude:
-    - promote
+    - pull_request
+    include:
+    - tag
+    - push
   branch:
     include:
-    - master
-    - dev
-    - staging
-    - demo
-    - slim
+      - master
+      - dev
+      - staging
+      - demo
+      - slim
 
 services:
 

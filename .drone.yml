@@ -4,14 +4,17 @@ name: test
 trigger:
   event:
     exclude:
-    - promote
+    - pull_request
+    include:
+    - tag
+    - push
   branch:
     include:
-    - PLAT-1179
-    - master
-    - dev
-    - staging
-    - demo
+      - master
+      - dev
+      - staging
+      - demo
+      - slim
 
 services:
 
@@ -103,7 +106,6 @@ trigger:
       - dev
       - staging
       - demo
-      - PLAT-1179
 
 ---
 
