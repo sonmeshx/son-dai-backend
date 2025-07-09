@@ -2,19 +2,16 @@ kind: pipeline
 name: test
 
 trigger:
-  ref:
-    include:
-    - refs/heads/master
-    - refs/heads/dev
-    - refs/heads/staging
-    - refs/heads/demo
-    - refs/heads/slim
   event:
     exclude:
     - promote
   branch:
     include:
-    - PLAT-1179
+    - master
+    - dev
+    - staging
+    - demo
+    - slim
 
 services:
 
