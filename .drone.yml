@@ -2,11 +2,20 @@ kind: pipeline
 name: test
 
 trigger:
-  ref:
+  event:
+    exclude:
+    - pull_request
     include:
-    - refs/heads/main
-    - refs/pull/**
-    - refs/heads/slim
+    - tag
+    - push
+  branch:
+    include:
+      - master
+      - dev
+      - staging
+      - demo
+      - slim
+
 services:
 
 - name: database
@@ -45,17 +54,12 @@ steps:
 #   commands:
 #   - make setup
 
-trigger:
-  event:
-    exclude:
-    - promote
-
 ---
+
 kind: pipeline
 name: build
 depends_on:
   - test
-
 
 steps:
 - name: netrc
@@ -92,12 +96,19 @@ steps:
 trigger:
   event:
     exclude:
-    - pull_request
+      - pull_request
     include:
-    - tag
-    - push
+      - tag
+      - push
+  branch:
+    include:
+      - master
+      - dev
+      - staging
+      - demo
 
 ---
+
 kind: pipeline
 type: docker
 name: rollout to dev
@@ -142,6 +153,17 @@ steps:
     commit: true
     path: dai-charts/
     commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
+
+trigger:
+  event:
+    exclude:
+      - pull_request
+    include:
+      - tag
+      - push
+  branch:
+    include:
+      - dev
 
 ---
 
@@ -193,9 +215,13 @@ steps:
 
 trigger:
   event:
-  - promote
+    - promote
   target:
-  - demo
+    - demo
+  branch:
+    include:
+      - demo
+
 ---
 
 kind: pipeline
@@ -246,9 +272,13 @@ steps:
 
 trigger:
   event:
-  - promote
+    - promote
   target:
-  - staging
+    - staging
+  branch:
+    include:
+      - staging
+
 ---
 
 kind: pipeline
@@ -302,3 +332,6 @@ trigger:
   - promote
   target:
   - development
+  branch:
+    include:
+      - dev
