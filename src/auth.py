@@ -39,28 +39,3 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
     except Exception as e:
         logger.exception(f"Token validation failed: {e}")
         raise InvalidAuthorizationError("Invalid token")
-
-def requires_scopes(scopes):
-    """Decorator for requiring specific scopes (permissions)."""
-    def check_scopes(user_token: dict = Depends(get_current_user)):
-        user_scopes = user_token.get("scope", "").split()
-        for scope in scopes:
-            if scope not in user_scopes:
-                raise InsufficientPermissionsError(
-                    title="Insufficient permissions",
-                    detail=f"Required scope: {scope}"
-                )
-        return user_token
-    
-    return check_scopes 
-
-# MongoDB connection check function
-async def check_mongo_connection() -> bool:
-    """Check if MongoDB connection is healthy"""
-    from database import mongo_client
-    try:
-        await mongo_client.admin.command('ping')
-        return True
-    except Exception as e:
-        logger.error(f"MongoDB connection failed: {e}")
-        return False 

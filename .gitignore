@@ -6,3 +6,4 @@ src/routes/__pycache__
 __pycache__
 src/foundation_micro.egg-info
 uploads
+pretrained-models
