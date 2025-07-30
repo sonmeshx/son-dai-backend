@@ -83,8 +83,11 @@ async def create_dashboard(dashboard: Dashboard, user: dict = Depends(get_curren
     Create a new dashboard
     """
     # Assign user and org ID
-    # dashboard.created_by = user.get("sub") # Add if needed
-    # dashboard.organization_id = user.get("organization_id") # Get org from user service if needed
+    organization = user.get("organization_id")
+    if not organization:
+        raise HTTPException(400, "User must belong to organization to create dashboard")
+    dashboard.organization_id = organization
+    dashboard.created_by = user.get("sub")
     return await engine.save(dashboard)
 
 @router.get("/dashboards", response_model=List[Dashboard])
