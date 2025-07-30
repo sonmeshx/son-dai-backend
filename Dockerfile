@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir uv
 
 # Install dependencies with uv
 RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
-    uv sync --no-dev && \
+    uv pip install --system -r pyproject.toml && \
     uv cache clean
 
 # Final stage - minimal runtime image
