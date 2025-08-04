@@ -166,6 +166,11 @@ class Dashboard(Model):
     tile_ids: List[str] = []  # List of tile IDs in order
     is_public: bool = False  # Whether the dashboard is publicly visible
     imageUrl: Optional[str] = None  # URL to a background image for the dashboard
+    
+    # New fields for enhanced dashboard features
+    thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
+    color: Optional[str] = None  # Hex color code for dashboard card
+    manual_order: Optional[int] = None  # For manual ordering of dashboards
 
     created_by: Optional[str] = None  # user ID
     metadata: Dict[str, Any] = Field(default_factory=dict)  # Custom metadata (owner, team, notes, etc.)
