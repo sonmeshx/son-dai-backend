@@ -16,9 +16,10 @@ COPY pyproject.toml README.md uv.lock ./
 # Install Python build tools
 RUN pip install --no-cache-dir uv
 
-# Install dependencies with uv
+# Create virtual environment and install dependencies with uv
 RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
-    uv pip install --system -r pyproject.toml
+    uv venv .venv && \
+    uv pip install -r pyproject.toml
 
 # Final stage - minimal runtime image
 FROM python:3.13-alpine3.20
