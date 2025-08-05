@@ -127,14 +127,14 @@ class PostgresService:
             # Query to find all organizations with details for a user based on their string identifier
             query = """
             SELECT 
-                a.identifier as id,
-                a.display_name as name,
-                a.created_at as created_at
-            FROM public.user_account ua
-            JOIN public."user" u ON ua.user_id = u.id
-            JOIN public.account a ON ua.account_id = a.id
+                o.identifier as id,
+                o.display_name as name,
+                o.created_at as created_at
+            FROM public.user_organization uo
+            JOIN public."user" u ON uo.user_id = u.id
+            JOIN public.organization o ON uo.organization_id = o.id
             WHERE u.identifier = $1
-            ORDER BY a.display_name
+            ORDER BY o.display_name
             """
             
             logger.info("🔄 Acquiring connection from pool...")
