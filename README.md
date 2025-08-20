@@ -5,7 +5,7 @@ A microservice for handling data operations and user feedback.
 ## Local Development Setup
 
 ### Prerequisites
-- Python 3.11+ (or 3.13+) environment with uv package installed
+- Python 3.13+ environment with uv package installed
 - MongoDB
 - PostgreSQL
 - Trino (for data queries)
@@ -22,15 +22,70 @@ cp .env.local .env
 
 1. Install dependencies:
 ```bash
-uv pip install -r pyproject.toml
+uv sync
 ```
 
 2. Start the development server:
+
+**Option 1: From the src directory (recommended)**
 ```bash
-uvicorn src.main:app --reload
+cd src
+uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
-Note: When running locally, you may need to add the current directory to the Python path in `main.py` by including:
-`sys.path.append(os.path.dirname(os.path.abspath(__file__)))`
+
+**Option 2: From the root directory**
+```bash
+uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+**Option 3: Using the development script**
+```bash
+./dev.sh start dev        # From src directory
+./dev.sh start dev-root   # From root directory
+./dev.sh start docker     # Using Docker
+```
+
+### Development Commands
+
+The project includes a convenient development script (`dev.sh`) and Makefile with useful commands:
+
+```bash
+# Using the development script
+./dev.sh start dev        # Start in development mode
+./dev.sh start docker     # Start with Docker
+./dev.sh stop docker      # Stop Docker containers
+./dev.sh install          # Install dependencies
+./dev.sh build            # Build Docker image
+./dev.sh logs             # Show Docker logs
+
+# Using Make
+make dev                   # Start in development mode (from src)
+make dev-root             # Start in development mode (from root)
+make docker-up            # Start Docker services
+make docker-down          # Stop Docker services
+make install-deps         # Install dependencies
+```
+
+### Docker Development
+
+To run the entire stack with Docker:
+
+```bash
+# Build and start all services
+docker-compose up -d
+
+# View logs
+docker-compose logs -f app
+
+# Stop services
+docker-compose down
+```
+
+The Docker setup includes:
+- **app**: FastAPI backend service
+- **mongo**: MongoDB database
+- **postgres**: PostgreSQL database  
+- **nats**: NATS messaging system
 
 ## Security Model
 

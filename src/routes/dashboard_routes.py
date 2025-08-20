@@ -1725,7 +1725,7 @@ def calculate_reference_value(
 
 # User account endpoints
 @router.get("/user/info", response_model=Dict[str, Any])
-async def get_user_info(user: dict = Depends(get_current_user)):
+async def get_user_dashboard_info(user: dict = Depends(get_current_user)):
     """
     Get information about the current user including available organizations
     

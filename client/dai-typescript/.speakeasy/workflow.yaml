@@ -1,0 +1,23 @@
+workflowVersion: 1.0.0
+speakeasyVersion: latest
+sources:
+    Mini-Foundation API:
+        inputs:
+            - location: ../openapi.json
+        transformations:
+            - filterOperations:
+                operations: get_user_info_user_info_get
+                exclude: true
+        output: .speakeasy/out.openapi.yaml
+        registry:
+            location: registry.speakeasyapi.dev/meshx/foundation/mini-foundation-api
+targets:
+    dai:
+        target: typescript
+        source: Mini-Foundation API
+        codeSamples:
+            registry:
+                location: registry.speakeasyapi.dev/meshx/foundation/mini-foundation-api-typescript-code-samples
+            labelOverride:
+                fixedValue: Typescript (SDK)
+            blocking: false

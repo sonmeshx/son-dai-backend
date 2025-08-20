@@ -19,35 +19,28 @@ class DashboardViewMode(str, Enum):
 
 class UserDashboardPreference(Model):
     """User-specific preferences for a dashboard"""
+    __collection__ = "user_dashboard_preferences"
+    
     user_id: str
     dashboard_id: str
     is_pinned: bool = False
     pinned_at: Optional[datetime] = None
     display_order: Optional[int] = None
     color: Optional[str] = None  # Hex color code
-    
-    class Config:
-        collection = "user_dashboard_preferences"
-        indexes = [
-            [("user_id", 1), ("dashboard_id", 1)],  # Compound index for user-dashboard lookup
-            [("user_id", 1), ("is_pinned", -1), ("pinned_at", -1)],  # For listing pinned dashboards
-        ]
 
 class UserPreferences(Model):
     """Global user preferences for dashboard display"""
+    __collection__ = "user_preferences"
+    
     user_id: str
     default_sort: DashboardSortOption = DashboardSortOption.CREATED_DATE
     default_view: DashboardViewMode = DashboardViewMode.GRID
     show_thumbnails: bool = True
-    
-    class Config:
-        collection = "user_preferences"
-        indexes = [
-            [("user_id", 1)],  # Index for user lookup
-        ]
 
 class DashboardShare(Model):
     """Represents a shared dashboard link"""
+    __collection__ = "dashboard_shares"
+    
     dashboard_id: str
     share_token: str = Field(default_factory=lambda: None)  # Will be generated
     created_by: str
@@ -55,14 +48,6 @@ class DashboardShare(Model):
     expires_at: Optional[datetime] = None
     is_active: bool = True
     access_count: int = 0
-    
-    class Config:
-        collection = "dashboard_shares"
-        indexes = [
-            [("share_token", 1)],  # For quick lookup by token
-            [("dashboard_id", 1)],  # For finding shares by dashboard
-            [("expires_at", 1)],  # For cleaning up expired shares
-        ]
 
 # Pydantic models for API responses
 class DashboardOwner(BaseModel):

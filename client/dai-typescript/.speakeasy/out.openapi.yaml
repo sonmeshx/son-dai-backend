@@ -1,0 +1,3052 @@
+openapi: "3.1.0"
+info:
+  title: "Mini-Foundation API"
+  version: "2.0"
+paths:
+  "/dashboards":
+    get:
+      tags:
+        - "dashboards"
+      summary: "List Dashboards"
+      description: "Enhanced dashboard list with sections and metadata\n\nReturns dashboards organized in sections: pinned, created_by_me, and all_dashboards"
+      operationId: "list_dashboards_dashboards_get"
+      parameters:
+        - name: "organization_id"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Organization Id"
+        - name: "sort_by"
+          in: "query"
+          required: false
+          schema: {"$ref": "#/components/schemas/DashboardSortOption", "default": "created_date"}
+        - name: "filter"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Filter"
+            default: "all"
+        - name: "include_metadata"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Include Metadata"
+            default: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    post:
+      tags:
+        - "dashboards"
+      summary: "Create Dashboard"
+      description: "Create a new dashboard"
+      operationId: "create_dashboard_dashboards_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/Dashboard"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Dashboard"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Dashboard"
+      description: "Get a dashboard by ID\n\nOnly returns the dashboard if it belongs to one of the user's organizations or is public"
+      operationId: "get_dashboard_dashboards__dashboard_id__get"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Dashboard"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    put:
+      tags:
+        - "dashboards"
+      summary: "Update Dashboard"
+      description: "Update an existing dashboard\n\nYou can update the reference metrics in the reference_metrics list.\nEach reference metric will only be applied to tiles that support that metric type.\nNote: Target values should be set directly on tiles using the target_value field,\nrather than using dashboard-level reference metrics."
+      operationId: "update_dashboard_dashboards__dashboard_id__put"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/Dashboard"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Dashboard"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    delete:
+      tags:
+        - "dashboards"
+      summary: "Delete Dashboard"
+      description: "Delete a dashboard\n\nOnly allows deletion if the dashboard belongs to one of the user's organizations."
+      operationId: "delete_dashboard_dashboards__dashboard_id__delete"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Dashboard"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}/landscape":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Dashboard Landscape"
+      description: "Get a dashboard with full tile details instead of just IDs.\nThis is useful for efficient rendering of the dashboard.\n\nOnly returns the dashboard if it belongs to one of the user's organizations or is public."
+      operationId: "get_dashboard_landscape_dashboards__dashboard_id__landscape_get"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/DashboardWithTiles"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}/pin":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Pin Dashboard"
+      description: "Pin a dashboard for the current user"
+      operationId: "pin_dashboard_dashboards__dashboard_id__pin_post"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    delete:
+      tags:
+        - "dashboards"
+      summary: "Unpin Dashboard"
+      description: "Unpin a dashboard for the current user"
+      operationId: "unpin_dashboard_dashboards__dashboard_id__pin_delete"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/pinned":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Pinned Dashboards"
+      description: "Get all pinned dashboards for the current user"
+      operationId: "get_pinned_dashboards_dashboards_pinned_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/Dashboard"}
+                title: "Response Get Pinned Dashboards Dashboards Pinned Get"
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}/share":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Share Dashboard"
+      description: "Create a shareable link for a dashboard"
+      operationId: "share_dashboard_dashboards__dashboard_id__share_post"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+        - name: "expires_in_days"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "integer"
+              - type: "null"
+            title: "Expires In Days"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    delete:
+      tags:
+        - "dashboards"
+      summary: "Revoke Dashboard Share"
+      description: "Revoke sharing for a dashboard"
+      operationId: "revoke_dashboard_share_dashboards__dashboard_id__share_delete"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/shared/dashboards/{share_token}":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Shared Dashboard"
+      description: "Access a shared dashboard via share token (no authentication required)"
+      operationId: "get_shared_dashboard_shared_dashboards__share_token__get"
+      parameters:
+        - name: "share_token"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Share Token"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}/image":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Dashboard Image"
+      description: "Get the thumbnail image for a dashboard"
+      operationId: "get_dashboard_image_dashboards__dashboard_id__image_get"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    post:
+      tags:
+        - "dashboards"
+      summary: "Upload Dashboard Image"
+      description: "Upload a thumbnail image for a dashboard"
+      operationId: "upload_dashboard_image_dashboards__dashboard_id__image_post"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      requestBody:
+        content:
+          "multipart/form-data":
+            schema: {"$ref": "#/components/schemas/Body_upload_dashboard_image_dashboards__dashboard_id__image_post"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    delete:
+      tags:
+        - "dashboards"
+      summary: "Delete Dashboard Image"
+      description: "Delete the thumbnail image for a dashboard"
+      operationId: "delete_dashboard_image_dashboards__dashboard_id__image_delete"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}/preferences":
+    patch:
+      tags:
+        - "dashboards"
+      summary: "Update Dashboard Preferences"
+      description: "Update dashboard display preferences (color, thumbnail URL)"
+      operationId: "update_dashboard_preferences_dashboards__dashboard_id__preferences_patch"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+        - name: "color"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Color"
+        - name: "thumbnail_url"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Thumbnail Url"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/order":
+    put:
+      tags:
+        - "dashboards"
+      summary: "Update Dashboard Order"
+      description: "Update the display order for multiple dashboards"
+      operationId: "update_dashboard_order_dashboards_order_put"
+      parameters:
+        - name: "section"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            title: "Section"
+            default: "all"
+      requestBody:
+        content:
+          "application/json":
+            schema:
+              type: "array"
+              items:
+                type: "string"
+              title: "Dashboard Ids"
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/user/dashboard-preferences":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get User Dashboard Preferences"
+      description: "Get user's global dashboard preferences"
+      operationId: "get_user_dashboard_preferences_user_dashboard_preferences_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+      security:
+        - HTTPBearer: []
+    put:
+      tags:
+        - "dashboards"
+      summary: "Update User Dashboard Preferences"
+      description: "Update user's global dashboard preferences"
+      operationId: "update_user_dashboard_preferences_user_dashboard_preferences_put"
+      parameters:
+        - name: "default_sort"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - {"$ref": "#/components/schemas/DashboardSortOption"}
+              - type: "null"
+            title: "Default Sort"
+        - name: "default_view"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Default View"
+        - name: "show_thumbnails"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "boolean"
+              - type: "null"
+            title: "Show Thumbnails"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/cache/populate":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Populate All Dashboards Cache"
+      description: "Pre-populate cache for all dashboards to improve performance"
+      operationId: "populate_all_dashboards_cache_dashboards_cache_populate_post"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  type: "object"
+                title: "Response Populate All Dashboards Cache Dashboards Cache Populate Post"
+      security:
+        - HTTPBearer: []
+  "/dashboards/cache/clear":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Clear All Cache"
+      description: "Clear the entire cache for all dashboards"
+      operationId: "clear_all_cache_dashboards_cache_clear_post"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+      security:
+        - HTTPBearer: []
+  "/dashboards/cache/clear-expired":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Clear Expired Cache"
+      description: "Clear only expired cache entries"
+      operationId: "clear_expired_cache_dashboards_cache_clear_expired_post"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}/cache/clear":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Clear Dashboard Cache"
+      description: "Clear cache for a specific dashboard only"
+      operationId: "clear_dashboard_cache_dashboards__dashboard_id__cache_clear_post"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/tiles":
+    get:
+      tags:
+        - "dashboards"
+      summary: "List Tiles"
+      operationId: "list_tiles_tiles_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/Tile-Output"}
+                title: "Response List Tiles Tiles Get"
+      security:
+        - HTTPBearer: []
+    post:
+      tags:
+        - "dashboards"
+      summary: "Create Tile"
+      description: "Create a new dashboard tile.\nReference metrics are defined directly in the `reference_metrics` list.\n- TARGET requires `params`: {\"value\": float}\n- PREDICTION requires `params`: {\"prediction_table_name\": str,\n  \"prediction_date_column\": str, \"prediction_value_column\": str,\n  \"days_ahead\": Optional[int]}\n- MOVING_AVERAGE requires `params`: {\"window_size\": int}"
+      operationId: "create_tile_tiles_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/Tile-Input"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Tile-Output"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/tiles/{tile_id}":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Tile"
+      description: "Get a tile by ID"
+      operationId: "get_tile_tiles__tile_id__get"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Tile-Output"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    put:
+      tags:
+        - "dashboards"
+      summary: "Update Tile"
+      description: "Update an existing dashboard tile.\nReference metrics are defined directly in the `reference_metrics` list.\n- TARGET requires `params`: {\"value\": float}\n- PREDICTION requires `params`: {\"prediction_table_name\": str,\n  \"prediction_date_column\": str, \"prediction_value_column\": str,\n  \"days_ahead\": Optional[int]}\n- MOVING_AVERAGE requires `params`: {\"window_size\": int}"
+      operationId: "update_tile_tiles__tile_id__put"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/Tile-Input"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Tile-Output"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    delete:
+      tags:
+        - "dashboards"
+      summary: "Delete Tile"
+      operationId: "delete_tile_tiles__tile_id__delete"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Tile-Output"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/tiles/{tile_id}/derived/{dimension_value}":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Derived Tile Data"
+      description: "Get data for a derived tile based on a specific dimension value.\nDetermines the latest date automatically.\n\nArgs:\n    tile_id: ID of the base tile\n    dimension_value: Value of the secondary dimension to filter by\n    use_cache: Whether to use the cache\n    refresh_cache: Whether to force a refresh of the cache"
+      operationId: "get_derived_tile_data_tiles__tile_id__derived__dimension_value__get"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+        - name: "dimension_value"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dimension Value"
+        - name: "use_cache"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Use Cache"
+            default: true
+        - name: "refresh_cache"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Refresh Cache"
+            default: false
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/PopulatedTileData"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/dashboards/{dashboard_id}/data":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Populate Dashboard"
+      description: "Populate dashboard data for a specific dashboard.\nData is fetched based on each tile's individual configuration (time resolution).\nThe dashboard shows the latest available data for each tile.\n\nArgs:\n    dashboard_id: The ID of the dashboard to populate.\n    use_cache: Whether to use cached data (default: True).\n    refresh_cache: Whether to force refresh the cache (default: False).\n    date_visibility: Whether to show future dates (default: show_all).\n    dashboard_service: Injected DashboardService dependency.\n    user: Authenticated user information."
+      operationId: "populate_dashboard_dashboards__dashboard_id__data_get"
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Dashboard Id"
+        - name: "use_cache"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Use Cache"
+            default: true
+        - name: "refresh_cache"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Refresh Cache"
+            default: false
+        - name: "date_visibility"
+          in: "query"
+          required: false
+          schema: {"$ref": "#/components/schemas/DateVisibility", "default": "show_all"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/PopulatedDashboard"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/tiles/{tile_id}/dimensions":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Tile Dimensions"
+      description: "Get available dimension values for a tile with secondary dimension\n\nArgs:\n    tile_id: ID of the tile"
+      operationId: "get_tile_dimensions_tiles__tile_id__dimensions_get"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                title: "Response Get Tile Dimensions Tiles  Tile Id  Dimensions Get"
+                additionalProperties:
+                  type: "array"
+                  items:
+                    type: "string"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/tiles/{tile_id}/derived":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Derived Tiles"
+      description: "Get all derived tiles for a parent tile\n\nArgs:\n    tile_id: ID of the parent tile"
+      operationId: "get_derived_tiles_tiles__tile_id__derived_get"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/Tile-Output"}
+                title: "Response Get Derived Tiles Tiles  Tile Id  Derived Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    post:
+      tags:
+        - "dashboards"
+      summary: "Create Derived Tile"
+      description: "Create a derived tile from a base tile for a specific dimension value\n\nArgs:\n    tile_id: ID of the base tile\n    dimension_value: Value of the secondary dimension for this derived tile"
+      operationId: "create_derived_tile_tiles__tile_id__derived_post"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+        - name: "dimension_value"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            title: "Dimension Value"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Tile-Output"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/tiles/{tile_id}/derived/bulk":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Create Derived Tiles Bulk"
+      description: "Create multiple derived tiles from a base tile in a single operation\n\nArgs:\n    tile_id: ID of the base tile\n    dimension_values: List of dimension values to create derived tiles for"
+      operationId: "create_derived_tiles_bulk_tiles__tile_id__derived_bulk_post"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+      requestBody:
+        content:
+          "application/json":
+            schema:
+              type: "array"
+              items:
+                type: "string"
+              title: "Dimension Values"
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/Tile-Output"}
+                title: "Response Create Derived Tiles Bulk Tiles  Tile Id  Derived Bulk Post"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/examples/reference-tile":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Reference Tile Example"
+      description: "Get an example tile with reference metrics defined directly on the tile.\nDemonstrates TARGET, MOVING_AVERAGE, and PREDICTION types."
+      operationId: "get_reference_tile_example_examples_reference_tile_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Tile-Output"}
+      security:
+        - HTTPBearer: []
+  "/examples/dashboard-with-references":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Dashboard With References Example"
+      description: "Get an example dashboard layout.\nReference metrics are now defined within each Tile, not on the Dashboard itself.\nThis endpoint returns the dashboard structure; tiles need separate creation."
+      operationId: "get_dashboard_with_references_example_examples_dashboard_with_references_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Dashboard"}
+      security:
+        - HTTPBearer: []
+  "/user/info":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get User Dashboard Info"
+      description: "Get information about the current user including available organizations\n\nReturns user ID and all organizations (accounts) the user belongs to.\nThis allows the UI to provide a dropdown for organization selection."
+      operationId: "get_user_dashboard_info_user_info_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                title: "Response Get User Dashboard Info User Info Get"
+      security:
+        - HTTPBearer: []
+  "/tiles/{tile_id}/data":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Single Tile Populated Data"
+      description: "Get populated data for a single tile, including its main value and reference metrics.\nShows the latest available data for the tile.\n\nArgs:\n    tile_id: ID of the tile to get data for\n    use_cache: Whether to use cached data (default: True)\n    refresh_cache: Whether to force refresh the cache (default: False)\n    date_visibility: Whether to show future dates (default: show_all)"
+      operationId: "get_single_tile_populated_data_tiles__tile_id__data_get"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+        - name: "use_cache"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Use Cache"
+            default: true
+        - name: "refresh_cache"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Refresh Cache"
+            default: false
+        - name: "date_visibility"
+          in: "query"
+          required: false
+          schema: {"$ref": "#/components/schemas/DateVisibility", "default": "show_all"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/PopulatedDashboardTile"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/tiles/{tile_id}/chart-data":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Tile Chart Data Endpoint"
+      description: "Get historical and prediction data for rendering a tile chart.\nFetches the last 'days_historical' (default 30) days of data based on latest available date.\nFetches 'days_prediction' (default 30) days of future predictions if date_visibility allows.\n\nArgs:\n    tile_id: ID of the tile to get chart data for\n    days_historical: Number of historical days to fetch (default: 30)\n    days_prediction: Number of prediction days to fetch (default: 30)\n    date_visibility: Whether to show future dates (default: show_all)"
+      operationId: "get_tile_chart_data_endpoint_tiles__tile_id__chart_data_get"
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Tile Id"
+        - name: "days_historical"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "integer"
+              - type: "null"
+            title: "Days Historical"
+            default: 30
+        - name: "days_prediction"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "integer"
+              - type: "null"
+            title: "Days Prediction"
+            default: 30
+        - name: "date_visibility"
+          in: "query"
+          required: false
+          schema: {"$ref": "#/components/schemas/DateVisibility", "default": "show_all"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/TileChartData"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/search/dashboards":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Search Dashboards"
+      description: "Search dashboards using natural language query"
+      operationId: "search_dashboards_search_dashboards_get"
+      parameters:
+        - name: "query"
+          in: "query"
+          description: "Natural language search query"
+          required: true
+          schema:
+            type: "string"
+            title: "Query"
+            description: "Natural language search query"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/search/tiles":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Search Tiles"
+      description: "Search tiles using natural language query"
+      operationId: "search_tiles_search_tiles_get"
+      parameters:
+        - name: "query"
+          in: "query"
+          description: "Natural language search query"
+          required: true
+          schema:
+            type: "string"
+            title: "Query"
+            description: "Natural language search query"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/search/products":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Search Data Products"
+      description: "Search data products using natural language query"
+      operationId: "search_data_products_search_products_get"
+      parameters:
+        - name: "query"
+          in: "query"
+          description: "Natural language search query"
+          required: true
+          schema:
+            type: "string"
+            title: "Query"
+            description: "Natural language search query"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/text2sql":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Generate Sql Api"
+      description: "Generate SQL from natural language query and execute it\n\nThis endpoint handles the entire text-to-SQL workflow:\n1. Converting natural language to SQL\n2. Executing the SQL\n3. Retrying with fixes if errors occur\n4. Returning results in a structured format\n\nWhen dashboard_id is provided, only the schema for products used in that dashboard will be available.\nWhen conversation_id is provided, the request will be added to that existing conversation."
+      operationId: "generate_sql_api_text2sql_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/TextToSQLRequest"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/TextToSQLResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/test2sql/feedback":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Add Feedback"
+      description: "Add user feedback for a specific message\n\nThis feedback helps improve the system and track user satisfaction."
+      operationId: "add_feedback_test2sql_feedback_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/FeedbackRequest"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/conversations":
+    get:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Get User Conversations"
+      description: "Get all conversations for the current user\n\nReturns a list of conversations with their metadata."
+      operationId: "get_user_conversations_conversations_get"
+      parameters:
+        - name: "active_only"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            title: "Active Only"
+            default: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/ConversationListResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/conversations/{conversation_id}/messages":
+    get:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Get Conversation Messages"
+      description: "Get all messages for a specific conversation\n\nReturns messages in chronological order."
+      operationId: "get_conversation_messages_conversations__conversation_id__messages_get"
+      parameters:
+        - name: "conversation_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Conversation Id"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            title: "Limit"
+            default: 100
+        - name: "offset"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            title: "Offset"
+            default: 0
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MessageListResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/conversations/{conversation_id}/update":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Update Conversation"
+      description: "Update a conversation's metadata\n\nCurrently supports updating the title."
+      operationId: "update_conversation_conversations__conversation_id__update_post"
+      parameters:
+        - name: "conversation_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Conversation Id"
+        - name: "title"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            title: "Title"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/conversations/{conversation_id}/archive":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Archive Conversation"
+      description: "Archive a conversation\n\nMarks the conversation as inactive."
+      operationId: "archive_conversation_conversations__conversation_id__archive_post"
+      parameters:
+        - name: "conversation_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Conversation Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/stats":
+    get:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Get User Statistics"
+      description: "Get activity statistics for the current user\n\nReturns daily activity stats and a summary."
+      operationId: "get_user_statistics_stats_get"
+      parameters:
+        - name: "days"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            title: "Days"
+            default: 30
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/UserStatsResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/sample_queries":
+    get:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Get Sample Queries"
+      description: "Get sample natural language queries for the UI\n\nThese can be used to populate a dropdown of example queries\nthat users can select from"
+      operationId: "get_sample_queries_sample_queries_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/SampleQuery"}
+                title: "Response Get Sample Queries Sample Queries Get"
+      security:
+        - HTTPBearer: []
+  "/reset_chat":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Reset Chat"
+      description: "Reset the chat history for the text-to-SQL converter\n\nUse this when starting a new conversation"
+      operationId: "reset_chat_reset_chat_post"
+      parameters:
+        - name: "dashboard_id"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/capabilities":
+    get:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Get Capabilities"
+      description: "Get information about what can be queried\n\nReturns high-level information about available data domains and query capabilities\nwithout exposing detailed schema information"
+      operationId: "get_capabilities_capabilities_get"
+      parameters:
+        - name: "dashboard_id"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/QueryCapability"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/clear_cache":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Clear Cache"
+      description: "Clear the distinct values cache\n\nThis is useful for administrators to force refreshing the cache\nafter database updates"
+      operationId: "clear_cache_clear_cache_post"
+      parameters:
+        - name: "dashboard_id"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/cache_stats":
+    get:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Get Cache Stats"
+      description: "Get statistics about the distinct values cache\n\nReturns information about the cache size and entry ages"
+      operationId: "get_cache_stats_cache_stats_get"
+      parameters:
+        - name: "dashboard_id"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/execute_sql":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Execute Sql Api"
+      description: "Execute a raw SQL query (for development and testing)\n\nThis endpoint is useful for testing SQL queries directly\nwithout going through the text-to-SQL conversion."
+      operationId: "execute_sql_api_execute_sql_post"
+      parameters:
+        - name: "sql"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            title: "Sql"
+        - name: "dashboard_id"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/cleanup":
+    post:
+      tags:
+        - "text2sql"
+        - "text2sql"
+      summary: "Cleanup User"
+      description: "Clean up resources for the current user\n\nThis endpoint should be called when a user is done with their session\nto free up resources."
+      operationId: "cleanup_user_cleanup_post"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+      security:
+        - HTTPBearer: []
+  "/feedback/":
+    get:
+      tags:
+        - "feedback"
+        - "feedback"
+      summary: "Get Feedback"
+      description: "Retrieves a list of feedback entries with pagination."
+      operationId: "get_feedback_feedback__get"
+      parameters:
+        - name: "skip"
+          in: "query"
+          description: "Number of records to skip for pagination"
+          required: false
+          schema:
+            type: "integer"
+            title: "Skip"
+            minimum: 0
+            description: "Number of records to skip for pagination"
+            default: 0
+        - name: "limit"
+          in: "query"
+          description: "Maximum number of records to return"
+          required: false
+          schema:
+            type: "integer"
+            title: "Limit"
+            maximum: 100
+            minimum: 1
+            description: "Maximum number of records to return"
+            default: 10
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/Feedback"}
+                title: "Response Get Feedback Feedback  Get"
+        "404":
+          description: "Not found"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+    post:
+      tags:
+        - "feedback"
+        - "feedback"
+      summary: "Submit Feedback"
+      description: "Submit feedback directly to Zendesk without local storage."
+      operationId: "submit_feedback_feedback__post"
+      requestBody:
+        content:
+          "multipart/form-data":
+            schema: {"$ref": "#/components/schemas/Body_submit_feedback_feedback__post"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "404":
+          description: "Not found"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/feedback/screenshots/{filename}":
+    get:
+      tags:
+        - "feedback"
+        - "feedback"
+      summary: "Get Screenshot"
+      description: "Generates a pre-signed URL for accessing an S3 screenshot object\nand returns a redirect to it.\nIncludes basic path traversal checks on the filename (S3 key)."
+      operationId: "get_screenshot_feedback_screenshots__filename__get"
+      parameters:
+        - name: "filename"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Filename"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "404":
+          description: "Not found"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/llm/conversation":
+    post:
+      tags:
+        - "llm"
+      summary: "Converse With Llm"
+      description: "Converse with an LLM about data in the system\n\nThis endpoint:\n1. Takes a user message and optional conversation ID\n2. Sends the message to an LLM with available tools\n3. Processes any tool calls made by the LLM\n4. Returns the LLM's final response"
+      operationId: "converse_with_llm_llm_conversation_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/ConversationRequest"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/ConversationResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/llm/conversations":
+    get:
+      tags:
+        - "llm"
+      summary: "Get Conversations"
+      description: "Get all conversations for the current user"
+      operationId: "get_conversations_llm_conversations_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  type: "object"
+                title: "Response Get Conversations Llm Conversations Get"
+      security:
+        - HTTPBearer: []
+  "/llm/conversation/{conversation_id}":
+    get:
+      tags:
+        - "llm"
+      summary: "Get Conversation"
+      description: "Get a specific conversation by ID"
+      operationId: "get_conversation_llm_conversation__conversation_id__get"
+      parameters:
+        - name: "conversation_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Conversation Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                title: "Response Get Conversation Llm Conversation  Conversation Id  Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/llm/generate_sql":
+    post:
+      tags:
+        - "llm"
+      summary: "Generate Sql"
+      description: "Generate SQL from natural language query\n\nThis endpoint:\n1. Takes a natural language query\n2. Optionally takes a dashboard_id to provide context\n3. Generates SQL and explanation\n4. Optionally executes the SQL and returns results"
+      operationId: "generate_sql_llm_generate_sql_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/SQLGenerationRequest"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/SQLGenerationResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/mcp/text2sql":
+    post:
+      tags:
+        - "mcp-text2sql"
+      summary: "Generate Sql With Mcp"
+      description: "Generate SQL from natural language using MCP context system\n\nThis endpoint provides enhanced text-to-SQL with secure access to\ndashboards, tiles, and data products through the MCP context system."
+      operationId: "generate_sql_with_mcp_mcp_text2sql_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/MCPTextToSQLRequest"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MCPTextToSQLResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/mcp/cleanup":
+    post:
+      tags:
+        - "mcp-text2sql"
+      summary: "Cleanup User Context"
+      description: "Clean up MCP context and resources for the current user"
+      operationId: "cleanup_user_context_mcp_cleanup_post"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+      security:
+        - HTTPBearer: []
+  "/api/v1/semantic/search":
+    get:
+      tags:
+        - "semantic-search"
+      summary: "Unified Semantic Search"
+      description: "Unified semantic search across all entities.\nAuthentication is handled at the router level."
+      operationId: "unified_semantic_search_api_v1_semantic_search_get"
+      parameters:
+        - name: "query"
+          in: "query"
+          description: "Natural language search query"
+          required: true
+          schema:
+            type: "string"
+            title: "Query"
+            description: "Natural language search query"
+        - name: "entity_type"
+          in: "query"
+          description: "Optional filter by entity type (dashboard, tile, product)"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            title: "Entity Type"
+            description: "Optional filter by entity type (dashboard, tile, product)"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+  "/auth/logout":
+    get:
+      tags:
+        - "Authentication"
+      summary: "Logout"
+      description: "Log out the user from Auth0 using the SDK\n\nReturns a redirect to the Auth0 logout endpoint"
+      operationId: "logout_auth_logout_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+  "/auth/user-organizations":
+    get:
+      tags:
+        - "Authentication"
+      summary: "Get User Organizations"
+      description: "Get organizations for the current user using the Auth0 SDK\n\nReturns:\n    List of organizations the user belongs to"
+      operationId: "get_user_organizations_auth_user_organizations_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+      security:
+        - HTTPBearer: []
+  "/":
+    get:
+      summary: "Read Root"
+      operationId: "read_root__get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+      security:
+        - HTTPBearer: []
+  "/health":
+    get:
+      summary: "Health Check"
+      description: "Public health check endpoint"
+      operationId: "health_check_health_get"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+components:
+  schemas:
+    "Body_submit_feedback_feedback__post":
+      type: "object"
+      properties:
+        "page_url":
+          type: "string"
+          title: "Page Url"
+          maxLength: 2083
+          minLength: 1
+          format: "uri"
+        "rating":
+          type: "boolean"
+          title: "Rating"
+        "comments":
+          type: "string"
+          title: "Comments"
+        "screenshot":
+          anyOf:
+            - type: "string"
+              format: "binary"
+            - type: "null"
+          title: "Screenshot"
+      title: "Body_submit_feedback_feedback__post"
+      required:
+        - "page_url"
+        - "rating"
+        - "comments"
+    "Body_upload_dashboard_image_dashboards__dashboard_id__image_post":
+      type: "object"
+      properties:
+        "image":
+          type: "string"
+          title: "Image"
+          format: "binary"
+      title: "Body_upload_dashboard_image_dashboards__dashboard_id__image_post"
+      required:
+        - "image"
+    "ChangeDirection":
+      type: "string"
+      title: "ChangeDirection"
+      enum:
+        - "positive"
+        - "negative"
+        - "neutral"
+      description: "Direction of change for metrics"
+    "ConversationListResponse":
+      type: "object"
+      properties:
+        "conversations":
+          type: "array"
+          items:
+            type: "object"
+          title: "Conversations"
+      title: "ConversationListResponse"
+      required:
+        - "conversations"
+      description: "Response model for listing conversations"
+    "ConversationRequest":
+      type: "object"
+      properties:
+        "message":
+          type: "string"
+          title: "Message"
+        "conversation_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Conversation Id"
+        "provider_type":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Provider Type"
+          default: "anthropic"
+      title: "ConversationRequest"
+      required:
+        - "message"
+    "ConversationResponse":
+      type: "object"
+      properties:
+        "conversation_id":
+          type: "string"
+          title: "Conversation Id"
+        "message":
+          type: "string"
+          title: "Message"
+        "thinking":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Thinking"
+        "actions_taken":
+          anyOf:
+            - type: "array"
+              items:
+                type: "object"
+            - type: "null"
+          title: "Actions Taken"
+      title: "ConversationResponse"
+      required:
+        - "conversation_id"
+        - "message"
+    "Dashboard":
+      type: "object"
+      properties:
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "tile_ids":
+          type: "array"
+          items:
+            type: "string"
+          title: "Tile Ids"
+          default: []
+        "is_public":
+          type: "boolean"
+          title: "Is Public"
+          default: false
+        "imageUrl":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Imageurl"
+        "thumbnail_url":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Thumbnail Url"
+        "color":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Color"
+        "manual_order":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Manual Order"
+        "created_by":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Created By"
+        "metadata":
+          type: "object"
+          title: "Metadata"
+        "created_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Created At"
+        "updated_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Updated At"
+        "organization_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Organization Id"
+        "tags":
+          anyOf:
+            - type: "array"
+              items:
+                type: "string"
+            - type: "null"
+          title: "Tags"
+        "id":
+          type: "string"
+          examples:
+            - "5f85f36d6dfecacc68428a46"
+            - "ffffffffffffffffffffffff"
+          title: "Id"
+          example: "5f85f36d6dfecacc68428a46"
+      title: "Dashboard"
+      required:
+        - "name"
+      description: "A dashboard containing multiple tiles in a linear layout"
+    "DashboardSortOption":
+      type: "string"
+      title: "DashboardSortOption"
+      enum:
+        - "manual"
+        - "created_date"
+        - "updated_date"
+        - "name"
+        - "owner"
+      description: "Options for sorting dashboards"
+    "DashboardWithTiles":
+      type: "object"
+      properties:
+        "id":
+          type: "string"
+          title: "Id"
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "imageUrl":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Imageurl"
+        "tiles":
+          type: "array"
+          items: {"$ref": "#/components/schemas/Tile-Output"}
+          title: "Tiles"
+          default: []
+        "organization_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Organization Id"
+        "metadata":
+          type: "object"
+          title: "Metadata"
+          default: {}
+      title: "DashboardWithTiles"
+      required:
+        - "id"
+        - "name"
+      description: "Dashboard with embedded tile details"
+    "DateVisibility":
+      type: "string"
+      title: "DateVisibility"
+      enum:
+        - "show_all"
+        - "hide_future"
+      description: "Controls whether future dates are shown in the dashboard"
+    "ExecutionResult":
+      type: "object"
+      properties:
+        "result_type":
+          type: "string"
+          title: "Result Type"
+        "success":
+          type: "boolean"
+          title: "Success"
+        "error":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Error"
+        "retry_suggested":
+          anyOf:
+            - type: "boolean"
+            - type: "null"
+          title: "Retry Suggested"
+          default: false
+        "connection_error":
+          anyOf:
+            - type: "boolean"
+            - type: "null"
+          title: "Connection Error"
+          default: false
+        "value":
+          anyOf:
+            - {}
+            - type: "null"
+          title: "Value"
+        "rows":
+          anyOf:
+            - type: "array"
+              items:
+                type: "object"
+            - type: "null"
+          title: "Rows"
+        "row_count":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Row Count"
+        "title":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Title"
+      title: "ExecutionResult"
+      required:
+        - "result_type"
+        - "success"
+    "Feedback":
+      type: "object"
+      properties:
+        "id":
+          type: "string"
+          title: "Id"
+          format: "uuid"
+        "page_url":
+          type: "string"
+          title: "Page Url"
+          maxLength: 2083
+          minLength: 1
+          format: "uri"
+        "rating":
+          type: "boolean"
+          title: "Rating"
+        "comments":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Comments"
+        "screenshot_filename":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Screenshot Filename"
+        "created_at":
+          type: "string"
+          title: "Created At"
+          format: "date-time"
+        "user_identifier":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "User Identifier"
+      title: "Feedback"
+      required:
+        - "page_url"
+        - "rating"
+      description: "Model for storing user feedback."
+    "FeedbackRequest":
+      type: "object"
+      properties:
+        "conversation_id":
+          type: "string"
+          title: "Conversation Id"
+        "message_id":
+          type: "string"
+          title: "Message Id"
+        "feedback_type": {"$ref": "#/components/schemas/FeedbackType"}
+        "comment":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Comment"
+      title: "FeedbackRequest"
+      required:
+        - "conversation_id"
+        - "message_id"
+        - "feedback_type"
+      description: "Request model for submitting feedback"
+    "FeedbackType":
+      type: "string"
+      title: "FeedbackType"
+      enum:
+        - "positive"
+        - "negative"
+      description: "Type of feedback given by a user"
+    "HTTPValidationError":
+      type: "object"
+      properties:
+        "detail":
+          type: "array"
+          items: {"$ref": "#/components/schemas/ValidationError"}
+          title: "Detail"
+      title: "HTTPValidationError"
+    "MCPTextToSQLRequest":
+      type: "object"
+      properties:
+        "query":
+          type: "string"
+          title: "Query"
+        "reset_chat":
+          type: "boolean"
+          title: "Reset Chat"
+          default: true
+        "max_retries":
+          type: "integer"
+          title: "Max Retries"
+          default: 2
+        "dashboard_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Dashboard Id"
+        "conversation_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Conversation Id"
+        "use_mcp_context":
+          type: "boolean"
+          title: "Use Mcp Context"
+          default: true
+      title: "MCPTextToSQLRequest"
+      required:
+        - "query"
+    "MCPTextToSQLResponse":
+      type: "object"
+      properties:
+        "sql":
+          type: "string"
+          title: "Sql"
+        "content":
+          type: "string"
+          title: "Content"
+        "explanation":
+          type: "string"
+          title: "Explanation"
+        "execution_result":
+          type: "object"
+          title: "Execution Result"
+        "retries":
+          type: "integer"
+          title: "Retries"
+        "conversation_id":
+          type: "string"
+          title: "Conversation Id"
+        "message_id":
+          type: "string"
+          title: "Message Id"
+        "mcp_context_used":
+          type: "boolean"
+          title: "Mcp Context Used"
+          default: false
+        "available_entities":
+          anyOf:
+            - type: "array"
+              items:
+                type: "object"
+            - type: "null"
+          title: "Available Entities"
+      title: "MCPTextToSQLResponse"
+      required:
+        - "sql"
+        - "content"
+        - "explanation"
+        - "execution_result"
+        - "retries"
+        - "conversation_id"
+        - "message_id"
+    "MessageListResponse":
+      type: "object"
+      properties:
+        "messages":
+          type: "array"
+          items:
+            type: "object"
+          title: "Messages"
+      title: "MessageListResponse"
+      required:
+        - "messages"
+      description: "Response model for listing messages"
+    "PopulatedDashboard":
+      type: "object"
+      properties:
+        "id":
+          type: "string"
+          title: "Id"
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "tile_ids":
+          type: "array"
+          items:
+            type: "string"
+          title: "Tile Ids"
+          default: []
+        "is_public":
+          type: "boolean"
+          title: "Is Public"
+          default: false
+        "imageUrl":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Imageurl"
+        "tiles":
+          type: "array"
+          items: {"$ref": "#/components/schemas/PopulatedDashboardTile"}
+          title: "Tiles"
+          default: []
+        "last_refresh":
+          type: "string"
+          title: "Last Refresh"
+          format: "date-time"
+        "error":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Error"
+        "created_by":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Created By"
+        "metadata":
+          type: "object"
+          title: "Metadata"
+        "created_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Created At"
+        "updated_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Updated At"
+        "organization_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Organization Id"
+        "tags":
+          anyOf:
+            - type: "array"
+              items:
+                type: "string"
+            - type: "null"
+          title: "Tags"
+        "date_visibility": {"$ref": "#/components/schemas/DateVisibility", "default": "show_all"}
+        "effective_date":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Effective Date"
+          description: "The latest effective_date among all tiles in the dashboard."
+          readOnly: true
+      title: "PopulatedDashboard"
+      required:
+        - "id"
+        - "name"
+        - "effective_date"
+      description: "Dashboard with populated tile data"
+    "PopulatedDashboardTile":
+      type: "object"
+      properties:
+        "tile_id":
+          type: "string"
+          title: "Tile Id"
+        "name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Name"
+          default: "Unnamed Tile"
+        "product_name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Product Name"
+        "unit":
+          type: "string"
+          title: "Unit"
+          default: ""
+        "data": {"$ref": "#/components/schemas/PopulatedTileData"}
+        "change_direction": {"$ref": "#/components/schemas/ChangeDirection", "default": "positive"}
+        "metadata":
+          type: "object"
+          title: "Metadata"
+          default: {}
+      title: "PopulatedDashboardTile"
+      required:
+        - "tile_id"
+        - "data"
+      description: "Dashboard tile with populated data"
+    "PopulatedTileData":
+      type: "object"
+      properties:
+        "value":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Value"
+        "quality_score":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Quality Score"
+        "metadata":
+          type: "object"
+          title: "Metadata"
+          default: {}
+        "error":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Error"
+        "effective_date":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Effective Date"
+        "reference_values":
+          type: "array"
+          items: {"$ref": "#/components/schemas/ReferenceValue"}
+          title: "Reference Values"
+          default: []
+        "glow_metric":
+          anyOf:
+            - {"$ref": "#/components/schemas/ReferenceMetricType"}
+            - type: "null"
+      title: "PopulatedTileData"
+      description: "Data populated for a tile when rendering"
+    "QueryCapability":
+      type: "object"
+      properties:
+        "data_domains":
+          type: "array"
+          items:
+            type: "string"
+          title: "Data Domains"
+        "supported_query_types":
+          type: "array"
+          items:
+            type: "string"
+          title: "Supported Query Types"
+        "time_ranges":
+          type: "array"
+          items:
+            type: "string"
+          title: "Time Ranges"
+        "example_entities":
+          type: "array"
+          items:
+            type: "string"
+          title: "Example Entities"
+      title: "QueryCapability"
+      required:
+        - "data_domains"
+        - "supported_query_types"
+        - "time_ranges"
+        - "example_entities"
+      description: "Capability information for the UI about what can be queried"
+    "ReferenceMetric":
+      type: "object"
+      properties:
+        "type": {"$ref": "#/components/schemas/ReferenceMetricType"}
+        "name":
+          type: "string"
+          title: "Name"
+        "params":
+          type: "object"
+          title: "Params"
+          default: {}
+      title: "ReferenceMetric"
+      required:
+        - "type"
+        - "name"
+      description: "A reference metric to compare the main tile value against"
+    "ReferenceMetricType":
+      type: "string"
+      title: "ReferenceMetricType"
+      enum:
+        - "previous_day"
+        - "previous_week"
+        - "previous_month"
+        - "moving_average"
+        - "target"
+        - "prediction"
+    "ReferenceValue":
+      type: "object"
+      properties:
+        "name":
+          type: "string"
+          title: "Name"
+        "type":
+          anyOf:
+            - {"$ref": "#/components/schemas/ReferenceMetricType"}
+            - type: "null"
+        "value":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Value"
+      title: "ReferenceValue"
+      required:
+        - "name"
+      description: "An actual reference value with comparison data"
+    "SQLGenerationRequest":
+      type: "object"
+      properties:
+        "query":
+          type: "string"
+          title: "Query"
+        "dashboard_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Dashboard Id"
+        "table_names":
+          anyOf:
+            - type: "array"
+              items:
+                type: "string"
+            - type: "null"
+          title: "Table Names"
+        "include_schema_info":
+          type: "boolean"
+          title: "Include Schema Info"
+          default: true
+        "provider_type":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Provider Type"
+          default: "anthropic"
+      title: "SQLGenerationRequest"
+      required:
+        - "query"
+      description: "Request model for generating SQL queries"
+    "SQLGenerationResponse":
+      type: "object"
+      properties:
+        "query":
+          type: "string"
+          title: "Query"
+        "sql":
+          type: "string"
+          title: "Sql"
+        "explanation":
+          type: "string"
+          title: "Explanation"
+        "execution_result":
+          anyOf:
+            - type: "object"
+            - type: "null"
+          title: "Execution Result"
+      title: "SQLGenerationResponse"
+      required:
+        - "query"
+        - "sql"
+        - "explanation"
+      description: "Response model for SQL generation"
+    "SampleQuery":
+      type: "object"
+      properties:
+        "text":
+          type: "string"
+          title: "Text"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+      title: "SampleQuery"
+      required:
+        - "text"
+      description: "Sample query for the UI"
+    "TextToSQLRequest":
+      type: "object"
+      properties:
+        "query":
+          type: "string"
+          title: "Query"
+        "reset_chat":
+          type: "boolean"
+          title: "Reset Chat"
+          default: true
+        "max_retries":
+          type: "integer"
+          title: "Max Retries"
+          default: 2
+        "dashboard_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Dashboard Id"
+        "conversation_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Conversation Id"
+      title: "TextToSQLRequest"
+      required:
+        - "query"
+    "TextToSQLResponse":
+      type: "object"
+      properties:
+        "sql":
+          type: "string"
+          title: "Sql"
+        "content":
+          type: "string"
+          title: "Content"
+        "explanation":
+          type: "string"
+          title: "Explanation"
+        "execution_result": {"$ref": "#/components/schemas/ExecutionResult"}
+        "retries":
+          type: "integer"
+          title: "Retries"
+        "conversation_id":
+          type: "string"
+          title: "Conversation Id"
+        "message_id":
+          type: "string"
+          title: "Message Id"
+        "anchors":
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties:
+              type: "string"
+          title: "Anchors"
+          default: []
+      title: "TextToSQLResponse"
+      required:
+        - "sql"
+        - "content"
+        - "explanation"
+        - "execution_result"
+        - "retries"
+        - "conversation_id"
+        - "message_id"
+    "Tile-Input":
+      type: "object"
+      properties:
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "config":
+          type: "object"
+          title: "Config"
+        "refresh_interval":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Refresh Interval"
+        "product_name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Product Name"
+        "reference_metrics":
+          type: "array"
+          items: {"$ref": "#/components/schemas/ReferenceMetric"}
+          title: "Reference Metrics"
+          default: []
+        "change_direction": {"$ref": "#/components/schemas/ChangeDirection", "default": "positive"}
+        "glow_metric":
+          anyOf:
+            - {"$ref": "#/components/schemas/ReferenceMetricType"}
+            - type: "null"
+        "is_derived":
+          type: "boolean"
+          title: "Is Derived"
+          default: false
+        "parent_tile_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Parent Tile Id"
+        "dimension_value":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Dimension Value"
+        "created_by":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Created By"
+        "metadata":
+          type: "object"
+          title: "Metadata"
+          default: {}
+        "created_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Created At"
+        "updated_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Updated At"
+        "organization_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Organization Id"
+        "tags":
+          anyOf:
+            - type: "array"
+              items:
+                type: "string"
+            - type: "null"
+          title: "Tags"
+          default: []
+        "id":
+          type: "string"
+          examples:
+            - "5f85f36d6dfecacc68428a46"
+            - "ffffffffffffffffffffffff"
+          title: "Id"
+          example: "5f85f36d6dfecacc68428a46"
+      title: "Tile"
+      required:
+        - "name"
+        - "config"
+      description: "A reusable tile that can be placed on multiple dashboards"
+    "Tile-Output":
+      type: "object"
+      properties:
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "config":
+          type: "object"
+          title: "Config"
+        "refresh_interval":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Refresh Interval"
+        "product_name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Product Name"
+        "reference_metrics":
+          type: "array"
+          items: {"$ref": "#/components/schemas/ReferenceMetric"}
+          title: "Reference Metrics"
+          default: []
+        "change_direction": {"$ref": "#/components/schemas/ChangeDirection", "default": "positive"}
+        "glow_metric":
+          anyOf:
+            - {"$ref": "#/components/schemas/ReferenceMetricType"}
+            - type: "null"
+        "is_derived":
+          type: "boolean"
+          title: "Is Derived"
+          default: false
+        "parent_tile_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Parent Tile Id"
+        "dimension_value":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Dimension Value"
+        "created_by":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Created By"
+        "metadata":
+          type: "object"
+          title: "Metadata"
+          default: {}
+        "created_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Created At"
+        "updated_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Updated At"
+        "organization_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Organization Id"
+        "tags":
+          anyOf:
+            - type: "array"
+              items:
+                type: "string"
+            - type: "null"
+          title: "Tags"
+          default: []
+        "id":
+          type: "string"
+          examples:
+            - "5f85f36d6dfecacc68428a46"
+            - "ffffffffffffffffffffffff"
+          title: "Id"
+          example: "5f85f36d6dfecacc68428a46"
+      title: "Tile"
+      required:
+        - "name"
+        - "config"
+      description: "A reusable tile that can be placed on multiple dashboards"
+    "TileChartData":
+      type: "object"
+      properties:
+        "data":
+          type: "array"
+          items: {"$ref": "#/components/schemas/TileChartDataPoint"}
+          title: "Data"
+          default: []
+        "prediction":
+          type: "array"
+          items: {"$ref": "#/components/schemas/TileChartDataPoint"}
+          title: "Prediction"
+          default: []
+      title: "TileChartData"
+      description: "Data structure for tile chart visualization"
+    "TileChartDataPoint":
+      type: "object"
+      properties:
+        "date":
+          type: "string"
+          title: "Date"
+          format: "date"
+        "value":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Value"
+      title: "TileChartDataPoint"
+      required:
+        - "date"
+        - "value"
+    "UserStatsResponse":
+      type: "object"
+      properties:
+        "stats":
+          type: "array"
+          items:
+            type: "object"
+          title: "Stats"
+        "summary":
+          type: "object"
+          title: "Summary"
+      title: "UserStatsResponse"
+      required:
+        - "stats"
+        - "summary"
+      description: "Response model for user statistics"
+    "ValidationError":
+      type: "object"
+      properties:
+        "loc":
+          type: "array"
+          items:
+            anyOf:
+              - type: "string"
+              - type: "integer"
+          title: "Location"
+        "msg":
+          type: "string"
+          title: "Message"
+        "type":
+          type: "string"
+          title: "Error Type"
+      title: "ValidationError"
+      required:
+        - "loc"
+        - "msg"
+        - "type"
+  securitySchemes:
+    "HTTPBearer":
+      type: "http"
+      scheme: "bearer"

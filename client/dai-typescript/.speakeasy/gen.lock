@@ -1,0 +1,1072 @@
+lockVersion: 2.0.0
+id: 8482bedc-6618-45fc-85ed-773750bd7c21
+management:
+  docChecksum: 98df9348c78be90645e249a90e80c18d
+  docVersion: "2.0"
+  speakeasyVersion: 1.606.0
+  generationVersion: 2.686.7
+  releaseVersion: 0.0.3
+  configChecksum: b8c6267a0722c82d0d0fd360978c8ea6
+features:
+  typescript:
+    additionalDependencies: 0.1.0
+    constsAndDefaults: 0.1.12
+    core: 3.21.20
+    defaultEnabledRetries: 0.1.0
+    devContainers: 2.90.0
+    enumUnions: 0.1.0
+    envVarSecurityUsage: 0.1.2
+    globalSecurity: 2.82.13
+    globalSecurityCallbacks: 0.1.0
+    globalSecurityFlattening: 0.1.0
+    globalServerURLs: 2.82.5
+    mcpServer: 0.9.3
+    methodArguments: 0.1.2
+    nullables: 0.1.1
+    responseFormat: 0.2.3
+    retries: 2.83.0
+    sdkHooks: 0.3.0
+    unions: 2.85.11
+    uploadStreams: 0.1.0
+generatedFiles:
+  - .devcontainer/README.md
+  - .devcontainer/devcontainer.json
+  - .devcontainer/setup.sh
+  - .gitattributes
+  - .npmignore
+  - FUNCTIONS.md
+  - RUNTIMES.md
+  - USAGE.md
+  - docs/lib/utils/retryconfig.md
+  - docs/models/actionstaken.md
+  - docs/models/availableentity.md
+  - docs/models/bodysubmitfeedbackfeedbackpost.md
+  - docs/models/bodyuploaddashboardimagedashboardsdashboardidimagepost.md
+  - docs/models/changedirection.md
+  - docs/models/conversation.md
+  - docs/models/conversationlistresponse.md
+  - docs/models/conversationrequest.md
+  - docs/models/conversationresponse.md
+  - docs/models/dashboard.md
+  - docs/models/dashboardmetadata.md
+  - docs/models/dashboardsortoption.md
+  - docs/models/dashboardwithtiles.md
+  - docs/models/dashboardwithtilesmetadata.md
+  - docs/models/datevisibility.md
+  - docs/models/errors/httpvalidationerror.md
+  - docs/models/executionresult.md
+  - docs/models/feedback.md
+  - docs/models/feedbackrequest.md
+  - docs/models/feedbacktype.md
+  - docs/models/image.md
+  - docs/models/loc.md
+  - docs/models/mcptexttosqlrequest.md
+  - docs/models/mcptexttosqlresponse.md
+  - docs/models/mcptexttosqlresponseexecutionresult.md
+  - docs/models/message.md
+  - docs/models/messagelistresponse.md
+  - docs/models/operations/archiveconversationconversationsconversationidarchivepostrequest.md
+  - docs/models/operations/clearcacheclearcachepostrequest.md
+  - docs/models/operations/cleardashboardcachedashboardsdashboardidcacheclearpostrequest.md
+  - docs/models/operations/createderivedtilesbulktilestileidderivedbulkpostrequest.md
+  - docs/models/operations/createderivedtiletilestileidderivedpostrequest.md
+  - docs/models/operations/deletedashboarddashboardsdashboardiddeleterequest.md
+  - docs/models/operations/deletedashboardimagedashboardsdashboardidimagedeleterequest.md
+  - docs/models/operations/deletetiletilestileiddeleterequest.md
+  - docs/models/operations/executesqlapiexecutesqlpostrequest.md
+  - docs/models/operations/getcachestatscachestatsgetrequest.md
+  - docs/models/operations/getcapabilitiescapabilitiesgetrequest.md
+  - docs/models/operations/getconversationllmconversationconversationidgetrequest.md
+  - docs/models/operations/getconversationmessagesconversationsconversationidmessagesgetrequest.md
+  - docs/models/operations/getconversationsllmconversationsgetresponse.md
+  - docs/models/operations/getdashboarddashboardsdashboardidgetrequest.md
+  - docs/models/operations/getdashboardimagedashboardsdashboardidimagegetrequest.md
+  - docs/models/operations/getdashboardlandscapedashboardsdashboardidlandscapegetrequest.md
+  - docs/models/operations/getderivedtiledatatilestileidderiveddimensionvaluegetrequest.md
+  - docs/models/operations/getderivedtilestilestileidderivedgetrequest.md
+  - docs/models/operations/getfeedbackfeedbackgetrequest.md
+  - docs/models/operations/getscreenshotfeedbackscreenshotsfilenamegetrequest.md
+  - docs/models/operations/getshareddashboardshareddashboardssharetokengetrequest.md
+  - docs/models/operations/getsingletilepopulateddatatilestileiddatagetrequest.md
+  - docs/models/operations/gettilechartdataendpointtilestileidchartdatagetrequest.md
+  - docs/models/operations/gettiledimensionstilestileiddimensionsgetrequest.md
+  - docs/models/operations/gettiletilestileidgetrequest.md
+  - docs/models/operations/getuserconversationsconversationsgetrequest.md
+  - docs/models/operations/getuserstatisticsstatsgetrequest.md
+  - docs/models/operations/listdashboardsdashboardsgetrequest.md
+  - docs/models/operations/pindashboarddashboardsdashboardidpinpostrequest.md
+  - docs/models/operations/populatealldashboardscachedashboardscachepopulatepostresponse.md
+  - docs/models/operations/populatedashboarddashboardsdashboardiddatagetrequest.md
+  - docs/models/operations/resetchatresetchatpostrequest.md
+  - docs/models/operations/responsegetconversationllmconversationconversationidget.md
+  - docs/models/operations/responsegetuserdashboardinfouserinfoget.md
+  - docs/models/operations/revokedashboardsharedashboardsdashboardidsharedeleterequest.md
+  - docs/models/operations/searchdashboardssearchdashboardsgetrequest.md
+  - docs/models/operations/searchdataproductssearchproductsgetrequest.md
+  - docs/models/operations/searchtilessearchtilesgetrequest.md
+  - docs/models/operations/sharedashboarddashboardsdashboardidsharepostrequest.md
+  - docs/models/operations/unifiedsemanticsearchapiv1semanticsearchgetrequest.md
+  - docs/models/operations/unpindashboarddashboardsdashboardidpindeleterequest.md
+  - docs/models/operations/updateconversationconversationsconversationidupdatepostrequest.md
+  - docs/models/operations/updatedashboarddashboardsdashboardidputrequest.md
+  - docs/models/operations/updatedashboardorderdashboardsorderputrequest.md
+  - docs/models/operations/updatedashboardpreferencesdashboardsdashboardidpreferencespatchrequest.md
+  - docs/models/operations/updatetiletilestileidputrequest.md
+  - docs/models/operations/updateuserdashboardpreferencesuserdashboardpreferencesputrequest.md
+  - docs/models/operations/uploaddashboardimagedashboardsdashboardidimagepostrequest.md
+  - docs/models/params.md
+  - docs/models/populateddashboard.md
+  - docs/models/populateddashboardmetadata.md
+  - docs/models/populateddashboardtile.md
+  - docs/models/populateddashboardtilemetadata.md
+  - docs/models/populatedtiledata.md
+  - docs/models/populatedtiledatametadata.md
+  - docs/models/querycapability.md
+  - docs/models/referencemetric.md
+  - docs/models/referencemetrictype.md
+  - docs/models/referencevalue.md
+  - docs/models/row.md
+  - docs/models/samplequery.md
+  - docs/models/screenshot.md
+  - docs/models/security.md
+  - docs/models/sqlgenerationrequest.md
+  - docs/models/sqlgenerationresponse.md
+  - docs/models/sqlgenerationresponseexecutionresult.md
+  - docs/models/stat.md
+  - docs/models/summary.md
+  - docs/models/texttosqlrequest.md
+  - docs/models/texttosqlresponse.md
+  - docs/models/tilechartdata.md
+  - docs/models/tilechartdatapoint.md
+  - docs/models/tileinput.md
+  - docs/models/tileinputconfig.md
+  - docs/models/tileinputmetadata.md
+  - docs/models/tileoutput.md
+  - docs/models/tileoutputconfig.md
+  - docs/models/tileoutputmetadata.md
+  - docs/models/userstatsresponse.md
+  - docs/models/validationerror.md
+  - docs/sdks/authentication/README.md
+  - docs/sdks/dai/README.md
+  - docs/sdks/dashboards/README.md
+  - docs/sdks/feedback/README.md
+  - docs/sdks/llm/README.md
+  - docs/sdks/mcptext2sql/README.md
+  - docs/sdks/semanticsearch/README.md
+  - docs/sdks/text2sql/README.md
+  - docs/types/rfcdate.md
+  - eslint.config.mjs
+  - examples/.env.template
+  - examples/README.md
+  - examples/package.json
+  - examples/readRootGet.example.ts
+  - jsr.json
+  - package.json
+  - src/core.ts
+  - src/funcs/authenticationGetUserOrganizationsAuthUserOrganizationsGet.ts
+  - src/funcs/authenticationLogoutAuthLogoutGet.ts
+  - src/funcs/dashboardsClearAllCacheDashboardsCacheClearPost.ts
+  - src/funcs/dashboardsClearDashboardCacheDashboardsDashboardIdCacheClearPost.ts
+  - src/funcs/dashboardsClearExpiredCacheDashboardsCacheClearExpiredPost.ts
+  - src/funcs/dashboardsCreateDashboardDashboardsPost.ts
+  - src/funcs/dashboardsCreateDerivedTileTilesTileIdDerivedPost.ts
+  - src/funcs/dashboardsCreateDerivedTilesBulkTilesTileIdDerivedBulkPost.ts
+  - src/funcs/dashboardsCreateTileTilesPost.ts
+  - src/funcs/dashboardsDeleteDashboardDashboardsDashboardIdDelete.ts
+  - src/funcs/dashboardsDeleteDashboardImageDashboardsDashboardIdImageDelete.ts
+  - src/funcs/dashboardsDeleteTileTilesTileIdDelete.ts
+  - src/funcs/dashboardsGetDashboardDashboardsDashboardIdGet.ts
+  - src/funcs/dashboardsGetDashboardImageDashboardsDashboardIdImageGet.ts
+  - src/funcs/dashboardsGetDashboardLandscapeDashboardsDashboardIdLandscapeGet.ts
+  - src/funcs/dashboardsGetDashboardWithReferencesExampleExamplesDashboardWithReferencesGet.ts
+  - src/funcs/dashboardsGetDerivedTileDataTilesTileIdDerivedDimensionValueGet.ts
+  - src/funcs/dashboardsGetDerivedTilesTilesTileIdDerivedGet.ts
+  - src/funcs/dashboardsGetPinnedDashboardsDashboardsPinnedGet.ts
+  - src/funcs/dashboardsGetReferenceTileExampleExamplesReferenceTileGet.ts
+  - src/funcs/dashboardsGetSharedDashboardSharedDashboardsShareTokenGet.ts
+  - src/funcs/dashboardsGetSingleTilePopulatedDataTilesTileIdDataGet.ts
+  - src/funcs/dashboardsGetTileChartDataEndpointTilesTileIdChartDataGet.ts
+  - src/funcs/dashboardsGetTileDimensionsTilesTileIdDimensionsGet.ts
+  - src/funcs/dashboardsGetTileTilesTileIdGet.ts
+  - src/funcs/dashboardsGetUserDashboardInfoUserInfoGet.ts
+  - src/funcs/dashboardsGetUserDashboardPreferencesUserDashboardPreferencesGet.ts
+  - src/funcs/dashboardsListDashboardsDashboardsGet.ts
+  - src/funcs/dashboardsListTilesTilesGet.ts
+  - src/funcs/dashboardsPinDashboardDashboardsDashboardIdPinPost.ts
+  - src/funcs/dashboardsPopulateAllDashboardsCacheDashboardsCachePopulatePost.ts
+  - src/funcs/dashboardsPopulateDashboardDashboardsDashboardIdDataGet.ts
+  - src/funcs/dashboardsRevokeDashboardShareDashboardsDashboardIdShareDelete.ts
+  - src/funcs/dashboardsSearchDashboardsSearchDashboardsGet.ts
+  - src/funcs/dashboardsSearchDataProductsSearchProductsGet.ts
+  - src/funcs/dashboardsSearchTilesSearchTilesGet.ts
+  - src/funcs/dashboardsShareDashboardDashboardsDashboardIdSharePost.ts
+  - src/funcs/dashboardsUnpinDashboardDashboardsDashboardIdPinDelete.ts
+  - src/funcs/dashboardsUpdateDashboardDashboardsDashboardIdPut.ts
+  - src/funcs/dashboardsUpdateDashboardOrderDashboardsOrderPut.ts
+  - src/funcs/dashboardsUpdateDashboardPreferencesDashboardsDashboardIdPreferencesPatch.ts
+  - src/funcs/dashboardsUpdateTileTilesTileIdPut.ts
+  - src/funcs/dashboardsUpdateUserDashboardPreferencesUserDashboardPreferencesPut.ts
+  - src/funcs/dashboardsUploadDashboardImageDashboardsDashboardIdImagePost.ts
+  - src/funcs/feedbackGetFeedbackFeedbackGet.ts
+  - src/funcs/feedbackGetScreenshotFeedbackScreenshotsFilenameGet.ts
+  - src/funcs/feedbackSubmitFeedbackFeedbackPost.ts
+  - src/funcs/healthCheckHealthGet.ts
+  - src/funcs/llmConverseWithLlmLlmConversationPost.ts
+  - src/funcs/llmGenerateSqlLlmGenerateSqlPost.ts
+  - src/funcs/llmGetConversationLlmConversationConversationIdGet.ts
+  - src/funcs/llmGetConversationsLlmConversationsGet.ts
+  - src/funcs/mcpText2sqlCleanupUserContextMcpCleanupPost.ts
+  - src/funcs/mcpText2sqlGenerateSqlWithMcpMcpText2sqlPost.ts
+  - src/funcs/readRootGet.ts
+  - src/funcs/semanticSearchUnifiedSemanticSearchApiV1SemanticSearchGet.ts
+  - src/funcs/text2sqlAddFeedbackTest2sqlFeedbackPost.ts
+  - src/funcs/text2sqlArchiveConversationConversationsConversationIdArchivePost.ts
+  - src/funcs/text2sqlCleanupUserCleanupPost.ts
+  - src/funcs/text2sqlClearCacheClearCachePost.ts
+  - src/funcs/text2sqlExecuteSqlApiExecuteSqlPost.ts
+  - src/funcs/text2sqlGenerateSqlApiText2sqlPost.ts
+  - src/funcs/text2sqlGetCacheStatsCacheStatsGet.ts
+  - src/funcs/text2sqlGetCapabilitiesCapabilitiesGet.ts
+  - src/funcs/text2sqlGetConversationMessagesConversationsConversationIdMessagesGet.ts
+  - src/funcs/text2sqlGetSampleQueriesSampleQueriesGet.ts
+  - src/funcs/text2sqlGetUserConversationsConversationsGet.ts
+  - src/funcs/text2sqlGetUserStatisticsStatsGet.ts
+  - src/funcs/text2sqlResetChatResetChatPost.ts
+  - src/funcs/text2sqlUpdateConversationConversationsConversationIdUpdatePost.ts
+  - src/hooks/hooks.ts
+  - src/hooks/index.ts
+  - src/hooks/types.ts
+  - src/index.ts
+  - src/lib/base64.ts
+  - src/lib/config.ts
+  - src/lib/dlv.ts
+  - src/lib/encodings.ts
+  - src/lib/env.ts
+  - src/lib/files.ts
+  - src/lib/http.ts
+  - src/lib/is-plain-object.ts
+  - src/lib/logger.ts
+  - src/lib/matchers.ts
+  - src/lib/primitives.ts
+  - src/lib/retries.ts
+  - src/lib/schemas.ts
+  - src/lib/sdks.ts
+  - src/lib/security.ts
+  - src/lib/url.ts
+  - src/mcp-server/build.mts
+  - src/mcp-server/cli.ts
+  - src/mcp-server/cli/start/command.ts
+  - src/mcp-server/cli/start/impl.ts
+  - src/mcp-server/console-logger.ts
+  - src/mcp-server/extensions.ts
+  - src/mcp-server/mcp-server.ts
+  - src/mcp-server/prompts.ts
+  - src/mcp-server/resources.ts
+  - src/mcp-server/scopes.ts
+  - src/mcp-server/server.ts
+  - src/mcp-server/shared.ts
+  - src/mcp-server/tools.ts
+  - src/mcp-server/tools/authenticationGetUserOrganizationsAuthUserOrganizationsGet.ts
+  - src/mcp-server/tools/authenticationLogoutAuthLogoutGet.ts
+  - src/mcp-server/tools/dashboardsClearAllCacheDashboardsCacheClearPost.ts
+  - src/mcp-server/tools/dashboardsClearDashboardCacheDashboardsDashboardIdCacheClearPost.ts
+  - src/mcp-server/tools/dashboardsClearExpiredCacheDashboardsCacheClearExpiredPost.ts
+  - src/mcp-server/tools/dashboardsCreateDashboardDashboardsPost.ts
+  - src/mcp-server/tools/dashboardsCreateDerivedTileTilesTileIdDerivedPost.ts
+  - src/mcp-server/tools/dashboardsCreateDerivedTilesBulkTilesTileIdDerivedBulkPost.ts
+  - src/mcp-server/tools/dashboardsCreateTileTilesPost.ts
+  - src/mcp-server/tools/dashboardsDeleteDashboardDashboardsDashboardIdDelete.ts
+  - src/mcp-server/tools/dashboardsDeleteDashboardImageDashboardsDashboardIdImageDelete.ts
+  - src/mcp-server/tools/dashboardsDeleteTileTilesTileIdDelete.ts
+  - src/mcp-server/tools/dashboardsGetDashboardDashboardsDashboardIdGet.ts
+  - src/mcp-server/tools/dashboardsGetDashboardImageDashboardsDashboardIdImageGet.ts
+  - src/mcp-server/tools/dashboardsGetDashboardLandscapeDashboardsDashboardIdLandscapeGet.ts
+  - src/mcp-server/tools/dashboardsGetDashboardWithReferencesExampleExamplesDashboardWithReferencesGet.ts
+  - src/mcp-server/tools/dashboardsGetDerivedTileDataTilesTileIdDerivedDimensionValueGet.ts
+  - src/mcp-server/tools/dashboardsGetDerivedTilesTilesTileIdDerivedGet.ts
+  - src/mcp-server/tools/dashboardsGetPinnedDashboardsDashboardsPinnedGet.ts
+  - src/mcp-server/tools/dashboardsGetReferenceTileExampleExamplesReferenceTileGet.ts
+  - src/mcp-server/tools/dashboardsGetSharedDashboardSharedDashboardsShareTokenGet.ts
+  - src/mcp-server/tools/dashboardsGetSingleTilePopulatedDataTilesTileIdDataGet.ts
+  - src/mcp-server/tools/dashboardsGetTileChartDataEndpointTilesTileIdChartDataGet.ts
+  - src/mcp-server/tools/dashboardsGetTileDimensionsTilesTileIdDimensionsGet.ts
+  - src/mcp-server/tools/dashboardsGetTileTilesTileIdGet.ts
+  - src/mcp-server/tools/dashboardsGetUserDashboardInfoUserInfoGet.ts
+  - src/mcp-server/tools/dashboardsGetUserDashboardPreferencesUserDashboardPreferencesGet.ts
+  - src/mcp-server/tools/dashboardsListDashboardsDashboardsGet.ts
+  - src/mcp-server/tools/dashboardsListTilesTilesGet.ts
+  - src/mcp-server/tools/dashboardsPinDashboardDashboardsDashboardIdPinPost.ts
+  - src/mcp-server/tools/dashboardsPopulateAllDashboardsCacheDashboardsCachePopulatePost.ts
+  - src/mcp-server/tools/dashboardsPopulateDashboardDashboardsDashboardIdDataGet.ts
+  - src/mcp-server/tools/dashboardsRevokeDashboardShareDashboardsDashboardIdShareDelete.ts
+  - src/mcp-server/tools/dashboardsSearchDashboardsSearchDashboardsGet.ts
+  - src/mcp-server/tools/dashboardsSearchDataProductsSearchProductsGet.ts
+  - src/mcp-server/tools/dashboardsSearchTilesSearchTilesGet.ts
+  - src/mcp-server/tools/dashboardsShareDashboardDashboardsDashboardIdSharePost.ts
+  - src/mcp-server/tools/dashboardsUnpinDashboardDashboardsDashboardIdPinDelete.ts
+  - src/mcp-server/tools/dashboardsUpdateDashboardDashboardsDashboardIdPut.ts
+  - src/mcp-server/tools/dashboardsUpdateDashboardOrderDashboardsOrderPut.ts
+  - src/mcp-server/tools/dashboardsUpdateDashboardPreferencesDashboardsDashboardIdPreferencesPatch.ts
+  - src/mcp-server/tools/dashboardsUpdateTileTilesTileIdPut.ts
+  - src/mcp-server/tools/dashboardsUpdateUserDashboardPreferencesUserDashboardPreferencesPut.ts
+  - src/mcp-server/tools/dashboardsUploadDashboardImageDashboardsDashboardIdImagePost.ts
+  - src/mcp-server/tools/feedbackGetFeedbackFeedbackGet.ts
+  - src/mcp-server/tools/feedbackGetScreenshotFeedbackScreenshotsFilenameGet.ts
+  - src/mcp-server/tools/feedbackSubmitFeedbackFeedbackPost.ts
+  - src/mcp-server/tools/healthCheckHealthGet.ts
+  - src/mcp-server/tools/llmConverseWithLlmLlmConversationPost.ts
+  - src/mcp-server/tools/llmGenerateSqlLlmGenerateSqlPost.ts
+  - src/mcp-server/tools/llmGetConversationLlmConversationConversationIdGet.ts
+  - src/mcp-server/tools/llmGetConversationsLlmConversationsGet.ts
+  - src/mcp-server/tools/mcpText2sqlCleanupUserContextMcpCleanupPost.ts
+  - src/mcp-server/tools/mcpText2sqlGenerateSqlWithMcpMcpText2sqlPost.ts
+  - src/mcp-server/tools/readRootGet.ts
+  - src/mcp-server/tools/semanticSearchUnifiedSemanticSearchApiV1SemanticSearchGet.ts
+  - src/mcp-server/tools/text2sqlAddFeedbackTest2sqlFeedbackPost.ts
+  - src/mcp-server/tools/text2sqlArchiveConversationConversationsConversationIdArchivePost.ts
+  - src/mcp-server/tools/text2sqlCleanupUserCleanupPost.ts
+  - src/mcp-server/tools/text2sqlClearCacheClearCachePost.ts
+  - src/mcp-server/tools/text2sqlExecuteSqlApiExecuteSqlPost.ts
+  - src/mcp-server/tools/text2sqlGenerateSqlApiText2sqlPost.ts
+  - src/mcp-server/tools/text2sqlGetCacheStatsCacheStatsGet.ts
+  - src/mcp-server/tools/text2sqlGetCapabilitiesCapabilitiesGet.ts
+  - src/mcp-server/tools/text2sqlGetConversationMessagesConversationsConversationIdMessagesGet.ts
+  - src/mcp-server/tools/text2sqlGetSampleQueriesSampleQueriesGet.ts
+  - src/mcp-server/tools/text2sqlGetUserConversationsConversationsGet.ts
+  - src/mcp-server/tools/text2sqlGetUserStatisticsStatsGet.ts
+  - src/mcp-server/tools/text2sqlResetChatResetChatPost.ts
+  - src/mcp-server/tools/text2sqlUpdateConversationConversationsConversationIdUpdatePost.ts
+  - src/models/bodysubmitfeedbackfeedbackpost.ts
+  - src/models/bodyuploaddashboardimagedashboardsdashboardidimagepost.ts
+  - src/models/changedirection.ts
+  - src/models/conversationlistresponse.ts
+  - src/models/conversationrequest.ts
+  - src/models/conversationresponse.ts
+  - src/models/dashboard.ts
+  - src/models/dashboardsortoption.ts
+  - src/models/dashboardwithtiles.ts
+  - src/models/datevisibility.ts
+  - src/models/errors/daidefaulterror.ts
+  - src/models/errors/daierror.ts
+  - src/models/errors/httpclienterrors.ts
+  - src/models/errors/httpvalidationerror.ts
+  - src/models/errors/index.ts
+  - src/models/errors/responsevalidationerror.ts
+  - src/models/errors/sdkvalidationerror.ts
+  - src/models/executionresult.ts
+  - src/models/feedback.ts
+  - src/models/feedbackrequest.ts
+  - src/models/feedbacktype.ts
+  - src/models/index.ts
+  - src/models/mcptexttosqlrequest.ts
+  - src/models/mcptexttosqlresponse.ts
+  - src/models/messagelistresponse.ts
+  - src/models/operations/archiveconversationconversationsconversationidarchivepost.ts
+  - src/models/operations/clearcacheclearcachepost.ts
+  - src/models/operations/cleardashboardcachedashboardsdashboardidcacheclearpost.ts
+  - src/models/operations/createderivedtilesbulktilestileidderivedbulkpost.ts
+  - src/models/operations/createderivedtiletilestileidderivedpost.ts
+  - src/models/operations/deletedashboarddashboardsdashboardiddelete.ts
+  - src/models/operations/deletedashboardimagedashboardsdashboardidimagedelete.ts
+  - src/models/operations/deletetiletilestileiddelete.ts
+  - src/models/operations/executesqlapiexecutesqlpost.ts
+  - src/models/operations/getcachestatscachestatsget.ts
+  - src/models/operations/getcapabilitiescapabilitiesget.ts
+  - src/models/operations/getconversationllmconversationconversationidget.ts
+  - src/models/operations/getconversationmessagesconversationsconversationidmessagesget.ts
+  - src/models/operations/getconversationsllmconversationsget.ts
+  - src/models/operations/getdashboarddashboardsdashboardidget.ts
+  - src/models/operations/getdashboardimagedashboardsdashboardidimageget.ts
+  - src/models/operations/getdashboardlandscapedashboardsdashboardidlandscapeget.ts
+  - src/models/operations/getderivedtiledatatilestileidderiveddimensionvalueget.ts
+  - src/models/operations/getderivedtilestilestileidderivedget.ts
+  - src/models/operations/getfeedbackfeedbackget.ts
+  - src/models/operations/getscreenshotfeedbackscreenshotsfilenameget.ts
+  - src/models/operations/getshareddashboardshareddashboardssharetokenget.ts
+  - src/models/operations/getsingletilepopulateddatatilestileiddataget.ts
+  - src/models/operations/gettilechartdataendpointtilestileidchartdataget.ts
+  - src/models/operations/gettiledimensionstilestileiddimensionsget.ts
+  - src/models/operations/gettiletilestileidget.ts
+  - src/models/operations/getuserconversationsconversationsget.ts
+  - src/models/operations/getuserdashboardinfouserinfoget.ts
+  - src/models/operations/getuserstatisticsstatsget.ts
+  - src/models/operations/index.ts
+  - src/models/operations/listdashboardsdashboardsget.ts
+  - src/models/operations/pindashboarddashboardsdashboardidpinpost.ts
+  - src/models/operations/populatealldashboardscachedashboardscachepopulatepost.ts
+  - src/models/operations/populatedashboarddashboardsdashboardiddataget.ts
+  - src/models/operations/resetchatresetchatpost.ts
+  - src/models/operations/revokedashboardsharedashboardsdashboardidsharedelete.ts
+  - src/models/operations/searchdashboardssearchdashboardsget.ts
+  - src/models/operations/searchdataproductssearchproductsget.ts
+  - src/models/operations/searchtilessearchtilesget.ts
+  - src/models/operations/sharedashboarddashboardsdashboardidsharepost.ts
+  - src/models/operations/unifiedsemanticsearchapiv1semanticsearchget.ts
+  - src/models/operations/unpindashboarddashboardsdashboardidpindelete.ts
+  - src/models/operations/updateconversationconversationsconversationidupdatepost.ts
+  - src/models/operations/updatedashboarddashboardsdashboardidput.ts
+  - src/models/operations/updatedashboardorderdashboardsorderput.ts
+  - src/models/operations/updatedashboardpreferencesdashboardsdashboardidpreferencespatch.ts
+  - src/models/operations/updatetiletilestileidput.ts
+  - src/models/operations/updateuserdashboardpreferencesuserdashboardpreferencesput.ts
+  - src/models/operations/uploaddashboardimagedashboardsdashboardidimagepost.ts
+  - src/models/populateddashboard.ts
+  - src/models/populateddashboardtile.ts
+  - src/models/populatedtiledata.ts
+  - src/models/querycapability.ts
+  - src/models/referencemetric.ts
+  - src/models/referencemetrictype.ts
+  - src/models/referencevalue.ts
+  - src/models/samplequery.ts
+  - src/models/security.ts
+  - src/models/sqlgenerationrequest.ts
+  - src/models/sqlgenerationresponse.ts
+  - src/models/texttosqlrequest.ts
+  - src/models/texttosqlresponse.ts
+  - src/models/tilechartdata.ts
+  - src/models/tilechartdatapoint.ts
+  - src/models/tileinput.ts
+  - src/models/tileoutput.ts
+  - src/models/userstatsresponse.ts
+  - src/models/validationerror.ts
+  - src/sdk/authentication.ts
+  - src/sdk/dashboards.ts
+  - src/sdk/feedback.ts
+  - src/sdk/index.ts
+  - src/sdk/llm.ts
+  - src/sdk/mcptext2sql.ts
+  - src/sdk/sdk.ts
+  - src/sdk/semanticsearch.ts
+  - src/sdk/text2sql.ts
+  - src/types/async.ts
+  - src/types/blobs.ts
+  - src/types/constdatetime.ts
+  - src/types/enums.ts
+  - src/types/fp.ts
+  - src/types/index.ts
+  - src/types/operations.ts
+  - src/types/rfcdate.ts
+  - src/types/streams.ts
+  - tsconfig.json
+examples:
+  read_root__get:
+    speakeasy-default-read-root-get:
+      responses:
+        "200":
+          application/json: "<value>"
+  health_check_health_get:
+    speakeasy-default-health-check-health-get:
+      responses:
+        "200":
+          application/json: "<value>"
+  list_dashboards_dashboards_get:
+    speakeasy-default-list-dashboards-dashboards-get:
+      parameters:
+        query:
+          include_metadata: true
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  create_dashboard_dashboards_post:
+    speakeasy-default-create-dashboard-dashboards-post:
+      requestBody:
+        application/json: {"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  get_dashboard_dashboards__dashboard_id__get:
+    speakeasy-default-get-dashboard-dashboards-dashboard-id-get:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  update_dashboard_dashboards__dashboard_id__put:
+    speakeasy-default-update-dashboard-dashboards-dashboard-id-put:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      requestBody:
+        application/json: {"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  delete_dashboard_dashboards__dashboard_id__delete:
+    speakeasy-default-delete-dashboard-dashboards-dashboard-id-delete:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  get_dashboard_landscape_dashboards__dashboard_id__landscape_get:
+    speakeasy-default-get-dashboard-landscape-dashboards-dashboard-id-landscape-get:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: {"id": "<id>", "name": "<value>", "tiles": [{"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}]}
+        "422":
+          application/json: {}
+  pin_dashboard_dashboards__dashboard_id__pin_post:
+    speakeasy-default-pin-dashboard-dashboards-dashboard-id-pin-post:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  unpin_dashboard_dashboards__dashboard_id__pin_delete:
+    speakeasy-default-unpin-dashboard-dashboards-dashboard-id-pin-delete:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_pinned_dashboards_dashboards_pinned_get:
+    speakeasy-default-get-pinned-dashboards-dashboards-pinned-get:
+      responses:
+        "200":
+          application/json: [{"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}]
+  share_dashboard_dashboards__dashboard_id__share_post:
+    speakeasy-default-share-dashboard-dashboards-dashboard-id-share-post:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  revoke_dashboard_share_dashboards__dashboard_id__share_delete:
+    speakeasy-default-revoke-dashboard-share-dashboards-dashboard-id-share-delete:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_shared_dashboard_shared_dashboards__share_token__get:
+    speakeasy-default-get-shared-dashboard-shared-dashboards-share-token-get:
+      parameters:
+        path:
+          share_token: "<value>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_dashboard_image_dashboards__dashboard_id__image_get:
+    speakeasy-default-get-dashboard-image-dashboards-dashboard-id-image-get:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  upload_dashboard_image_dashboards__dashboard_id__image_post:
+    speakeasy-default-upload-dashboard-image-dashboards-dashboard-id-image-post:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      requestBody:
+        multipart/form-data: {"image": "x-file: example.file"}
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  delete_dashboard_image_dashboards__dashboard_id__image_delete:
+    speakeasy-default-delete-dashboard-image-dashboards-dashboard-id-image-delete:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  update_dashboard_preferences_dashboards__dashboard_id__preferences_patch:
+    speakeasy-default-update-dashboard-preferences-dashboards-dashboard-id-preferences-patch:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  update_dashboard_order_dashboards_order_put:
+    speakeasy-default-update-dashboard-order-dashboards-order-put:
+      parameters:
+        query:
+          section: "all"
+      requestBody:
+        application/json: ["<value 1>", "<value 2>"]
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_user_dashboard_preferences_user_dashboard_preferences_get:
+    speakeasy-default-get-user-dashboard-preferences-user-dashboard-preferences-get:
+      responses:
+        "200":
+          application/json: "<value>"
+  update_user_dashboard_preferences_user_dashboard_preferences_put:
+    speakeasy-default-update-user-dashboard-preferences-user-dashboard-preferences-put:
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  populate_all_dashboards_cache_dashboards_cache_populate_post:
+    speakeasy-default-populate-all-dashboards-cache-dashboards-cache-populate-post:
+      responses:
+        "200":
+          application/json: [{}]
+  clear_all_cache_dashboards_cache_clear_post:
+    speakeasy-default-clear-all-cache-dashboards-cache-clear-post:
+      responses:
+        "200":
+          application/json: "<value>"
+  clear_expired_cache_dashboards_cache_clear_expired_post:
+    speakeasy-default-clear-expired-cache-dashboards-cache-clear-expired-post:
+      responses:
+        "200":
+          application/json: "<value>"
+  clear_dashboard_cache_dashboards__dashboard_id__cache_clear_post:
+    speakeasy-default-clear-dashboard-cache-dashboards-dashboard-id-cache-clear-post:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  list_tiles_tiles_get:
+    speakeasy-default-list-tiles-tiles-get:
+      responses:
+        "200":
+          application/json: [{"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}]
+  create_tile_tiles_post:
+    speakeasy-default-create-tile-tiles-post:
+      requestBody:
+        application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+      responses:
+        "200":
+          application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  get_tile_tiles__tile_id__get:
+    speakeasy-default-get-tile-tiles-tile-id-get:
+      parameters:
+        path:
+          tile_id: "<id>"
+      responses:
+        "200":
+          application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  update_tile_tiles__tile_id__put:
+    speakeasy-default-update-tile-tiles-tile-id-put:
+      parameters:
+        path:
+          tile_id: "<id>"
+      requestBody:
+        application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+      responses:
+        "200":
+          application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  delete_tile_tiles__tile_id__delete:
+    speakeasy-default-delete-tile-tiles-tile-id-delete:
+      parameters:
+        path:
+          tile_id: "<id>"
+      responses:
+        "200":
+          application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  get_derived_tile_data_tiles__tile_id__derived__dimension_value__get:
+    speakeasy-default-get-derived-tile-data-tiles-tile-id-derived-dimension-value-get:
+      parameters:
+        path:
+          tile_id: "<id>"
+          dimension_value: "<value>"
+        query:
+          use_cache: true
+          refresh_cache: false
+      responses:
+        "200":
+          application/json: {}
+        "422":
+          application/json: {}
+  populate_dashboard_dashboards__dashboard_id__data_get:
+    speakeasy-default-populate-dashboard-dashboards-dashboard-id-data-get:
+      parameters:
+        path:
+          dashboard_id: "<id>"
+        query:
+          use_cache: true
+          refresh_cache: false
+      responses:
+        "200":
+          application/json: {"id": "<id>", "name": "<value>", "is_public": false, "effective_date": "2024-12-02T12:15:57.007Z"}
+        "422":
+          application/json: {}
+  get_tile_dimensions_tiles__tile_id__dimensions_get:
+    speakeasy-default-get-tile-dimensions-tiles-tile-id-dimensions-get:
+      parameters:
+        path:
+          tile_id: "<id>"
+      responses:
+        "200":
+          application/json: {"key": ["<value 1>", "<value 2>", "<value 3>"], "key1": [], "key2": ["<value 1>"]}
+        "422":
+          application/json: {}
+  get_derived_tiles_tiles__tile_id__derived_get:
+    speakeasy-default-get-derived-tiles-tiles-tile-id-derived-get:
+      parameters:
+        path:
+          tile_id: "<id>"
+      responses:
+        "200":
+          application/json: [{"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}]
+        "422":
+          application/json: {}
+  create_derived_tile_tiles__tile_id__derived_post:
+    speakeasy-default-create-derived-tile-tiles-tile-id-derived-post:
+      parameters:
+        path:
+          tile_id: "<id>"
+        query:
+          dimension_value: "<value>"
+      responses:
+        "200":
+          application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+        "422":
+          application/json: {}
+  create_derived_tiles_bulk_tiles__tile_id__derived_bulk_post:
+    speakeasy-default-create-derived-tiles-bulk-tiles-tile-id-derived-bulk-post:
+      parameters:
+        path:
+          tile_id: "<id>"
+      requestBody:
+        application/json: ["<value 1>"]
+      responses:
+        "200":
+          application/json: [{"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}]
+        "422":
+          application/json: {}
+  get_reference_tile_example_examples_reference_tile_get:
+    speakeasy-default-get-reference-tile-example-examples-reference-tile-get:
+      responses:
+        "200":
+          application/json: {"name": "<value>", "config": {}, "is_derived": false, "id": "5f85f36d6dfecacc68428a46"}
+  get_dashboard_with_references_example_examples_dashboard_with_references_get:
+    speakeasy-default-get-dashboard-with-references-example-examples-dashboard-with-references-get:
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_public": false, "id": "5f85f36d6dfecacc68428a46"}
+  get_single_tile_populated_data_tiles__tile_id__data_get:
+    speakeasy-default-get-single-tile-populated-data-tiles-tile-id-data-get:
+      parameters:
+        path:
+          tile_id: "<id>"
+        query:
+          use_cache: true
+          refresh_cache: false
+      responses:
+        "200":
+          application/json: {"tile_id": "<id>", "unit": "", "data": {}}
+        "422":
+          application/json: {}
+  get_tile_chart_data_endpoint_tiles__tile_id__chart_data_get:
+    speakeasy-default-get-tile-chart-data-endpoint-tiles-tile-id-chart-data-get:
+      parameters:
+        path:
+          tile_id: "<id>"
+      responses:
+        "200":
+          application/json: {}
+        "422":
+          application/json: {}
+  search_dashboards_search_dashboards_get:
+    speakeasy-default-search-dashboards-search-dashboards-get:
+      parameters:
+        query:
+          query: "<value>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  search_tiles_search_tiles_get:
+    speakeasy-default-search-tiles-search-tiles-get:
+      parameters:
+        query:
+          query: "<value>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  search_data_products_search_products_get:
+    speakeasy-default-search-data-products-search-products-get:
+      parameters:
+        query:
+          query: "<value>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  generate_sql_api_text2sql_post:
+    speakeasy-default-generate-sql-api-text2sql-post:
+      requestBody:
+        application/json: {"query": "<value>", "reset_chat": true, "max_retries": 2}
+      responses:
+        "200":
+          application/json: {"sql": "<value>", "content": "<value>", "explanation": "<value>", "execution_result": {"result_type": "<value>", "success": true}, "retries": 652279, "conversation_id": "<id>", "message_id": "<id>"}
+        "422":
+          application/json: {}
+  add_feedback_test2sql_feedback_post:
+    speakeasy-default-add-feedback-test2sql-feedback-post:
+      requestBody:
+        application/json: {"conversation_id": "<id>", "message_id": "<id>", "feedback_type": "negative"}
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_user_conversations_conversations_get:
+    speakeasy-default-get-user-conversations-conversations-get:
+      parameters:
+        query:
+          active_only: true
+      responses:
+        "200":
+          application/json: {"conversations": []}
+        "422":
+          application/json: {}
+  get_conversation_messages_conversations__conversation_id__messages_get:
+    speakeasy-default-get-conversation-messages-conversations-conversation-id-messages-get:
+      parameters:
+        path:
+          conversation_id: "<id>"
+        query:
+          limit: 100
+          offset: 0
+      responses:
+        "200":
+          application/json: {"messages": []}
+        "422":
+          application/json: {}
+  update_conversation_conversations__conversation_id__update_post:
+    speakeasy-default-update-conversation-conversations-conversation-id-update-post:
+      parameters:
+        path:
+          conversation_id: "<id>"
+        query:
+          title: "<value>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  archive_conversation_conversations__conversation_id__archive_post:
+    speakeasy-default-archive-conversation-conversations-conversation-id-archive-post:
+      parameters:
+        path:
+          conversation_id: "<id>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_user_statistics_stats_get:
+    speakeasy-default-get-user-statistics-stats-get:
+      parameters:
+        query:
+          days: 30
+      responses:
+        "200":
+          application/json: {"stats": [], "summary": {}}
+        "422":
+          application/json: {}
+  get_sample_queries_sample_queries_get:
+    speakeasy-default-get-sample-queries-sample-queries-get:
+      responses:
+        "200":
+          application/json: [{"text": "<value>"}]
+  reset_chat_reset_chat_post:
+    speakeasy-default-reset-chat-reset-chat-post:
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_capabilities_capabilities_get:
+    speakeasy-default-get-capabilities-capabilities-get:
+      responses:
+        "200":
+          application/json: {"data_domains": [], "supported_query_types": ["<value 1>"], "time_ranges": [], "example_entities": ["<value 1>", "<value 2>", "<value 3>"]}
+        "422":
+          application/json: {}
+  clear_cache_clear_cache_post:
+    speakeasy-default-clear-cache-clear-cache-post:
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_cache_stats_cache_stats_get:
+    speakeasy-default-get-cache-stats-cache-stats-get:
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  execute_sql_api_execute_sql_post:
+    speakeasy-default-execute-sql-api-execute-sql-post:
+      parameters:
+        query:
+          sql: "<value>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  cleanup_user_cleanup_post:
+    speakeasy-default-cleanup-user-cleanup-post:
+      responses:
+        "200":
+          application/json: "<value>"
+  get_feedback_feedback__get:
+    speakeasy-default-get-feedback-feedback-get:
+      parameters:
+        query:
+          skip: 0
+          limit: 10
+      responses:
+        "200":
+          application/json: [{"page_url": "https://educated-omelet.name", "rating": false}]
+        "422":
+          application/json: {}
+  submit_feedback_feedback__post:
+    speakeasy-default-submit-feedback-feedback-post:
+      requestBody:
+        multipart/form-data: {"page_url": "https://cluttered-thyme.org/", "rating": true, "comments": "aside scrabble hmph crest tense down afterwards drat opposite as barring institutionalize advanced excepting pfft"}
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_screenshot_feedback_screenshots__filename__get:
+    speakeasy-default-get-screenshot-feedback-screenshots-filename-get:
+      parameters:
+        path:
+          filename: "example.file"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  converse_with_llm_llm_conversation_post:
+    speakeasy-default-converse-with-llm-llm-conversation-post:
+      requestBody:
+        application/json: {"message": "<value>"}
+      responses:
+        "200":
+          application/json: {"conversation_id": "<id>", "message": "<value>"}
+        "422":
+          application/json: {}
+  get_conversations_llm_conversations_get:
+    speakeasy-default-get-conversations-llm-conversations-get:
+      responses:
+        "200":
+          application/json: [{}]
+  get_conversation_llm_conversation__conversation_id__get:
+    speakeasy-default-get-conversation-llm-conversation-conversation-id-get:
+      parameters:
+        path:
+          conversation_id: "<id>"
+      responses:
+        "200":
+          application/json: {}
+        "422":
+          application/json: {}
+  generate_sql_llm_generate_sql_post:
+    speakeasy-default-generate-sql-llm-generate-sql-post:
+      requestBody:
+        application/json: {"query": "<value>", "include_schema_info": true}
+      responses:
+        "200":
+          application/json: {"query": "<value>", "sql": "<value>", "explanation": "<value>"}
+        "422":
+          application/json: {}
+  generate_sql_with_mcp_mcp_text2sql_post:
+    speakeasy-default-generate-sql-with-mcp-mcp-text2sql-post:
+      requestBody:
+        application/json: {"query": "<value>", "reset_chat": true, "max_retries": 2, "use_mcp_context": true}
+      responses:
+        "200":
+          application/json: {"sql": "<value>", "content": "<value>", "explanation": "<value>", "execution_result": {}, "retries": 632902, "conversation_id": "<id>", "message_id": "<id>", "mcp_context_used": false}
+        "422":
+          application/json: {}
+  cleanup_user_context_mcp_cleanup_post:
+    speakeasy-default-cleanup-user-context-mcp-cleanup-post:
+      responses:
+        "200":
+          application/json: "<value>"
+  unified_semantic_search_api_v1_semantic_search_get:
+    speakeasy-default-unified-semantic-search-api-v1-semantic-search-get:
+      parameters:
+        query:
+          query: "<value>"
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  logout_auth_logout_get:
+    speakeasy-default-logout-auth-logout-get:
+      responses:
+        "200":
+          application/json: "<value>"
+  get_user_organizations_auth_user_organizations_get:
+    speakeasy-default-get-user-organizations-auth-user-organizations-get:
+      responses:
+        "200":
+          application/json: "<value>"
+  get_user_dashboard_info_user_info_get:
+    speakeasy-default-get-user-dashboard-info-user-info-get:
+      responses:
+        "200":
+          application/json: {}
+examplesVersion: 1.0.2

@@ -1,0 +1,41 @@
+speakeasyVersion: 1.606.0
+sources:
+    Mini-Foundation API:
+        sourceNamespace: mini-foundation-api
+        sourceRevisionDigest: sha256:5c0dac1e047578136c474cdd8ca1247d7067fd56bdfa670f44d91661ad01603d
+        sourceBlobDigest: sha256:7d047cbcb953f6e2f96dcacebdaa5792d6e0dddd1d2a118f51cfa17267e8e5d2
+        tags:
+            - latest
+            - "2.0"
+targets:
+    dai:
+        source: Mini-Foundation API
+        sourceNamespace: mini-foundation-api
+        sourceRevisionDigest: sha256:5c0dac1e047578136c474cdd8ca1247d7067fd56bdfa670f44d91661ad01603d
+        sourceBlobDigest: sha256:7d047cbcb953f6e2f96dcacebdaa5792d6e0dddd1d2a118f51cfa17267e8e5d2
+        codeSamplesNamespace: mini-foundation-api-typescript-code-samples
+        codeSamplesRevisionDigest: sha256:eede26e5e9d8be4df0b35b7328a9fcc765367178998dce0d69b971c2c7dac5f5
+workflow:
+    workflowVersion: 1.0.0
+    speakeasyVersion: latest
+    sources:
+        Mini-Foundation API:
+            inputs:
+                - location: ../openapi.json
+            transformations:
+                - filterOperations:
+                    operations: get_user_info_user_info_get
+                    exclude: true
+            output: .speakeasy/out.openapi.yaml
+            registry:
+                location: registry.speakeasyapi.dev/meshx/foundation/mini-foundation-api
+    targets:
+        dai:
+            target: typescript
+            source: Mini-Foundation API
+            codeSamples:
+                registry:
+                    location: registry.speakeasyapi.dev/meshx/foundation/mini-foundation-api-typescript-code-samples
+                labelOverride:
+                    fixedValue: Typescript (SDK)
+                blocking: false

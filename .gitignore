@@ -7,3 +7,4 @@ __pycache__
 src/foundation_micro.egg-info
 uploads
 pretrained-models
+.env.*

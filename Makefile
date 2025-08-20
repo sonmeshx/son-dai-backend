@@ -49,3 +49,40 @@ live:
 	git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
 	sed -i "s/${VERSION}/${NEWVERSION}/g" flux/clusters/dai-live/live/${APP}.yaml
 	sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
+
+# Development commands
+dev:
+	cd src && uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+dev-root:
+	uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+
+# Docker commands
+docker-build:
+	docker-compose build
+
+docker-up:
+	docker-compose up -d
+
+docker-down:
+	docker-compose down
+
+docker-logs:
+	docker-compose logs -f app
+
+docker-restart:
+	docker-compose restart app
+
+# Utility commands
+install-deps:
+	uv sync
+
+format:
+	uv run black src/ test/
+
+lint:
+	uv run flake8 src/ test/
+
+clean:
+	find . -type f -name "*.pyc" -delete
+	find . -type d -name "__pycache__" -delete
