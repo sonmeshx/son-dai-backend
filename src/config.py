@@ -39,11 +39,6 @@ class Config(pydantic_settings.BaseSettings):
 
     identifier: str = pydantic.Field(default="")
 
-    # -- MONGO --
-
-    mongo_uri: str = pydantic.Field(default="")
-    mongo_database: str = pydantic.Field(default="")
-
     # -- DATABASE --
 
     postgres_host: str = pydantic.Field(default="")

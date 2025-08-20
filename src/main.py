@@ -5,37 +5,30 @@ from dotenv import load_dotenv
 sys.dont_write_bytecode = True
 load_dotenv()
 
-
-from fastapi import FastAPI, Depends, status, Request, HTTPException
-from fastapi.security import HTTPBearer
-from fastapi.openapi.utils import get_openapi
 from fastapi import FastAPI, Security
 from .auth import VerifyToken
 
-
-# from routes.dashboard_routes import router as dashboard_router, cleanup_dashboard_service, Query, get_llm_query_service
+# from routes.dashboard_routes import router as dashboard_router
 # from routes.text2sql_routes import router as text2sql_router
 # from routes.mcp_text2sql_routes import router as mcp_text2sql_router
 # from routes.user_routes import router as user_router
 # from routes.auth_routes import router as auth_router
-# from routes.mcp import router as mcp_router  # Removed: MCP is internal only
 # from routes.llm_conversation import router as llm_conversation_router
+
+# SQLModel routes
+# from routes.sql_user_routes import router as sql_user_router
 
 from contextlib import asynccontextmanager  
 from fastapi.responses import JSONResponse
 import logging
-from tasks.dashboard_cache import start_cache_tasks
+# from tasks.dashboard_cache import start_cache_tasks
 from fastapi.middleware.cors import CORSMiddleware
-from services.migration import MigrationService, run_migrations
-# from async_mongo_client import engine
-# from services.postgres_service import postgres_service
-from text2sql.text2sql import cleanup_global_converter
+# Database imports are handled in lifespan
+# from text2sql.text2sql import cleanup_global_converter
 from config import config
 from fastapi.routing import APIRouter
 
-from typing import Optional
-import time
-from uuid import UUID
+# Additional imports can be added as needed
 
 
 
@@ -46,43 +39,38 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# @asynccontextmanager
-# async def lifespan(app: FastAPI):
-#     """Application lifespan setup and teardown"""
-#     logger.info("Starting application...")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifespan setup and teardown"""
+    logger.info("Starting application...")
     
-#     # Initialize PostgreSQL connection pool
-#     await postgres_service.init_pool()
-#     logger.info("PostgreSQL connection pool initialized")
+    # Initialize PostgreSQL database and create tables
+    from db.database import create_db_and_tables_async, check_async_database_connection
+    try:
+        # Check database connection
+        if await check_async_database_connection():
+            logger.info("PostgreSQL connection established")
+            
+            # Create database tables
+            await create_db_and_tables_async()
+            logger.info("PostgreSQL tables created/verified")
+        else:
+            logger.error("Failed to connect to PostgreSQL database")
+    except Exception as e:
+        logger.error(f"PostgreSQL initialization failed: {e}")
     
-#     # Run migrations
-#     migration_service = MigrationService()
-#     await migration_service.run_migrations()
-#     logger.info("Dashboard migrations completed")
+    # # Start cache tasks if available
+    # try:
+    #     await start_cache_tasks()
+    #     logger.info("Cache tasks started")
+    # except Exception as e:
+    #     logger.warning(f"Cache tasks failed to start: {e}")
     
-#     # Run conversation migrations
-#     await run_migrations()
-#     logger.info("Conversation migrations completed")
+    # Application is now running
+    yield
     
-#     # Set up MongoDB text indexes for search
-#     from db.setup_text_indexes import create_text_indexes
-#     await create_text_indexes()
-#     logger.info("MongoDB text indexes set up")
     
-#     # Start cache tasks
-#     await start_cache_tasks()
-#     logger.info("Cache tasks started")
-    
-#     # Application is now running
-#     yield
-    
-#     # Cleanup on shutdown
-#     from tasks.dashboard_cache import cleanup_cache_tasks
-#     await cleanup_cache_tasks()
-#     await cleanup_dashboard_service()
-#     await cleanup_global_converter()
-#     await postgres_service.close()
-#     logger.info("Shutting down application...")
+    logger.info("Shutting down application...")
 
 docs_config = {
     "docs_url": "/docs",
@@ -94,7 +82,7 @@ app = FastAPI(
     root_path="", 
     title="DAI API", 
     version="2.0", 
-    # lifespan=lifespan,
+    lifespan=lifespan,
     servers=[{"url": "http://localhost:8000"}],
     **docs_config
 )
@@ -109,11 +97,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Include additional routers as needed
 # app.include_router(dashboard_router)
 # app.include_router(user_router)
 # app.include_router(text2sql_router)
 # app.include_router(llm_conversation_router)
 # app.include_router(mcp_text2sql_router)
+
+# Include SQLModel routes
+# app.include_router(sql_user_router)
+
+# Semantic search functionality can be added here when needed
 # semantic_router = APIRouter()
 
 # @semantic_router.get("/search")

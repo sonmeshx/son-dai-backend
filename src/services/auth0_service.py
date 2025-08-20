@@ -24,15 +24,13 @@ class Auth0Service:
     def __init__(self):
         self.domain = app_config.auth0_domain
         self.client_id = app_config.auth0_client_id
-        self.client_secret = app_config.auth0_client_secret
         self.audience = app_config.auth0_audience
         
-        if app_config.auth0_enabled and self.domain:
-            # Initialize Auth0 API clients
-            self.auth_client = GetToken(self.domain, self.client_id)
-            self.mgmt_api = None  # Lazily initialized when needed
-            # Initialize JWKS client
-            self.jwks_client = PyJWKClient(f"https://{self.domain}/.well-known/jwks.json")
+        # Initialize Auth0 API clients
+        self.auth_client = GetToken(self.domain, self.client_id)
+        self.mgmt_api = None  # Lazily initialized when needed
+        # Initialize JWKS client
+        self.jwks_client = PyJWKClient(f"https://{self.domain}/.well-known/jwks.json")
     
     async def validate_token(self, token: str) -> Optional[Dict[str, Any]]:
         """
@@ -45,9 +43,6 @@ class Auth0Service:
         Returns:
             Dict containing token claims and local user ID if valid, None otherwise
         """
-        if not app_config.auth0_enabled:
-            return None
-            
         try:
             # Get the signing key from JWKS
             signing_key = self.jwks_client.get_signing_key_from_jwt(token).key
@@ -112,9 +107,6 @@ class Auth0Service:
         Returns:
             Dictionary with user profile information
         """
-        if not app_config.auth0_enabled:
-            return {}
-            
         client = self.get_oauth_client()
         if not client:
             return {}
@@ -135,9 +127,6 @@ class Auth0Service:
         Returns:
             List of organizations the user belongs to
         """
-        if not app_config.auth0_enabled:
-            return []
-            
         mgmt_api = await self.get_management_api()
         if not mgmt_api:
             return []

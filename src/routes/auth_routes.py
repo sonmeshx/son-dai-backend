@@ -19,13 +19,7 @@ async def logout(request: Request):
     Log out the user from Auth0 using the SDK
     
     Returns a redirect to the Auth0 logout endpoint
-    """
-    if not config.auth0_enabled:
-        return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            content={"detail": "Auth0 authentication is not enabled"}
-        )
-    
+    """    
     client = auth0_service.get_oauth_client()
     if not client:
         return JSONResponse(
@@ -55,15 +49,10 @@ async def get_user_organizations(request: Request, user: dict = Depends(get_curr
                 detail="Invalid user token - missing subject identifier"
             )
         
-        # Handle differently based on auth type (Auth0 or local)
-        if config.auth0_enabled and user.get("auth0", False):
-            # For Auth0 users, get organizations from Auth0
-            auth0_user_id = user.get("sub")
-            organizations = await auth0_service.get_user_organizations(auth0_user_id)
-        else:
-            # For local users, get organizations from postgres
-            organizations = await postgres_service.get_organizations_for_user(user_id)
-        
+        # For Auth0 users, get organizations from Auth0
+        auth0_user_id = user.get("sub")
+        organizations = await auth0_service.get_user_organizations(auth0_user_id)
+
         return {"organizations": organizations}
     except Exception as e:
         logger.error(f"❌ AuthRoutes: Error getting user organizations: {e}")

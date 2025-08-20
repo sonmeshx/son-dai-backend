@@ -1,5 +1,5 @@
 [project]
-name = "foundation-micro"
+name = "dashboards"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -17,7 +17,7 @@ dependencies = [
     "motor==3.7.0",
     "nest-asyncio==1.6.0",
     "networkx==3.4.2",
-    "odmantic==1.0.2",
+    # "odmantic==1.0.2",  # DEPRECATED: Replaced with SQLModel
     "openai==1.61.1",
     "pandas==2.2.3",
     "pydantic-settings==2.8.0",
@@ -26,9 +26,12 @@ dependencies = [
     "pytest==7.4.3",
     "python-dotenv==1.0.0",
     "python-multipart>=0.0.20",
+    "sqlmodel>=0.0.24",
+    "sqlalchemy>=2.0.0",
     "trino==0.333.0",
     "trio==0.28.0",
     "typer==0.15.1",
     "uuid==1.30",
     "uvicorn==0.22.0",
+    "psycopg2>=2.9.10",
 ]

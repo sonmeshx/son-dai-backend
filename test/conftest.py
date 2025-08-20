@@ -21,14 +21,3 @@ async def client():
         print("Client is ready")
         yield client
 
-load_dotenv()
-
-# Get the MongoDB connection string from the environment variable
-mongo_uri = os.getenv("MONGO_URI")
-
-# Create the asynchronous MongoDB client
-client = AsyncIOMotorClient(mongo_uri)
-
-@pytest.fixture(scope="session")
-def engine():
-    return AIOEngine(client=client, database="test")        
