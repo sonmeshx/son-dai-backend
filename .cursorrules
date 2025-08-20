@@ -1,2 +1,0 @@
-when adding routers for api, don't prefix the file with "routes" or "api". just use the name of the router.
-Do not use use_enum_values with pydantic models

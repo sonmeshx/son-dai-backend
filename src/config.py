@@ -14,16 +14,13 @@ class Config(pydantic_settings.BaseSettings):
         extra="ignore",
     )
 
-    # -- auth
-
-    auth_service_url: str = pydantic.Field(default="https://api.meshx.dev/api/iam/login")
-
     # -- Auth0 Configuration
-    auth0_enabled: bool = pydantic.Field(default=False)
-    auth0_domain: str | None = pydantic.Field(default=None)
-    auth0_client_id: str | None = pydantic.Field(default=None)
-    auth0_client_secret: str | None = pydantic.Field(default=None)
-    auth0_audience: str | None = pydantic.Field(default=None)
+    auth0_domain: str
+    auth0_client_id: str
+    auth0_audience: str 
+    auth0_algorithms: list[str] = pydantic.Field(default=["RS256"])
+    auth0_issuer: str
+    
 
     # -- OLLAMA
 
@@ -65,15 +62,6 @@ class Config(pydantic_settings.BaseSettings):
     postgres_pool_min_size: int = pydantic.Field(default=5)
     postgres_pool_max_size: int = pydantic.Field(default=20)
 
-    # -- EVENT PROCESSOR --
-
-    processor_host: str
-    processor_port: int = pydantic.Field(default=65433)
-
-    # -- K8S --
-
-    watcher_host: str
-    watcher_port: int
 
     # -- TRINO --
 
@@ -82,25 +70,6 @@ class Config(pydantic_settings.BaseSettings):
     trino_user: str
     trino_query_timeout: int = pydantic.Field(default=30, description="Default timeout for Trino queries in seconds")
 
-    # -- KAFKA --
-    kafka_cluster_host: str
-
-    # -- EVENTS --
-    events_kafka_topic: str = pydantic.Field(default="_fndtn_events")
-
-    # -- ARCADE --
-    arcade_kafka_topic: str = pydantic.Field(default="_fndtn_arcade")
-
-    # -- AUTH --
-    secret_key: str
-
-    keycloak_enabled: bool = pydantic.Field(default=False)
-    keycloak_host: str | None = pydantic.Field(default=None)
-    keycloak_realm: str | None = pydantic.Field(default=None)
-    keycloak_client_id: str | None = pydantic.Field(default=None)
-    keycloak_client_secret: str | None = pydantic.Field(default=None)
-
-    proxy_token_enabled: bool = pydantic.Field(default=False)
 
     # Add this to your Config class
     llm_provider_type: str = pydantic.Field(default="ollama")
@@ -111,18 +80,6 @@ class Config(pydantic_settings.BaseSettings):
     # -- CACHE --
     enable_cache_prepopulation: bool = pydantic.Field(default=False)
     cache_prepopulation_interval: int = pydantic.Field(default=1200)  # 20 minutes in seconds
-
-    # -- S3 Configuration --
-    s3_bucket_name: str = pydantic.Field(default="")
-    s3_region: str = pydantic.Field(default="us-east-1") # Default region
-    # Optional: Credentials (better to use IAM roles or environment variables)
-    aws_access_key_id: str | None = pydantic.Field(default=None)
-    aws_secret_access_key: str | None = pydantic.Field(default=None)
-
-    # Zendesk settings
-    ZENDESK_BASE_URL: str = ""
-    ZENDESK_API_TOKEN: str = ""
-    ZENDESK_EMAIL: str = ""
 
     @classmethod
     def load(cls: "type[Config]") -> "Config":

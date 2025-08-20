@@ -1,41 +1,59 @@
-from fastapi import Depends, Request, HTTPException, status, Header
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from config import config
-from tokens import TokenIntrospector, AuthorizationRequiredError, InvalidAuthorizationError, InsufficientPermissionsError, ExpiredAuthorizationError
-from functools import wraps
-import logging
-import os
 from typing import Optional
 
-# Set up the HTTP Bearer scheme for token authentication
-security = HTTPBearer(auto_error=False)
+import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import SecurityScopes, HTTPAuthorizationCredentials, HTTPBearer
 
-logger = logging.getLogger(__name__)
+from config import config
 
-# Initialize the token introspector with a secret key
-# If config.secret_key is empty or None, generate a random one for development
-if not config.secret_key:
-    import secrets
-    generated_secret = secrets.token_hex(32)
-    logger.warning(f"No secret_key found in config. Generated random key for development: {generated_secret[:5]}...")
-    token_introspector = TokenIntrospector(generated_secret)
-else:
-    token_introspector = TokenIntrospector(config.secret_key)
+class UnauthorizedException(HTTPException):
+    def __init__(self, detail: str, **kwargs):
+        """Returns HTTP 403"""
+        super().__init__(status.HTTP_403_FORBIDDEN, detail=detail)
 
-logger.info("Token introspector initialized")
+class UnauthenticatedException(HTTPException):
+    def __init__(self):
+        super().__init__(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Requires authentication"
+        )
 
-async def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
-    """Dependency for getting the current authenticated user from JWT token."""
-    if not credentials or not credentials.credentials:
-        raise AuthorizationRequiredError("Authorization header is required")
+class VerifyToken:
+    """Does all the token verification using PyJWT"""
 
-    token = credentials.credentials
+    def __init__(self):
+        self.config = config
+
+        # This gets the JWKS from a given URL and does processing so you can
+        # use any of the keys available
+        jwks_url = f'https://{self.config.auth0_domain}/.well-known/jwks.json'
+        self.jwks_client = jwt.PyJWKClient(jwks_url)
+
+    async def verify(self,
+                     security_scopes: SecurityScopes,
+                     token: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer())
+                     ):
+        if token is None:
+            raise UnauthenticatedException
+
+        # This gets the 'kid' from the passed token
+        try:
+            signing_key = self.jwks_client.get_signing_key_from_jwt(
+                token.credentials
+            ).key
+        except jwt.exceptions.PyJWKClientError as error:
+            raise UnauthorizedException(str(error))
+        except jwt.exceptions.DecodeError as error:
+            raise UnauthorizedException(str(error))
+
+        try:
+            payload = jwt.decode(
+                token.credentials,
+                signing_key,
+                algorithms=self.config.auth0_algorithms,
+                audience=self.config.auth0_audience,
+                issuer=self.config.auth0_issuer,
+            )
+        except Exception as error:
+            raise UnauthorizedException(str(error))
     
-    try:
-        decoded_token = await token_introspector.introspect_token(token)
-        return decoded_token
-    except ExpiredAuthorizationError:
-        raise
-    except Exception as e:
-        logger.exception(f"Token validation failed: {e}")
-        raise InvalidAuthorizationError("Invalid token")
+        return payload

@@ -30,9 +30,9 @@ Developer-friendly & type-safe Typescript SDK specifically catered to leverage *
   * [Authentication](#authentication)
   * [Available Resources and Operations](#available-resources-and-operations)
   * [Standalone functions](#standalone-functions)
-  * [File uploads](#file-uploads)
   * [Retries](#retries)
   * [Error Handling](#error-handling)
+  * [Server Selection](#server-selection)
   * [Custom HTTP Client](#custom-http-client)
   * [Debugging](#debugging)
 * [Development](#development)
@@ -102,7 +102,6 @@ Add the following server definition to your `claude_desktop_config.json` file:
         "-y", "--package", "@meshxdata/dai",
         "--",
         "mcp", "start",
-        "--server-url", "...",
         "--http-bearer", "..."
       ]
     }
@@ -126,7 +125,6 @@ Create a `.cursor/mcp.json` file in your project root with the following content
         "-y", "--package", "@meshxdata/dai",
         "--",
         "mcp", "start",
-        "--server-url", "...",
         "--http-bearer", "..."
       ]
     }
@@ -182,12 +180,11 @@ For supported JavaScript runtimes, please consult [RUNTIMES.md](RUNTIMES.md).
 import { Dai } from "@meshxdata/dai";
 
 const dai = new Dai({
-  serverURL: "https://api.example.com",
   httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
 });
 
 async function run() {
-  const result = await dai.readRootGet();
+  const result = await dai.root.get();
 
   console.log(result);
 }
@@ -213,12 +210,11 @@ To authenticate with the API the `httpBearer` parameter must be set when initial
 import { Dai } from "@meshxdata/dai";
 
 const dai = new Dai({
-  serverURL: "https://api.example.com",
   httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
 });
 
 async function run() {
-  const result = await dai.readRootGet();
+  const result = await dai.root.get();
 
   console.log(result);
 }
@@ -234,99 +230,14 @@ run();
 <details open>
 <summary>Available methods</summary>
 
-### [authentication](docs/sdks/authentication/README.md)
 
-* [logoutAuthLogoutGet](docs/sdks/authentication/README.md#logoutauthlogoutget) - Logout
-* [getUserOrganizationsAuthUserOrganizationsGet](docs/sdks/authentication/README.md#getuserorganizationsauthuserorganizationsget) - Get User Organizations
+### [health](docs/sdks/health/README.md)
 
-### [Dai SDK](docs/sdks/dai/README.md)
+* [get](docs/sdks/health/README.md#get) - Health Check
 
-* [readRootGet](docs/sdks/dai/README.md#readrootget) - Read Root
-* [healthCheckHealthGet](docs/sdks/dai/README.md#healthcheckhealthget) - Health Check
+### [root](docs/sdks/root/README.md)
 
-### [dashboards](docs/sdks/dashboards/README.md)
-
-* [listDashboardsDashboardsGet](docs/sdks/dashboards/README.md#listdashboardsdashboardsget) - List Dashboards
-* [createDashboardDashboardsPost](docs/sdks/dashboards/README.md#createdashboarddashboardspost) - Create Dashboard
-* [getDashboardDashboardsDashboardIdGet](docs/sdks/dashboards/README.md#getdashboarddashboardsdashboardidget) - Get Dashboard
-* [updateDashboardDashboardsDashboardIdPut](docs/sdks/dashboards/README.md#updatedashboarddashboardsdashboardidput) - Update Dashboard
-* [deleteDashboardDashboardsDashboardIdDelete](docs/sdks/dashboards/README.md#deletedashboarddashboardsdashboardiddelete) - Delete Dashboard
-* [getDashboardLandscapeDashboardsDashboardIdLandscapeGet](docs/sdks/dashboards/README.md#getdashboardlandscapedashboardsdashboardidlandscapeget) - Get Dashboard Landscape
-* [pinDashboardDashboardsDashboardIdPinPost](docs/sdks/dashboards/README.md#pindashboarddashboardsdashboardidpinpost) - Pin Dashboard
-* [unpinDashboardDashboardsDashboardIdPinDelete](docs/sdks/dashboards/README.md#unpindashboarddashboardsdashboardidpindelete) - Unpin Dashboard
-* [getPinnedDashboardsDashboardsPinnedGet](docs/sdks/dashboards/README.md#getpinneddashboardsdashboardspinnedget) - Get Pinned Dashboards
-* [shareDashboardDashboardsDashboardIdSharePost](docs/sdks/dashboards/README.md#sharedashboarddashboardsdashboardidsharepost) - Share Dashboard
-* [revokeDashboardShareDashboardsDashboardIdShareDelete](docs/sdks/dashboards/README.md#revokedashboardsharedashboardsdashboardidsharedelete) - Revoke Dashboard Share
-* [getSharedDashboardSharedDashboardsShareTokenGet](docs/sdks/dashboards/README.md#getshareddashboardshareddashboardssharetokenget) - Get Shared Dashboard
-* [getDashboardImageDashboardsDashboardIdImageGet](docs/sdks/dashboards/README.md#getdashboardimagedashboardsdashboardidimageget) - Get Dashboard Image
-* [uploadDashboardImageDashboardsDashboardIdImagePost](docs/sdks/dashboards/README.md#uploaddashboardimagedashboardsdashboardidimagepost) - Upload Dashboard Image
-* [deleteDashboardImageDashboardsDashboardIdImageDelete](docs/sdks/dashboards/README.md#deletedashboardimagedashboardsdashboardidimagedelete) - Delete Dashboard Image
-* [updateDashboardPreferencesDashboardsDashboardIdPreferencesPatch](docs/sdks/dashboards/README.md#updatedashboardpreferencesdashboardsdashboardidpreferencespatch) - Update Dashboard Preferences
-* [updateDashboardOrderDashboardsOrderPut](docs/sdks/dashboards/README.md#updatedashboardorderdashboardsorderput) - Update Dashboard Order
-* [getUserDashboardPreferencesUserDashboardPreferencesGet](docs/sdks/dashboards/README.md#getuserdashboardpreferencesuserdashboardpreferencesget) - Get User Dashboard Preferences
-* [updateUserDashboardPreferencesUserDashboardPreferencesPut](docs/sdks/dashboards/README.md#updateuserdashboardpreferencesuserdashboardpreferencesput) - Update User Dashboard Preferences
-* [populateAllDashboardsCacheDashboardsCachePopulatePost](docs/sdks/dashboards/README.md#populatealldashboardscachedashboardscachepopulatepost) - Populate All Dashboards Cache
-* [clearAllCacheDashboardsCacheClearPost](docs/sdks/dashboards/README.md#clearallcachedashboardscacheclearpost) - Clear All Cache
-* [clearExpiredCacheDashboardsCacheClearExpiredPost](docs/sdks/dashboards/README.md#clearexpiredcachedashboardscacheclearexpiredpost) - Clear Expired Cache
-* [clearDashboardCacheDashboardsDashboardIdCacheClearPost](docs/sdks/dashboards/README.md#cleardashboardcachedashboardsdashboardidcacheclearpost) - Clear Dashboard Cache
-* [listTilesTilesGet](docs/sdks/dashboards/README.md#listtilestilesget) - List Tiles
-* [createTileTilesPost](docs/sdks/dashboards/README.md#createtiletilespost) - Create Tile
-* [getTileTilesTileIdGet](docs/sdks/dashboards/README.md#gettiletilestileidget) - Get Tile
-* [updateTileTilesTileIdPut](docs/sdks/dashboards/README.md#updatetiletilestileidput) - Update Tile
-* [deleteTileTilesTileIdDelete](docs/sdks/dashboards/README.md#deletetiletilestileiddelete) - Delete Tile
-* [getDerivedTileDataTilesTileIdDerivedDimensionValueGet](docs/sdks/dashboards/README.md#getderivedtiledatatilestileidderiveddimensionvalueget) - Get Derived Tile Data
-* [populateDashboardDashboardsDashboardIdDataGet](docs/sdks/dashboards/README.md#populatedashboarddashboardsdashboardiddataget) - Populate Dashboard
-* [getTileDimensionsTilesTileIdDimensionsGet](docs/sdks/dashboards/README.md#gettiledimensionstilestileiddimensionsget) - Get Tile Dimensions
-* [getDerivedTilesTilesTileIdDerivedGet](docs/sdks/dashboards/README.md#getderivedtilestilestileidderivedget) - Get Derived Tiles
-* [createDerivedTileTilesTileIdDerivedPost](docs/sdks/dashboards/README.md#createderivedtiletilestileidderivedpost) - Create Derived Tile
-* [createDerivedTilesBulkTilesTileIdDerivedBulkPost](docs/sdks/dashboards/README.md#createderivedtilesbulktilestileidderivedbulkpost) - Create Derived Tiles Bulk
-* [getReferenceTileExampleExamplesReferenceTileGet](docs/sdks/dashboards/README.md#getreferencetileexampleexamplesreferencetileget) - Get Reference Tile Example
-* [getDashboardWithReferencesExampleExamplesDashboardWithReferencesGet](docs/sdks/dashboards/README.md#getdashboardwithreferencesexampleexamplesdashboardwithreferencesget) - Get Dashboard With References Example
-* [getUserDashboardInfoUserInfoGet](docs/sdks/dashboards/README.md#getuserdashboardinfouserinfoget) - Get User Dashboard Info
-* [getSingleTilePopulatedDataTilesTileIdDataGet](docs/sdks/dashboards/README.md#getsingletilepopulateddatatilestileiddataget) - Get Single Tile Populated Data
-* [getTileChartDataEndpointTilesTileIdChartDataGet](docs/sdks/dashboards/README.md#gettilechartdataendpointtilestileidchartdataget) - Get Tile Chart Data Endpoint
-* [searchDashboardsSearchDashboardsGet](docs/sdks/dashboards/README.md#searchdashboardssearchdashboardsget) - Search Dashboards
-* [searchTilesSearchTilesGet](docs/sdks/dashboards/README.md#searchtilessearchtilesget) - Search Tiles
-* [searchDataProductsSearchProductsGet](docs/sdks/dashboards/README.md#searchdataproductssearchproductsget) - Search Data Products
-
-### [feedback](docs/sdks/feedback/README.md)
-
-* [getFeedbackFeedbackGet](docs/sdks/feedback/README.md#getfeedbackfeedbackget) - Get Feedback
-* [submitFeedbackFeedbackPost](docs/sdks/feedback/README.md#submitfeedbackfeedbackpost) - Submit Feedback
-* [getScreenshotFeedbackScreenshotsFilenameGet](docs/sdks/feedback/README.md#getscreenshotfeedbackscreenshotsfilenameget) - Get Screenshot
-
-### [llm](docs/sdks/llm/README.md)
-
-* [converseWithLlmLlmConversationPost](docs/sdks/llm/README.md#conversewithllmllmconversationpost) - Converse With Llm
-* [getConversationsLlmConversationsGet](docs/sdks/llm/README.md#getconversationsllmconversationsget) - Get Conversations
-* [getConversationLlmConversationConversationIdGet](docs/sdks/llm/README.md#getconversationllmconversationconversationidget) - Get Conversation
-* [generateSqlLlmGenerateSqlPost](docs/sdks/llm/README.md#generatesqlllmgeneratesqlpost) - Generate Sql
-
-### [mcpText2sql](docs/sdks/mcptext2sql/README.md)
-
-* [generateSqlWithMcpMcpText2sqlPost](docs/sdks/mcptext2sql/README.md#generatesqlwithmcpmcptext2sqlpost) - Generate Sql With Mcp
-* [cleanupUserContextMcpCleanupPost](docs/sdks/mcptext2sql/README.md#cleanupusercontextmcpcleanuppost) - Cleanup User Context
-
-### [semanticSearch](docs/sdks/semanticsearch/README.md)
-
-* [unifiedSemanticSearchApiV1SemanticSearchGet](docs/sdks/semanticsearch/README.md#unifiedsemanticsearchapiv1semanticsearchget) - Unified Semantic Search
-
-### [text2sql](docs/sdks/text2sql/README.md)
-
-* [generateSqlApiText2sqlPost](docs/sdks/text2sql/README.md#generatesqlapitext2sqlpost) - Generate Sql Api
-* [addFeedbackTest2sqlFeedbackPost](docs/sdks/text2sql/README.md#addfeedbacktest2sqlfeedbackpost) - Add Feedback
-* [getUserConversationsConversationsGet](docs/sdks/text2sql/README.md#getuserconversationsconversationsget) - Get User Conversations
-* [getConversationMessagesConversationsConversationIdMessagesGet](docs/sdks/text2sql/README.md#getconversationmessagesconversationsconversationidmessagesget) - Get Conversation Messages
-* [updateConversationConversationsConversationIdUpdatePost](docs/sdks/text2sql/README.md#updateconversationconversationsconversationidupdatepost) - Update Conversation
-* [archiveConversationConversationsConversationIdArchivePost](docs/sdks/text2sql/README.md#archiveconversationconversationsconversationidarchivepost) - Archive Conversation
-* [getUserStatisticsStatsGet](docs/sdks/text2sql/README.md#getuserstatisticsstatsget) - Get User Statistics
-* [getSampleQueriesSampleQueriesGet](docs/sdks/text2sql/README.md#getsamplequeriessamplequeriesget) - Get Sample Queries
-* [resetChatResetChatPost](docs/sdks/text2sql/README.md#resetchatresetchatpost) - Reset Chat
-* [getCapabilitiesCapabilitiesGet](docs/sdks/text2sql/README.md#getcapabilitiescapabilitiesget) - Get Capabilities
-* [clearCacheClearCachePost](docs/sdks/text2sql/README.md#clearcacheclearcachepost) - Clear Cache
-* [getCacheStatsCacheStatsGet](docs/sdks/text2sql/README.md#getcachestatscachestatsget) - Get Cache Stats
-* [executeSqlApiExecuteSqlPost](docs/sdks/text2sql/README.md#executesqlapiexecutesqlpost) - Execute Sql Api
-* [cleanupUserCleanupPost](docs/sdks/text2sql/README.md#cleanupusercleanuppost) - Cleanup User
+* [get](docs/sdks/root/README.md#get) - Read Root
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -346,119 +257,11 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 
 <summary>Available standalone functions</summary>
 
-- [`authenticationGetUserOrganizationsAuthUserOrganizationsGet`](docs/sdks/authentication/README.md#getuserorganizationsauthuserorganizationsget) - Get User Organizations
-- [`authenticationLogoutAuthLogoutGet`](docs/sdks/authentication/README.md#logoutauthlogoutget) - Logout
-- [`dashboardsClearAllCacheDashboardsCacheClearPost`](docs/sdks/dashboards/README.md#clearallcachedashboardscacheclearpost) - Clear All Cache
-- [`dashboardsClearDashboardCacheDashboardsDashboardIdCacheClearPost`](docs/sdks/dashboards/README.md#cleardashboardcachedashboardsdashboardidcacheclearpost) - Clear Dashboard Cache
-- [`dashboardsClearExpiredCacheDashboardsCacheClearExpiredPost`](docs/sdks/dashboards/README.md#clearexpiredcachedashboardscacheclearexpiredpost) - Clear Expired Cache
-- [`dashboardsCreateDashboardDashboardsPost`](docs/sdks/dashboards/README.md#createdashboarddashboardspost) - Create Dashboard
-- [`dashboardsCreateDerivedTilesBulkTilesTileIdDerivedBulkPost`](docs/sdks/dashboards/README.md#createderivedtilesbulktilestileidderivedbulkpost) - Create Derived Tiles Bulk
-- [`dashboardsCreateDerivedTileTilesTileIdDerivedPost`](docs/sdks/dashboards/README.md#createderivedtiletilestileidderivedpost) - Create Derived Tile
-- [`dashboardsCreateTileTilesPost`](docs/sdks/dashboards/README.md#createtiletilespost) - Create Tile
-- [`dashboardsDeleteDashboardDashboardsDashboardIdDelete`](docs/sdks/dashboards/README.md#deletedashboarddashboardsdashboardiddelete) - Delete Dashboard
-- [`dashboardsDeleteDashboardImageDashboardsDashboardIdImageDelete`](docs/sdks/dashboards/README.md#deletedashboardimagedashboardsdashboardidimagedelete) - Delete Dashboard Image
-- [`dashboardsDeleteTileTilesTileIdDelete`](docs/sdks/dashboards/README.md#deletetiletilestileiddelete) - Delete Tile
-- [`dashboardsGetDashboardDashboardsDashboardIdGet`](docs/sdks/dashboards/README.md#getdashboarddashboardsdashboardidget) - Get Dashboard
-- [`dashboardsGetDashboardImageDashboardsDashboardIdImageGet`](docs/sdks/dashboards/README.md#getdashboardimagedashboardsdashboardidimageget) - Get Dashboard Image
-- [`dashboardsGetDashboardLandscapeDashboardsDashboardIdLandscapeGet`](docs/sdks/dashboards/README.md#getdashboardlandscapedashboardsdashboardidlandscapeget) - Get Dashboard Landscape
-- [`dashboardsGetDashboardWithReferencesExampleExamplesDashboardWithReferencesGet`](docs/sdks/dashboards/README.md#getdashboardwithreferencesexampleexamplesdashboardwithreferencesget) - Get Dashboard With References Example
-- [`dashboardsGetDerivedTileDataTilesTileIdDerivedDimensionValueGet`](docs/sdks/dashboards/README.md#getderivedtiledatatilestileidderiveddimensionvalueget) - Get Derived Tile Data
-- [`dashboardsGetDerivedTilesTilesTileIdDerivedGet`](docs/sdks/dashboards/README.md#getderivedtilestilestileidderivedget) - Get Derived Tiles
-- [`dashboardsGetPinnedDashboardsDashboardsPinnedGet`](docs/sdks/dashboards/README.md#getpinneddashboardsdashboardspinnedget) - Get Pinned Dashboards
-- [`dashboardsGetReferenceTileExampleExamplesReferenceTileGet`](docs/sdks/dashboards/README.md#getreferencetileexampleexamplesreferencetileget) - Get Reference Tile Example
-- [`dashboardsGetSharedDashboardSharedDashboardsShareTokenGet`](docs/sdks/dashboards/README.md#getshareddashboardshareddashboardssharetokenget) - Get Shared Dashboard
-- [`dashboardsGetSingleTilePopulatedDataTilesTileIdDataGet`](docs/sdks/dashboards/README.md#getsingletilepopulateddatatilestileiddataget) - Get Single Tile Populated Data
-- [`dashboardsGetTileChartDataEndpointTilesTileIdChartDataGet`](docs/sdks/dashboards/README.md#gettilechartdataendpointtilestileidchartdataget) - Get Tile Chart Data Endpoint
-- [`dashboardsGetTileDimensionsTilesTileIdDimensionsGet`](docs/sdks/dashboards/README.md#gettiledimensionstilestileiddimensionsget) - Get Tile Dimensions
-- [`dashboardsGetTileTilesTileIdGet`](docs/sdks/dashboards/README.md#gettiletilestileidget) - Get Tile
-- [`dashboardsGetUserDashboardInfoUserInfoGet`](docs/sdks/dashboards/README.md#getuserdashboardinfouserinfoget) - Get User Dashboard Info
-- [`dashboardsGetUserDashboardPreferencesUserDashboardPreferencesGet`](docs/sdks/dashboards/README.md#getuserdashboardpreferencesuserdashboardpreferencesget) - Get User Dashboard Preferences
-- [`dashboardsListDashboardsDashboardsGet`](docs/sdks/dashboards/README.md#listdashboardsdashboardsget) - List Dashboards
-- [`dashboardsListTilesTilesGet`](docs/sdks/dashboards/README.md#listtilestilesget) - List Tiles
-- [`dashboardsPinDashboardDashboardsDashboardIdPinPost`](docs/sdks/dashboards/README.md#pindashboarddashboardsdashboardidpinpost) - Pin Dashboard
-- [`dashboardsPopulateAllDashboardsCacheDashboardsCachePopulatePost`](docs/sdks/dashboards/README.md#populatealldashboardscachedashboardscachepopulatepost) - Populate All Dashboards Cache
-- [`dashboardsPopulateDashboardDashboardsDashboardIdDataGet`](docs/sdks/dashboards/README.md#populatedashboarddashboardsdashboardiddataget) - Populate Dashboard
-- [`dashboardsRevokeDashboardShareDashboardsDashboardIdShareDelete`](docs/sdks/dashboards/README.md#revokedashboardsharedashboardsdashboardidsharedelete) - Revoke Dashboard Share
-- [`dashboardsSearchDashboardsSearchDashboardsGet`](docs/sdks/dashboards/README.md#searchdashboardssearchdashboardsget) - Search Dashboards
-- [`dashboardsSearchDataProductsSearchProductsGet`](docs/sdks/dashboards/README.md#searchdataproductssearchproductsget) - Search Data Products
-- [`dashboardsSearchTilesSearchTilesGet`](docs/sdks/dashboards/README.md#searchtilessearchtilesget) - Search Tiles
-- [`dashboardsShareDashboardDashboardsDashboardIdSharePost`](docs/sdks/dashboards/README.md#sharedashboarddashboardsdashboardidsharepost) - Share Dashboard
-- [`dashboardsUnpinDashboardDashboardsDashboardIdPinDelete`](docs/sdks/dashboards/README.md#unpindashboarddashboardsdashboardidpindelete) - Unpin Dashboard
-- [`dashboardsUpdateDashboardDashboardsDashboardIdPut`](docs/sdks/dashboards/README.md#updatedashboarddashboardsdashboardidput) - Update Dashboard
-- [`dashboardsUpdateDashboardOrderDashboardsOrderPut`](docs/sdks/dashboards/README.md#updatedashboardorderdashboardsorderput) - Update Dashboard Order
-- [`dashboardsUpdateDashboardPreferencesDashboardsDashboardIdPreferencesPatch`](docs/sdks/dashboards/README.md#updatedashboardpreferencesdashboardsdashboardidpreferencespatch) - Update Dashboard Preferences
-- [`dashboardsUpdateTileTilesTileIdPut`](docs/sdks/dashboards/README.md#updatetiletilestileidput) - Update Tile
-- [`dashboardsUpdateUserDashboardPreferencesUserDashboardPreferencesPut`](docs/sdks/dashboards/README.md#updateuserdashboardpreferencesuserdashboardpreferencesput) - Update User Dashboard Preferences
-- [`dashboardsUploadDashboardImageDashboardsDashboardIdImagePost`](docs/sdks/dashboards/README.md#uploaddashboardimagedashboardsdashboardidimagepost) - Upload Dashboard Image
-- [`feedbackGetFeedbackFeedbackGet`](docs/sdks/feedback/README.md#getfeedbackfeedbackget) - Get Feedback
-- [`feedbackGetScreenshotFeedbackScreenshotsFilenameGet`](docs/sdks/feedback/README.md#getscreenshotfeedbackscreenshotsfilenameget) - Get Screenshot
-- [`feedbackSubmitFeedbackFeedbackPost`](docs/sdks/feedback/README.md#submitfeedbackfeedbackpost) - Submit Feedback
-- [`healthCheckHealthGet`](docs/sdks/dai/README.md#healthcheckhealthget) - Health Check
-- [`llmConverseWithLlmLlmConversationPost`](docs/sdks/llm/README.md#conversewithllmllmconversationpost) - Converse With Llm
-- [`llmGenerateSqlLlmGenerateSqlPost`](docs/sdks/llm/README.md#generatesqlllmgeneratesqlpost) - Generate Sql
-- [`llmGetConversationLlmConversationConversationIdGet`](docs/sdks/llm/README.md#getconversationllmconversationconversationidget) - Get Conversation
-- [`llmGetConversationsLlmConversationsGet`](docs/sdks/llm/README.md#getconversationsllmconversationsget) - Get Conversations
-- [`mcpText2sqlCleanupUserContextMcpCleanupPost`](docs/sdks/mcptext2sql/README.md#cleanupusercontextmcpcleanuppost) - Cleanup User Context
-- [`mcpText2sqlGenerateSqlWithMcpMcpText2sqlPost`](docs/sdks/mcptext2sql/README.md#generatesqlwithmcpmcptext2sqlpost) - Generate Sql With Mcp
-- [`readRootGet`](docs/sdks/dai/README.md#readrootget) - Read Root
-- [`semanticSearchUnifiedSemanticSearchApiV1SemanticSearchGet`](docs/sdks/semanticsearch/README.md#unifiedsemanticsearchapiv1semanticsearchget) - Unified Semantic Search
-- [`text2sqlAddFeedbackTest2sqlFeedbackPost`](docs/sdks/text2sql/README.md#addfeedbacktest2sqlfeedbackpost) - Add Feedback
-- [`text2sqlArchiveConversationConversationsConversationIdArchivePost`](docs/sdks/text2sql/README.md#archiveconversationconversationsconversationidarchivepost) - Archive Conversation
-- [`text2sqlCleanupUserCleanupPost`](docs/sdks/text2sql/README.md#cleanupusercleanuppost) - Cleanup User
-- [`text2sqlClearCacheClearCachePost`](docs/sdks/text2sql/README.md#clearcacheclearcachepost) - Clear Cache
-- [`text2sqlExecuteSqlApiExecuteSqlPost`](docs/sdks/text2sql/README.md#executesqlapiexecutesqlpost) - Execute Sql Api
-- [`text2sqlGenerateSqlApiText2sqlPost`](docs/sdks/text2sql/README.md#generatesqlapitext2sqlpost) - Generate Sql Api
-- [`text2sqlGetCacheStatsCacheStatsGet`](docs/sdks/text2sql/README.md#getcachestatscachestatsget) - Get Cache Stats
-- [`text2sqlGetCapabilitiesCapabilitiesGet`](docs/sdks/text2sql/README.md#getcapabilitiescapabilitiesget) - Get Capabilities
-- [`text2sqlGetConversationMessagesConversationsConversationIdMessagesGet`](docs/sdks/text2sql/README.md#getconversationmessagesconversationsconversationidmessagesget) - Get Conversation Messages
-- [`text2sqlGetSampleQueriesSampleQueriesGet`](docs/sdks/text2sql/README.md#getsamplequeriessamplequeriesget) - Get Sample Queries
-- [`text2sqlGetUserConversationsConversationsGet`](docs/sdks/text2sql/README.md#getuserconversationsconversationsget) - Get User Conversations
-- [`text2sqlGetUserStatisticsStatsGet`](docs/sdks/text2sql/README.md#getuserstatisticsstatsget) - Get User Statistics
-- [`text2sqlResetChatResetChatPost`](docs/sdks/text2sql/README.md#resetchatresetchatpost) - Reset Chat
-- [`text2sqlUpdateConversationConversationsConversationIdUpdatePost`](docs/sdks/text2sql/README.md#updateconversationconversationsconversationidupdatepost) - Update Conversation
+- [`healthGet`](docs/sdks/health/README.md#get) - Health Check
+- [`rootGet`](docs/sdks/root/README.md#get) - Read Root
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->
-
-<!-- Start File uploads [file-upload] -->
-## File uploads
-
-Certain SDK methods accept files as part of a multi-part request. It is possible and typically recommended to upload files as a stream rather than reading the entire contents into memory. This avoids excessive memory consumption and potentially crashing with out-of-memory errors when working with very large files. The following example demonstrates how to attach a file stream to a request.
-
-> [!TIP]
->
-> Depending on your JavaScript runtime, there are convenient utilities that return a handle to a file without reading the entire contents into memory:
->
-> - **Node.js v20+:** Since v20, Node.js comes with a native `openAsBlob` function in [`node:fs`](https://nodejs.org/docs/latest-v20.x/api/fs.html#fsopenasblobpath-options).
-> - **Bun:** The native [`Bun.file`](https://bun.sh/docs/api/file-io#reading-files-bun-file) function produces a file handle that can be used for streaming file uploads.
-> - **Browsers:** All supported browsers return an instance to a [`File`](https://developer.mozilla.org/en-US/docs/Web/API/File) when reading the value from an `<input type="file">` element.
-> - **Node.js v18:** A file stream can be created using the `fileFrom` helper from [`fetch-blob/from.js`](https://www.npmjs.com/package/fetch-blob).
-
-```typescript
-import { Dai } from "@meshxdata/dai";
-import { openAsBlob } from "node:fs";
-
-const dai = new Dai({
-  serverURL: "https://api.example.com",
-  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
-});
-
-async function run() {
-  const result = await dai.dashboards
-    .uploadDashboardImageDashboardsDashboardIdImagePost({
-      dashboardId: "<id>",
-      bodyUploadDashboardImageDashboardsDashboardIdImagePost: {
-        image: await openAsBlob("example.file"),
-      },
-    });
-
-  console.log(result);
-}
-
-run();
-
-```
-<!-- End File uploads [file-upload] -->
 
 <!-- Start Retries [retries] -->
 ## Retries
@@ -470,12 +273,11 @@ To change the default retry strategy for a single API call, simply provide a ret
 import { Dai } from "@meshxdata/dai";
 
 const dai = new Dai({
-  serverURL: "https://api.example.com",
   httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
 });
 
 async function run() {
-  const result = await dai.readRootGet({
+  const result = await dai.root.get({
     retries: {
       strategy: "backoff",
       backoff: {
@@ -500,7 +302,6 @@ If you'd like to override the default retry strategy for all operations that sup
 import { Dai } from "@meshxdata/dai";
 
 const dai = new Dai({
-  serverURL: "https://api.example.com",
   retryConfig: {
     strategy: "backoff",
     backoff: {
@@ -515,7 +316,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.readRootGet();
+  const result = await dai.root.get();
 
   console.log(result);
 }
@@ -530,14 +331,13 @@ run();
 
 [`DaiError`](./src/models/errors/daierror.ts) is the base class for all HTTP error responses. It has the following properties:
 
-| Property            | Type       | Description                                                                             |
-| ------------------- | ---------- | --------------------------------------------------------------------------------------- |
-| `error.message`     | `string`   | Error message                                                                           |
-| `error.statusCode`  | `number`   | HTTP response status code eg `404`                                                      |
-| `error.headers`     | `Headers`  | HTTP response headers                                                                   |
-| `error.body`        | `string`   | HTTP body. Can be empty string if no body is returned.                                  |
-| `error.rawResponse` | `Response` | Raw HTTP response                                                                       |
-| `error.data$`       |            | Optional. Some errors may contain structured data. [See Error Classes](#error-classes). |
+| Property            | Type       | Description                                            |
+| ------------------- | ---------- | ------------------------------------------------------ |
+| `error.message`     | `string`   | Error message                                          |
+| `error.statusCode`  | `number`   | HTTP response status code eg `404`                     |
+| `error.headers`     | `Headers`  | HTTP response headers                                  |
+| `error.body`        | `string`   | HTTP body. Can be empty string if no body is returned. |
+| `error.rawResponse` | `Response` | Raw HTTP response                                      |
 
 ### Example
 ```typescript
@@ -545,27 +345,20 @@ import { Dai } from "@meshxdata/dai";
 import * as errors from "@meshxdata/dai/models/errors";
 
 const dai = new Dai({
-  serverURL: "https://api.example.com",
   httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
 });
 
 async function run() {
   try {
-    const result = await dai.dashboards.listDashboardsDashboardsGet({});
+    const result = await dai.root.get();
 
     console.log(result);
   } catch (error) {
-    // The base class for HTTP error responses
     if (error instanceof errors.DaiError) {
       console.log(error.message);
       console.log(error.statusCode);
       console.log(error.body);
       console.log(error.headers);
-
-      // Depending on the method different errors may be thrown
-      if (error instanceof errors.HTTPValidationError) {
-        console.log(error.data$.detail); // ValidationError[]
-      }
     }
   }
 }
@@ -578,7 +371,7 @@ run();
 **Primary error:**
 * [`DaiError`](./src/models/errors/daierror.ts): The base class for HTTP error responses.
 
-<details><summary>Less common errors (7)</summary>
+<details><summary>Less common errors (6)</summary>
 
 <br />
 
@@ -591,13 +384,35 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 53 of 70 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>
-
-\* Check [the method documentation](#available-resources-and-operations) to see if the error is applicable.
 <!-- End Error Handling [errors] -->
+
+<!-- Start Server Selection [server] -->
+## Server Selection
+
+### Override Server URL Per-Client
+
+The default server can be overridden globally by passing a URL to the `serverURL: string` optional parameter when initializing the SDK client instance. For example:
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  serverURL: "http://localhost:8000",
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.root.get();
+
+  console.log(result);
+}
+
+run();
+
+```
+<!-- End Server Selection [server] -->
 
 <!-- Start Custom HTTP Client [http-client] -->
 ## Custom HTTP Client

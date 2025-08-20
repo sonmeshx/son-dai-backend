@@ -18,7 +18,7 @@ interface StartCommandFlags {
   readonly port: number;
   readonly tool?: string[];
   readonly "http-bearer"?: string | undefined;
-  readonly "server-url": string;
+  readonly "server-url"?: string;
   readonly "server-index"?: SDKOptions["serverIdx"];
   readonly "log-level": ConsoleLoggerLevel;
   readonly env?: [string, string][];

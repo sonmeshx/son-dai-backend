@@ -20,22 +20,21 @@ specific category of applications.
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { readRootGet } from "@meshxdata/dai/funcs/readRootGet.js";
+import { rootGet } from "@meshxdata/dai/funcs/rootGet.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
 const dai = new DaiCore({
-  serverURL: "https://api.example.com",
   httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
 });
 
 async function run() {
-  const res = await readRootGet(dai);
+  const res = await rootGet(dai);
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("readRootGet failed:", res.error);
+    console.log("rootGet failed:", res.error);
   }
 }
 

@@ -4,6 +4,8 @@ sources:
     Mini-Foundation API:
         inputs:
             - location: ../openapi.json
+        overlays:
+            - location: .speakeasy/speakeasy-modifications-overlay.yaml
         transformations:
             - filterOperations:
                 operations: get_user_info_user_info_get

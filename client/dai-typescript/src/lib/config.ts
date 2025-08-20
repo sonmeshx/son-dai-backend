@@ -11,7 +11,7 @@ import { Params, pathToFunc } from "./url.js";
  * Contains the list of servers available to the SDK
  */
 export const ServerList = [
-  "/",
+  "http://localhost:8000",
 ] as const;
 
 export type SDKOptions = {
@@ -23,9 +23,9 @@ export type SDKOptions = {
    */
   serverIdx?: number | undefined;
   /**
-   * Specifies the server URL to be used by the SDK
+   * Allows overriding the default server URL used by the SDK
    */
-  serverURL: string;
+  serverURL?: string | undefined;
   /**
    * Allows overriding the default user agent used by the SDK
    */
@@ -58,7 +58,7 @@ export function serverURLFromOptions(options: SDKOptions): URL | null {
 export const SDK_METADATA = {
   language: "typescript",
   openapiDocVersion: "2.0",
-  sdkVersion: "0.0.3",
+  sdkVersion: "0.3.0",
   genVersion: "2.686.7",
-  userAgent: "speakeasy-sdk/typescript 0.0.3 2.686.7 2.0 @meshxdata/dai",
+  userAgent: "speakeasy-sdk/typescript 0.3.0 2.686.7 2.0 @meshxdata/dai",
 } as const;

@@ -13,90 +13,20 @@ import {
 } from "./resources.js";
 import { MCPScope } from "./scopes.js";
 import { createRegisterTool } from "./tools.js";
-import { tool$authenticationGetUserOrganizationsAuthUserOrganizationsGet } from "./tools/authenticationGetUserOrganizationsAuthUserOrganizationsGet.js";
-import { tool$authenticationLogoutAuthLogoutGet } from "./tools/authenticationLogoutAuthLogoutGet.js";
-import { tool$dashboardsClearAllCacheDashboardsCacheClearPost } from "./tools/dashboardsClearAllCacheDashboardsCacheClearPost.js";
-import { tool$dashboardsClearDashboardCacheDashboardsDashboardIdCacheClearPost } from "./tools/dashboardsClearDashboardCacheDashboardsDashboardIdCacheClearPost.js";
-import { tool$dashboardsClearExpiredCacheDashboardsCacheClearExpiredPost } from "./tools/dashboardsClearExpiredCacheDashboardsCacheClearExpiredPost.js";
-import { tool$dashboardsCreateDashboardDashboardsPost } from "./tools/dashboardsCreateDashboardDashboardsPost.js";
-import { tool$dashboardsCreateDerivedTilesBulkTilesTileIdDerivedBulkPost } from "./tools/dashboardsCreateDerivedTilesBulkTilesTileIdDerivedBulkPost.js";
-import { tool$dashboardsCreateDerivedTileTilesTileIdDerivedPost } from "./tools/dashboardsCreateDerivedTileTilesTileIdDerivedPost.js";
-import { tool$dashboardsCreateTileTilesPost } from "./tools/dashboardsCreateTileTilesPost.js";
-import { tool$dashboardsDeleteDashboardDashboardsDashboardIdDelete } from "./tools/dashboardsDeleteDashboardDashboardsDashboardIdDelete.js";
-import { tool$dashboardsDeleteDashboardImageDashboardsDashboardIdImageDelete } from "./tools/dashboardsDeleteDashboardImageDashboardsDashboardIdImageDelete.js";
-import { tool$dashboardsDeleteTileTilesTileIdDelete } from "./tools/dashboardsDeleteTileTilesTileIdDelete.js";
-import { tool$dashboardsGetDashboardDashboardsDashboardIdGet } from "./tools/dashboardsGetDashboardDashboardsDashboardIdGet.js";
-import { tool$dashboardsGetDashboardImageDashboardsDashboardIdImageGet } from "./tools/dashboardsGetDashboardImageDashboardsDashboardIdImageGet.js";
-import { tool$dashboardsGetDashboardLandscapeDashboardsDashboardIdLandscapeGet } from "./tools/dashboardsGetDashboardLandscapeDashboardsDashboardIdLandscapeGet.js";
-import {
-  tool$dashboardsGetDashboardWithReferencesExampleExamplesDashboardWithReferencesGet,
-} from "./tools/dashboardsGetDashboardWithReferencesExampleExamplesDashboardWithReferencesGet.js";
-import { tool$dashboardsGetDerivedTileDataTilesTileIdDerivedDimensionValueGet } from "./tools/dashboardsGetDerivedTileDataTilesTileIdDerivedDimensionValueGet.js";
-import { tool$dashboardsGetDerivedTilesTilesTileIdDerivedGet } from "./tools/dashboardsGetDerivedTilesTilesTileIdDerivedGet.js";
-import { tool$dashboardsGetPinnedDashboardsDashboardsPinnedGet } from "./tools/dashboardsGetPinnedDashboardsDashboardsPinnedGet.js";
-import { tool$dashboardsGetReferenceTileExampleExamplesReferenceTileGet } from "./tools/dashboardsGetReferenceTileExampleExamplesReferenceTileGet.js";
-import { tool$dashboardsGetSharedDashboardSharedDashboardsShareTokenGet } from "./tools/dashboardsGetSharedDashboardSharedDashboardsShareTokenGet.js";
-import { tool$dashboardsGetSingleTilePopulatedDataTilesTileIdDataGet } from "./tools/dashboardsGetSingleTilePopulatedDataTilesTileIdDataGet.js";
-import { tool$dashboardsGetTileChartDataEndpointTilesTileIdChartDataGet } from "./tools/dashboardsGetTileChartDataEndpointTilesTileIdChartDataGet.js";
-import { tool$dashboardsGetTileDimensionsTilesTileIdDimensionsGet } from "./tools/dashboardsGetTileDimensionsTilesTileIdDimensionsGet.js";
-import { tool$dashboardsGetTileTilesTileIdGet } from "./tools/dashboardsGetTileTilesTileIdGet.js";
-import { tool$dashboardsGetUserDashboardInfoUserInfoGet } from "./tools/dashboardsGetUserDashboardInfoUserInfoGet.js";
-import { tool$dashboardsGetUserDashboardPreferencesUserDashboardPreferencesGet } from "./tools/dashboardsGetUserDashboardPreferencesUserDashboardPreferencesGet.js";
-import { tool$dashboardsListDashboardsDashboardsGet } from "./tools/dashboardsListDashboardsDashboardsGet.js";
-import { tool$dashboardsListTilesTilesGet } from "./tools/dashboardsListTilesTilesGet.js";
-import { tool$dashboardsPinDashboardDashboardsDashboardIdPinPost } from "./tools/dashboardsPinDashboardDashboardsDashboardIdPinPost.js";
-import { tool$dashboardsPopulateAllDashboardsCacheDashboardsCachePopulatePost } from "./tools/dashboardsPopulateAllDashboardsCacheDashboardsCachePopulatePost.js";
-import { tool$dashboardsPopulateDashboardDashboardsDashboardIdDataGet } from "./tools/dashboardsPopulateDashboardDashboardsDashboardIdDataGet.js";
-import { tool$dashboardsRevokeDashboardShareDashboardsDashboardIdShareDelete } from "./tools/dashboardsRevokeDashboardShareDashboardsDashboardIdShareDelete.js";
-import { tool$dashboardsSearchDashboardsSearchDashboardsGet } from "./tools/dashboardsSearchDashboardsSearchDashboardsGet.js";
-import { tool$dashboardsSearchDataProductsSearchProductsGet } from "./tools/dashboardsSearchDataProductsSearchProductsGet.js";
-import { tool$dashboardsSearchTilesSearchTilesGet } from "./tools/dashboardsSearchTilesSearchTilesGet.js";
-import { tool$dashboardsShareDashboardDashboardsDashboardIdSharePost } from "./tools/dashboardsShareDashboardDashboardsDashboardIdSharePost.js";
-import { tool$dashboardsUnpinDashboardDashboardsDashboardIdPinDelete } from "./tools/dashboardsUnpinDashboardDashboardsDashboardIdPinDelete.js";
-import { tool$dashboardsUpdateDashboardDashboardsDashboardIdPut } from "./tools/dashboardsUpdateDashboardDashboardsDashboardIdPut.js";
-import { tool$dashboardsUpdateDashboardOrderDashboardsOrderPut } from "./tools/dashboardsUpdateDashboardOrderDashboardsOrderPut.js";
-import { tool$dashboardsUpdateDashboardPreferencesDashboardsDashboardIdPreferencesPatch } from "./tools/dashboardsUpdateDashboardPreferencesDashboardsDashboardIdPreferencesPatch.js";
-import { tool$dashboardsUpdateTileTilesTileIdPut } from "./tools/dashboardsUpdateTileTilesTileIdPut.js";
-import { tool$dashboardsUpdateUserDashboardPreferencesUserDashboardPreferencesPut } from "./tools/dashboardsUpdateUserDashboardPreferencesUserDashboardPreferencesPut.js";
-import { tool$dashboardsUploadDashboardImageDashboardsDashboardIdImagePost } from "./tools/dashboardsUploadDashboardImageDashboardsDashboardIdImagePost.js";
-import { tool$feedbackGetFeedbackFeedbackGet } from "./tools/feedbackGetFeedbackFeedbackGet.js";
-import { tool$feedbackGetScreenshotFeedbackScreenshotsFilenameGet } from "./tools/feedbackGetScreenshotFeedbackScreenshotsFilenameGet.js";
-import { tool$feedbackSubmitFeedbackFeedbackPost } from "./tools/feedbackSubmitFeedbackFeedbackPost.js";
-import { tool$healthCheckHealthGet } from "./tools/healthCheckHealthGet.js";
-import { tool$llmConverseWithLlmLlmConversationPost } from "./tools/llmConverseWithLlmLlmConversationPost.js";
-import { tool$llmGenerateSqlLlmGenerateSqlPost } from "./tools/llmGenerateSqlLlmGenerateSqlPost.js";
-import { tool$llmGetConversationLlmConversationConversationIdGet } from "./tools/llmGetConversationLlmConversationConversationIdGet.js";
-import { tool$llmGetConversationsLlmConversationsGet } from "./tools/llmGetConversationsLlmConversationsGet.js";
-import { tool$mcpText2sqlCleanupUserContextMcpCleanupPost } from "./tools/mcpText2sqlCleanupUserContextMcpCleanupPost.js";
-import { tool$mcpText2sqlGenerateSqlWithMcpMcpText2sqlPost } from "./tools/mcpText2sqlGenerateSqlWithMcpMcpText2sqlPost.js";
-import { tool$readRootGet } from "./tools/readRootGet.js";
-import { tool$semanticSearchUnifiedSemanticSearchApiV1SemanticSearchGet } from "./tools/semanticSearchUnifiedSemanticSearchApiV1SemanticSearchGet.js";
-import { tool$text2sqlAddFeedbackTest2sqlFeedbackPost } from "./tools/text2sqlAddFeedbackTest2sqlFeedbackPost.js";
-import { tool$text2sqlArchiveConversationConversationsConversationIdArchivePost } from "./tools/text2sqlArchiveConversationConversationsConversationIdArchivePost.js";
-import { tool$text2sqlCleanupUserCleanupPost } from "./tools/text2sqlCleanupUserCleanupPost.js";
-import { tool$text2sqlClearCacheClearCachePost } from "./tools/text2sqlClearCacheClearCachePost.js";
-import { tool$text2sqlExecuteSqlApiExecuteSqlPost } from "./tools/text2sqlExecuteSqlApiExecuteSqlPost.js";
-import { tool$text2sqlGenerateSqlApiText2sqlPost } from "./tools/text2sqlGenerateSqlApiText2sqlPost.js";
-import { tool$text2sqlGetCacheStatsCacheStatsGet } from "./tools/text2sqlGetCacheStatsCacheStatsGet.js";
-import { tool$text2sqlGetCapabilitiesCapabilitiesGet } from "./tools/text2sqlGetCapabilitiesCapabilitiesGet.js";
-import { tool$text2sqlGetConversationMessagesConversationsConversationIdMessagesGet } from "./tools/text2sqlGetConversationMessagesConversationsConversationIdMessagesGet.js";
-import { tool$text2sqlGetSampleQueriesSampleQueriesGet } from "./tools/text2sqlGetSampleQueriesSampleQueriesGet.js";
-import { tool$text2sqlGetUserConversationsConversationsGet } from "./tools/text2sqlGetUserConversationsConversationsGet.js";
-import { tool$text2sqlGetUserStatisticsStatsGet } from "./tools/text2sqlGetUserStatisticsStatsGet.js";
-import { tool$text2sqlResetChatResetChatPost } from "./tools/text2sqlResetChatResetChatPost.js";
-import { tool$text2sqlUpdateConversationConversationsConversationIdUpdatePost } from "./tools/text2sqlUpdateConversationConversationsConversationIdUpdatePost.js";
+import { tool$healthGet } from "./tools/healthGet.js";
+import { tool$rootGet } from "./tools/rootGet.js";
 
 export function createMCPServer(deps: {
   logger: ConsoleLogger;
   allowedTools?: string[] | undefined;
   scopes?: MCPScope[] | undefined;
-  serverURL: string;
+  serverURL?: string | undefined;
   httpBearer?: SDKOptions["httpBearer"] | undefined;
   serverIdx?: SDKOptions["serverIdx"] | undefined;
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.0.3",
+    version: "0.3.0",
   });
 
   const client = new DaiCore({
@@ -126,84 +56,8 @@ export function createMCPServer(deps: {
   const register = { tool, resource, resourceTemplate, prompt };
   void register; // suppress unused warnings
 
-  tool(tool$readRootGet);
-  tool(tool$healthCheckHealthGet);
-  tool(tool$dashboardsListDashboardsDashboardsGet);
-  tool(tool$dashboardsCreateDashboardDashboardsPost);
-  tool(tool$dashboardsGetDashboardDashboardsDashboardIdGet);
-  tool(tool$dashboardsUpdateDashboardDashboardsDashboardIdPut);
-  tool(tool$dashboardsDeleteDashboardDashboardsDashboardIdDelete);
-  tool(tool$dashboardsGetDashboardLandscapeDashboardsDashboardIdLandscapeGet);
-  tool(tool$dashboardsPinDashboardDashboardsDashboardIdPinPost);
-  tool(tool$dashboardsUnpinDashboardDashboardsDashboardIdPinDelete);
-  tool(tool$dashboardsGetPinnedDashboardsDashboardsPinnedGet);
-  tool(tool$dashboardsShareDashboardDashboardsDashboardIdSharePost);
-  tool(tool$dashboardsRevokeDashboardShareDashboardsDashboardIdShareDelete);
-  tool(tool$dashboardsGetSharedDashboardSharedDashboardsShareTokenGet);
-  tool(tool$dashboardsGetDashboardImageDashboardsDashboardIdImageGet);
-  tool(tool$dashboardsUploadDashboardImageDashboardsDashboardIdImagePost);
-  tool(tool$dashboardsDeleteDashboardImageDashboardsDashboardIdImageDelete);
-  tool(
-    tool$dashboardsUpdateDashboardPreferencesDashboardsDashboardIdPreferencesPatch,
-  );
-  tool(tool$dashboardsUpdateDashboardOrderDashboardsOrderPut);
-  tool(tool$dashboardsGetUserDashboardPreferencesUserDashboardPreferencesGet);
-  tool(
-    tool$dashboardsUpdateUserDashboardPreferencesUserDashboardPreferencesPut,
-  );
-  tool(tool$dashboardsPopulateAllDashboardsCacheDashboardsCachePopulatePost);
-  tool(tool$dashboardsClearAllCacheDashboardsCacheClearPost);
-  tool(tool$dashboardsClearExpiredCacheDashboardsCacheClearExpiredPost);
-  tool(tool$dashboardsClearDashboardCacheDashboardsDashboardIdCacheClearPost);
-  tool(tool$dashboardsListTilesTilesGet);
-  tool(tool$dashboardsCreateTileTilesPost);
-  tool(tool$dashboardsGetTileTilesTileIdGet);
-  tool(tool$dashboardsUpdateTileTilesTileIdPut);
-  tool(tool$dashboardsDeleteTileTilesTileIdDelete);
-  tool(tool$dashboardsGetDerivedTileDataTilesTileIdDerivedDimensionValueGet);
-  tool(tool$dashboardsPopulateDashboardDashboardsDashboardIdDataGet);
-  tool(tool$dashboardsGetTileDimensionsTilesTileIdDimensionsGet);
-  tool(tool$dashboardsGetDerivedTilesTilesTileIdDerivedGet);
-  tool(tool$dashboardsCreateDerivedTileTilesTileIdDerivedPost);
-  tool(tool$dashboardsCreateDerivedTilesBulkTilesTileIdDerivedBulkPost);
-  tool(tool$dashboardsGetReferenceTileExampleExamplesReferenceTileGet);
-  tool(
-    tool$dashboardsGetDashboardWithReferencesExampleExamplesDashboardWithReferencesGet,
-  );
-  tool(tool$dashboardsGetUserDashboardInfoUserInfoGet);
-  tool(tool$dashboardsGetSingleTilePopulatedDataTilesTileIdDataGet);
-  tool(tool$dashboardsGetTileChartDataEndpointTilesTileIdChartDataGet);
-  tool(tool$dashboardsSearchDashboardsSearchDashboardsGet);
-  tool(tool$dashboardsSearchTilesSearchTilesGet);
-  tool(tool$dashboardsSearchDataProductsSearchProductsGet);
-  tool(tool$text2sqlGenerateSqlApiText2sqlPost);
-  tool(tool$text2sqlAddFeedbackTest2sqlFeedbackPost);
-  tool(tool$text2sqlGetUserConversationsConversationsGet);
-  tool(
-    tool$text2sqlGetConversationMessagesConversationsConversationIdMessagesGet,
-  );
-  tool(tool$text2sqlUpdateConversationConversationsConversationIdUpdatePost);
-  tool(tool$text2sqlArchiveConversationConversationsConversationIdArchivePost);
-  tool(tool$text2sqlGetUserStatisticsStatsGet);
-  tool(tool$text2sqlGetSampleQueriesSampleQueriesGet);
-  tool(tool$text2sqlResetChatResetChatPost);
-  tool(tool$text2sqlGetCapabilitiesCapabilitiesGet);
-  tool(tool$text2sqlClearCacheClearCachePost);
-  tool(tool$text2sqlGetCacheStatsCacheStatsGet);
-  tool(tool$text2sqlExecuteSqlApiExecuteSqlPost);
-  tool(tool$text2sqlCleanupUserCleanupPost);
-  tool(tool$feedbackGetFeedbackFeedbackGet);
-  tool(tool$feedbackSubmitFeedbackFeedbackPost);
-  tool(tool$feedbackGetScreenshotFeedbackScreenshotsFilenameGet);
-  tool(tool$llmConverseWithLlmLlmConversationPost);
-  tool(tool$llmGetConversationsLlmConversationsGet);
-  tool(tool$llmGetConversationLlmConversationConversationIdGet);
-  tool(tool$llmGenerateSqlLlmGenerateSqlPost);
-  tool(tool$mcpText2sqlGenerateSqlWithMcpMcpText2sqlPost);
-  tool(tool$mcpText2sqlCleanupUserContextMcpCleanupPost);
-  tool(tool$semanticSearchUnifiedSemanticSearchApiV1SemanticSearchGet);
-  tool(tool$authenticationLogoutAuthLogoutGet);
-  tool(tool$authenticationGetUserOrganizationsAuthUserOrganizationsGet);
+  tool(tool$rootGet);
+  tool(tool$healthGet);
 
   return server;
 }

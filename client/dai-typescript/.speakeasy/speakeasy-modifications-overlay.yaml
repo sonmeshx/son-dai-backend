@@ -1,0 +1,30 @@
+overlay: 1.0.0
+x-speakeasy-jsonpath: rfc9535
+info:
+  title: Speakeasy Modifications
+  version: 0.0.2
+  x-speakeasy-metadata:
+    after: ""
+    before: ""
+    type: speakeasy-modifications
+actions:
+  - target: $["paths"]["/"]["get"]
+    update:
+      x-speakeasy-group: root
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.root.get()
+      before: sdk.<no_group>.read_root__get()
+      created_at: 1755709493843
+      reviewed_at: 1755709497957
+      type: method-name
+  - target: $["paths"]["/health"]["get"]
+    update:
+      x-speakeasy-group: health
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.health.get()
+      before: sdk.<no_group>.health_check_health_get()
+      created_at: 1755709493843
+      reviewed_at: 1755709497957
+      type: method-name
