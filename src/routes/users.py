@@ -1,7 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing_extensions import Annotated
 
@@ -29,7 +28,7 @@ async def get_current_user_info(
 @router.put("/me")
 async def update_current_user(
     user_update: UserUpdate,
-    current_user: User = UserDep,
+    user: User = Depends(get_current_user),
     session: AsyncSession = SessionDep,
 ) -> User:
     """
@@ -38,13 +37,13 @@ async def update_current_user(
     """
     user_repo = UserRepository(session)
     # Update the user with the provided data
-    updated_user = await user_repo.update_user(current_user, user_update)
+    updated_user = await user_repo.update_user(user, user_update)
     return updated_user
 
 
 @router.get("/me/organizations")
 async def get_current_user_organizations(
-    current_user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> List[OrganizationRole]:
     """
@@ -52,8 +51,6 @@ async def get_current_user_organizations(
     """
     user_repo = UserRepository(session)
     organizations_with_roles = (
-        await user_repo.get_user_organizations_with_roles_by_username(
-            current_user.username
-        )
+        await user_repo.get_user_organizations_with_roles_by_username(user.username)
     )
     return organizations_with_roles

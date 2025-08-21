@@ -12,8 +12,6 @@ from db.database import create_db_and_tables_async, get_async_session
 from routes.organizations import router as organization_router
 from routes.users import router as user_router
 
-from .auth import VerifyToken
-
 load_dotenv()
 
 # Configure logging

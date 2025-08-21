@@ -164,8 +164,6 @@ async def get_current_user(
         return user
     else:
         # Get user info from Auth0 to create new user
-        # We need to get the raw token from the request
-        # For now, we'll raise an error and suggest using the full endpoint
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found. Please use /api/v1/users/me endpoint first to create your user profile.",
