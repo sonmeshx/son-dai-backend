@@ -4,6 +4,7 @@
 
 import { usersGetCurrentUserInfo } from "../funcs/usersGetCurrentUserInfo.js";
 import { usersGetOrganizations } from "../funcs/usersGetOrganizations.js";
+import { usersUpdateCurrentUserApiV1UsersMePut } from "../funcs/usersUpdateCurrentUserApiV1UsersMePut.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import { unwrapAsync } from "../types/fp.js";
@@ -21,6 +22,24 @@ export class Users extends ClientSDK {
   ): Promise<models.User> {
     return unwrapAsync(usersGetCurrentUserInfo(
       this,
+      options,
+    ));
+  }
+
+  /**
+   * Update Current User
+   *
+   * @remarks
+   * Update current user information.
+   * Allows updating: full_name, theme, language, timezone, and picture.
+   */
+  async updateCurrentUserApiV1UsersMePut(
+    request: models.UserUpdate,
+    options?: RequestOptions,
+  ): Promise<models.User> {
+    return unwrapAsync(usersUpdateCurrentUserApiV1UsersMePut(
+      this,
+      request,
       options,
     ));
   }

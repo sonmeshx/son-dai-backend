@@ -91,7 +91,7 @@ class VerifyToken:
             scope=payload["scope"],
         )
 
-    async def get_user_info(self, user_id: str, token: str) -> UserInfo:
+    async def get_user_info(self, token: str) -> UserInfo:
         """Fetch user information from Auth0 Management API"""
         try:
             # Use the Auth0 Management API to get user details

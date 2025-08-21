@@ -243,6 +243,7 @@ run();
 ### [users](docs/sdks/users/README.md)
 
 * [getCurrentUserInfo](docs/sdks/users/README.md#getcurrentuserinfo) - Get Current User Info
+* [updateCurrentUserApiV1UsersMePut](docs/sdks/users/README.md#updatecurrentuserapiv1usersmeput) - Update Current User
 * [getOrganizations](docs/sdks/users/README.md#getorganizations) - Get Current User Organizations
 
 </details>
@@ -268,6 +269,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
 - [`usersGetCurrentUserInfo`](docs/sdks/users/README.md#getcurrentuserinfo) - Get Current User Info
 - [`usersGetOrganizations`](docs/sdks/users/README.md#getorganizations) - Get Current User Organizations
+- [`usersUpdateCurrentUserApiV1UsersMePut`](docs/sdks/users/README.md#updatecurrentuserapiv1usersmeput) - Update Current User
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->
@@ -360,9 +362,7 @@ const dai = new Dai({
 
 async function run() {
   try {
-    const result = await dai.organizations.create({
-      name: "<value>",
-    });
+    const result = await dai.users.updateCurrentUserApiV1UsersMePut({});
 
     console.log(result);
   } catch (error) {
@@ -402,7 +402,7 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 2 of 5 methods.*
+* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 3 of 6 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>

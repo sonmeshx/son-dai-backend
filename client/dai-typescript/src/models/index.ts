@@ -7,4 +7,5 @@ export * from "./organizationresponse.js";
 export * from "./organizationrole.js";
 export * from "./security.js";
 export * from "./user.js";
+export * from "./userupdate.js";
 export * from "./validationerror.js";

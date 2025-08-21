@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: c0c800f9f81c1947e9b6985f97eee0b4
+  docChecksum: 5965cf2ff689e7a87de0ecf1da499e4b
   docVersion: "2.0"
   speakeasyVersion: 1.606.0
   generationVersion: 2.686.7
-  releaseVersion: 0.5.3
-  configChecksum: d98229e1efbe70e440f70487be4ebf98
+  releaseVersion: 0.5.4
+  configChecksum: 5d6265d82904450ba2f8ff3843495ba3
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -47,6 +47,7 @@ generatedFiles:
   - docs/models/organizationrole.md
   - docs/models/security.md
   - docs/models/user.md
+  - docs/models/userupdate.md
   - docs/models/validationerror.md
   - docs/sdks/dai/README.md
   - docs/sdks/health/README.md
@@ -65,6 +66,7 @@ generatedFiles:
   - src/funcs/organizationsList.ts
   - src/funcs/usersGetCurrentUserInfo.ts
   - src/funcs/usersGetOrganizations.ts
+  - src/funcs/usersUpdateCurrentUserApiV1UsersMePut.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
   - src/hooks/types.ts
@@ -103,6 +105,7 @@ generatedFiles:
   - src/mcp-server/tools/organizationsList.ts
   - src/mcp-server/tools/usersGetCurrentUserInfo.ts
   - src/mcp-server/tools/usersGetOrganizations.ts
+  - src/mcp-server/tools/usersUpdateCurrentUserApiV1UsersMePut.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
   - src/models/errors/httpclienterrors.ts
@@ -119,6 +122,7 @@ generatedFiles:
   - src/models/organizationrole.ts
   - src/models/security.ts
   - src/models/user.ts
+  - src/models/userupdate.ts
   - src/models/validationerror.ts
   - src/sdk/health.ts
   - src/sdk/index.ts
@@ -784,6 +788,15 @@ examples:
       responses:
         "200":
           application/json: "<value>"
+        "422":
+          application/json: {}
+  update_current_user_api_v1_users_me_put:
+    speakeasy-default-update-current-user-api-v1-users-me-put:
+      requestBody:
+        application/json: {}
+      responses:
+        "200":
+          application/json: {"id": 653232, "email": "Horace_Harvey@gmail.com", "username": "Aditya.Cormier0", "full_name": "Joey Roob", "theme": "system", "language": "en", "timezone": "UTC"}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

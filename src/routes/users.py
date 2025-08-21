@@ -41,7 +41,7 @@ async def get_current_user_info(
     else:
         print(f"No existing user found, creating new user with username: {user_id}")
         # Get user info from Auth0
-        user_info = await VerifyToken().get_user_info(userToken.sub, token.credentials)
+        user_info = await VerifyToken().get_user_info(token.credentials)
 
         username = user_info.sub
         email = user_info.email
@@ -137,7 +137,7 @@ async def get_current_user_organizations(
     Get all organizations the current user belongs to with their roles.
     """
     user_repo = UserRepository(session)
-    organizations_with_roles = await user_repo.get_user_organizations_with_roles(
-        userToken.sub
+    organizations_with_roles = (
+        await user_repo.get_user_organizations_with_roles_by_username(userToken.sub)
     )
     return organizations_with_roles
