@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 5965cf2ff689e7a87de0ecf1da499e4b
+  docChecksum: 6450a36050f093fff7a5c3ed452e6370
   docVersion: "2.0"
   speakeasyVersion: 1.606.0
   generationVersion: 2.686.7
-  releaseVersion: 0.5.4
-  configChecksum: 5d6265d82904450ba2f8ff3843495ba3
+  releaseVersion: 0.5.11
+  configChecksum: 281c61decd420a9ceadddb4d5b63fb27
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -40,8 +40,7 @@ generatedFiles:
   - docs/lib/utils/retryconfig.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
-  - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
-  - docs/models/operations/responsecreateorganizationapiv1organizationspost.md
+  - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/organizationresponse.md
   - docs/models/organizationrole.md
@@ -51,22 +50,22 @@ generatedFiles:
   - docs/models/validationerror.md
   - docs/sdks/dai/README.md
   - docs/sdks/health/README.md
+  - docs/sdks/me/README.md
+  - docs/sdks/meorganizations/README.md
   - docs/sdks/organizations/README.md
-  - docs/sdks/users/README.md
   - eslint.config.mjs
   - examples/.env.template
   - examples/README.md
+  - examples/meGet.example.ts
   - examples/package.json
-  - examples/usersGetCurrentUserInfo.example.ts
   - jsr.json
   - package.json
   - src/core.ts
   - src/funcs/healthGet.ts
+  - src/funcs/meGet.ts
+  - src/funcs/meOrganizationsGet.ts
+  - src/funcs/meUpdate.ts
   - src/funcs/organizationsCreate.ts
-  - src/funcs/organizationsList.ts
-  - src/funcs/usersGetCurrentUserInfo.ts
-  - src/funcs/usersGetOrganizations.ts
-  - src/funcs/usersUpdateCurrentUserApiV1UsersMePut.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
   - src/hooks/types.ts
@@ -101,11 +100,10 @@ generatedFiles:
   - src/mcp-server/shared.ts
   - src/mcp-server/tools.ts
   - src/mcp-server/tools/healthGet.ts
+  - src/mcp-server/tools/meGet.ts
+  - src/mcp-server/tools/meOrganizationsGet.ts
+  - src/mcp-server/tools/meUpdate.ts
   - src/mcp-server/tools/organizationsCreate.ts
-  - src/mcp-server/tools/organizationsList.ts
-  - src/mcp-server/tools/usersGetCurrentUserInfo.ts
-  - src/mcp-server/tools/usersGetOrganizations.ts
-  - src/mcp-server/tools/usersUpdateCurrentUserApiV1UsersMePut.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
   - src/models/errors/httpclienterrors.ts
@@ -114,9 +112,7 @@ generatedFiles:
   - src/models/errors/responsevalidationerror.ts
   - src/models/errors/sdkvalidationerror.ts
   - src/models/index.ts
-  - src/models/operations/createorganizationapiv1organizationspost.ts
-  - src/models/operations/index.ts
-  - src/models/operations/listorganizationsapiv1organizationsget.ts
+  - src/models/organization.ts
   - src/models/organizationcreate.ts
   - src/models/organizationresponse.ts
   - src/models/organizationrole.ts
@@ -126,9 +122,10 @@ generatedFiles:
   - src/models/validationerror.ts
   - src/sdk/health.ts
   - src/sdk/index.ts
+  - src/sdk/me.ts
+  - src/sdk/meorganizations.ts
   - src/sdk/organizations.ts
   - src/sdk/sdk.ts
-  - src/sdk/users.ts
   - src/types/async.ts
   - src/types/blobs.ts
   - src/types/constdatetime.ts
@@ -776,7 +773,7 @@ examples:
         application/json: {"name": "<value>"}
       responses:
         "200":
-          application/json: {}
+          application/json: {"id": 874569, "name": "<value>"}
         "422":
           application/json: {}
   list_organizations_api_v1_organizations__get:
@@ -799,4 +796,42 @@ examples:
           application/json: {"id": 653232, "email": "Horace_Harvey@gmail.com", "username": "Aditya.Cormier0", "full_name": "Joey Roob", "theme": "system", "language": "en", "timezone": "UTC"}
         "422":
           application/json: {}
+  get_user_info_api_v1_users_me_get:
+    speakeasy-default-get-user-info-api-v1-users-me-get:
+      responses:
+        "200":
+          application/json: {"id": 442737, "email": "Eldred82@yahoo.com", "username": "Ella_Russel", "full_name": "Marlon Swaniawski", "theme": "system", "language": "en", "timezone": "UTC"}
+  update_user_api_v1_users_me_put:
+    speakeasy-default-update-user-api-v1-users-me-put:
+      requestBody:
+        application/json: {}
+      responses:
+        "200":
+          application/json: {"id": 288767, "email": "Otha.Tromp@yahoo.com", "username": "Rosella.Simonis94", "full_name": "Dr. Carmen Reichert", "theme": "system", "language": "en", "timezone": "UTC"}
+        "422":
+          application/json: {}
+  get_user_organizations_api_v1_users_me_organizations_get:
+    speakeasy-default-get-user-organizations-api-v1-users-me-organizations-get:
+      responses:
+        "200":
+          application/json: [{"organization": {"id": 857066, "name": "<value>", "created_at": "2023-02-22T09:50:40.130Z", "updated_at": "2025-09-19T09:40:19.102Z"}, "role": "<value>"}]
+  get_user_info_api_v1_me__get:
+    speakeasy-default-get-user-info-api-v1-me-get:
+      responses:
+        "200":
+          application/json: {"id": 524717, "email": "Matilde.Wisozk@gmail.com", "username": "Leon.Quigley", "full_name": "Megan Keebler", "theme": "system", "language": "en", "timezone": "UTC"}
+  update_user_api_v1_me__put:
+    speakeasy-default-update-user-api-v1-me-put:
+      requestBody:
+        application/json: {}
+      responses:
+        "200":
+          application/json: {"id": 869735, "email": "Anabelle14@hotmail.com", "username": "David77", "full_name": "Dr. Eddie Lockman", "theme": "system", "language": "en", "timezone": "UTC"}
+        "422":
+          application/json: {}
+  get_user_organizations_api_v1_me_organizations_get:
+    speakeasy-default-get-user-organizations-api-v1-me-organizations-get:
+      responses:
+        "200":
+          application/json: [{"organization": {"id": 303785, "name": "<value>", "created_at": "2023-04-14T01:13:39.286Z", "updated_at": "2025-12-31T18:31:47.879Z"}, "role": "<value>"}]
 examplesVersion: 1.0.2

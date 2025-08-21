@@ -8,7 +8,7 @@ dotenv.config();
  * Example usage of the @meshxdata/dai SDK
  *
  * To run this example from the examples directory:
- * npm run build && npx tsx usersGetCurrentUserInfo.example.ts
+ * npm run build && npx tsx meGet.example.ts
  */
 
 import { Dai } from "@meshxdata/dai";
@@ -18,7 +18,7 @@ const dai = new Dai({
 });
 
 async function main() {
-  const result = await dai.getCurrentUserInfo();
+  const result = await dai.get();
 
   console.log(result);
 }

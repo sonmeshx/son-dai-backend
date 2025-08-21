@@ -31,9 +31,7 @@ class UserAuthentication:
         This dependency can be used in any endpoint that requires authentication
         and needs access to the current user's information.
         """
-        print("verify")
         user_token = await self.auth0_service.verify(token.credentials)
-        print(user_token)
         # Extract user ID from token
         username = user_token.sub
         if not username:
@@ -44,18 +42,14 @@ class UserAuthentication:
 
         # TODO: check token validity and cache it
         # TODO: user permissions goes here
-        print("get_by_username")
         user_repo = UserRepository(session)
         user = await user_repo.get_by_username(username)
-        print(user)
         if user:
             return user
         else:
-            print("get_user_info")
             # Get user info from Auth0
             user_info = await self.auth0_service.get_user_info(token.credentials)
             email = user_info.email
-            print(email)
             if not email:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,

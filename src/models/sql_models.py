@@ -3,7 +3,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Any, Dict, Generic, List, Optional, TypeVar
 
-from pydantic import computed_field, field_serializer
+from pydantic import computed_field
 from sqlalchemy import JSON
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, Relationship, SQLModel
@@ -254,8 +254,6 @@ class Organization(SQLModel, table=True):
     id: int = Field(primary_key=True)
     name: str = Field(unique=True)
     logo_url: Optional[str] = None
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
     # Relationships
     users: List["UserOrganization"] = Relationship(back_populates="organization")
@@ -283,8 +281,6 @@ class OrganizationResponse(SQLModel):
     id: int
     name: str
     logo_url: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
 
 
 class OrganizationRole(SQLModel):
@@ -355,8 +351,6 @@ class User(SQLModel, table=True):
     )  # OAuth ID (e.g., google-oauth2|102542157529349659533)
 
     full_name: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
     theme: str = Field(default="system")
     language: str = Field(default="en")
@@ -500,10 +494,6 @@ class UserRepository(BaseRepository):
             user.timezone = update_data.timezone
         if update_data.picture is not None:
             user.picture = update_data.picture
-
-        # Update the updated_at timestamp
-        user.updated_at = datetime.now()
-
         # Use the base repository update method
         return await self.update(user)
 
@@ -568,8 +558,6 @@ class DashboardBase(SQLModel):
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
     color: Optional[str] = None  # Hex color code for dashboard card
     manual_order: Optional[int] = None  # For manual ordering of dashboards
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class Dashboard(DashboardBase, table=True):
@@ -673,8 +661,6 @@ class TileBase(SQLModel):
     meta: Dict[str, Any] = Field(
         default_factory=dict, sa_type=JSON, alias="metadata"
     )  # Custom metadata (owner, team, notes, etc.)
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now())
     organization_id: Optional[int] = Field(
         default=None, foreign_key="organizations.id"
     )  # Organization this belongs to
@@ -705,8 +691,6 @@ class DashboardTileBase(SQLModel):
     width: int = 1
     height: int = 1
     config: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class DashboardTile(DashboardTileBase, table=True):
@@ -760,8 +744,6 @@ class ConversationBase(SQLModel):
 
     title: Optional[str] = None
     is_active: bool = True
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class Conversation(ConversationBase, table=True):
@@ -866,8 +848,6 @@ class UserPreferenceBase(SQLModel):
 
     preference_key: str
     preference_value: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class UserPreference(UserPreferenceBase, table=True):
@@ -990,7 +970,6 @@ class Feedback(SQLModel, table=True):
     rating: bool  # True for thumbs up, False for thumbs down
     comments: Optional[str] = None
     screenshot_filename: Optional[str] = None  # Store filename/path if saved separately
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
     user_identifier: Optional[str] = None  # Optional user identifier if available
 
 
@@ -1063,7 +1042,6 @@ class DashboardShare(SQLModel, table=True):
     dashboard_id: int = Field(foreign_key="dashboards.id")
     share_token: str = Field(unique=True, index=True)  # Will be generated
     created_by: int = Field(foreign_key="users.id")
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
     expires_at: Optional[datetime] = None
     is_active: bool = True
     access_count: int = 0
@@ -1108,8 +1086,6 @@ class EnhancedDashboard(SQLModel):
     thumbnail_url: Optional[str] = None
     color: Optional[str] = None
     owner: DashboardOwner
-    created_at: datetime
-    updated_at: datetime
     is_shared: bool = False
     share_status: Optional[DashboardShareStatus] = None
     tags: List[str] = Field(default_factory=list)
@@ -1168,8 +1144,6 @@ class PopulatedDashboard(SQLModel):
     error: Optional[str] = None
     created_by: Optional[int] = None
     meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
     organization_id: Optional[int] = None
     tags: Optional[List[str]] = Field(default=None, sa_type=JSON)
     date_visibility: DateVisibility = (
@@ -1198,11 +1172,6 @@ class DashboardWithTiles(DashboardResponse):
     def tile_count(self) -> int:
         """Computed field for the number of tiles"""
         return len(self.tiles)
-
-    @field_serializer("created_at", "updated_at")
-    def serialize_datetime(self, dt: datetime) -> str:
-        """Serialize datetime fields to ISO format"""
-        return dt.isoformat() if dt else None
 
 
 # ============================================================================

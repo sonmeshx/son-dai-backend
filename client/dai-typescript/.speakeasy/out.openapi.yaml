@@ -5,15 +5,15 @@ info:
 servers:
   - url: "http://localhost:8000"
 paths:
-  "/api/v1/users/me":
+  "/api/v1/me/":
     get:
       tags:
-        - "users"
-      summary: "Get Current User Info"
+        - "me"
+      summary: "Get User Info"
       description: |-
         Get current user information or create if doesn't exist.
         Uses the JWT token subject (sub) to identify the user.
-      operationId: "get_current_user_info_api_v1_users_me_get"
+      operationId: "get_user_info_api_v1_me__get"
       responses:
         "200":
           description: "Successful Response"
@@ -22,16 +22,15 @@ paths:
               schema: {"$ref": "#/components/schemas/User"}
       security:
         - HTTPBearer: []
-        - HTTPBearer: []
-      x-speakeasy-name-override: "getCurrentUserInfo"
+      x-speakeasy-name-override: "get"
     put:
       tags:
-        - "users"
-      summary: "Update Current User"
+        - "me"
+      summary: "Update User"
       description: |-
         Update current user information.
         Allows updating: full_name, theme, language, timezone, and picture.
-      operationId: "update_current_user_api_v1_users_me_put"
+      operationId: "update_user_api_v1_me__put"
       requestBody:
         content:
           "application/json":
@@ -50,13 +49,14 @@ paths:
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       security:
         - HTTPBearer: []
-  "/api/v1/users/me/organizations":
+      x-speakeasy-name-override: "update"
+  "/api/v1/me/organizations":
     get:
       tags:
-        - "users"
-      summary: "Get Current User Organizations"
+        - "me"
+      summary: "Get User Organizations"
       description: "Get all organizations the current user belongs to with their roles."
-      operationId: "get_current_user_organizations_api_v1_users_me_organizations_get"
+      operationId: "get_user_organizations_api_v1_me_organizations_get"
       responses:
         "200":
           description: "Successful Response"
@@ -65,10 +65,11 @@ paths:
               schema:
                 items: {"$ref": "#/components/schemas/OrganizationRole"}
                 type: "array"
-                title: "Response Get Current User Organizations Api V1 Users Me Organizations Get"
+                title: "Response Get User Organizations Api V1 Me Organizations Get"
       security:
         - HTTPBearer: []
-      x-speakeasy-name-override: "getOrganizations"
+      x-speakeasy-group: "me.organizations"
+      x-speakeasy-name-override: "get"
   "/api/v1/organizations/":
     post:
       tags:
@@ -78,62 +79,25 @@ paths:
         Create a new organization.
         The authenticated user becomes the owner (admin) of the organization.
       operationId: "create_organization_api_v1_organizations__post"
-      security:
-        - HTTPBearer: []
       requestBody:
-        required: true
         content:
           "application/json":
             schema: {"$ref": "#/components/schemas/OrganizationCreate"}
+        required: true
       responses:
         "200":
           description: "Successful Response"
           content:
             "application/json":
-              schema:
-                type: "object"
-                title: "Response Create Organization Api V1 Organizations  Post"
+              schema: {"$ref": "#/components/schemas/Organization"}
         "422":
           description: "Validation Error"
           content:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
-      x-speakeasy-name-override: "create"
-    get:
-      tags:
-        - "organizations"
-      summary: "List Organizations"
-      description: "List all organizations with user's role in each (if member)."
-      operationId: "list_organizations_api_v1_organizations__get"
       security:
         - HTTPBearer: []
-      parameters:
-        - name: "skip"
-          in: "query"
-          required: false
-          schema:
-            type: "integer"
-            default: 0
-            title: "Skip"
-        - name: "limit"
-          in: "query"
-          required: false
-          schema:
-            type: "integer"
-            default: 100
-            title: "Limit"
-      responses:
-        "200":
-          description: "Successful Response"
-          content:
-            "application/json":
-              schema: {}
-        "422":
-          description: "Validation Error"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
-      x-speakeasy-name-override: "list"
+      x-speakeasy-name-override: "create"
   "/health":
     get:
       summary: "Health Check"
@@ -145,6 +109,8 @@ paths:
           content:
             "application/json":
               schema: {}
+      security:
+        - HTTPBearer: []
       x-speakeasy-group: "health"
       x-speakeasy-name-override: "get"
 components:
@@ -157,6 +123,33 @@ components:
           title: "Detail"
       type: "object"
       title: "HTTPValidationError"
+    "Organization":
+      properties:
+        "id":
+          type: "integer"
+          title: "Id"
+        "name":
+          type: "string"
+          title: "Name"
+        "logo_url":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Logo Url"
+        "created_at":
+          type: "string"
+          format: "date-time"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          format: "date-time"
+          title: "Updated At"
+      type: "object"
+      required:
+        - "id"
+        - "name"
+      title: "Organization"
+      description: "Organization model for database operations"
     "OrganizationCreate":
       properties:
         "name":

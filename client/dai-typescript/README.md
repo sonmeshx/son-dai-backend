@@ -184,7 +184,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.users.getCurrentUserInfo();
+  const result = await dai.me.get();
 
   console.log(result);
 }
@@ -214,7 +214,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.users.getCurrentUserInfo();
+  const result = await dai.me.get();
 
   console.log(result);
 }
@@ -235,16 +235,18 @@ run();
 
 * [get](docs/sdks/health/README.md#get) - Health Check
 
+### [me](docs/sdks/me/README.md)
+
+* [get](docs/sdks/me/README.md#get) - Get User Info
+* [update](docs/sdks/me/README.md#update) - Update User
+
+#### [me.organizations](docs/sdks/meorganizations/README.md)
+
+* [get](docs/sdks/meorganizations/README.md#get) - Get User Organizations
+
 ### [organizations](docs/sdks/organizations/README.md)
 
 * [create](docs/sdks/organizations/README.md#create) - Create Organization
-* [list](docs/sdks/organizations/README.md#list) - List Organizations
-
-### [users](docs/sdks/users/README.md)
-
-* [getCurrentUserInfo](docs/sdks/users/README.md#getcurrentuserinfo) - Get Current User Info
-* [updateCurrentUserApiV1UsersMePut](docs/sdks/users/README.md#updatecurrentuserapiv1usersmeput) - Update Current User
-* [getOrganizations](docs/sdks/users/README.md#getorganizations) - Get Current User Organizations
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -265,11 +267,10 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 <summary>Available standalone functions</summary>
 
 - [`healthGet`](docs/sdks/health/README.md#get) - Health Check
+- [`meGet`](docs/sdks/me/README.md#get) - Get User Info
+- [`meOrganizationsGet`](docs/sdks/meorganizations/README.md#get) - Get User Organizations
+- [`meUpdate`](docs/sdks/me/README.md#update) - Update User
 - [`organizationsCreate`](docs/sdks/organizations/README.md#create) - Create Organization
-- [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
-- [`usersGetCurrentUserInfo`](docs/sdks/users/README.md#getcurrentuserinfo) - Get Current User Info
-- [`usersGetOrganizations`](docs/sdks/users/README.md#getorganizations) - Get Current User Organizations
-- [`usersUpdateCurrentUserApiV1UsersMePut`](docs/sdks/users/README.md#updatecurrentuserapiv1usersmeput) - Update Current User
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->
@@ -288,7 +289,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.users.getCurrentUserInfo({
+  const result = await dai.me.get({
     retries: {
       strategy: "backoff",
       backoff: {
@@ -327,7 +328,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.users.getCurrentUserInfo();
+  const result = await dai.me.get();
 
   console.log(result);
 }
@@ -362,7 +363,7 @@ const dai = new Dai({
 
 async function run() {
   try {
-    const result = await dai.users.updateCurrentUserApiV1UsersMePut({});
+    const result = await dai.me.update({});
 
     console.log(result);
   } catch (error) {
@@ -402,7 +403,7 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 3 of 6 methods.*
+* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 2 of 5 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>
@@ -425,7 +426,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.users.getCurrentUserInfo();
+  const result = await dai.me.get();
 
   console.log(result);
 }

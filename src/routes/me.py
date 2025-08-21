@@ -1,16 +1,16 @@
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from db.database import DbSessionDep
 from models.sql_models import OrganizationRole, User, UserRepository, UserUpdate
 from utils.auth import CurrentUser
 
-router = APIRouter(prefix="/api/v1/users", tags=["users"])
+router = APIRouter(prefix="/api/v1/me", tags=["me"])
 
 
-@router.get("/me")
-async def get_current_user_info(user: User = CurrentUser) -> User:
+@router.get("/")
+async def get_user_info(user: User = CurrentUser) -> User:
     """
     Get current user information or create if doesn't exist.
     Uses the JWT token subject (sub) to identify the user.
@@ -19,8 +19,8 @@ async def get_current_user_info(user: User = CurrentUser) -> User:
     return user
 
 
-@router.put("/me")
-async def update_current_user(
+@router.put("/")
+async def update_user(
     user_update: UserUpdate,
     session: DbSessionDep,
     user: User = CurrentUser,
@@ -35,8 +35,8 @@ async def update_current_user(
     return updated_user
 
 
-@router.get("/me/organizations")
-async def get_current_user_organizations(
+@router.get("/organizations")
+async def get_user_organizations(
     session: DbSessionDep,
     user: User = CurrentUser,
 ) -> List[OrganizationRole]:

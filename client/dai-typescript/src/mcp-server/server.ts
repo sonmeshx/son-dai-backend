@@ -14,11 +14,10 @@ import {
 import { MCPScope } from "./scopes.js";
 import { createRegisterTool } from "./tools.js";
 import { tool$healthGet } from "./tools/healthGet.js";
+import { tool$meGet } from "./tools/meGet.js";
+import { tool$meOrganizationsGet } from "./tools/meOrganizationsGet.js";
+import { tool$meUpdate } from "./tools/meUpdate.js";
 import { tool$organizationsCreate } from "./tools/organizationsCreate.js";
-import { tool$organizationsList } from "./tools/organizationsList.js";
-import { tool$usersGetCurrentUserInfo } from "./tools/usersGetCurrentUserInfo.js";
-import { tool$usersGetOrganizations } from "./tools/usersGetOrganizations.js";
-import { tool$usersUpdateCurrentUserApiV1UsersMePut } from "./tools/usersUpdateCurrentUserApiV1UsersMePut.js";
 
 export function createMCPServer(deps: {
   logger: ConsoleLogger;
@@ -30,7 +29,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.5.4",
+    version: "0.5.11",
   });
 
   const client = new DaiCore({
@@ -60,12 +59,11 @@ export function createMCPServer(deps: {
   const register = { tool, resource, resourceTemplate, prompt };
   void register; // suppress unused warnings
 
-  tool(tool$usersGetCurrentUserInfo);
-  tool(tool$usersUpdateCurrentUserApiV1UsersMePut);
-  tool(tool$usersGetOrganizations);
+  tool(tool$meGet);
+  tool(tool$meUpdate);
   tool(tool$organizationsCreate);
-  tool(tool$organizationsList);
   tool(tool$healthGet);
+  tool(tool$meOrganizationsGet);
 
   return server;
 }

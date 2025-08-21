@@ -23,13 +23,13 @@ import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
 
 /**
- * Get Current User Info
+ * Get User Info
  *
  * @remarks
  * Get current user information or create if doesn't exist.
  * Uses the JWT token subject (sub) to identify the user.
  */
-export function usersGetCurrentUserInfo(
+export function meGet(
   client: DaiCore,
   options?: RequestOptions,
 ): APIPromise<
@@ -70,7 +70,7 @@ async function $do(
     APICall,
   ]
 > {
-  const path = pathToFunc("/api/v1/users/me")();
+  const path = pathToFunc("/api/v1/me/")();
 
   const headers = new Headers(compactMap({
     Accept: "application/json",
@@ -83,7 +83,7 @@ async function $do(
   const context = {
     options: client._options,
     baseURL: options?.serverURL ?? client._baseURL ?? "",
-    operationID: "get_current_user_info_api_v1_users_me_get",
+    operationID: "get_user_info_api_v1_me__get",
     oAuth2Scopes: [],
 
     resolvedSecurity: requestSecurity,

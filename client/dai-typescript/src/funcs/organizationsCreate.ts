@@ -22,7 +22,6 @@ import * as errors from "../models/errors/index.js";
 import { ResponseValidationError } from "../models/errors/responsevalidationerror.js";
 import { SDKValidationError } from "../models/errors/sdkvalidationerror.js";
 import * as models from "../models/index.js";
-import * as operations from "../models/operations/index.js";
 import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
 
@@ -39,7 +38,7 @@ export function organizationsCreate(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    operations.ResponseCreateOrganizationApiV1OrganizationsPost,
+    models.Organization,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -65,7 +64,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      operations.ResponseCreateOrganizationApiV1OrganizationsPost,
+      models.Organization,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -147,7 +146,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    operations.ResponseCreateOrganizationApiV1OrganizationsPost,
+    models.Organization,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -158,10 +157,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(
-      200,
-      operations.ResponseCreateOrganizationApiV1OrganizationsPost$inboundSchema,
-    ),
+    M.json(200, models.Organization$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

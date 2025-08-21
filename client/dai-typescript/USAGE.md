@@ -7,7 +7,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.users.getCurrentUserInfo();
+  const result = await dai.me.get();
 
   console.log(result);
 }

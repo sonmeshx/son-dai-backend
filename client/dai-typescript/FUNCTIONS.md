@@ -20,7 +20,7 @@ specific category of applications.
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { usersGetCurrentUserInfo } from "@meshxdata/dai/funcs/usersGetCurrentUserInfo.js";
+import { meGet } from "@meshxdata/dai/funcs/meGet.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -29,12 +29,12 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await usersGetCurrentUserInfo(dai);
+  const res = await meGet(dai);
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("usersGetCurrentUserInfo failed:", res.error);
+    console.log("meGet failed:", res.error);
   }
 }
 

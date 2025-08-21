@@ -26,13 +26,13 @@ import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
 
 /**
- * Update Current User
+ * Update User
  *
  * @remarks
  * Update current user information.
  * Allows updating: full_name, theme, language, timezone, and picture.
  */
-export function usersUpdateCurrentUserApiV1UsersMePut(
+export function meUpdate(
   client: DaiCore,
   request: models.UserUpdate,
   options?: RequestOptions,
@@ -89,7 +89,7 @@ async function $do(
   const payload = parsed.value;
   const body = encodeJSON("body", payload, { explode: true });
 
-  const path = pathToFunc("/api/v1/users/me")();
+  const path = pathToFunc("/api/v1/me/")();
 
   const headers = new Headers(compactMap({
     "Content-Type": "application/json",
@@ -103,7 +103,7 @@ async function $do(
   const context = {
     options: client._options,
     baseURL: options?.serverURL ?? client._baseURL ?? "",
-    operationID: "update_current_user_api_v1_users_me_put",
+    operationID: "update_user_api_v1_me__put",
     oAuth2Scopes: [],
 
     resolvedSecurity: requestSecurity,

@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.6
+  version: 0.0.9
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -63,4 +63,41 @@ actions:
       before: sdk.organizations.list_organizations_api_v1_organizations__get()
       created_at: 1755778425980
       reviewed_at: 1755778433059
+      type: method-name
+  - target: $["paths"]["/api/v1/users/me"]["put"]
+    update:
+      x-speakeasy-name-override: updateCurrent
+    x-speakeasy-metadata:
+      after: sdk.users.updateCurrent()
+      before: sdk.users.update_current_user_api_v1_users_me_put()
+      created_at: 1755805311972
+      reviewed_at: 1755805548719
+      type: method-name
+  - target: $["paths"]["/api/v1/me/"]["get"]
+    update:
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.me.get()
+      before: sdk.me.get_user_info_api_v1_me__get()
+      created_at: 1755805521281
+      reviewed_at: 1755805548719
+      type: method-name
+  - target: $["paths"]["/api/v1/me/"]["put"]
+    update:
+      x-speakeasy-name-override: update
+    x-speakeasy-metadata:
+      after: sdk.me.update()
+      before: sdk.me.update_user_api_v1_me__put()
+      created_at: 1755805521281
+      reviewed_at: 1755805548719
+      type: method-name
+  - target: $["paths"]["/api/v1/me/organizations"]["get"]
+    update:
+      x-speakeasy-group: me.organizations
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.me.organizations.get()
+      before: sdk.me.get_user_organizations_api_v1_me_organizations_get()
+      created_at: 1755805521281
+      reviewed_at: 1755805548719
       type: method-name

@@ -3,10 +3,8 @@
  */
 
 import { organizationsCreate } from "../funcs/organizationsCreate.js";
-import { organizationsList } from "../funcs/organizationsList.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
-import * as operations from "../models/operations/index.js";
 import { unwrapAsync } from "../types/fp.js";
 
 export class Organizations extends ClientSDK {
@@ -20,27 +18,8 @@ export class Organizations extends ClientSDK {
   async create(
     request: models.OrganizationCreate,
     options?: RequestOptions,
-  ): Promise<operations.ResponseCreateOrganizationApiV1OrganizationsPost> {
+  ): Promise<models.Organization> {
     return unwrapAsync(organizationsCreate(
-      this,
-      request,
-      options,
-    ));
-  }
-
-  /**
-   * List Organizations
-   *
-   * @remarks
-   * List all organizations with user's role in each (if member).
-   */
-  async list(
-    request?:
-      | operations.ListOrganizationsApiV1OrganizationsGetRequest
-      | undefined,
-    options?: RequestOptions,
-  ): Promise<any> {
-    return unwrapAsync(organizationsList(
       this,
       request,
       options,
