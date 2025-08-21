@@ -23,6 +23,7 @@ paths:
       security:
         - HTTPBearer: []
         - HTTPBearer: []
+      x-speakeasy-name-override: "getCurrentUserInfo"
   "/health":
     get:
       summary: "Health Check"

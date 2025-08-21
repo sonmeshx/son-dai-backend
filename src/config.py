@@ -10,6 +10,8 @@ class Config(pydantic_settings.BaseSettings):
     model_config = pydantic_settings.SettingsConfigDict(
         env_prefix="mx_",
         extra="ignore",
+        env_file=".env",
+        env_file_encoding="utf-8",
     )
 
     # -- Auth0 Configuration
@@ -18,29 +20,13 @@ class Config(pydantic_settings.BaseSettings):
     auth0_audience: str
     auth0_algorithms: list[str] = pydantic.Field(default=["RS256"])
     auth0_issuer: str
-    auth0_management_api_token: str = pydantic.Field(
-        default="", description="Auth0 Management API token for user operations"
-    )
-    auth0_management_api_audience: str = pydantic.Field(
-        default="", description="Auth0 Management API audience"
-    )
-
-    # -- OLLAMA
-
-    ollama_model_name: str
-    ollama_api_url: str
 
     # -- API Config
 
     debug: bool = pydantic.Field(default=False)
     env: str
     release_tag: str
-    external_host: str
-    api_prefix: str = pydantic.Field(default="")
     logging_level: str = pydantic.Field(default="INFO")
-    timing_log_level: str = pydantic.Field(default="INFO")
-
-    identifier: str = pydantic.Field(default="")
 
     # -- DATABASE --
 
@@ -59,27 +45,6 @@ class Config(pydantic_settings.BaseSettings):
 
     postgres_pool_min_size: int = pydantic.Field(default=5)
     postgres_pool_max_size: int = pydantic.Field(default=20)
-
-    # -- TRINO --
-
-    trino_host: str
-    trino_port: int = pydantic.Field(default=8080)
-    trino_user: str
-    trino_query_timeout: int = pydantic.Field(
-        default=30, description="Default timeout for Trino queries in seconds"
-    )
-
-    # Add this to your Config class
-    llm_provider_type: str = pydantic.Field(default="ollama")
-
-    anthropic_api_key: str = pydantic.Field(default=None)
-    anthropic_model_name: str = pydantic.Field(default=None)
-
-    # -- CACHE --
-    enable_cache_prepopulation: bool = pydantic.Field(default=False)
-    cache_prepopulation_interval: int = pydantic.Field(
-        default=1200
-    )  # 20 minutes in seconds
 
     @classmethod
     def load(cls: "type[Config]") -> "Config":

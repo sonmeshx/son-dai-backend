@@ -25,6 +25,8 @@ engine = create_engine(
     echo=config.debug,  # Set to True to see SQL queries in logs
     pool_pre_ping=True,
     pool_recycle=300,
+    pool_size=config.postgres_pool_min_size,
+    max_overflow=config.postgres_pool_max_size - config.postgres_pool_min_size,
 )
 
 # Create asynchronous engine for async operations
@@ -34,6 +36,8 @@ async_engine = create_async_engine(
     pool_pre_ping=True,
     pool_recycle=300,
     future=True,
+    pool_size=config.postgres_pool_min_size,
+    max_overflow=config.postgres_pool_max_size - config.postgres_pool_min_size,
 )
 
 # Create async session factory

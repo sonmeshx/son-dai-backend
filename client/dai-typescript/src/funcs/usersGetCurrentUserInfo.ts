@@ -29,7 +29,7 @@ import { Result } from "../types/fp.js";
  * Get current user information or create if doesn't exist.
  * Uses the JWT token subject (sub) to identify the user.
  */
-export function usersGetCurrentUserInfoApiV1UsersMeGet(
+export function usersGetCurrentUserInfo(
   client: DaiCore,
   options?: RequestOptions,
 ): APIPromise<

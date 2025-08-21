@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.2
+  version: 0.0.4
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -27,4 +27,13 @@ actions:
       before: sdk.<no_group>.health_check_health_get()
       created_at: 1755709493843
       reviewed_at: 1755709497957
+      type: method-name
+  - target: $["paths"]["/api/v1/users/me"]["get"]
+    update:
+      x-speakeasy-name-override: getCurrentUserInfo
+    x-speakeasy-metadata:
+      after: sdk.users.getCurrentUserInfo()
+      before: sdk.users.get_current_user_info_api_v1_users_me_get()
+      created_at: 1755774384112
+      reviewed_at: 1755774386502
       type: method-name

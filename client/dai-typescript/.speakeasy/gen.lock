@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: d82eb8e590783b99189d45bca7122a35
+  docChecksum: d0b2e995c97ac481b765c8996ab055f4
   docVersion: "2.0"
   speakeasyVersion: 1.606.0
   generationVersion: 2.686.7
-  releaseVersion: 0.4.0
-  configChecksum: 7e621d1d1d9ad21369804122c1c0e128
+  releaseVersion: 0.4.2
+  configChecksum: a3b7dedf7fc0d4b55e2d3aa9c6c544d6
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -45,12 +45,12 @@ generatedFiles:
   - examples/.env.template
   - examples/README.md
   - examples/package.json
-  - examples/usersGetCurrentUserInfoApiV1UsersMeGet.example.ts
+  - examples/usersGetCurrentUserInfo.example.ts
   - jsr.json
   - package.json
   - src/core.ts
   - src/funcs/healthGet.ts
-  - src/funcs/usersGetCurrentUserInfoApiV1UsersMeGet.ts
+  - src/funcs/usersGetCurrentUserInfo.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
   - src/hooks/types.ts
@@ -85,7 +85,7 @@ generatedFiles:
   - src/mcp-server/shared.ts
   - src/mcp-server/tools.ts
   - src/mcp-server/tools/healthGet.ts
-  - src/mcp-server/tools/usersGetCurrentUserInfoApiV1UsersMeGet.ts
+  - src/mcp-server/tools/usersGetCurrentUserInfo.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
   - src/models/errors/httpclienterrors.ts

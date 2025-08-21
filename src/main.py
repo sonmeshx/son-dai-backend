@@ -15,18 +15,6 @@ from .auth import VerifyToken
 
 load_dotenv()
 
-# from routes.dashboard_routes import router as dashboard_router
-# from routes.text2sql_routes import router as text2sql_router
-# from routes.mcp_text2sql_routes import router as mcp_text2sql_router
-# from routes.user_routes import router as user_router
-# from routes.llm_conversation import router as llm_conversation_router
-
-# from routes.sql_user_routes import router as sql_user_router
-
-# from tasks.dashboard_cache import start_cache_tasks
-# Database imports are handled in lifespan
-# from text2sql.text2sql import cleanup_global_converter
-
 # Configure logging
 logging.basicConfig(
     level=logging.DEBUG,

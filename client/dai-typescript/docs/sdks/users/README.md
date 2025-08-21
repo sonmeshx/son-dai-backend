@@ -5,9 +5,9 @@
 
 ### Available Operations
 
-* [getCurrentUserInfoApiV1UsersMeGet](#getcurrentuserinfoapiv1usersmeget) - Get Current User Info
+* [getCurrentUserInfo](#getcurrentuserinfo) - Get Current User Info
 
-## getCurrentUserInfoApiV1UsersMeGet
+## getCurrentUserInfo
 
 Get current user information or create if doesn't exist.
 Uses the JWT token subject (sub) to identify the user.
@@ -23,7 +23,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet();
+  const result = await dai.users.getCurrentUserInfo();
 
   console.log(result);
 }
@@ -37,7 +37,7 @@ The standalone function version of this method:
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { usersGetCurrentUserInfoApiV1UsersMeGet } from "@meshxdata/dai/funcs/usersGetCurrentUserInfoApiV1UsersMeGet.js";
+import { usersGetCurrentUserInfo } from "@meshxdata/dai/funcs/usersGetCurrentUserInfo.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -46,12 +46,12 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await usersGetCurrentUserInfoApiV1UsersMeGet(dai);
+  const res = await usersGetCurrentUserInfo(dai);
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("usersGetCurrentUserInfoApiV1UsersMeGet failed:", res.error);
+    console.log("usersGetCurrentUserInfo failed:", res.error);
   }
 }
 

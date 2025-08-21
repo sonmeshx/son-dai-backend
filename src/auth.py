@@ -73,7 +73,6 @@ class VerifyToken:
             raise UnauthorizedException(str(error))
         except jwt.exceptions.DecodeError as error:
             raise UnauthorizedException(str(error))
-
         try:
             payload = jwt.decode(
                 token.credentials,

@@ -14,7 +14,7 @@ import {
 import { MCPScope } from "./scopes.js";
 import { createRegisterTool } from "./tools.js";
 import { tool$healthGet } from "./tools/healthGet.js";
-import { tool$usersGetCurrentUserInfoApiV1UsersMeGet } from "./tools/usersGetCurrentUserInfoApiV1UsersMeGet.js";
+import { tool$usersGetCurrentUserInfo } from "./tools/usersGetCurrentUserInfo.js";
 
 export function createMCPServer(deps: {
   logger: ConsoleLogger;
@@ -26,7 +26,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.4.0",
+    version: "0.4.2",
   });
 
   const client = new DaiCore({
@@ -56,7 +56,7 @@ export function createMCPServer(deps: {
   const register = { tool, resource, resourceTemplate, prompt };
   void register; // suppress unused warnings
 
-  tool(tool$usersGetCurrentUserInfoApiV1UsersMeGet);
+  tool(tool$usersGetCurrentUserInfo);
   tool(tool$healthGet);
 
   return server;
