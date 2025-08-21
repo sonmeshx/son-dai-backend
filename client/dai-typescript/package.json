@@ -1,6 +1,6 @@
 {
   "name": "@meshxdata/dai",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Speakeasy",
   "type": "module",
   "bin": {
@@ -50,7 +50,6 @@
     "typescript-eslint": "^8.26.0"
   },
   "dependencies": {
-    "@meshxdata/dai": "^0.3.0",
     "zod": "^3.20.0"
   },
   "exports": {

@@ -1,10 +1,14 @@
-from typing import List, Optional, Dict, Any, Union, Generic, TypeVar
-from datetime import datetime, date, timezone
-from enum import Enum
-from sqlmodel import SQLModel, Field, Relationship, create_engine, Session, select
-from sqlalchemy import JSON
-from pydantic import field_serializer, computed_field, HttpUrl
 import uuid
+from datetime import date, datetime
+from enum import Enum
+from typing import Any, Dict, Generic, List, Optional, TypeVar
+
+from pydantic import computed_field, field_serializer
+from sqlalchemy import JSON
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import Field, Relationship, SQLModel
+
+from db.database import BaseRepository
 
 # Type variable for generic models
 T = TypeVar("T")
@@ -17,93 +21,93 @@ T = TypeVar("T")
 class MessageRole(str, Enum):
     """Role of a message in a conversation"""
 
-    USER = "user"
-    ASSISTANT = "assistant"
-    SYSTEM = "system"
-    TOOL = "tool"
+    USER = "USER"
+    ASSISTANT = "ASSISTANT"
+    SYSTEM = "SYSTEM"
+    TOOL = "TOOL"
 
 
 class FeedbackType(str, Enum):
     """Type of feedback given by a user"""
 
-    POSITIVE = "positive"
-    NEGATIVE = "negative"
+    POSITIVE = "POSITIVE"
+    NEGATIVE = "NEGATIVE"
 
 
 class AggregationType(str, Enum):
     """Type of aggregation to perform"""
 
-    SUM = "sum"
-    AVG = "avg"
-    MIN = "min"
-    MAX = "max"
-    COUNT = "count"
+    SUM = "SUM"
+    AVG = "AVG"
+    MIN = "MIN"
+    MAX = "MAX"
+    COUNT = "COUNT"
 
 
 class TimeResolution(str, Enum):
     """Time resolution for metrics"""
 
-    DAY = "day"
-    WEEK = "week"
-    MONTH = "month"
+    DAY = "DAY"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
 
 
 class ChangeDirection(str, Enum):
     """Direction of change for metrics"""
 
-    POSITIVE = "positive"  # Higher values are better (e.g., sales)
-    NEGATIVE = "negative"  # Lower values are better (e.g., incidents)
-    NEUTRAL = "neutral"  # Direction doesn't matter
+    POSITIVE = "POSITIVE"  # Higher values are better (e.g., sales)
+    NEGATIVE = "NEGATIVE"  # Lower values are better (e.g., incidents)
+    NEUTRAL = "NEUTRAL"  # Direction doesn't matter
 
 
 class ReferenceMetricType(str, Enum):
     # Past observation types
-    PREVIOUS_DAY = "previous_day"  # Yesterday
-    PREVIOUS_WEEK = "previous_week"  # Same day last week
-    PREVIOUS_MONTH = "previous_month"  # Same date last month
+    PREVIOUS_DAY = "PREVIOUS_DAY"  # Yesterday
+    PREVIOUS_WEEK = "PREVIOUS_WEEK"  # Same day last week
+    PREVIOUS_MONTH = "PREVIOUS_MONTH"  # Same date last month
 
     # Moving average types
-    MOVING_AVERAGE = "moving_average"  # Simple moving average over N days
+    MOVING_AVERAGE = "MOVING_AVERAGE"  # Simple moving average over N days
 
     # Target types
-    TARGET = "target"  # Static target value
+    TARGET = "TARGET"  # Static target value
 
     # Prediction type
-    PREDICTION = "prediction"  # Value from prediction table
+    PREDICTION = "PREDICTION"  # Value from prediction table
 
 
 class FilterOperator(str, Enum):
     """Operators available for filtering data"""
 
-    EQUALS = "equals"
-    NOT_EQUALS = "not_equals"
-    GREATER_THAN = "greater_than"
-    GREATER_THAN_EQUALS = "greater_than_equals"
-    LESS_THAN = "less_than"
-    LESS_THAN_EQUALS = "less_than_equals"
-    CONTAINS = "contains"
-    NOT_CONTAINS = "not_contains"
-    IN = "in"
-    NOT_IN = "not_in"
-    IS_NULL = "is_null"
-    IS_NOT_NULL = "is_not_null"
-    STARTS_WITH = "starts_with"
-    ENDS_WITH = "ends_with"
+    EQUALS = "EQUALS"
+    NOT_EQUALS = "NOT_EQUALS"
+    GREATER_THAN = "GREATER_THAN"
+    GREATER_THAN_EQUALS = "GREATER_THAN_EQUALS"
+    LESS_THAN = "LESS_THAN"
+    LESS_THAN_EQUALS = "LESS_THAN_EQUALS"
+    CONTAINS = "CONTAINS"
+    NOT_CONTAINS = "NOT_CONTAINS"
+    IN = "IN"
+    NOT_IN = "NOT_IN"
+    IS_NULL = "IS_NULL"
+    IS_NOT_NULL = "IS_NOT_NULL"
+    STARTS_WITH = "STARTS_WITH"
+    ENDS_WITH = "ENDS_WITH"
 
 
 class TimePeriod(str, Enum):
     """Time period for dashboard data"""
 
-    DAY = "day"
-    WEEK = "week"
-    MONTH = "month"
+    DAY = "DAY"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
 
 
 class DateVisibility(str, Enum):
     """Controls whether future dates are shown in the dashboard"""
 
-    SHOW_ALL = "show_all"
-    HIDE_FUTURE = "hide_future"
+    SHOW_ALL = "SHOW_ALL"
+    HIDE_FUTURE = "HIDE_FUTURE"
 
 
 class DataType(str, Enum):
@@ -120,18 +124,18 @@ class DataType(str, Enum):
 class DashboardSortOption(str, Enum):
     """Options for sorting dashboards"""
 
-    MANUAL = "manual"
-    CREATED_DATE = "created_date"
-    UPDATED_DATE = "updated_date"
-    NAME = "name"
-    OWNER = "owner"
+    MANUAL = "MANUAL"
+    CREATED_DATE = "CREATED_DATE"
+    UPDATED_DATE = "UPDATED_DATE"
+    NAME = "NAME"
+    OWNER = "OWNER"
 
 
 class DashboardViewMode(str, Enum):
     """Display mode for dashboards"""
 
-    GRID = "grid"
-    LIST = "list"
+    GRID = "GRID"
+    LIST = "LIST"
 
 
 # ============================================================================
@@ -245,20 +249,27 @@ class TileChartData(SQLModel):
 class User(SQLModel, table=True):
     """User model for database operations"""
 
-    id: int = Field(default=None, primary_key=True)
-    email: str = Field(unique=True, index=True)
+    __tablename__ = "users"
+
+    id: int = Field(primary_key=True)
+    email: str = Field(unique=True)
+    username: str = Field(
+        unique=True
+    )  # OAuth ID (e.g., google-oauth2|102542157529349659533)
 
     full_name: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
     role: str = Field(default="user")
 
     # Relationships
     conversations: List["Conversation"] = Relationship(back_populates="user")
+    messages: List["Message"] = Relationship(back_populates="user")
     preferences: List["UserPreference"] = Relationship(back_populates="user")
     feedback: List["UserFeedback"] = Relationship(back_populates="user")
     dashboards: List["Dashboard"] = Relationship(back_populates="owner")
+    products: List["Product"] = Relationship(back_populates="owner")
     user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
         back_populates="user"
     )
@@ -267,6 +278,18 @@ class User(SQLModel, table=True):
         back_populates="created_by_user"
     )
     user_activity_stats: List["UserActivityStat"] = Relationship(back_populates="user")
+
+
+class UserRepository(BaseRepository):
+    """Repository for User-specific database operations"""
+
+    def __init__(self, session: AsyncSession):
+        super().__init__(session)
+
+    async def get_by_username(self, username: str) -> User | None:
+        """Get a user by their username"""
+        users = await self.find_by(User, username=username)
+        return users[0] if users else None
 
 
 # ============================================================================
@@ -284,8 +307,8 @@ class DashboardBase(SQLModel):
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
     color: Optional[str] = None  # Hex color code for dashboard card
     manual_order: Optional[int] = None  # For manual ordering of dashboards
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class Dashboard(DashboardBase, table=True):
@@ -313,6 +336,7 @@ class Dashboard(DashboardBase, table=True):
         back_populates="dashboard"
     )
     dashboard_shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
+    conversations: List["Conversation"] = Relationship(back_populates="dashboard")
 
 
 class DashboardCreate(DashboardBase):
@@ -381,12 +405,12 @@ class TileBase(SQLModel):
     dimension_value: Optional[str] = (
         None  # Specific value of the dimension this derived tile represents
     )
-    created_by: Optional[str] = None  # user ID
+    created_by: Optional[int] = None  # user ID
     meta: Dict[str, Any] = Field(
         default_factory=dict, sa_type=JSON, alias="metadata"
     )  # Custom metadata (owner, team, notes, etc.)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+    updated_at: datetime = Field(default_factory=lambda: datetime.now())
     organization_id: Optional[str] = None  # Organization this belongs to
     tags: List[str] = Field(
         default_factory=list, sa_type=JSON
@@ -414,8 +438,8 @@ class DashboardTileBase(SQLModel):
     width: int = 1
     height: int = 1
     config: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class DashboardTile(DashboardTileBase, table=True):
@@ -469,8 +493,8 @@ class ConversationBase(SQLModel):
 
     title: Optional[str] = None
     is_active: bool = True
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class Conversation(ConversationBase, table=True):
@@ -484,7 +508,9 @@ class Conversation(ConversationBase, table=True):
 
     # Relationships
     user: User = Relationship(back_populates="conversations")
+    dashboard: Optional["Dashboard"] = Relationship(back_populates="conversations")
     messages: List["Message"] = Relationship(back_populates="conversation")
+    feedback: List["UserFeedback"] = Relationship(back_populates="conversation")
 
 
 class ConversationCreate(ConversationBase):
@@ -519,7 +545,7 @@ class MessageBase(SQLModel):
 
     role: MessageRole  # user, assistant, system, tool
     content: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now())
     tokens_used: Optional[int] = None
     sql_generated: Optional[str] = None
     execution_success: Optional[bool] = None
@@ -545,6 +571,7 @@ class Message(MessageBase, table=True):
     # Relationships
     conversation: Conversation = Relationship(back_populates="messages")
     user: User = Relationship(back_populates="messages")
+    feedback: List["UserFeedback"] = Relationship(back_populates="message")
 
 
 class MessageCreate(MessageBase):
@@ -572,8 +599,8 @@ class UserPreferenceBase(SQLModel):
 
     preference_key: str
     preference_value: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+    updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class UserPreference(UserPreferenceBase, table=True):
@@ -650,7 +677,7 @@ class UserFeedbackBase(SQLModel):
 
     feedback_type: FeedbackType  # positive, negative
     comment: Optional[str] = None
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now())
 
 
 class UserFeedback(UserFeedbackBase, table=True):
@@ -665,6 +692,8 @@ class UserFeedback(UserFeedbackBase, table=True):
 
     # Relationships
     user: User = Relationship(back_populates="feedback")
+    conversation: "Conversation" = Relationship(back_populates="feedback")
+    message: "Message" = Relationship(back_populates="feedback")
 
 
 class UserFeedbackCreate(UserFeedbackBase):
@@ -694,7 +723,7 @@ class Feedback(SQLModel, table=True):
     rating: bool  # True for thumbs up, False for thumbs down
     comments: Optional[str] = None
     screenshot_filename: Optional[str] = None  # Store filename/path if saved separately
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
     user_identifier: Optional[str] = None  # Optional user identifier if available
 
 
@@ -767,7 +796,7 @@ class DashboardShare(SQLModel, table=True):
     dashboard_id: int = Field(foreign_key="dashboards.id")
     share_token: str = Field(unique=True, index=True)  # Will be generated
     created_by: int = Field(foreign_key="users.id")
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
     expires_at: Optional[datetime] = None
     is_active: bool = True
     access_count: int = 0
@@ -868,7 +897,7 @@ class PopulatedDashboard(SQLModel):
     is_public: bool = False
     imageUrl: Optional[str] = None
     tiles: List[PopulatedDashboardTile] = Field(default_factory=list)
-    last_refresh: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    last_refresh: datetime = Field(default_factory=lambda: datetime.now())
     error: Optional[str] = None
     created_by: Optional[int] = None
     meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")

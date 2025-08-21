@@ -1,7 +1,5 @@
 import typing as t
-import os
 
-import dotenv
 import pydantic
 import pydantic_settings
 

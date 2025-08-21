@@ -1,11 +1,11 @@
-from fastapi import Depends
-from typing_extensions import Annotated
-from sqlmodel import SQLModel, create_engine, Session, select
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from sqlalchemy.pool import StaticPool
-from typing import Generator, AsyncGenerator
 import os
+import traceback
 from contextlib import contextmanager
+from typing import AsyncGenerator, Generator
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlmodel import Session, SQLModel, create_engine, select
+
 from config import config
 
 # Database configuration
@@ -67,7 +67,8 @@ async def get_async_session() -> AsyncGenerator[AsyncSession, None]:
     async with async_session() as session:
         try:
             yield session
-        except Exception:
+        except Exception as e:
+            print(f"Error in database session: {e} - {traceback.format_exc()}")
             await session.rollback()
             raise
         finally:
@@ -97,43 +98,7 @@ async def get_async_db():
     return get_async_session()
 
 
-# Repository pattern base classes
 class BaseRepository:
-    """Base repository class for common database operations"""
-
-    def __init__(self, session: Session):
-        self.session = session
-
-    def add(self, model: SQLModel) -> SQLModel:
-        """Add a new model to the database"""
-        self.session.add(model)
-        self.session.commit()
-        self.session.refresh(model)
-        return model
-
-    def get(self, model_class: type, id: int) -> SQLModel | None:
-        """Get a model by ID"""
-        return self.session.get(model_class, id)
-
-    def get_all(self, model_class: type) -> list[SQLModel]:
-        """Get all models of a specific class"""
-        statement = select(model_class)
-        return self.session.exec(statement).all()
-
-    def update(self, model: SQLModel) -> SQLModel:
-        """Update an existing model"""
-        self.session.add(model)
-        self.session.commit()
-        self.session.refresh(model)
-        return model
-
-    def delete(self, model: SQLModel) -> None:
-        """Delete a model"""
-        self.session.delete(model)
-        self.session.commit()
-
-
-class AsyncBaseRepository:
     """Base async repository class for common database operations"""
 
     def __init__(self, session: AsyncSession):
@@ -141,9 +106,13 @@ class AsyncBaseRepository:
 
     async def add(self, model: SQLModel) -> SQLModel:
         """Add a new model to the database asynchronously"""
+        print(f"Adding model to database: {model}")
         self.session.add(model)
+        print("Model added to session, committing...")
         await self.session.commit()
+        print("Commit successful, refreshing model...")
         await self.session.refresh(model)
+        print(f"Model refreshed: {model}")
         return model
 
     async def get(self, model_class: type, id: int) -> SQLModel | None:
@@ -153,8 +122,8 @@ class AsyncBaseRepository:
     async def get_all(self, model_class: type) -> list[SQLModel]:
         """Get all models of a specific class asynchronously"""
         statement = select(model_class)
-        result = await self.session.exec(statement)
-        return result.all()
+        result = await self.session.execute(statement)
+        return result.scalars().all()
 
     async def update(self, model: SQLModel) -> SQLModel:
         """Update an existing model asynchronously"""
@@ -174,5 +143,5 @@ class AsyncBaseRepository:
         for field, value in filters.items():
             if hasattr(model_class, field):
                 statement = statement.where(getattr(model_class, field) == value)
-        result = await self.session.exec(statement)
-        return result.all()
+        result = await self.session.execute(statement)
+        return result.scalars().all()

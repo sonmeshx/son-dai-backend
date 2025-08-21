@@ -6,7 +6,6 @@ A microservice for handling data operations and user feedback.
 
 ### Prerequisites
 - Python 3.13+ environment with uv package installed
-- MongoDB
 - PostgreSQL
 - Trino (for data queries)
 - Ollama (for LLM functionality)

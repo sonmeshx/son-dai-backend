@@ -1,26 +1,19 @@
-from typing_extensions import Annotated
+import logging
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-
-load_dotenv()
-
-from fastapi import FastAPI, Security, Depends
-from fastapi.routing import APIRouter
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
-import logging
-
-from db.database import create_db_and_tables_async
-from .auth import VerifyToken, UserToken
-
-from sqlmodel import Field, SQLModel, create_engine, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
+from typing_extensions import Annotated
 
 from config import config
-from db.database import get_async_session
-
+from db.database import create_db_and_tables_async, get_async_session
 from routes.users import router as user_router
+
+from .auth import VerifyToken
+
+load_dotenv()
 
 # from routes.dashboard_routes import router as dashboard_router
 # from routes.text2sql_routes import router as text2sql_router
@@ -73,16 +66,17 @@ app = FastAPI(
     servers=[{"url": "http://localhost:8000"}],
     **docs_config,
 )
-auth = VerifyToken()  # 👈 Get a new instance
 
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Update this for production
+    allow_origins=["*"],  # TODO: change to config.cors_origins
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+auth = VerifyToken()
 
 # Include additional routers as needed
 # app.include_router(dashboard_router)
@@ -134,12 +128,6 @@ app.include_router(user_router)
 
 # Include the semantic router with JWT authentication
 # app.include_router(semantic_router, prefix="/api/v1/semantic", tags=["semantic-search"], dependencies=[Depends(get_current_user)])
-
-
-@app.get("/")
-async def root(user: UserToken = Security(auth.verify)):
-    print(user)
-    return {"message": f"Hello, {user.sub}, we're at version 2025-05-12"}
 
 
 @app.get("/health")

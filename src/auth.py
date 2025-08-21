@@ -1,8 +1,9 @@
-from typing import Optional, List
+from typing import List, Optional
+
 import httpx
 import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import SecurityScopes, HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, SecurityScopes
 from pydantic import BaseModel
 
 from config import config
@@ -20,7 +21,7 @@ class UserToken(BaseModel):
 class UserInfo(BaseModel):
     """User information from Auth0"""
 
-    user_id: str
+    sub: str
     email: Optional[str] = None
     email_verified: Optional[bool] = None
     name: Optional[str] = None
@@ -95,7 +96,7 @@ class VerifyToken:
         """Fetch user information from Auth0 Management API"""
         try:
             # Use the Auth0 Management API to get user details
-            url = f"https://{self.config.auth0_domain}/api/v2/users/{user_id}"
+            url = f"https://{self.config.auth0_domain}/userinfo"
             headers = {
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
@@ -107,7 +108,7 @@ class VerifyToken:
                 if response.status_code == 200:
                     user_data = response.json()
                     return UserInfo(
-                        user_id=user_data.get("user_id", user_id),
+                        sub=user_data.get("sub"),
                         email=user_data.get("email"),
                         email_verified=user_data.get("email_verified"),
                         name=user_data.get("name"),

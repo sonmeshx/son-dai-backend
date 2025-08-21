@@ -1,19 +1,20 @@
-# Root
-(*root*)
+# Users
+(*users*)
 
 ## Overview
 
 ### Available Operations
 
-* [get](#get) - Read Root
+* [getCurrentUserInfoApiV1UsersMeGet](#getcurrentuserinfoapiv1usersmeget) - Get Current User Info
 
-## get
+## getCurrentUserInfoApiV1UsersMeGet
 
-Read Root
+Get current user information or create if doesn't exist.
+Uses the JWT token subject (sub) to identify the user.
 
 ### Example Usage
 
-<!-- UsageSnippet language="typescript" operationID="read_root__get" method="get" path="/" -->
+<!-- UsageSnippet language="typescript" operationID="get_current_user_info_api_v1_users_me_get" method="get" path="/api/v1/users/me" -->
 ```typescript
 import { Dai } from "@meshxdata/dai";
 
@@ -22,7 +23,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.root.get();
+  const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet();
 
   console.log(result);
 }
@@ -36,7 +37,7 @@ The standalone function version of this method:
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { rootGet } from "@meshxdata/dai/funcs/rootGet.js";
+import { usersGetCurrentUserInfoApiV1UsersMeGet } from "@meshxdata/dai/funcs/usersGetCurrentUserInfoApiV1UsersMeGet.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -45,12 +46,12 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await rootGet(dai);
+  const res = await usersGetCurrentUserInfoApiV1UsersMeGet(dai);
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("rootGet failed:", res.error);
+    console.log("usersGetCurrentUserInfoApiV1UsersMeGet failed:", res.error);
   }
 }
 
@@ -67,7 +68,7 @@ run();
 
 ### Response
 
-**Promise\<[any](../../models/.md)\>**
+**Promise\<[models.User](../../models/user.md)\>**
 
 ### Errors
 

@@ -6,7 +6,7 @@ It exposes the core services (dashboard, data product, LLM query) directly.
 """
 
 import logging
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Dict, Any, Optional
 from datetime import datetime
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -14,9 +14,8 @@ from bson.errors import InvalidId
 from services.dashboard_service import DashboardService
 from services.data_product_service import DataProductService
 from services.llm_query_service import LLMQueryService
-from models.dashboard_models import Dashboard, Tile, PopulatedDashboard
-from models.data import Product, SchemaField
-from text2sql.text2sql import get_text2sql_converter, TextToSQL
+from models.dashboard_models import Dashboard
+from text2sql.text2sql import get_text2sql_converter
 
 # Set up logging
 logger = logging.getLogger(__name__)

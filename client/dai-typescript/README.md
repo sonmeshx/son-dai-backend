@@ -184,7 +184,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.root.get();
+  const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet();
 
   console.log(result);
 }
@@ -214,7 +214,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.root.get();
+  const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet();
 
   console.log(result);
 }
@@ -235,9 +235,9 @@ run();
 
 * [get](docs/sdks/health/README.md#get) - Health Check
 
-### [root](docs/sdks/root/README.md)
+### [users](docs/sdks/users/README.md)
 
-* [get](docs/sdks/root/README.md#get) - Read Root
+* [getCurrentUserInfoApiV1UsersMeGet](docs/sdks/users/README.md#getcurrentuserinfoapiv1usersmeget) - Get Current User Info
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -258,7 +258,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 <summary>Available standalone functions</summary>
 
 - [`healthGet`](docs/sdks/health/README.md#get) - Health Check
-- [`rootGet`](docs/sdks/root/README.md#get) - Read Root
+- [`usersGetCurrentUserInfoApiV1UsersMeGet`](docs/sdks/users/README.md#getcurrentuserinfoapiv1usersmeget) - Get Current User Info
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->
@@ -277,7 +277,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.root.get({
+  const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet({
     retries: {
       strategy: "backoff",
       backoff: {
@@ -316,7 +316,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.root.get();
+  const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet();
 
   console.log(result);
 }
@@ -350,7 +350,7 @@ const dai = new Dai({
 
 async function run() {
   try {
-    const result = await dai.root.get();
+    const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet();
 
     console.log(result);
   } catch (error) {
@@ -404,7 +404,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.root.get();
+  const result = await dai.users.getCurrentUserInfoApiV1UsersMeGet();
 
   console.log(result);
 }

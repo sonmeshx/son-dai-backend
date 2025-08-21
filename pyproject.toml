@@ -18,12 +18,10 @@ dependencies = [
     "motor==3.7.0",
     "nest-asyncio==1.6.0",
     "networkx==3.4.2",
-    # "odmantic==1.0.2",  # DEPRECATED: Replaced with SQLModel
     "openai==1.61.1",
     "pandas==2.2.3",
     "pydantic-settings==2.8.0",
     "pyjwt>=2.10.1",
-    "pymongo==4.10.1",
     "pytest==7.4.3",
     "python-dotenv==1.0.0",
     "python-multipart>=0.0.20",

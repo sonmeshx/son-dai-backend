@@ -4,12 +4,12 @@
 
 import { ClientSDK } from "../lib/sdks.js";
 import { Health } from "./health.js";
-import { Root } from "./root.js";
+import { Users } from "./users.js";
 
 export class Dai extends ClientSDK {
-  private _root?: Root;
-  get root(): Root {
-    return (this._root ??= new Root(this._options));
+  private _users?: Users;
+  get users(): Users {
+    return (this._users ??= new Users(this._options));
   }
 
   private _health?: Health;

@@ -1,43 +1,32 @@
 services:
-  app:
-    build: .
-    container_name: dai-backend-app
-    restart: unless-stopped
-    ports:
-      - "8000:8000"
-    command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]
-    environment:
-      - MONGODB_URL=mongodb://root:example@localhost:27017/
-      - POSTGRES_HOST=postgres
-      - POSTGRES_PORT=5432
-      - POSTGRES_DB=dashboards
-      - POSTGRES_USER=dai_user
-      - POSTGRES_PASSWORD=dai_password
-      - NATS_URL=nats://nats:4222
-    # depends_on:
-    #   mongo:
-    #     condition: service_started
-    #   postgres:
-    #     condition: service_healthy
-    networks:
-      - dai-network
-    volumes:
-      - ./src:/app/src
-      - ./migrations:/app/migrations
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+  # app:
+  #   build: .
+  #   container_name: dai-backend-app
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8000:8000"
+  #   command: [ "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src" ]
+  #   environment:
+  #     - POSTGRES_HOST=postgres
+  #     - POSTGRES_PORT=5432
+  #     - POSTGRES_DB=dashboards
+  #     - POSTGRES_USER=dai_user
+  #     - POSTGRES_PASSWORD=dai_password
+  #     - NATS_URL=nats://nats:4222
+  #   # depends_on:
+  #   #   postgres:
+  #   #     condition: service_healthy
+  #   networks:
+  #     - dai-network
+  #   volumes:
+  #     - ./src:/app/src
+  #     - ./migrations:/app/migrations
+  #   healthcheck:
+  #     test: [ "CMD-SHELL", "curl -f http://localhost:8000/health || exit 1" ]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
 
-  mongo:
-    image: mongodb/mongodb-community-server:7.0.16-ubuntu2204
-    restart: always
-    ports:
-      - 27017:27017
-    environment:
-      MONGODB_INITDB_ROOT_USERNAME: root
-      MONGODB_INITDB_ROOT_PASSWORD: example
   postgres:
     image: postgres:15-alpine
     container_name: dai-postgres
@@ -53,7 +42,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dai_user -d dashboards"]
+      test: [ "CMD-SHELL", "pg_isready -U dai_user -d dashboards" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -65,11 +54,11 @@ services:
     container_name: dai-frontend-nats
     restart: unless-stopped
     ports:
-      - "4222:4222"  # Client connections
-      - "8222:8222"  # HTTP management port
-    command: ["-js", "-m", "8222"]  # Enable JetStream and monitoring
+      - "4222:4222" # Client connections
+      - "8222:8222" # HTTP management port
+    command: [ "-js", "-m", "8222" ] # Enable JetStream and monitoring
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8222/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8222/healthz || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 3

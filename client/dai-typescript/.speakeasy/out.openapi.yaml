@@ -5,20 +5,24 @@ info:
 servers:
   - url: "http://localhost:8000"
 paths:
-  "/":
+  "/api/v1/users/me":
     get:
-      summary: "Read Root"
-      operationId: "read_root__get"
+      tags:
+        - "users"
+      summary: "Get Current User Info"
+      description: |-
+        Get current user information or create if doesn't exist.
+        Uses the JWT token subject (sub) to identify the user.
+      operationId: "get_current_user_info_api_v1_users_me_get"
       responses:
         "200":
           description: "Successful Response"
           content:
             "application/json":
-              schema: {}
+              schema: {"$ref": "#/components/schemas/User"}
       security:
         - HTTPBearer: []
-      x-speakeasy-group: "root"
-      x-speakeasy-name-override: "get"
+        - HTTPBearer: []
   "/health":
     get:
       summary: "Health Check"
@@ -33,6 +37,36 @@ paths:
       x-speakeasy-group: "health"
       x-speakeasy-name-override: "get"
 components:
+  schemas:
+    "User":
+      properties:
+        "id":
+          type: "integer"
+          title: "Id"
+        "email":
+          type: "string"
+          title: "Email"
+        "full_name":
+          type: "string"
+          title: "Full Name"
+        "created_at":
+          type: "string"
+          format: "date-time"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          format: "date-time"
+          title: "Updated At"
+        "role":
+          type: "string"
+          title: "Role"
+          default: "user"
+      type: "object"
+      required:
+        - "email"
+        - "full_name"
+      title: "User"
+      description: "User model for database operations"
   securitySchemes:
     "HTTPBearer":
       type: "http"

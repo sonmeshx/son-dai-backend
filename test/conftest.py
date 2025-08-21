@@ -1,17 +1,13 @@
 import sys
 
+import pytest
+from httpx import AsyncClient
+
+from main import app
+
 sys.dont_write_bytecode = True
 sys.path.append("../src")
 sys.path.append("src")
-
-from dotenv import load_dotenv
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-from odmantic import AIOEngine
-
-import pytest
-from main import app
-from httpx import AsyncClient
 
 
 @pytest.fixture(scope="session")
