@@ -2,6 +2,13 @@
 
 A microservice for handling data operations and user feedback.
 
+## Documentation
+
+- [Dashboard-Tile Many-to-Many Relationship](docs/dashboard_tile_relationship.md) - Detailed explanation of the dashboard and tile relationship architecture
+- [Architecture](docs/architecture.md) - System architecture overview
+- [Schema](docs/schema.md) - Database schema documentation
+- [User Routes](docs/user_routes.md) - User management API documentation
+
 ## Local Development Setup
 
 ### Prerequisites

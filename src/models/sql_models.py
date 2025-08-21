@@ -559,13 +559,10 @@ class DashboardBase(SQLModel):
     image_url: Optional[str] = None  # URL to a background image for the dashboard
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
     color: Optional[str] = None  # Hex color code for dashboard card
-    manual_order: Optional[int] = None  # For manual ordering of dashboards
     tags: Optional[Set[str]] = Field(
         default=None, sa_column=Column(postgresql.ARRAY(String()))
     )
-    meta: Optional[Set[str]] = Field(
-        default=None, sa_column=Column(postgresql.ARRAY(String()))
-    )
+    meta: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
 
 
 class Dashboard(DashboardBase, table=True):
@@ -588,31 +585,24 @@ class Dashboard(DashboardBase, table=True):
     dashboard_shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
     conversations: List["Conversation"] = Relationship(back_populates="dashboard")
 
+    @computed_field
+    @property
+    def tile_count(self) -> int:
+        """Computed field for the number of tiles in this dashboard"""
+        return len(self.tiles) if self.tiles else 0
 
-class DashboardUpdate(SQLModel):
-    """Model for updating dashboard (API input)"""
+    def has_tile(self, tile_id: int) -> bool:
+        """Check if a specific tile is present in this dashboard"""
+        return (
+            any(tile.tile_id == tile_id for tile in self.tiles) if self.tiles else False
+        )
 
-    name: Optional[str] = None
-    description: Optional[str] = None
-    is_public: Optional[bool] = None
-    imageUrl: Optional[str] = None
-    thumbnail_url: Optional[str] = None
-    color: Optional[str] = None
-    manual_order: Optional[int] = None
-    organization_id: Optional[int] = None
-    tags: Optional[List[str]] = None
-    meta: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
-
-
-class DashboardResponse(DashboardBase):
-    """Model for dashboard API responses"""
-
-    id: int
-    owner_id: int
-    organization_id: Optional[int] = None
-    created_at: datetime
-    tags: List[str]
-    meta: Dict[str, Any] = Field(alias="metadata")
+    def get_tile_position(self, tile_id: int) -> Optional[tuple[int, int]]:
+        """Get the position of a specific tile in this dashboard"""
+        for tile in self.tiles or []:
+            if tile.tile_id == tile_id:
+                return (tile.position_x, tile.position_y)
+        return None
 
 
 # ============================================================================
@@ -672,6 +662,40 @@ class Tile(TileBase, table=True):
     organization: Optional[Organization] = Relationship(back_populates="tiles")
     dashboard_tiles: List["DashboardTile"] = Relationship(back_populates="tile")
 
+    @computed_field
+    @property
+    def dashboard_count(self) -> int:
+        """Computed field for the number of dashboards this tile is used in"""
+        return len(self.dashboard_tiles) if self.dashboard_tiles else 0
+
+    def get_dashboard_ids(self) -> List[int]:
+        """Get all dashboard IDs where this tile is used"""
+        return (
+            [dt.dashboard_id for dt in self.dashboard_tiles]
+            if self.dashboard_tiles
+            else []
+        )
+
+    def is_used_in_dashboard(self, dashboard_id: int) -> bool:
+        """Check if this tile is used in a specific dashboard"""
+        return (
+            any(dt.dashboard_id == dashboard_id for dt in self.dashboard_tiles)
+            if self.dashboard_tiles
+            else False
+        )
+
+
+# ============================================================================
+# DASHBOARD-TILE MANY-TO-MANY RELATIONSHIP
+# ============================================================================
+# This section implements a many-to-many relationship between dashboards and tiles
+# through the DashboardTile junction table. This allows:
+# - A dashboard to contain multiple tiles
+# - A tile to be used in multiple dashboards
+# - Additional metadata for each dashboard-tile combination (position, size, config)
+# - Tracking when tiles are added to dashboards
+# ============================================================================
+
 
 class DashboardTileBase(SQLModel):
     """Base dashboard tile model"""
@@ -725,6 +749,7 @@ class DashboardTileResponse(DashboardTileBase):
     id: int
     dashboard_id: int
     tile_id: int
+    created_at: datetime
 
 
 # ============================================================================
@@ -1154,16 +1179,16 @@ class PopulatedDashboard(SQLModel):
         return latest_date
 
 
-class DashboardWithTiles(DashboardResponse):
-    """Dashboard model that includes tiles for API responses"""
+# class DashboardWithTiles(DashboardResponse):
+#     """Dashboard model that includes tiles for API responses"""
 
-    tiles: List[DashboardTileResponse] = Field(default_factory=list)
+#     tiles: List[DashboardTileResponse] = Field(default_factory=list)
 
-    @computed_field
-    @property
-    def tile_count(self) -> int:
-        """Computed field for the number of tiles"""
-        return len(self.tiles)
+#     @computed_field
+#     @property
+#     def tile_count(self) -> int:
+#         """Computed field for the number of tiles"""
+#         return len(self.tiles)
 
 
 # ============================================================================
@@ -1181,13 +1206,6 @@ class DashboardSearch(SQLModel):
     created_before: Optional[date] = None
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
-
-
-class BulkDashboardUpdate(SQLModel):
-    """Model for bulk updating dashboards (API input)"""
-
-    dashboard_ids: List[int]
-    updates: DashboardUpdate
 
 
 # ============================================================================
