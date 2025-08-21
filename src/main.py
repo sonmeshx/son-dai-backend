@@ -1,13 +1,14 @@
 from typing_extensions import Annotated
 
 from dotenv import load_dotenv
+
 load_dotenv()
 
 from fastapi import FastAPI, Security, Depends
 from fastapi.routing import APIRouter
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager  
+from contextlib import asynccontextmanager
 import logging
 
 from db.database import create_db_and_tables_async
@@ -19,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from config import config
 from db.database import get_async_session
 
-from routes.users import router as user_router  
+from routes.users import router as user_router
 
 # from routes.dashboard_routes import router as dashboard_router
 # from routes.text2sql_routes import router as text2sql_router
@@ -36,9 +37,10 @@ from routes.users import router as user_router
 # Configure logging
 logging.basicConfig(
     level=logging.DEBUG,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -46,33 +48,34 @@ async def lifespan(app: FastAPI):
     logger.info("Starting application...")
     try:
         await create_db_and_tables_async()
-        logger.info("PostgreSQL tables created/verified")        
+        logger.info("PostgreSQL tables created/verified")
     except Exception as e:
         logger.error(f"PostgreSQL initialization failed: {e}")
 
     yield
     logger.info("Shutting down application...")
 
+
 docs_config = {
     "docs_url": "/docs",
-    "redoc_url": "/redoc", 
-    "openapi_url": "/openapi.json"
+    "redoc_url": "/redoc",
+    "openapi_url": "/openapi.json",
 }
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_async_session)]
 
 app = FastAPI(
-    root_path="", 
-    title="DAI API", 
-    version="2.0", 
+    root_path="",
+    title="DAI API",
+    version="2.0",
     lifespan=lifespan,
     servers=[{"url": "http://localhost:8000"}],
-    **docs_config
+    **docs_config,
 )
-auth = VerifyToken() # 👈 Get a new instance
+auth = VerifyToken()  # 👈 Get a new instance
 
-# CORS middleware  
+# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Update this for production
@@ -104,7 +107,7 @@ app.include_router(user_router)
 #     try:
 #         llm_service = get_llm_query_service()
 #         results = {}
-        
+
 #         # Search based on entity type filter
 #         if entity_type:
 #             if entity_type.lower() == "dashboard":
@@ -120,7 +123,7 @@ app.include_router(user_router)
 #             results["dashboards"] = await llm_service.search_dashboards(query)
 #             results["tiles"] = await llm_service.search_tiles(query)
 #             results["products"] = await llm_service.search_data_products(query)
-        
+
 #         return {
 #             "query": query,
 #             "results": results
@@ -132,20 +135,22 @@ app.include_router(user_router)
 # Include the semantic router with JWT authentication
 # app.include_router(semantic_router, prefix="/api/v1/semantic", tags=["semantic-search"], dependencies=[Depends(get_current_user)])
 
+
 @app.get("/")
 async def root(user: UserToken = Security(auth.verify)):
     print(user)
     return {"message": f"Hello, {user.sub}, we're at version 2025-05-12"}
+
 
 @app.get("/health")
 async def health_check():
     """Public health check endpoint"""
     return {
         "status": "healthy",
-        "environment": getattr(config, 'env', 'unknown'),
-        "debug": getattr(config, 'debug', False),
+        "environment": getattr(config, "env", "unknown"),
+        "debug": getattr(config, "debug", False),
         "docs_enabled": app.docs_url is not None,
         "docs_url": app.docs_url,
         "redoc_url": app.redoc_url,
-        "openapi_url": app.openapi_url
+        "openapi_url": app.openapi_url,
     }

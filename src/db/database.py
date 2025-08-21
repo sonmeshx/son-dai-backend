@@ -10,13 +10,13 @@ from config import config
 
 # Database configuration
 DATABASE_URL = os.getenv(
-    "DATABASE_URL", 
-    f"postgresql://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}"
+    "DATABASE_URL",
+    f"postgresql://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}",
 )
 
 ASYNC_DATABASE_URL = os.getenv(
     "ASYNC_DATABASE_URL",
-    f"postgresql+asyncpg://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}"
+    f"postgresql+asyncpg://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}",
 )
 
 # Create synchronous engine for direct operations
@@ -43,20 +43,24 @@ async_session = async_sessionmaker(
     expire_on_commit=False,
 )
 
+
 def create_db_and_tables():
     """Create all database tables"""
     SQLModel.metadata.create_all(engine)
+
 
 async def create_db_and_tables_async():
     """Create all database tables asynchronously"""
     async with async_engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
 
-#TODO: can be removed
+
+# TODO: can be removed
 def get_session() -> Generator[Session, None, None]:
     """Get a database session (synchronous)"""
     with Session(engine) as session:
         yield session
+
 
 async def get_async_session() -> AsyncGenerator[AsyncSession, None]:
     """Get an async database session"""
@@ -68,6 +72,7 @@ async def get_async_session() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
+
 
 @contextmanager
 def get_session_context():
@@ -86,80 +91,83 @@ def get_db():
     """FastAPI dependency for database sessions"""
     return get_session()
 
+
 async def get_async_db():
     """FastAPI dependency for async database sessions"""
     return get_async_session()
 
+
 # Repository pattern base classes
 class BaseRepository:
     """Base repository class for common database operations"""
-    
+
     def __init__(self, session: Session):
         self.session = session
-    
+
     def add(self, model: SQLModel) -> SQLModel:
         """Add a new model to the database"""
         self.session.add(model)
         self.session.commit()
         self.session.refresh(model)
         return model
-    
+
     def get(self, model_class: type, id: int) -> SQLModel | None:
         """Get a model by ID"""
         return self.session.get(model_class, id)
-    
+
     def get_all(self, model_class: type) -> list[SQLModel]:
         """Get all models of a specific class"""
         statement = select(model_class)
         return self.session.exec(statement).all()
-    
+
     def update(self, model: SQLModel) -> SQLModel:
         """Update an existing model"""
         self.session.add(model)
         self.session.commit()
         self.session.refresh(model)
         return model
-    
+
     def delete(self, model: SQLModel) -> None:
         """Delete a model"""
         self.session.delete(model)
         self.session.commit()
 
+
 class AsyncBaseRepository:
     """Base async repository class for common database operations"""
-    
+
     def __init__(self, session: AsyncSession):
         self.session = session
-    
+
     async def add(self, model: SQLModel) -> SQLModel:
         """Add a new model to the database asynchronously"""
         self.session.add(model)
         await self.session.commit()
         await self.session.refresh(model)
         return model
-    
+
     async def get(self, model_class: type, id: int) -> SQLModel | None:
         """Get a model by ID asynchronously"""
         return await self.session.get(model_class, id)
-    
+
     async def get_all(self, model_class: type) -> list[SQLModel]:
         """Get all models of a specific class asynchronously"""
         statement = select(model_class)
         result = await self.session.exec(statement)
         return result.all()
-    
+
     async def update(self, model: SQLModel) -> SQLModel:
         """Update an existing model asynchronously"""
         self.session.add(model)
         await self.session.commit()
         await self.session.refresh(model)
         return model
-    
+
     async def delete(self, model: SQLModel) -> None:
         """Delete a model asynchronously"""
         await self.session.delete(model)
         await self.session.commit()
-    
+
     async def find_by(self, model_class: type, **filters) -> list[SQLModel]:
         """Find models by filters asynchronously"""
         statement = select(model_class)

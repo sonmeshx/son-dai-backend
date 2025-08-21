@@ -7,61 +7,74 @@ from pydantic import field_serializer, computed_field, HttpUrl
 import uuid
 
 # Type variable for generic models
-T = TypeVar('T')
+T = TypeVar("T")
 
 # ============================================================================
 # ENUMS
 # ============================================================================
 
+
 class MessageRole(str, Enum):
     """Role of a message in a conversation"""
+
     USER = "user"
     ASSISTANT = "assistant"
     SYSTEM = "system"
     TOOL = "tool"
 
+
 class FeedbackType(str, Enum):
     """Type of feedback given by a user"""
+
     POSITIVE = "positive"
     NEGATIVE = "negative"
 
+
 class AggregationType(str, Enum):
     """Type of aggregation to perform"""
+
     SUM = "sum"
     AVG = "avg"
     MIN = "min"
     MAX = "max"
     COUNT = "count"
 
+
 class TimeResolution(str, Enum):
     """Time resolution for metrics"""
+
     DAY = "day"
     WEEK = "week"
     MONTH = "month"
 
+
 class ChangeDirection(str, Enum):
     """Direction of change for metrics"""
+
     POSITIVE = "positive"  # Higher values are better (e.g., sales)
     NEGATIVE = "negative"  # Lower values are better (e.g., incidents)
-    NEUTRAL = "neutral"    # Direction doesn't matter
+    NEUTRAL = "neutral"  # Direction doesn't matter
+
 
 class ReferenceMetricType(str, Enum):
     # Past observation types
-    PREVIOUS_DAY = "previous_day"           # Yesterday
-    PREVIOUS_WEEK = "previous_week"         # Same day last week
-    PREVIOUS_MONTH = "previous_month"       # Same date last month
-    
+    PREVIOUS_DAY = "previous_day"  # Yesterday
+    PREVIOUS_WEEK = "previous_week"  # Same day last week
+    PREVIOUS_MONTH = "previous_month"  # Same date last month
+
     # Moving average types
-    MOVING_AVERAGE = "moving_average"       # Simple moving average over N days
-    
+    MOVING_AVERAGE = "moving_average"  # Simple moving average over N days
+
     # Target types
-    TARGET = "target"                       # Static target value
+    TARGET = "target"  # Static target value
 
     # Prediction type
-    PREDICTION = "prediction"               # Value from prediction table
+    PREDICTION = "prediction"  # Value from prediction table
+
 
 class FilterOperator(str, Enum):
     """Operators available for filtering data"""
+
     EQUALS = "equals"
     NOT_EQUALS = "not_equals"
     GREATER_THAN = "greater_than"
@@ -77,16 +90,21 @@ class FilterOperator(str, Enum):
     STARTS_WITH = "starts_with"
     ENDS_WITH = "ends_with"
 
+
 class TimePeriod(str, Enum):
     """Time period for dashboard data"""
+
     DAY = "day"
     WEEK = "week"
     MONTH = "month"
 
+
 class DateVisibility(str, Enum):
     """Controls whether future dates are shown in the dashboard"""
+
     SHOW_ALL = "show_all"
     HIDE_FUTURE = "hide_future"
+
 
 class DataType(str, Enum):
     binary = "BINARY"
@@ -98,25 +116,32 @@ class DataType(str, Enum):
     struct = "STRUCT"
     time = "TIME"
 
+
 class DashboardSortOption(str, Enum):
     """Options for sorting dashboards"""
+
     MANUAL = "manual"
     CREATED_DATE = "created_date"
     UPDATED_DATE = "updated_date"
     NAME = "name"
     OWNER = "owner"
 
+
 class DashboardViewMode(str, Enum):
     """Display mode for dashboards"""
+
     GRID = "grid"
     LIST = "list"
+
 
 # ============================================================================
 # BASE MODELS
 # ============================================================================
 
+
 class ReferenceMetric(SQLModel):
     """A reference metric to compare the main tile value against"""
+
     type: ReferenceMetricType
     name: str  # Display name for the reference metric
     params: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
@@ -127,44 +152,65 @@ class ReferenceMetric(SQLModel):
     #   and optionally `days_ahead` (int, default 1).
     #   Optionally `metadata_table` (str) can be provided to fetch model metadata.
 
+
 class ReferenceValue(SQLModel):
     """An actual reference value with comparison data"""
-    name: str # Name of the reference metric (e.g., "Yesterday", "Target 90%")
-    type: Optional[ReferenceMetricType] = None # Type of the reference metric
+
+    name: str  # Name of the reference metric (e.g., "Yesterday", "Target 90%")
+    type: Optional[ReferenceMetricType] = None  # Type of the reference metric
     value: Optional[float] = None  # The reference value
+
 
 class Filter(SQLModel):
     """Filter configuration for a tile metric"""
+
     operator: FilterOperator = FilterOperator.EQUALS
     value: Any
+
 
 class TileConfig(SQLModel):
     """
     Configuration for a tile metric, directly embedded in the Tile model.
     Combines both table configuration and metric display configuration.
     """
+
     # Table configuration properties
     table_name: str
-    product_name: Optional[str] = None  # Associated product name for reference and filtering
+    product_name: Optional[str] = (
+        None  # Associated product name for reference and filtering
+    )
     catalog: str = "iceberg"  # Trino catalog name
-    db_schema: str = "foundation"   # Schema name in the catalog
+    db_schema: str = "foundation"  # Schema name in the catalog
     date_column: str
     value_column: str
-    quality_table_suffix: str = "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
+    quality_table_suffix: str = (
+        "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
+    )
     aggregation: AggregationType
-    glow_metric: Optional[ReferenceMetricType] = None  # Reference metric type to use for tile background color
-    filters: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON)  # Additional filters for the query
-    
+    glow_metric: Optional[ReferenceMetricType] = (
+        None  # Reference metric type to use for tile background color
+    )
+    filters: Dict[str, Any] = Field(
+        default_factory=dict, sa_type=JSON
+    )  # Additional filters for the query
+
     # Field for derived tiles functionality
-    secondary_dimension: Optional[str] = None  # Secondary dimension to group by (for derived tiles)
-    derived_values: List[str] = Field(default_factory=list)  # Values of secondary dimension to create derived tiles for
-    
+    secondary_dimension: Optional[str] = (
+        None  # Secondary dimension to group by (for derived tiles)
+    )
+    derived_values: List[str] = Field(
+        default_factory=list
+    )  # Values of secondary dimension to create derived tiles for
+
     # Metric configuration properties
     time_resolution: TimeResolution = TimeResolution.DAY
     format: str = "number"
     unit: str = ""
-    change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
+    change_direction: ChangeDirection = (
+        ChangeDirection.POSITIVE
+    )  # Whether higher values are better or worse
     options: Optional[Dict[str, Any]] = Field(default=None, sa_type=JSON)
+
 
 class SchemaField(SQLModel):
     name: str
@@ -176,48 +222,61 @@ class SchemaField(SQLModel):
     meta: str
     sensitivity: Optional[int] = None
 
+
 class TileChartDataPoint(SQLModel):
     # Using date type for cleaner charting on the frontend potentially
     # Pydantic/FastAPI will serialize this to "YYYY-MM-DD" string
     date: date
     value: Optional[float]
 
+
 class TileChartData(SQLModel):
     """Data structure for tile chart visualization"""
+
     data: List[TileChartDataPoint] = Field(default_factory=list)
     prediction: List[TileChartDataPoint] = Field(default_factory=list)
+
 
 # ============================================================================
 # USER MODELS
 # ============================================================================
 
+
 class User(SQLModel, table=True):
     """User model for database operations"""
+
     id: int = Field(default=None, primary_key=True)
     email: str = Field(unique=True, index=True)
 
     full_name: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    
+
     role: str = Field(default="user")
-    
+
     # Relationships
     conversations: List["Conversation"] = Relationship(back_populates="user")
     preferences: List["UserPreference"] = Relationship(back_populates="user")
     feedback: List["UserFeedback"] = Relationship(back_populates="user")
     dashboards: List["Dashboard"] = Relationship(back_populates="owner")
-    user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(back_populates="user")
+    user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
+        back_populates="user"
+    )
     user_preferences: List["UserPreferences"] = Relationship(back_populates="user")
-    dashboard_shares: List["DashboardShare"] = Relationship(back_populates="created_by_user")
+    dashboard_shares: List["DashboardShare"] = Relationship(
+        back_populates="created_by_user"
+    )
     user_activity_stats: List["UserActivityStat"] = Relationship(back_populates="user")
+
 
 # ============================================================================
 # DASHBOARD MODELS
 # ============================================================================
 
+
 class DashboardBase(SQLModel):
     """Base dashboard model"""
+
     name: str
     description: Optional[str] = None
     is_public: bool = False
@@ -228,29 +287,43 @@ class DashboardBase(SQLModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+
 class Dashboard(DashboardBase, table=True):
     """Dashboard model for database operations"""
+
     __tablename__ = "dashboards"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     owner_id: int = Field(foreign_key="users.id")
-    tile_ids: List[str] = Field(default_factory=list, sa_type=JSON)  # List of tile IDs in order
+    tile_ids: List[str] = Field(
+        default_factory=list, sa_type=JSON
+    )  # List of tile IDs in order
     organization_id: Optional[str] = None  # Organization this belongs to
-    tags: List[str] = Field(default_factory=list, sa_type=JSON)  # Optional tags for categorization
-    meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")  # Custom metadata (owner, team, notes, etc.)
-    
+    tags: List[str] = Field(
+        default_factory=list, sa_type=JSON
+    )  # Optional tags for categorization
+    meta: Dict[str, Any] = Field(
+        default_factory=dict, sa_type=JSON, alias="metadata"
+    )  # Custom metadata (owner, team, notes, etc.)
+
     # Relationships
     owner: User = Relationship(back_populates="dashboards")
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
-    user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(back_populates="dashboard")
+    user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
+        back_populates="dashboard"
+    )
     dashboard_shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
+
 
 class DashboardCreate(DashboardBase):
     """Model for creating a new dashboard (API input)"""
+
     owner_id: int
+
 
 class DashboardUpdate(SQLModel):
     """Model for updating dashboard (API input)"""
+
     name: Optional[str] = None
     description: Optional[str] = None
     is_public: Optional[bool] = None
@@ -263,8 +336,10 @@ class DashboardUpdate(SQLModel):
     tags: Optional[List[str]] = None
     meta: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
 
+
 class DashboardResponse(DashboardBase):
     """Model for dashboard API responses"""
+
     id: int
     owner_id: int
     tile_ids: List[str]
@@ -272,41 +347,66 @@ class DashboardResponse(DashboardBase):
     tags: List[str]
     meta: Dict[str, Any] = Field(alias="metadata")
 
+
 # ============================================================================
 # TILE MODELS
 # ============================================================================
 
+
 class TileBase(SQLModel):
     """Base tile model"""
+
     name: str
     description: Optional[str] = None
-    config: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON)  # Store as Dict to avoid serialization issues
+    config: Dict[str, Any] = Field(
+        default_factory=dict, sa_type=JSON
+    )  # Store as Dict to avoid serialization issues
     refresh_interval: Optional[int] = None  # Global refresh interval in seconds
-    product_name: Optional[str] = None  # Associated product name for reference and filtering
-    reference_metrics: List[ReferenceMetric] = Field(default_factory=list, sa_type=JSON)  # Reference metrics are now defined directly on the tile
-    change_direction: ChangeDirection = ChangeDirection.POSITIVE  # Whether higher values are better or worse
-    glow_metric: Optional[ReferenceMetricType] = None  # Reference metric type to use for tile background color
+    product_name: Optional[str] = (
+        None  # Associated product name for reference and filtering
+    )
+    reference_metrics: List[ReferenceMetric] = Field(
+        default_factory=list, sa_type=JSON
+    )  # Reference metrics are now defined directly on the tile
+    change_direction: ChangeDirection = (
+        ChangeDirection.POSITIVE
+    )  # Whether higher values are better or worse
+    glow_metric: Optional[ReferenceMetricType] = (
+        None  # Reference metric type to use for tile background color
+    )
     is_derived: bool = False  # Whether this tile is derived from another tile
-    parent_tile_id: Optional[str] = None  # ID of the parent tile if this is a derived tile
-    dimension_value: Optional[str] = None  # Specific value of the dimension this derived tile represents
+    parent_tile_id: Optional[str] = (
+        None  # ID of the parent tile if this is a derived tile
+    )
+    dimension_value: Optional[str] = (
+        None  # Specific value of the dimension this derived tile represents
+    )
     created_by: Optional[str] = None  # user ID
-    meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")  # Custom metadata (owner, team, notes, etc.)
+    meta: Dict[str, Any] = Field(
+        default_factory=dict, sa_type=JSON, alias="metadata"
+    )  # Custom metadata (owner, team, notes, etc.)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     organization_id: Optional[str] = None  # Organization this belongs to
-    tags: List[str] = Field(default_factory=list, sa_type=JSON)  # Optional tags for categorization
+    tags: List[str] = Field(
+        default_factory=list, sa_type=JSON
+    )  # Optional tags for categorization
+
 
 class Tile(TileBase, table=True):
     """Tile model for database operations"""
+
     __tablename__ = "tiles"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
-    
+
     # Relationships
     dashboard_tiles: List["DashboardTile"] = Relationship(back_populates="tile")
 
+
 class DashboardTileBase(SQLModel):
     """Base dashboard tile model"""
+
     title: str
     tile_type: str  # chart, metric, table, etc.
     position_x: int
@@ -317,25 +417,31 @@ class DashboardTileBase(SQLModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+
 class DashboardTile(DashboardTileBase, table=True):
     """Dashboard tile model for database operations"""
+
     __tablename__ = "dashboard_tiles"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     dashboard_id: int = Field(foreign_key="dashboards.id")
     tile_id: int = Field(foreign_key="tiles.id")
-    
+
     # Relationships
     dashboard: Dashboard = Relationship(back_populates="tiles")
     tile: Tile = Relationship(back_populates="dashboard_tiles")
 
+
 class DashboardTileCreate(DashboardTileBase):
     """Model for creating a new dashboard tile (API input)"""
+
     dashboard_id: int
     tile_id: int
 
+
 class DashboardTileUpdate(SQLModel):
     """Model for updating dashboard tile (API input)"""
+
     title: Optional[str] = None
     tile_type: Optional[str] = None
     position_x: Optional[int] = None
@@ -344,57 +450,73 @@ class DashboardTileUpdate(SQLModel):
     height: Optional[int] = None
     config: Optional[Dict[str, Any]] = Field(default=None, sa_type=JSON)
 
+
 class DashboardTileResponse(DashboardTileBase):
     """Model for dashboard tile API responses"""
+
     id: int
     dashboard_id: int
     tile_id: int
+
 
 # ============================================================================
 # CONVERSATION MODELS
 # ============================================================================
 
+
 class ConversationBase(SQLModel):
     """Base conversation model"""
+
     title: Optional[str] = None
     is_active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+
 class Conversation(ConversationBase, table=True):
     """Conversation model for database operations"""
+
     __tablename__ = "conversations"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id")
     dashboard_id: Optional[int] = Field(default=None, foreign_key="dashboards.id")
-    
+
     # Relationships
     user: User = Relationship(back_populates="conversations")
     messages: List["Message"] = Relationship(back_populates="conversation")
 
+
 class ConversationCreate(ConversationBase):
     """Model for creating a new conversation (API input)"""
+
     user_id: int
     dashboard_id: Optional[int] = None
+
 
 class ConversationUpdate(SQLModel):
     """Model for updating conversation (API input)"""
+
     title: Optional[str] = None
     is_active: Optional[bool] = None
 
+
 class ConversationResponse(ConversationBase):
     """Model for conversation API responses"""
+
     id: int
     user_id: int
     dashboard_id: Optional[int] = None
+
 
 # ============================================================================
 # MESSAGE MODELS
 # ============================================================================
 
+
 class MessageBase(SQLModel):
     """Base message model"""
+
     role: MessageRole  # user, assistant, system, tool
     content: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -410,67 +532,86 @@ class MessageBase(SQLModel):
     schema_id: Optional[str] = None
     schema_description: Optional[str] = None
 
+
 class Message(MessageBase, table=True):
     """Message model for database operations"""
+
     __tablename__ = "messages"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     conversation_id: int = Field(foreign_key="conversations.id")
     user_id: int = Field(foreign_key="users.id")
-    
+
     # Relationships
     conversation: Conversation = Relationship(back_populates="messages")
     user: User = Relationship(back_populates="messages")
 
+
 class MessageCreate(MessageBase):
     """Model for creating a new message (API input)"""
+
     conversation_id: int
     user_id: int
 
+
 class MessageResponse(MessageBase):
     """Model for message API responses"""
+
     id: int
     conversation_id: int
     user_id: int
+
 
 # ============================================================================
 # USER PREFERENCE MODELS
 # ============================================================================
 
+
 class UserPreferenceBase(SQLModel):
     """Base user preference model"""
+
     preference_key: str
     preference_value: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+
 class UserPreference(UserPreferenceBase, table=True):
     """User preference model for database operations"""
+
     __tablename__ = "user_preferences"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id")
-    
+
     # Relationships
     user: User = Relationship(back_populates="preferences")
 
+
 class UserPreferenceCreate(UserPreferenceBase):
     """Model for creating user preference (API input)"""
+
     user_id: int
+
 
 class UserPreferenceUpdate(SQLModel):
     """Model for updating user preference (API input)"""
+
     preference_value: str
+
 
 class UserPreferenceResponse(UserPreferenceBase):
     """Model for user preference API responses"""
+
     id: int
     user_id: int
 
+
 class UserDashboardPreference(SQLModel, table=True):
     """User-specific preferences for a dashboard"""
+
     __tablename__ = "user_dashboard_preferences"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id")
     dashboard_id: int = Field(foreign_key="dashboards.id")
@@ -478,103 +619,120 @@ class UserDashboardPreference(SQLModel, table=True):
     pinned_at: Optional[datetime] = None
     display_order: Optional[int] = None
     color: Optional[str] = None  # Hex color code
-    
+
     # Relationships
     user: User = Relationship(back_populates="user_dashboard_preferences")
     dashboard: Dashboard = Relationship(back_populates="user_dashboard_preferences")
 
+
 class UserPreferences(SQLModel, table=True):
     """Global user preferences for dashboard display"""
+
     __tablename__ = "user_preferences_global"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id")
     default_sort: DashboardSortOption = DashboardSortOption.CREATED_DATE
     default_view: DashboardViewMode = DashboardViewMode.GRID
     show_thumbnails: bool = True
-    
+
     # Relationships
     user: User = Relationship(back_populates="user_preferences")
+
 
 # ============================================================================
 # USER FEEDBACK MODELS
 # ============================================================================
 
+
 class UserFeedbackBase(SQLModel):
     """Base user feedback model"""
+
     feedback_type: FeedbackType  # positive, negative
     comment: Optional[str] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+
 class UserFeedback(UserFeedbackBase, table=True):
     """User feedback model for database operations"""
+
     __tablename__ = "user_feedback"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     conversation_id: int = Field(foreign_key="conversations.id")
     message_id: int = Field(foreign_key="messages.id")
     user_id: int = Field(foreign_key="users.id")
-    
+
     # Relationships
     user: User = Relationship(back_populates="feedback")
 
+
 class UserFeedbackCreate(UserFeedbackBase):
     """Model for creating user feedback (API input)"""
+
     conversation_id: int
     message_id: int
     user_id: int
 
+
 class UserFeedbackResponse(UserFeedbackBase):
     """Model for user feedback API responses"""
+
     id: int
     conversation_id: int
     message_id: int
     user_id: int
 
+
 class Feedback(SQLModel, table=True):
     """Model for storing user feedback."""
+
     __tablename__ = "feedback"
-    
+
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     page_url: str
     rating: bool  # True for thumbs up, False for thumbs down
     comments: Optional[str] = None
-    screenshot_filename: Optional[str] = None # Store filename/path if saved separately
+    screenshot_filename: Optional[str] = None  # Store filename/path if saved separately
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    user_identifier: Optional[str] = None # Optional user identifier if available
-
+    user_identifier: Optional[str] = None  # Optional user identifier if available
 
 
 # ============================================================================
 # PRODUCT MODELS
 # ============================================================================
 
+
 class Product(SQLModel, table=True):
     """Data product model"""
+
     __tablename__ = "products"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
     type: str
-    domain_id: str  
+    domain_id: str
     data_schema: List[SchemaField] = Field(default_factory=list, sa_type=JSON)
     derived_from: List[str] = Field(default_factory=list, sa_type=JSON)
     version: int
     owner_id: int = Field(foreign_key="users.id")
     meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")
     tags: List[str] = Field(default_factory=list, sa_type=JSON)
-    
+
     # Relationships
     owner: User = Relationship(back_populates="products")
+
 
 # ============================================================================
 # USER ACTIVITY STATS
 # ============================================================================
 
+
 class UserActivityStat(SQLModel, table=True):
     """Daily statistics for user activity"""
+
     __tablename__ = "user_activity_stats"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id")
     date: datetime  # Date of the statistics (normalized to day)
@@ -590,18 +748,21 @@ class UserActivityStat(SQLModel, table=True):
     total_retries: int = 0  # Total number of query retries
     total_processing_time: float = 0  # Total time spent processing queries in seconds
     avg_processing_time: float = 0  # Average time per query in seconds
-    
+
     # Relationships
     user: User = Relationship(back_populates="user_activity_stats")
+
 
 # ============================================================================
 # DASHBOARD SHARE MODELS
 # ============================================================================
 
+
 class DashboardShare(SQLModel, table=True):
     """Represents a shared dashboard link"""
+
     __tablename__ = "dashboard_shares"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
     dashboard_id: int = Field(foreign_key="dashboards.id")
     share_token: str = Field(unique=True, index=True)  # Will be generated
@@ -610,31 +771,38 @@ class DashboardShare(SQLModel, table=True):
     expires_at: Optional[datetime] = None
     is_active: bool = True
     access_count: int = 0
-    
+
     # Relationships
     dashboard: Dashboard = Relationship(back_populates="dashboard_shares")
     created_by_user: User = Relationship(back_populates="dashboard_shares")
+
 
 # ============================================================================
 # RESPONSE MODELS
 # ============================================================================
 
+
 class DashboardOwner(SQLModel):
     """Owner information for dashboard display"""
+
     id: int
     name: str
     email: str
     initials: str
     avatar_url: Optional[str] = None
 
+
 class DashboardShareStatus(SQLModel):
     """Share status for a dashboard"""
+
     is_shared: bool
     share_url: Optional[str] = None
     expires_at: Optional[datetime] = None
 
+
 class EnhancedDashboard(SQLModel):
     """Enhanced dashboard with additional display information"""
+
     id: int
     name: str
     description: Optional[str] = None
@@ -651,34 +819,48 @@ class EnhancedDashboard(SQLModel):
     tags: List[str] = Field(default_factory=list)
     display_order: Optional[int] = None
 
+
 class DashboardListResponse(SQLModel):
     """Response for enhanced dashboard list endpoint"""
+
     sections: Dict[str, List[EnhancedDashboard]]
     total_count: int
     meta: Dict[str, Any] = Field(alias="metadata")
 
+
 class PopulatedTileData(SQLModel):
     """Data populated for a tile when rendering"""
+
     value: Optional[float] = None
     quality_score: Optional[float] = None  # Quality score from validation table
     meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")
     error: Optional[str] = None  # Error message if the tile failed to load
-    effective_date: Optional[datetime] = None # Date for which the value was fetched
-    reference_values: List[ReferenceValue] = Field(default_factory=list)  # Reference values and change percentages
-    glow_metric: Optional[ReferenceMetricType] = None  # Reference metric type to use for tile background color
+    effective_date: Optional[datetime] = None  # Date for which the value was fetched
+    reference_values: List[ReferenceValue] = Field(
+        default_factory=list
+    )  # Reference values and change percentages
+    glow_metric: Optional[ReferenceMetricType] = (
+        None  # Reference metric type to use for tile background color
+    )
+
 
 class PopulatedDashboardTile(SQLModel):
     """Dashboard tile with populated data"""
+
     tile_id: int
     name: Optional[str] = "Unnamed Tile"  # Make name optional with default value
     product_name: Optional[str] = None  # Associated product name
     unit: str = ""  # Unit of measurement
     data: PopulatedTileData
     change_direction: ChangeDirection = ChangeDirection.POSITIVE
-    meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")  # Custom metadata (owner, team, notes, etc.)
+    meta: Dict[str, Any] = Field(
+        default_factory=dict, sa_type=JSON, alias="metadata"
+    )  # Custom metadata (owner, team, notes, etc.)
+
 
 class PopulatedDashboard(SQLModel):
     """Dashboard with populated tile data"""
+
     id: int
     name: str
     description: Optional[str] = None
@@ -694,7 +876,9 @@ class PopulatedDashboard(SQLModel):
     updated_at: Optional[datetime] = None
     organization_id: Optional[str] = None
     tags: Optional[List[str]] = Field(default=None, sa_type=JSON)
-    date_visibility: DateVisibility = DateVisibility.SHOW_ALL  # New field with default value
+    date_visibility: DateVisibility = (
+        DateVisibility.SHOW_ALL
+    )  # New field with default value
 
     @computed_field
     @property
@@ -707,27 +891,32 @@ class PopulatedDashboard(SQLModel):
                     latest_date = tile.data.effective_date
         return latest_date
 
+
 class DashboardWithTiles(DashboardResponse):
     """Dashboard model that includes tiles for API responses"""
+
     tiles: List[DashboardTileResponse] = Field(default_factory=list)
-    
+
     @computed_field
     @property
     def tile_count(self) -> int:
         """Computed field for the number of tiles"""
         return len(self.tiles)
-    
-    @field_serializer('created_at', 'updated_at')
+
+    @field_serializer("created_at", "updated_at")
     def serialize_datetime(self, dt: datetime) -> str:
         """Serialize datetime fields to ISO format"""
         return dt.isoformat() if dt else None
+
 
 # ============================================================================
 # SEARCH AND FILTER MODELS
 # ============================================================================
 
+
 class DashboardSearch(SQLModel):
     """Model for dashboard search parameters (API input)"""
+
     query: Optional[str] = None
     owner_id: Optional[int] = None
     is_public: Optional[bool] = None
@@ -736,36 +925,43 @@ class DashboardSearch(SQLModel):
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
 
+
 class BulkDashboardUpdate(SQLModel):
     """Model for bulk updating dashboards (API input)"""
+
     dashboard_ids: List[int]
     updates: DashboardUpdate
+
 
 # ============================================================================
 # GENERIC RESPONSE MODELS
 # ============================================================================
 
+
 class APIResponse(SQLModel, Generic[T]):
     """Generic API response wrapper"""
+
     success: bool
     data: Optional[T] = None
     message: Optional[str] = None
     errors: Optional[List[str]] = None
 
+
 class PaginatedResponse(SQLModel, Generic[T]):
     """Generic paginated response wrapper"""
+
     items: List[T]
     total: int
     page: int
     size: int
     pages: int
-    
+
     @computed_field
     @property
     def has_next(self) -> bool:
         """Check if there's a next page"""
         return self.page < self.pages
-    
+
     @computed_field
     @property
     def has_previous(self) -> bool:
