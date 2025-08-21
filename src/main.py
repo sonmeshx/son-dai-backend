@@ -1,36 +1,37 @@
-import sys
+from typing_extensions import Annotated
 
 from dotenv import load_dotenv
-
-sys.dont_write_bytecode = True
 load_dotenv()
 
-from fastapi import FastAPI, Security
-from .auth import VerifyToken
+from fastapi import FastAPI, Security, Depends
+from fastapi.routing import APIRouter
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager  
+import logging
+
+from db.database import create_db_and_tables_async
+from .auth import VerifyToken, UserToken
+
+from sqlmodel import Field, SQLModel, create_engine, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from config import config
+from db.database import get_async_session
+
+from routes.users import router as user_router  
 
 # from routes.dashboard_routes import router as dashboard_router
 # from routes.text2sql_routes import router as text2sql_router
 # from routes.mcp_text2sql_routes import router as mcp_text2sql_router
 # from routes.user_routes import router as user_router
-# from routes.auth_routes import router as auth_router
 # from routes.llm_conversation import router as llm_conversation_router
 
-# SQLModel routes
 # from routes.sql_user_routes import router as sql_user_router
 
-from contextlib import asynccontextmanager  
-from fastapi.responses import JSONResponse
-import logging
 # from tasks.dashboard_cache import start_cache_tasks
-from fastapi.middleware.cors import CORSMiddleware
 # Database imports are handled in lifespan
 # from text2sql.text2sql import cleanup_global_converter
-from config import config
-from fastapi.routing import APIRouter
-
-# Additional imports can be added as needed
-
-
 
 # Configure logging
 logging.basicConfig(
@@ -43,33 +44,13 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan setup and teardown"""
     logger.info("Starting application...")
-    
-    # Initialize PostgreSQL database and create tables
-    from db.database import create_db_and_tables_async, check_async_database_connection
     try:
-        # Check database connection
-        if await check_async_database_connection():
-            logger.info("PostgreSQL connection established")
-            
-            # Create database tables
-            await create_db_and_tables_async()
-            logger.info("PostgreSQL tables created/verified")
-        else:
-            logger.error("Failed to connect to PostgreSQL database")
+        await create_db_and_tables_async()
+        logger.info("PostgreSQL tables created/verified")        
     except Exception as e:
         logger.error(f"PostgreSQL initialization failed: {e}")
-    
-    # # Start cache tasks if available
-    # try:
-    #     await start_cache_tasks()
-    #     logger.info("Cache tasks started")
-    # except Exception as e:
-    #     logger.warning(f"Cache tasks failed to start: {e}")
-    
-    # Application is now running
+
     yield
-    
-    
     logger.info("Shutting down application...")
 
 docs_config = {
@@ -77,6 +58,9 @@ docs_config = {
     "redoc_url": "/redoc", 
     "openapi_url": "/openapi.json"
 }
+
+
+SessionDep = Annotated[AsyncSession, Depends(get_async_session)]
 
 app = FastAPI(
     root_path="", 
@@ -99,13 +83,11 @@ app.add_middleware(
 
 # Include additional routers as needed
 # app.include_router(dashboard_router)
-# app.include_router(user_router)
 # app.include_router(text2sql_router)
 # app.include_router(llm_conversation_router)
 # app.include_router(mcp_text2sql_router)
 
-# Include SQLModel routes
-# app.include_router(sql_user_router)
+app.include_router(user_router)
 
 # Semantic search functionality can be added here when needed
 # semantic_router = APIRouter()
@@ -151,8 +133,9 @@ app.add_middleware(
 # app.include_router(semantic_router, prefix="/api/v1/semantic", tags=["semantic-search"], dependencies=[Depends(get_current_user)])
 
 @app.get("/")
-async def read_root(auth_result: dict = Security(auth.verify)):
-    return {"message": f"Hello, {auth_result['sub']}, we're at version 2025-05-12"}
+async def root(user: UserToken = Security(auth.verify)):
+    print(user)
+    return {"message": f"Hello, {user.sub}, we're at version 2025-05-12"}
 
 @app.get("/health")
 async def health_check():
@@ -164,6 +147,5 @@ async def health_check():
         "docs_enabled": app.docs_url is not None,
         "docs_url": app.docs_url,
         "redoc_url": app.redoc_url,
-        "openapi_url": app.openapi_url,
-        "all_routes": [{"path": route.path, "methods": getattr(route, 'methods', [])} for route in app.routes]
+        "openapi_url": app.openapi_url
     }

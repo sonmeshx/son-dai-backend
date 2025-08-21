@@ -1,6 +1,7 @@
 import re
 from typing import Optional
 
+#TODO: replace with library
 def is_valid_identifier(identifier: str) -> bool:
     """
     Validate if a string is a safe SQL identifier (table name, column name, etc.)

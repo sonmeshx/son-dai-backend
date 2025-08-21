@@ -20,6 +20,8 @@ class Config(pydantic_settings.BaseSettings):
     auth0_audience: str 
     auth0_algorithms: list[str] = pydantic.Field(default=["RS256"])
     auth0_issuer: str
+    auth0_management_api_token: str = pydantic.Field(default="", description="Auth0 Management API token for user operations")
+    auth0_management_api_audience: str = pydantic.Field(default="", description="Auth0 Management API audience")
     
 
     # -- OLLAMA

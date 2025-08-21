@@ -191,20 +191,15 @@ class TileChartData(SQLModel):
 # USER MODELS
 # ============================================================================
 
-class UserBase(SQLModel):
-    """Base user model with common fields"""
+class User(SQLModel, table=True):
+    """User model for database operations"""
+    id: int = Field(default=None, primary_key=True)
     email: str = Field(unique=True, index=True)
+
     full_name: str
-    is_active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class User(UserBase, table=True):
-    """User model for database operations"""
-    __tablename__ = "users"
     
-    id: Optional[int] = Field(default=None, primary_key=True)
-    hashed_password: str
     role: str = Field(default="user")
     
     # Relationships
@@ -215,23 +210,7 @@ class User(UserBase, table=True):
     user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(back_populates="user")
     user_preferences: List["UserPreferences"] = Relationship(back_populates="user")
     dashboard_shares: List["DashboardShare"] = Relationship(back_populates="created_by_user")
-    products: List["Product"] = Relationship(back_populates="owner")
     user_activity_stats: List["UserActivityStat"] = Relationship(back_populates="user")
-
-class UserCreate(UserBase):
-    """Model for creating a new user (API input)"""
-    password: str
-
-class UserUpdate(SQLModel):
-    """Model for updating user information (API input)"""
-    email: Optional[str] = None
-    full_name: Optional[str] = None
-    is_active: Optional[bool] = None
-
-class UserResponse(UserBase):
-    """Model for user API responses (excludes sensitive data)"""
-    id: int
-    role: str
 
 # ============================================================================
 # DASHBOARD MODELS

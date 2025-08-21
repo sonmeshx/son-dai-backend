@@ -1,3 +1,5 @@
+from fastapi import Depends
+from typing_extensions import Annotated
 from sqlmodel import SQLModel, create_engine, Session, select
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -50,6 +52,7 @@ async def create_db_and_tables_async():
     async with async_engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
 
+#TODO: can be removed
 def get_session() -> Generator[Session, None, None]:
     """Get a database session (synchronous)"""
     with Session(engine) as session:
@@ -77,26 +80,6 @@ def get_session_context():
             session.rollback()
             raise
 
-# Database health check
-def check_database_connection() -> bool:
-    """Check if database connection is working"""
-    try:
-        with engine.connect() as conn:
-            conn.execute(select(1))
-        return True
-    except Exception as e:
-        print(f"Database connection failed: {e}")
-        return False
-
-async def check_async_database_connection() -> bool:
-    """Check if async database connection is working"""
-    try:
-        async with async_engine.begin() as conn:
-            await conn.execute(select(1))
-        return True
-    except Exception as e:
-        print(f"Async database connection failed: {e}")
-        return False
 
 # FastAPI dependencies
 def get_db():
