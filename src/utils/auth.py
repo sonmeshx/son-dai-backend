@@ -1,12 +1,10 @@
-from typing import Optional
-
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, SecurityScopes
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
 
 from db.database import DbSessionDep
-from libs.auth0 import Auth0Service
 from models.sql_models import User, UserRepository
+
+from .auth0 import Auth0Service
 
 
 class UserAuthentication:
@@ -18,11 +16,10 @@ class UserAuthentication:
     def __init__(self):
         self.auth0_service = Auth0Service()
 
-    async def auth(
+    async def verify(
         self,
-        security_scopes: SecurityScopes,
-        session: AsyncSession = DbSessionDep,
-        token: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer()),
+        session: DbSessionDep,
+        token: HTTPAuthorizationCredentials,
     ) -> User:
         """
         Dependency that verifies the JWT token and returns the current User object.
@@ -99,6 +96,3 @@ class UserAuthentication:
                     if existing_user:
                         return existing_user
                 raise add_error
-
-
-UserAuthDep = Depends(UserAuthentication().auth)

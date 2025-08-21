@@ -1,7 +1,5 @@
-from fastapi import APIRouter, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, HTTPException, Security, status
 
-from auth import UserAuthDep
 from db.database import DbSessionDep
 from models.sql_models import (
     Organization,
@@ -10,15 +8,17 @@ from models.sql_models import (
     User,
     UserRepository,
 )
+from utils.auth import UserAuthentication
 
 router = APIRouter(prefix="/api/v1/organizations", tags=["organizations"])
+auth = UserAuthentication()
 
 
 @router.post("/")
 async def create_organization(
     organization_data: OrganizationCreate,
-    session: AsyncSession = DbSessionDep,
-    user: User = UserAuthDep,
+    session=Depends(DbSessionDep),
+    user: User = Security(auth.verify),
 ) -> Organization:
     """
     Create a new organization.

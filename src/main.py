@@ -2,13 +2,11 @@ import logging
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing_extensions import Annotated
 
 from config import config
-from db.database import create_db_and_tables_async, get_async_session
+from db.database import create_db_and_tables_async
 from routes.organizations import router as organization_router
 from routes.users import router as user_router
 
