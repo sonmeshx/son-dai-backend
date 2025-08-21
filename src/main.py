@@ -65,8 +65,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-auth = VerifyToken()
-
 # Include additional routers as needed
 # app.include_router(dashboard_router)
 # app.include_router(text2sql_router)

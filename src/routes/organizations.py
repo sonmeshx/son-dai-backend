@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing_extensions import Annotated
 
-from auth import UserToken, VerifyToken
+from auth import UserToken, VerifyToken, get_current_user
 from db.database import get_async_session
 from models.sql_models import (
     Organization,
     OrganizationCreate,
     OrganizationRepository,
+    User,
     UserOrganization,
     UserRepository,
 )
@@ -23,7 +24,7 @@ SessionDep = Annotated[AsyncSession, Depends(get_async_session)]
 async def create_organization(
     organization_data: OrganizationCreate,
     session: SessionDep,
-    userToken: UserToken = Depends(VerifyToken().verify),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Create a new organization.
@@ -51,7 +52,7 @@ async def create_organization(
 
         # Add the creator as an admin of the organization
         await user_repo.add_user_to_organization_by_username(
-            username=userToken.sub, organization_id=created_org.id, role="admin"
+            username=current_user.username, organization_id=created_org.id, role="admin"
         )
 
         return {
