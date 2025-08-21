@@ -9,6 +9,7 @@ from typing_extensions import Annotated
 
 from config import config
 from db.database import create_db_and_tables_async, get_async_session
+from routes.organizations import router as organization_router
 from routes.users import router as user_router
 
 from .auth import VerifyToken
@@ -73,6 +74,7 @@ auth = VerifyToken()
 # app.include_router(mcp_text2sql_router)
 
 app.include_router(user_router)
+app.include_router(organization_router)
 
 # Semantic search functionality can be added here when needed
 # semantic_router = APIRouter()

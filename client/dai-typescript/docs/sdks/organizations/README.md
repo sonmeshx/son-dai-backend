@@ -1,0 +1,154 @@
+# Organizations
+(*organizations*)
+
+## Overview
+
+### Available Operations
+
+* [create](#create) - Create Organization
+* [list](#list) - List Organizations
+
+## create
+
+Create a new organization.
+The authenticated user becomes the owner (admin) of the organization.
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="create_organization_api_v1_organizations__post" method="post" path="/api/v1/organizations/" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.organizations.create({
+    name: "<value>",
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { organizationsCreate } from "@meshxdata/dai/funcs/organizationsCreate.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await organizationsCreate(dai, {
+    name: "<value>",
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("organizationsCreate failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [models.OrganizationCreate](../../models/organizationcreate.md)                                                                                                                | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[operations.ResponseCreateOrganizationApiV1OrganizationsPost](../../models/operations/responsecreateorganizationapiv1organizationspost.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## list
+
+List all organizations with user's role in each (if member).
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="list_organizations_api_v1_organizations__get" method="get" path="/api/v1/organizations/" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.organizations.list({});
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { organizationsList } from "@meshxdata/dai/funcs/organizationsList.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await organizationsList(dai, {});
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("organizationsList failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.ListOrganizationsApiV1OrganizationsGetRequest](../../models/operations/listorganizationsapiv1organizationsgetrequest.md)                                           | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[any](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |

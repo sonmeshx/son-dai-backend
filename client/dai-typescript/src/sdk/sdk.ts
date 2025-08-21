@@ -4,12 +4,18 @@
 
 import { ClientSDK } from "../lib/sdks.js";
 import { Health } from "./health.js";
+import { Organizations } from "./organizations.js";
 import { Users } from "./users.js";
 
 export class Dai extends ClientSDK {
   private _users?: Users;
   get users(): Users {
     return (this._users ??= new Users(this._options));
+  }
+
+  private _organizations?: Organizations;
+  get organizations(): Organizations {
+    return (this._organizations ??= new Organizations(this._options));
   }
 
   private _health?: Health;

@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: d0b2e995c97ac481b765c8996ab055f4
+  docChecksum: c0c800f9f81c1947e9b6985f97eee0b4
   docVersion: "2.0"
   speakeasyVersion: 1.606.0
   generationVersion: 2.686.7
-  releaseVersion: 0.4.2
-  configChecksum: a3b7dedf7fc0d4b55e2d3aa9c6c544d6
+  releaseVersion: 0.5.3
+  configChecksum: d98229e1efbe70e440f70487be4ebf98
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -23,9 +23,11 @@ features:
     mcpServer: 0.9.3
     methodArguments: 0.1.2
     nameOverrides: 2.81.2
+    nullables: 0.1.1
     responseFormat: 0.2.3
     retries: 2.83.0
     sdkHooks: 0.3.0
+    unions: 2.85.11
 generatedFiles:
   - .devcontainer/README.md
   - .devcontainer/devcontainer.json
@@ -36,10 +38,19 @@ generatedFiles:
   - RUNTIMES.md
   - USAGE.md
   - docs/lib/utils/retryconfig.md
+  - docs/models/errors/httpvalidationerror.md
+  - docs/models/loc.md
+  - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
+  - docs/models/operations/responsecreateorganizationapiv1organizationspost.md
+  - docs/models/organizationcreate.md
+  - docs/models/organizationresponse.md
+  - docs/models/organizationrole.md
   - docs/models/security.md
   - docs/models/user.md
+  - docs/models/validationerror.md
   - docs/sdks/dai/README.md
   - docs/sdks/health/README.md
+  - docs/sdks/organizations/README.md
   - docs/sdks/users/README.md
   - eslint.config.mjs
   - examples/.env.template
@@ -50,7 +61,10 @@ generatedFiles:
   - package.json
   - src/core.ts
   - src/funcs/healthGet.ts
+  - src/funcs/organizationsCreate.ts
+  - src/funcs/organizationsList.ts
   - src/funcs/usersGetCurrentUserInfo.ts
+  - src/funcs/usersGetOrganizations.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
   - src/hooks/types.ts
@@ -85,18 +99,30 @@ generatedFiles:
   - src/mcp-server/shared.ts
   - src/mcp-server/tools.ts
   - src/mcp-server/tools/healthGet.ts
+  - src/mcp-server/tools/organizationsCreate.ts
+  - src/mcp-server/tools/organizationsList.ts
   - src/mcp-server/tools/usersGetCurrentUserInfo.ts
+  - src/mcp-server/tools/usersGetOrganizations.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
   - src/models/errors/httpclienterrors.ts
+  - src/models/errors/httpvalidationerror.ts
   - src/models/errors/index.ts
   - src/models/errors/responsevalidationerror.ts
   - src/models/errors/sdkvalidationerror.ts
   - src/models/index.ts
+  - src/models/operations/createorganizationapiv1organizationspost.ts
+  - src/models/operations/index.ts
+  - src/models/operations/listorganizationsapiv1organizationsget.ts
+  - src/models/organizationcreate.ts
+  - src/models/organizationresponse.ts
+  - src/models/organizationrole.ts
   - src/models/security.ts
   - src/models/user.ts
+  - src/models/validationerror.ts
   - src/sdk/health.ts
   - src/sdk/index.ts
+  - src/sdk/organizations.ts
   - src/sdk/sdk.ts
   - src/sdk/users.ts
   - src/types/async.ts
@@ -734,5 +760,30 @@ examples:
     speakeasy-default-get-current-user-info-api-v1-users-me-get:
       responses:
         "200":
-          application/json: {"email": "Xander4@gmail.com", "full_name": "Norma Schultz", "role": "user"}
+          application/json: {"id": 36707, "email": "Xander4@gmail.com", "username": "Xander4", "full_name": "Norma Schultz", "theme": "system", "language": "en", "timezone": "UTC"}
+  get_current_user_organizations_api_v1_users_me_organizations_get:
+    speakeasy-default-get-current-user-organizations-api-v1-users-me-organizations-get:
+      responses:
+        "200":
+          application/json: [{"organization": {"id": 348099, "name": "<value>", "created_at": "2023-12-08T21:58:02.595Z", "updated_at": "2024-03-29T07:48:24.429Z"}, "role": "<value>"}]
+  create_organization_api_v1_organizations__post:
+    speakeasy-default-create-organization-api-v1-organizations-post:
+      requestBody:
+        application/json: {"name": "<value>"}
+      responses:
+        "200":
+          application/json: {}
+        "422":
+          application/json: {}
+  list_organizations_api_v1_organizations__get:
+    speakeasy-default-list-organizations-api-v1-organizations-get:
+      parameters:
+        query:
+          skip: 0
+          limit: 100
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
 examplesVersion: 1.0.2

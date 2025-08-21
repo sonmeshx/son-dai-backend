@@ -3,6 +3,7 @@
  */
 
 import { usersGetCurrentUserInfo } from "../funcs/usersGetCurrentUserInfo.js";
+import { usersGetOrganizations } from "../funcs/usersGetOrganizations.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import { unwrapAsync } from "../types/fp.js";
@@ -19,6 +20,21 @@ export class Users extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.User> {
     return unwrapAsync(usersGetCurrentUserInfo(
+      this,
+      options,
+    ));
+  }
+
+  /**
+   * Get Current User Organizations
+   *
+   * @remarks
+   * Get all organizations the current user belongs to with their roles.
+   */
+  async getOrganizations(
+    options?: RequestOptions,
+  ): Promise<Array<models.OrganizationRole>> {
+    return unwrapAsync(usersGetOrganizations(
       this,
       options,
     ));

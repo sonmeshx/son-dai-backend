@@ -1,3 +1,5 @@
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -5,7 +7,7 @@ from typing_extensions import Annotated
 
 from auth import UserToken, VerifyToken
 from db.database import get_async_session
-from models.sql_models import User, UserRepository
+from models.sql_models import OrganizationRole, User, UserRepository, UserUpdate
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -68,8 +70,11 @@ async def get_current_user_info(
         new_user = User(
             email=email,
             full_name=full_name,
-            role="user",
             username=username,
+            picture=user_info.picture,
+            theme="system",
+            language="en",
+            timezone="UTC",
         )
 
         try:
@@ -89,3 +94,50 @@ async def get_current_user_info(
                 if existing_user:
                     return existing_user
             raise add_error
+
+
+@router.put("/me")
+async def update_current_user(
+    user_update: UserUpdate,
+    userToken: UserToken = Depends(VerifyToken().verify),
+    session: AsyncSession = Depends(get_async_session),
+) -> User:
+    """
+    Update current user information.
+    Allows updating: full_name, theme, language, timezone, and picture.
+    """
+    # Extract user ID from token
+    user_id = userToken.sub
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token subject (sub) is required",
+        )
+
+    user_repo = UserRepository(session)
+    user = await user_repo.get_by_username(user_id)
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    # Update the user with the provided data
+    updated_user = await user_repo.update_user(user, user_update)
+    return updated_user
+
+
+@router.get("/me/organizations")
+async def get_current_user_organizations(
+    userToken: UserToken = Depends(VerifyToken().verify),
+    session: AsyncSession = Depends(get_async_session),
+) -> List[OrganizationRole]:
+    """
+    Get all organizations the current user belongs to with their roles.
+    """
+    user_repo = UserRepository(session)
+    organizations_with_roles = await user_repo.get_user_organizations_with_roles(
+        userToken.sub
+    )
+    return organizations_with_roles

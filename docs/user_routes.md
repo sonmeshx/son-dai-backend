@@ -26,10 +26,13 @@ Authorization: Bearer <your-jwt-token>
 ```json
 {
   "id": 1,
-  "auth0_id": "auth0|123456789",
   "email": "john@example.com",
+  "username": "auth0|123456789",
   "full_name": "John Doe",
-  "role": "user",
+  "theme": "system",
+  "language": "en",
+  "timezone": "UTC",
+  "picture": "https://example.com/avatar.jpg",
   "created_at": "2025-01-27T10:30:00Z",
   "updated_at": "2025-01-27T10:30:00Z"
 }
@@ -39,45 +42,86 @@ Authorization: Bearer <your-jwt-token>
 ```json
 {
   "id": 2,
-  "auth0_id": "auth0|987654321",
   "email": "newuser@example.com",
+  "username": "auth0|987654321",
   "full_name": "New User",
-  "role": "user",
+  "theme": "system",
+  "language": "en",
+  "timezone": "UTC",
+  "picture": null,
   "created_at": "2025-01-27T10:30:00Z",
-  "updated_at": "2025-01-27T10:30:00Z",
-  "message": "User created successfully"
+  "updated_at": "2025-01-27T10:30:00Z"
 }
 ```
 
-### 2. Get User by Internal ID
+### 2. Update Current User
 
-**Endpoint:** `GET /api/v1/users/{user_id}`
+**Endpoint:** `PUT /api/v1/users/me`
 
-**Description:** Retrieves a user by their internal database ID. This endpoint is useful for working with foreign key relationships.
+**Description:** Updates the current authenticated user's information. Only the fields provided in the request body will be updated.
 
 **Authentication:** Required (JWT token)
 
-**Path Parameters:**
-- `user_id` (integer): User's internal database ID
+**Request Body:** UserUpdate object with optional fields:
+```json
+{
+  "full_name": "Updated Name",
+  "theme": "dark",
+  "language": "es",
+  "timezone": "America/New_York",
+  "picture": "https://example.com/new-avatar.jpg"
+}
+```
 
-**Response:** User object if found.
+**Response:** Updated User object.
 
 **Example Request:**
 ```bash
-GET /api/v1/users/1
+curl -X PUT \
+     -H "Authorization: Bearer <your-jwt-token>" \
+     -H "Content-Type: application/json" \
+     -d '{"full_name": "John Smith", "theme": "dark"}' \
+     "http://localhost:8000/api/v1/users/me"
 ```
 
 **Example Response:**
 ```json
 {
   "id": 1,
-  "auth0_id": "auth0|123456789",
   "email": "john@example.com",
-  "full_name": "John Doe",
-  "role": "user",
+  "username": "auth0|123456789",
+  "full_name": "John Smith",
+  "theme": "dark",
+  "language": "en",
+  "timezone": "UTC",
+  "picture": null,
   "created_at": "2025-01-27T10:30:00Z",
-  "updated_at": "2025-01-27T10:30:00Z"
+  "updated_at": "2025-01-27T11:45:00Z"
 }
+```
+
+### 3. Get Current User Organizations
+
+**Endpoint:** `GET /api/v1/users/me/organizations`
+
+**Description:** Retrieves all organizations the current user belongs to with their roles.
+
+**Authentication:** Required (JWT token)
+
+**Response:** List of OrganizationRole objects.
+
+**Example Response:**
+```json
+[
+  {
+    "organization": {
+      "id": 1,
+      "name": "Acme Corp",
+      "description": "Technology company"
+    },
+    "role": "admin"
+  }
+]
 ```
 
 ## Error Handling
@@ -88,7 +132,7 @@ All endpoints return appropriate HTTP status codes:
 - `400 Bad Request`: Missing required token fields (sub, email)
 - `401 Unauthorized`: Invalid or missing JWT token
 - `403 Forbidden`: Invalid JWT token
-- `404 Not Found`: User not found (for get by ID endpoint)
+- `404 Not Found`: User not found
 - `500 Internal Server Error`: Database or server error
 
 ## Usage Examples
@@ -99,10 +143,19 @@ curl -H "Authorization: Bearer <your-jwt-token>" \
      "http://localhost:8000/api/v1/users/me"
 ```
 
-### Retrieving User by Internal ID
+### Updating User Information
+```bash
+curl -X PUT \
+     -H "Authorization: Bearer <your-jwt-token>" \
+     -H "Content-Type: application/json" \
+     -d '{"theme": "light", "language": "fr"}' \
+     "http://localhost:8000/api/v1/users/me"
+```
+
+### Getting User Organizations
 ```bash
 curl -H "Authorization: Bearer <your-jwt-token>" \
-     "http://localhost:8000/api/v1/users/1"
+     "http://localhost:8000/api/v1/users/me/organizations"
 ```
 
 ## Database Schema
@@ -110,10 +163,13 @@ curl -H "Authorization: Bearer <your-jwt-token>" \
 The User model includes the following fields:
 
 - `id`: Auto-incrementing integer primary key
-- `auth0_id`: Auth0 user ID from JWT token (unique, indexed)
 - `email`: Email address (unique, indexed)
+- `username`: Auth0 user ID from JWT token (unique, indexed)
 - `full_name`: User's full name
-- `role`: User's role (defaults to "user")
+- `theme`: User's preferred theme (defaults to "system")
+- `language`: User's preferred language (defaults to "en")
+- `timezone`: User's preferred timezone (defaults to "UTC")
+- `picture`: URL to user's profile picture (optional)
 - `created_at`: Timestamp when user was created
 - `updated_at`: Timestamp when user was last updated
 
@@ -132,5 +188,7 @@ The `/me` endpoint expects the JWT token to contain:
 - User creation automatically generates an internal ID and sets timestamps
 - All timestamps are in UTC timezone
 - The system uses async database operations for better performance
-- The `auth0_id` field stores the JWT token subject for authentication
+- The `username` field stores the JWT token subject for authentication
 - Foreign key relationships in other models reference the internal `id` field
+- The update endpoint only updates the fields provided in the request body
+- The `updated_at` timestamp is automatically updated when using the update endpoint

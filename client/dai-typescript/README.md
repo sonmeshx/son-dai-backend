@@ -235,9 +235,15 @@ run();
 
 * [get](docs/sdks/health/README.md#get) - Health Check
 
+### [organizations](docs/sdks/organizations/README.md)
+
+* [create](docs/sdks/organizations/README.md#create) - Create Organization
+* [list](docs/sdks/organizations/README.md#list) - List Organizations
+
 ### [users](docs/sdks/users/README.md)
 
 * [getCurrentUserInfo](docs/sdks/users/README.md#getcurrentuserinfo) - Get Current User Info
+* [getOrganizations](docs/sdks/users/README.md#getorganizations) - Get Current User Organizations
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -258,7 +264,10 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 <summary>Available standalone functions</summary>
 
 - [`healthGet`](docs/sdks/health/README.md#get) - Health Check
+- [`organizationsCreate`](docs/sdks/organizations/README.md#create) - Create Organization
+- [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
 - [`usersGetCurrentUserInfo`](docs/sdks/users/README.md#getcurrentuserinfo) - Get Current User Info
+- [`usersGetOrganizations`](docs/sdks/users/README.md#getorganizations) - Get Current User Organizations
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->
@@ -331,13 +340,14 @@ run();
 
 [`DaiError`](./src/models/errors/daierror.ts) is the base class for all HTTP error responses. It has the following properties:
 
-| Property            | Type       | Description                                            |
-| ------------------- | ---------- | ------------------------------------------------------ |
-| `error.message`     | `string`   | Error message                                          |
-| `error.statusCode`  | `number`   | HTTP response status code eg `404`                     |
-| `error.headers`     | `Headers`  | HTTP response headers                                  |
-| `error.body`        | `string`   | HTTP body. Can be empty string if no body is returned. |
-| `error.rawResponse` | `Response` | Raw HTTP response                                      |
+| Property            | Type       | Description                                                                             |
+| ------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| `error.message`     | `string`   | Error message                                                                           |
+| `error.statusCode`  | `number`   | HTTP response status code eg `404`                                                      |
+| `error.headers`     | `Headers`  | HTTP response headers                                                                   |
+| `error.body`        | `string`   | HTTP body. Can be empty string if no body is returned.                                  |
+| `error.rawResponse` | `Response` | Raw HTTP response                                                                       |
+| `error.data$`       |            | Optional. Some errors may contain structured data. [See Error Classes](#error-classes). |
 
 ### Example
 ```typescript
@@ -350,15 +360,23 @@ const dai = new Dai({
 
 async function run() {
   try {
-    const result = await dai.users.getCurrentUserInfo();
+    const result = await dai.organizations.create({
+      name: "<value>",
+    });
 
     console.log(result);
   } catch (error) {
+    // The base class for HTTP error responses
     if (error instanceof errors.DaiError) {
       console.log(error.message);
       console.log(error.statusCode);
       console.log(error.body);
       console.log(error.headers);
+
+      // Depending on the method different errors may be thrown
+      if (error instanceof errors.HTTPValidationError) {
+        console.log(error.data$.detail); // ValidationError[]
+      }
     }
   }
 }
@@ -371,7 +389,7 @@ run();
 **Primary error:**
 * [`DaiError`](./src/models/errors/daierror.ts): The base class for HTTP error responses.
 
-<details><summary>Less common errors (6)</summary>
+<details><summary>Less common errors (7)</summary>
 
 <br />
 
@@ -384,9 +402,12 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
+* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 2 of 5 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>
+
+\* Check [the method documentation](#available-resources-and-operations) to see if the error is applicable.
 <!-- End Error Handling [errors] -->
 
 <!-- Start Server Selection [server] -->

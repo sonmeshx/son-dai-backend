@@ -12,19 +12,24 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
  * User model for database operations
  */
 export type User = {
-  id?: number | undefined;
+  id: number;
   email: string;
+  username: string;
   fullName: string;
   createdAt?: Date | undefined;
   updatedAt?: Date | undefined;
-  role?: string | undefined;
+  theme?: string | undefined;
+  language?: string | undefined;
+  timezone?: string | undefined;
+  picture?: string | null | undefined;
 };
 
 /** @internal */
 export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
   .object({
-    id: z.number().int().optional(),
+    id: z.number().int(),
     email: z.string(),
+    username: z.string(),
     full_name: z.string(),
     created_at: z.string().datetime({ offset: true }).transform(v =>
       new Date(v)
@@ -32,7 +37,10 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
     updated_at: z.string().datetime({ offset: true }).transform(v =>
       new Date(v)
     ).optional(),
-    role: z.string().default("user"),
+    theme: z.string().default("system"),
+    language: z.string().default("en"),
+    timezone: z.string().default("UTC"),
+    picture: z.nullable(z.string()).optional(),
   }).transform((v) => {
     return remap$(v, {
       "full_name": "fullName",
@@ -43,23 +51,31 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
 
 /** @internal */
 export type User$Outbound = {
-  id?: number | undefined;
+  id: number;
   email: string;
+  username: string;
   full_name: string;
   created_at?: string | undefined;
   updated_at?: string | undefined;
-  role: string;
+  theme: string;
+  language: string;
+  timezone: string;
+  picture?: string | null | undefined;
 };
 
 /** @internal */
 export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
   z.object({
-    id: z.number().int().optional(),
+    id: z.number().int(),
     email: z.string(),
+    username: z.string(),
     fullName: z.string(),
     createdAt: z.date().transform(v => v.toISOString()).optional(),
     updatedAt: z.date().transform(v => v.toISOString()).optional(),
-    role: z.string().default("user"),
+    theme: z.string().default("system"),
+    language: z.string().default("en"),
+    timezone: z.string().default("UTC"),
+    picture: z.nullable(z.string()).optional(),
   }).transform((v) => {
     return remap$(v, {
       fullName: "full_name",

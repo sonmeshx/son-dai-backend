@@ -246,6 +246,103 @@ class TileChartData(SQLModel):
 # ============================================================================
 
 
+class Organization(SQLModel, table=True):
+    """Organization model for database operations"""
+
+    __tablename__ = "organizations"
+
+    id: int = Field(primary_key=True)
+    name: str = Field(unique=True)
+    logo_url: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+    updated_at: datetime = Field(default_factory=lambda: datetime.now())
+
+    # Relationships
+    users: List["UserOrganization"] = Relationship(back_populates="organization")
+    dashboards: List["Dashboard"] = Relationship(back_populates="organization")
+    tiles: List["Tile"] = Relationship(back_populates="organization")
+
+
+class OrganizationCreate(SQLModel):
+    """Model for creating a new organization (API input)"""
+
+    name: str
+    logo_url: Optional[str] = None
+
+
+class OrganizationUpdate(SQLModel):
+    """Model for updating an organization (API input)"""
+
+    name: Optional[str] = None
+    logo_url: Optional[str] = None
+
+
+class OrganizationResponse(SQLModel):
+    """Model for organization API responses"""
+
+    id: int
+    name: str
+    logo_url: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class OrganizationRole(SQLModel):
+    """Model for organization with role information"""
+
+    organization: OrganizationResponse
+    role: str
+
+
+class UserOrganizationCreate(SQLModel):
+    """Model for adding a user to an organization (API input)"""
+
+    user_id: int
+    organization_id: int
+    role: str = "member"
+
+
+class UserOrganizationUpdate(SQLModel):
+    """Model for updating user organization membership (API input)"""
+
+    role: Optional[str] = None
+
+
+class UserOrganizationResponse(SQLModel):
+    """Model for user organization API responses"""
+
+    id: int
+    user_id: int
+    organization_id: int
+    role: str
+    joined_at: datetime
+
+
+class UserOrganizationWithDetails(SQLModel):
+    """Model for user organization with organization details"""
+
+    id: int
+    organization: OrganizationResponse
+    role: str
+    joined_at: datetime
+
+
+class UserOrganization(SQLModel, table=True):
+    """Junction table for many-to-many relationship between users and organizations"""
+
+    __tablename__ = "user_organizations"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    organization_id: int = Field(foreign_key="organizations.id")
+    role: str = Field(default="member")  # member, admin, owner
+    joined_at: datetime = Field(default_factory=lambda: datetime.now())
+
+    # Relationships
+    user: "User" = Relationship(back_populates="organizations")
+    organization: Organization = Relationship(back_populates="users")
+
+
 class User(SQLModel, table=True):
     """User model for database operations"""
 
@@ -261,7 +358,10 @@ class User(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now())
     updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
-    role: str = Field(default="user")
+    theme: str = Field(default="system")
+    language: str = Field(default="en")
+    timezone: str = Field(default="UTC")
+    picture: Optional[str] = None
 
     # Relationships
     conversations: List["Conversation"] = Relationship(back_populates="user")
@@ -278,6 +378,17 @@ class User(SQLModel, table=True):
         back_populates="created_by_user"
     )
     user_activity_stats: List["UserActivityStat"] = Relationship(back_populates="user")
+    organizations: List[UserOrganization] = Relationship(back_populates="user")
+
+
+class UserUpdate(SQLModel):
+    """Model for updating user information"""
+
+    full_name: Optional[str] = None
+    theme: Optional[str] = None
+    language: Optional[str] = None
+    timezone: Optional[str] = None
+    picture: Optional[str] = None
 
 
 class UserRepository(BaseRepository):
@@ -290,6 +401,144 @@ class UserRepository(BaseRepository):
         """Get a user by their username"""
         users = await self.find_by(User, username=username)
         return users[0] if users else None
+
+    async def get_user_organizations(self, user_id: int) -> List[Organization]:
+        """Get all organizations a user belongs to"""
+        user_orgs = await self.find_by(UserOrganization, user_id=user_id)
+        return [
+            user_org.organization for user_org in user_orgs if user_org.organization
+        ]
+
+    async def add_user_to_organization(
+        self, user_id: int, organization_id: int, role: str = "member"
+    ) -> UserOrganization:
+        """Add a user to an organization"""
+        user_org = UserOrganization(
+            user_id=user_id, organization_id=organization_id, role=role
+        )
+        return await self.create(user_org)
+
+    async def remove_user_from_organization(
+        self, user_id: int, organization_id: int
+    ) -> bool:
+        """Remove a user from an organization (hard delete)"""
+        user_orgs = await self.find_by(
+            UserOrganization, user_id=user_id, organization_id=organization_id
+        )
+        if user_orgs:
+            user_org = user_orgs[0]
+            await self.delete(user_org)
+            return True
+        return False
+
+    async def get_user_organization_role(
+        self, user_id: int, organization_id: int
+    ) -> Optional[str]:
+        """Get the role of a user in a specific organization"""
+        user_orgs = await self.find_by(
+            UserOrganization, user_id=user_id, organization_id=organization_id
+        )
+        return user_orgs[0].role if user_orgs else None
+
+    async def update_user_organization_role(
+        self, user_id: int, organization_id: int, new_role: str
+    ) -> bool:
+        """Update the role of a user in an organization"""
+        user_orgs = await self.find_by(
+            UserOrganization, user_id=user_id, organization_id=organization_id
+        )
+        if user_orgs:
+            user_org = user_orgs[0]
+            user_org.role = new_role
+            await self.update(user_org)
+            return True
+        return False
+
+    async def get_user_organizations_with_roles(
+        self, user_id: int
+    ) -> List[OrganizationRole]:
+        """Get all organizations a user belongs to with their roles"""
+        user_orgs = await self.find_by(UserOrganization, user_id=user_id)
+        return [
+            OrganizationRole(
+                organization=user_org.organization,
+                role=user_org.role,
+            )
+            for user_org in user_orgs
+            if user_org.organization
+        ]
+
+    async def is_user_in_organization(self, user_id: int, organization_id: int) -> bool:
+        """Check if a user belongs to a specific organization"""
+        user_orgs = await self.find_by(
+            UserOrganization, user_id=user_id, organization_id=organization_id
+        )
+        return len(user_orgs) > 0
+
+    async def update_user(self, user: User, update_data: UserUpdate) -> User:
+        """Update user information with the provided data"""
+        # Update only the fields that are provided
+        if update_data.full_name is not None:
+            user.full_name = update_data.full_name
+        if update_data.theme is not None:
+            user.theme = update_data.theme
+        if update_data.language is not None:
+            user.language = update_data.language
+        if update_data.timezone is not None:
+            user.timezone = update_data.timezone
+        if update_data.picture is not None:
+            user.picture = update_data.picture
+
+        # Update the updated_at timestamp
+        user.updated_at = datetime.now()
+
+        # Use the base repository update method
+        return await self.update(user)
+
+
+class OrganizationRepository(BaseRepository):
+    """Repository for Organization-specific database operations"""
+
+    def __init__(self, session: AsyncSession):
+        super().__init__(session)
+
+    async def get_by_name(self, name: str) -> Organization | None:
+        """Get an organization by its name"""
+        organizations = await self.find_by(Organization, name=name)
+        return organizations[0] if organizations else None
+
+    async def get_organization_users(self, organization_id: int) -> List[User]:
+        """Get all users in an organization"""
+        user_orgs = await self.find_by(
+            UserOrganization, organization_id=organization_id
+        )
+        return [user_org.user for user_org in user_orgs if user_org.user]
+
+    async def get_organization_users_with_roles(
+        self, organization_id: int
+    ) -> List[dict]:
+        """Get all users in an organization with their roles"""
+        user_orgs = await self.find_by(
+            UserOrganization, organization_id=organization_id
+        )
+        return [
+            {
+                "user": user_org.user,
+                "role": user_org.role,
+                "joined_at": user_org.joined_at,
+            }
+            for user_org in user_orgs
+            if user_org.user
+        ]
+
+    async def get_organization_users_by_role(
+        self, organization_id: int, role: str
+    ) -> List[User]:
+        """Get all users in an organization with a specific role"""
+        user_orgs = await self.find_by(
+            UserOrganization, organization_id=organization_id, role=role
+        )
+        return [user_org.user for user_org in user_orgs if user_org.user]
 
 
 # ============================================================================
@@ -321,7 +570,9 @@ class Dashboard(DashboardBase, table=True):
     tile_ids: List[str] = Field(
         default_factory=list, sa_type=JSON
     )  # List of tile IDs in order
-    organization_id: Optional[str] = None  # Organization this belongs to
+    organization_id: Optional[int] = Field(
+        default=None, foreign_key="organizations.id"
+    )  # Organization this belongs to
     tags: List[str] = Field(
         default_factory=list, sa_type=JSON
     )  # Optional tags for categorization
@@ -331,6 +582,7 @@ class Dashboard(DashboardBase, table=True):
 
     # Relationships
     owner: User = Relationship(back_populates="dashboards")
+    organization: Optional[Organization] = Relationship(back_populates="dashboards")
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
     user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
         back_populates="dashboard"
@@ -356,7 +608,7 @@ class DashboardUpdate(SQLModel):
     color: Optional[str] = None
     manual_order: Optional[int] = None
     tile_ids: Optional[List[str]] = None
-    organization_id: Optional[str] = None
+    organization_id: Optional[int] = None
     tags: Optional[List[str]] = None
     meta: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
 
@@ -367,7 +619,7 @@ class DashboardResponse(DashboardBase):
     id: int
     owner_id: int
     tile_ids: List[str]
-    organization_id: Optional[str] = None
+    organization_id: Optional[int] = None
     tags: List[str]
     meta: Dict[str, Any] = Field(alias="metadata")
 
@@ -411,7 +663,9 @@ class TileBase(SQLModel):
     )  # Custom metadata (owner, team, notes, etc.)
     created_at: datetime = Field(default_factory=lambda: datetime.now())
     updated_at: datetime = Field(default_factory=lambda: datetime.now())
-    organization_id: Optional[str] = None  # Organization this belongs to
+    organization_id: Optional[int] = Field(
+        default=None, foreign_key="organizations.id"
+    )  # Organization this belongs to
     tags: List[str] = Field(
         default_factory=list, sa_type=JSON
     )  # Optional tags for categorization
@@ -425,6 +679,7 @@ class Tile(TileBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
 
     # Relationships
+    organization: Optional[Organization] = Relationship(back_populates="tiles")
     dashboard_tiles: List["DashboardTile"] = Relationship(back_populates="tile")
 
 
@@ -903,7 +1158,7 @@ class PopulatedDashboard(SQLModel):
     meta: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON, alias="metadata")
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-    organization_id: Optional[str] = None
+    organization_id: Optional[int] = None
     tags: Optional[List[str]] = Field(default=None, sa_type=JSON)
     date_visibility: DateVisibility = (
         DateVisibility.SHOW_ALL
