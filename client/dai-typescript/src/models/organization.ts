@@ -15,8 +15,6 @@ export type Organization = {
   id: number;
   name: string;
   logoUrl?: string | null | undefined;
-  createdAt?: Date | undefined;
-  updatedAt?: Date | undefined;
 };
 
 /** @internal */
@@ -28,15 +26,9 @@ export const Organization$inboundSchema: z.ZodType<
   id: z.number().int(),
   name: z.string(),
   logo_url: z.nullable(z.string()).optional(),
-  created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
-    .optional(),
-  updated_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
-    .optional(),
 }).transform((v) => {
   return remap$(v, {
     "logo_url": "logoUrl",
-    "created_at": "createdAt",
-    "updated_at": "updatedAt",
   });
 });
 
@@ -45,8 +37,6 @@ export type Organization$Outbound = {
   id: number;
   name: string;
   logo_url?: string | null | undefined;
-  created_at?: string | undefined;
-  updated_at?: string | undefined;
 };
 
 /** @internal */
@@ -58,13 +48,9 @@ export const Organization$outboundSchema: z.ZodType<
   id: z.number().int(),
   name: z.string(),
   logoUrl: z.nullable(z.string()).optional(),
-  createdAt: z.date().transform(v => v.toISOString()).optional(),
-  updatedAt: z.date().transform(v => v.toISOString()).optional(),
 }).transform((v) => {
   return remap$(v, {
     logoUrl: "logo_url",
-    createdAt: "created_at",
-    updatedAt: "updated_at",
   });
 });
 

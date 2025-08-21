@@ -136,14 +136,6 @@ components:
             - type: "string"
             - type: "null"
           title: "Logo Url"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
-        "updated_at":
-          type: "string"
-          format: "date-time"
-          title: "Updated At"
       type: "object"
       required:
         - "id"
@@ -178,20 +170,10 @@ components:
             - type: "string"
             - type: "null"
           title: "Logo Url"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
-        "updated_at":
-          type: "string"
-          format: "date-time"
-          title: "Updated At"
       type: "object"
       required:
         - "id"
         - "name"
-        - "created_at"
-        - "updated_at"
       title: "OrganizationResponse"
       description: "Model for organization API responses"
     "OrganizationRole":
@@ -220,14 +202,6 @@ components:
         "full_name":
           type: "string"
           title: "Full Name"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
-        "updated_at":
-          type: "string"
-          format: "date-time"
-          title: "Updated At"
         "theme":
           type: "string"
           title: "Theme"

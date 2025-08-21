@@ -1,9 +1,10 @@
 import uuid
 from datetime import date, datetime
 from enum import Enum
+from time import timezone
 from typing import Any, Dict, Generic, List, Optional, TypeVar
 
-from pydantic import computed_field
+from pydantic import computed_field, field_serializer
 from sqlalchemy import JSON
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, Relationship, SQLModel
@@ -554,10 +555,12 @@ class DashboardBase(SQLModel):
     name: str
     description: Optional[str] = None
     is_public: bool = False
-    imageUrl: Optional[str] = None  # URL to a background image for the dashboard
+    image_url: Optional[str] = None  # URL to a background image for the dashboard
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
     color: Optional[str] = None  # Hex color code for dashboard card
     manual_order: Optional[int] = None  # For manual ordering of dashboards
+    tags: List[str] = Field(default_factory=list)
+    meta: Dict[str, Any] = Field(default_factory=dict, alias="metadata")
 
 
 class Dashboard(DashboardBase, table=True):
@@ -565,22 +568,8 @@ class Dashboard(DashboardBase, table=True):
 
     __tablename__ = "dashboards"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
-    owner_id: int = Field(foreign_key="users.id")
-    tile_ids: List[str] = Field(
-        default_factory=list, sa_type=JSON
-    )  # List of tile IDs in order
-    organization_id: Optional[int] = Field(
-        default=None, foreign_key="organizations.id"
-    )  # Organization this belongs to
-    tags: List[str] = Field(
-        default_factory=list, sa_type=JSON
-    )  # Optional tags for categorization
-    meta: Dict[str, Any] = Field(
-        default_factory=dict, sa_type=JSON, alias="metadata"
-    )  # Custom metadata (owner, team, notes, etc.)
+    id: int = Field(primary_key=True)
 
-    # Relationships
     owner: User = Relationship(back_populates="dashboards")
     organization: Optional[Organization] = Relationship(back_populates="dashboards")
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
@@ -589,12 +578,6 @@ class Dashboard(DashboardBase, table=True):
     )
     dashboard_shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
     conversations: List["Conversation"] = Relationship(back_populates="dashboard")
-
-
-class DashboardCreate(DashboardBase):
-    """Model for creating a new dashboard (API input)"""
-
-    owner_id: int
 
 
 class DashboardUpdate(SQLModel):
@@ -607,7 +590,6 @@ class DashboardUpdate(SQLModel):
     thumbnail_url: Optional[str] = None
     color: Optional[str] = None
     manual_order: Optional[int] = None
-    tile_ids: Optional[List[str]] = None
     organization_id: Optional[int] = None
     tags: Optional[List[str]] = None
     meta: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
@@ -618,7 +600,6 @@ class DashboardResponse(DashboardBase):
 
     id: int
     owner_id: int
-    tile_ids: List[str]
     organization_id: Optional[int] = None
     tags: List[str]
     meta: Dict[str, Any] = Field(alias="metadata")
@@ -751,7 +732,7 @@ class Conversation(ConversationBase, table=True):
 
     __tablename__ = "conversations"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(primary_key=True)
     user_id: int = Field(foreign_key="users.id")
     dashboard_id: Optional[int] = Field(default=None, foreign_key="dashboards.id")
 
@@ -1136,7 +1117,6 @@ class PopulatedDashboard(SQLModel):
     id: int
     name: str
     description: Optional[str] = None
-    tile_ids: List[int] = Field(default_factory=list)
     is_public: bool = False
     imageUrl: Optional[str] = None
     tiles: List[PopulatedDashboardTile] = Field(default_factory=list)

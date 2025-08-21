@@ -16,8 +16,6 @@ export type User = {
   email: string;
   username: string;
   fullName: string;
-  createdAt?: Date | undefined;
-  updatedAt?: Date | undefined;
   theme?: string | undefined;
   language?: string | undefined;
   timezone?: string | undefined;
@@ -31,12 +29,6 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
     email: z.string(),
     username: z.string(),
     full_name: z.string(),
-    created_at: z.string().datetime({ offset: true }).transform(v =>
-      new Date(v)
-    ).optional(),
-    updated_at: z.string().datetime({ offset: true }).transform(v =>
-      new Date(v)
-    ).optional(),
     theme: z.string().default("system"),
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
@@ -44,8 +36,6 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
   }).transform((v) => {
     return remap$(v, {
       "full_name": "fullName",
-      "created_at": "createdAt",
-      "updated_at": "updatedAt",
     });
   });
 
@@ -55,8 +45,6 @@ export type User$Outbound = {
   email: string;
   username: string;
   full_name: string;
-  created_at?: string | undefined;
-  updated_at?: string | undefined;
   theme: string;
   language: string;
   timezone: string;
@@ -70,8 +58,6 @@ export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
     email: z.string(),
     username: z.string(),
     fullName: z.string(),
-    createdAt: z.date().transform(v => v.toISOString()).optional(),
-    updatedAt: z.date().transform(v => v.toISOString()).optional(),
     theme: z.string().default("system"),
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
@@ -79,8 +65,6 @@ export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
   }).transform((v) => {
     return remap$(v, {
       fullName: "full_name",
-      createdAt: "created_at",
-      updatedAt: "updated_at",
     });
   });
 

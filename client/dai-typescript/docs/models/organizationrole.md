@@ -11,8 +11,6 @@ let value: OrganizationRole = {
   organization: {
     id: 429125,
     name: "<value>",
-    createdAt: new Date("2023-01-27T23:36:02.848Z"),
-    updatedAt: new Date("2024-04-28T10:12:00.191Z"),
   },
   role: "<value>",
 };

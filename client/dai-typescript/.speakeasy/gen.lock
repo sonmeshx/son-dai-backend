@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 6450a36050f093fff7a5c3ed452e6370
+  docChecksum: 4d76bdd67f376c27148728473a01fb43
   docVersion: "2.0"
   speakeasyVersion: 1.606.0
   generationVersion: 2.686.7
-  releaseVersion: 0.5.11
-  configChecksum: 281c61decd420a9ceadddb4d5b63fb27
+  releaseVersion: 0.5.12
+  configChecksum: c3d43173e180c6a301e07ea9614fb8aa
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -833,5 +833,5 @@ examples:
     speakeasy-default-get-user-organizations-api-v1-me-organizations-get:
       responses:
         "200":
-          application/json: [{"organization": {"id": 303785, "name": "<value>", "created_at": "2023-04-14T01:13:39.286Z", "updated_at": "2025-12-31T18:31:47.879Z"}, "role": "<value>"}]
+          application/json: [{"organization": {"id": 303785, "name": "<value>"}, "role": "<value>"}]
 examplesVersion: 1.0.2

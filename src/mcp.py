@@ -6,16 +6,17 @@ It exposes the core services (dashboard, data product, LLM query) directly.
 """
 
 import logging
-from typing import List, Dict, Any, Optional
 from datetime import datetime
+from typing import Any, Dict, List, Optional
+
 from bson import ObjectId
 from bson.errors import InvalidId
-
 from services.dashboard_service import DashboardService
 from services.data_product_service import DataProductService
 from services.llm_query_service import LLMQueryService
-from models.dashboard_models import Dashboard
 from text2sql.text2sql import get_text2sql_converter
+
+from models.dashboard_models import Dashboard
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -198,7 +199,7 @@ class MCP:
                     "id": str(dashboard.id),
                     "name": dashboard.name,
                     "description": dashboard.description,
-                    "tile_count": len(dashboard.tile_ids),
+                    "tile_count": len(dashboard.tiles) if dashboard.tiles else 0,
                     "tags": dashboard.tags or [],
                     "organization_id": dashboard.organization_id,
                 }
@@ -369,12 +370,15 @@ class MCP:
 
                 # Get all tiles for the dashboard
                 table_names_set = set()
-                for tile_id in dashboard.tile_ids:
-                    tile = await self.dashboard_service.get_tile(tile_id)
-                    if tile and hasattr(tile, "config") and tile.config:
-                        table_name = tile.config.get("table_name")
-                        if table_name:
-                            table_names_set.add(table_name)
+                if dashboard.tiles:
+                    for dashboard_tile in dashboard.tiles:
+                        tile = await self.dashboard_service.get_tile(
+                            dashboard_tile.tile_id
+                        )
+                        if tile and hasattr(tile, "config") and tile.config:
+                            table_name = tile.config.get("table_name")
+                            if table_name:
+                                table_names_set.add(table_name)
 
                 # For each table, get the schema
                 for table_name in table_names_set:
