@@ -1,8 +1,9 @@
 import os
 import traceback
 from contextlib import contextmanager
-from typing import AsyncGenerator, Generator
+from typing import Annotated, AsyncGenerator, Generator
 
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -149,3 +150,6 @@ class BaseRepository:
                 statement = statement.where(getattr(model_class, field) == value)
         result = await self.session.execute(statement)
         return result.scalars().all()
+
+
+DbSessionDep = Annotated[AsyncSession, Depends(get_async_session)]

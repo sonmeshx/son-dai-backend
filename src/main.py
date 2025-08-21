@@ -43,8 +43,6 @@ docs_config = {
 }
 
 
-SessionDep = Annotated[AsyncSession, Depends(get_async_session)]
-
 app = FastAPI(
     root_path="",
     title="DAI API",

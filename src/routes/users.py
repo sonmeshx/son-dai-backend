@@ -1,35 +1,31 @@
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing_extensions import Annotated
 
-from auth import get_current_user, get_current_user_or_create
-from db.database import get_async_session
+from auth import UserAuthDep
+from db.database import DbSessionDep
 from models.sql_models import OrganizationRole, User, UserRepository, UserUpdate
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
-SessionDep = Annotated[AsyncSession, Depends(get_async_session)]
-UserDep = Depends(get_current_user)
-
 
 @router.get("/me")
 async def get_current_user_info(
-    current_user: User = Depends(get_current_user_or_create),
+    user: User = UserAuthDep,
 ) -> User:
     """
     Get current user information or create if doesn't exist.
     Uses the JWT token subject (sub) to identify the user.
     """
-    return current_user
+    return user
 
 
 @router.put("/me")
 async def update_current_user(
     user_update: UserUpdate,
-    user: User = Depends(get_current_user),
-    session: AsyncSession = SessionDep,
+    user: User = UserAuthDep,
+    session: AsyncSession = DbSessionDep,
 ) -> User:
     """
     Update current user information.
@@ -43,14 +39,14 @@ async def update_current_user(
 
 @router.get("/me/organizations")
 async def get_current_user_organizations(
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_async_session),
+    user: User = UserAuthDep,
+    session: AsyncSession = DbSessionDep,
 ) -> List[OrganizationRole]:
     """
     Get all organizations the current user belongs to with their roles.
     """
     user_repo = UserRepository(session)
-    organizations_with_roles = (
-        await user_repo.get_user_organizations_with_roles_by_username(user.username)
+    organizations_with_roles = await user_repo.get_user_organizations_with_roles(
+        user.id
     )
     return organizations_with_roles

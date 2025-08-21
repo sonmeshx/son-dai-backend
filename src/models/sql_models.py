@@ -409,18 +409,6 @@ class UserRepository(BaseRepository):
             user_org.organization for user_org in user_orgs if user_org.organization
         ]
 
-    async def get_user_organizations_by_username(
-        self, username: str
-    ) -> List[Organization]:
-        """Get all organizations a user belongs to by username"""
-        # First get the user by username to get their ID
-        user = await self.get_by_username(username)
-        if not user:
-            return []
-
-        # Then get their organizations using their ID
-        return await self.get_user_organizations(user.id)
-
     async def add_user_to_organization(
         self, user_id: int, organization_id: int, role: str = "member"
     ) -> UserOrganization:
@@ -429,18 +417,6 @@ class UserRepository(BaseRepository):
             user_id=user_id, organization_id=organization_id, role=role
         )
         return await self.create(user_org)
-
-    async def add_user_to_organization_by_username(
-        self, username: str, organization_id: int, role: str = "member"
-    ) -> UserOrganization:
-        """Add a user to an organization by username"""
-        # First get the user by username to get their ID
-        user = await self.get_by_username(username)
-        if not user:
-            raise ValueError(f"User with username '{username}' not found")
-
-        # Then add them to the organization using their ID
-        return await self.add_user_to_organization(user.id, organization_id, role)
 
     async def remove_user_from_organization(
         self, user_id: int, organization_id: int
@@ -455,18 +431,6 @@ class UserRepository(BaseRepository):
             return True
         return False
 
-    async def remove_user_from_organization_by_username(
-        self, username: str, organization_id: int
-    ) -> bool:
-        """Remove a user from an organization by username (hard delete)"""
-        # First get the user by username to get their ID
-        user = await self.get_by_username(username)
-        if not user:
-            return False
-
-        # Then remove them from the organization using their ID
-        return await self.remove_user_from_organization(user.id, organization_id)
-
     async def get_user_organization_role(
         self, user_id: int, organization_id: int
     ) -> Optional[str]:
@@ -475,18 +439,6 @@ class UserRepository(BaseRepository):
             UserOrganization, user_id=user_id, organization_id=organization_id
         )
         return user_orgs[0].role if user_orgs else None
-
-    async def get_user_organization_role_by_username(
-        self, username: str, organization_id: int
-    ) -> Optional[str]:
-        """Get the role of a user in a specific organization by username"""
-        # First get the user by username to get their ID
-        user = await self.get_by_username(username)
-        if not user:
-            return None
-
-        # Then get their role using their ID
-        return await self.get_user_organization_role(user.id, organization_id)
 
     async def update_user_organization_role(
         self, user_id: int, organization_id: int, new_role: str
@@ -515,18 +467,6 @@ class UserRepository(BaseRepository):
             for user_org in user_orgs
             if user_org.organization
         ]
-
-    async def get_user_organizations_with_roles_by_username(
-        self, username: str
-    ) -> List[OrganizationRole]:
-        """Get all organizations a user belongs to with their roles by username"""
-        # First get the user by username to get their ID
-        user = await self.get_by_username(username)
-        if not user:
-            return []
-
-        # Then get their organizations using their ID
-        return await self.get_user_organizations_with_roles(user.id)
 
     async def is_user_in_organization(self, user_id: int, organization_id: int) -> bool:
         """Check if a user belongs to a specific organization"""
