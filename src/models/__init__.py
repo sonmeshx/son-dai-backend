@@ -14,7 +14,6 @@ from .sql_models import (
     # Dashboard Models
     Dashboard,
     DashboardBase,
-    DashboardCreate,
     DashboardListResponse,
     # Response Models
     DashboardOwner,
@@ -110,7 +109,6 @@ __all__ = [
     "User",
     "Dashboard",
     "DashboardBase",
-    "DashboardCreate",
     "DashboardUpdate",
     "DashboardResponse",
     "Tile",

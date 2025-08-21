@@ -2,12 +2,13 @@ import uuid
 from datetime import date, datetime
 from enum import Enum
 from time import timezone
-from typing import Any, Dict, Generic, List, Optional, TypeVar
+from typing import Any, Dict, Generic, List, Optional, Set, TypeVar
 
 from pydantic import computed_field, field_serializer
-from sqlalchemy import JSON
+from sqlalchemy import JSON, String
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Column, Field, Relationship, SQLModel
 
 from db.database import BaseRepository
 
@@ -559,8 +560,12 @@ class DashboardBase(SQLModel):
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
     color: Optional[str] = None  # Hex color code for dashboard card
     manual_order: Optional[int] = None  # For manual ordering of dashboards
-    tags: List[str] = Field(default_factory=list)
-    meta: Dict[str, Any] = Field(default_factory=dict, alias="metadata")
+    tags: Optional[Set[str]] = Field(
+        default=None, sa_column=Column(postgresql.ARRAY(String()))
+    )
+    meta: Optional[Set[str]] = Field(
+        default=None, sa_column=Column(postgresql.ARRAY(String()))
+    )
 
 
 class Dashboard(DashboardBase, table=True):
@@ -569,7 +574,11 @@ class Dashboard(DashboardBase, table=True):
     __tablename__ = "dashboards"
 
     id: int = Field(primary_key=True)
+    owner_id: int = Field(foreign_key="users.id")
+    organization_id: Optional[int] = Field(default=None, foreign_key="organizations.id")
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
 
+    # Relationships
     owner: User = Relationship(back_populates="dashboards")
     organization: Optional[Organization] = Relationship(back_populates="dashboards")
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
@@ -601,6 +610,7 @@ class DashboardResponse(DashboardBase):
     id: int
     owner_id: int
     organization_id: Optional[int] = None
+    created_at: datetime
     tags: List[str]
     meta: Dict[str, Any] = Field(alias="metadata")
 
@@ -656,6 +666,7 @@ class Tile(TileBase, table=True):
     __tablename__ = "tiles"
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
 
     # Relationships
     organization: Optional[Organization] = Relationship(back_populates="tiles")
@@ -682,6 +693,7 @@ class DashboardTile(DashboardTileBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     dashboard_id: int = Field(foreign_key="dashboards.id")
     tile_id: int = Field(foreign_key="tiles.id")
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
 
     # Relationships
     dashboard: Dashboard = Relationship(back_populates="tiles")
