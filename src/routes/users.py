@@ -1,29 +1,29 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, Security
+from fastapi import APIRouter, Depends
 
 from db.database import DbSessionDep
 from models.sql_models import OrganizationRole, User, UserRepository, UserUpdate
-from utils.auth import UserAuthentication
+from utils.auth import CurrentUser
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
-auth = UserAuthentication()
 
 
 @router.get("/me")
-async def get_current_user_info(user: User = Security(auth.verify)) -> User:
+async def get_current_user_info(user: User = CurrentUser) -> User:
     """
     Get current user information or create if doesn't exist.
     Uses the JWT token subject (sub) to identify the user.
     """
+    print(user)
     return user
 
 
 @router.put("/me")
 async def update_current_user(
     user_update: UserUpdate,
-    user: User = Security(auth.verify),
-    session=Depends(DbSessionDep),
+    session: DbSessionDep,
+    user: User = CurrentUser,
 ) -> User:
     """
     Update current user information.
@@ -37,8 +37,8 @@ async def update_current_user(
 
 @router.get("/me/organizations")
 async def get_current_user_organizations(
-    user: User = Security(auth.verify),
-    session=Depends(DbSessionDep),
+    session: DbSessionDep,
+    user: User = CurrentUser,
 ) -> List[OrganizationRole]:
     """
     Get all organizations the current user belongs to with their roles.

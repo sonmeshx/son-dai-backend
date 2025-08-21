@@ -2,13 +2,14 @@ import logging
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import config
 from db.database import create_db_and_tables_async
 from routes.organizations import router as organization_router
 from routes.users import router as user_router
+from utils.auth import get_current_user, public_endpoint
 
 load_dotenv()
 
@@ -48,6 +49,8 @@ app = FastAPI(
     lifespan=lifespan,
     servers=[{"url": "http://localhost:8000"}],
     **docs_config,
+    # Add global dependencies for authentication
+    dependencies=[Depends(get_current_user)],
 )
 
 # CORS middleware
@@ -113,6 +116,7 @@ app.include_router(organization_router)
 
 
 @app.get("/health")
+@public_endpoint()
 async def health_check():
     """Public health check endpoint"""
     return {

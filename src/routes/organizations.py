@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Security, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from db.database import DbSessionDep
 from models.sql_models import (
@@ -8,17 +8,16 @@ from models.sql_models import (
     User,
     UserRepository,
 )
-from utils.auth import UserAuthentication
+from utils.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/organizations", tags=["organizations"])
-auth = UserAuthentication()
 
 
 @router.post("/")
 async def create_organization(
     organization_data: OrganizationCreate,
-    session=Depends(DbSessionDep),
-    user: User = Security(auth.verify),
+    session: DbSessionDep,
+    user: User = Depends(get_current_user),
 ) -> Organization:
     """
     Create a new organization.
