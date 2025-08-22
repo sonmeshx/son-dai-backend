@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 4d76bdd67f376c27148728473a01fb43
+  docChecksum: 2b8bce9e442820997a9075f61795c259
   docVersion: "2.0"
-  speakeasyVersion: 1.606.0
-  generationVersion: 2.686.7
-  releaseVersion: 0.5.12
-  configChecksum: c3d43173e180c6a301e07ea9614fb8aa
+  speakeasyVersion: 1.606.2
+  generationVersion: 2.687.1
+  releaseVersion: 0.8.0
+  configChecksum: 0ed0a66a4c879b43b5ac1caff7d375fb
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -14,6 +14,7 @@ features:
     core: 3.21.20
     defaultEnabledRetries: 0.1.0
     devContainers: 2.90.0
+    enumUnions: 0.1.0
     envVarSecurityUsage: 0.1.2
     globalSecurity: 2.82.13
     globalSecurityCallbacks: 0.1.0
@@ -38,8 +39,19 @@ generatedFiles:
   - RUNTIMES.md
   - USAGE.md
   - docs/lib/utils/retryconfig.md
+  - docs/models/dashboardinput.md
+  - docs/models/dashboardinputmeta.md
+  - docs/models/dashboardlistresponse.md
+  - docs/models/dashboardlistresponsemeta.md
+  - docs/models/dashboardoutput.md
+  - docs/models/dashboardoutputmeta.md
+  - docs/models/dashboardowner.md
+  - docs/models/dashboardsharestatus.md
+  - docs/models/dashboardsortoption.md
+  - docs/models/enhanceddashboard.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
+  - docs/models/operations/listdashboardsapiv1dashboardsgetrequest.md
   - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/organizationresponse.md
@@ -49,9 +61,9 @@ generatedFiles:
   - docs/models/userupdate.md
   - docs/models/validationerror.md
   - docs/sdks/dai/README.md
+  - docs/sdks/dashboards/README.md
   - docs/sdks/health/README.md
   - docs/sdks/me/README.md
-  - docs/sdks/meorganizations/README.md
   - docs/sdks/organizations/README.md
   - eslint.config.mjs
   - examples/.env.template
@@ -61,9 +73,11 @@ generatedFiles:
   - jsr.json
   - package.json
   - src/core.ts
-  - src/funcs/healthGet.ts
+  - src/funcs/dashboardsCreate.ts
+  - src/funcs/dashboardsList.ts
+  - src/funcs/healthCheck.ts
   - src/funcs/meGet.ts
-  - src/funcs/meOrganizationsGet.ts
+  - src/funcs/meGetOrganizations.ts
   - src/funcs/meUpdate.ts
   - src/funcs/organizationsCreate.ts
   - src/hooks/hooks.ts
@@ -99,11 +113,20 @@ generatedFiles:
   - src/mcp-server/server.ts
   - src/mcp-server/shared.ts
   - src/mcp-server/tools.ts
-  - src/mcp-server/tools/healthGet.ts
+  - src/mcp-server/tools/dashboardsCreate.ts
+  - src/mcp-server/tools/dashboardsList.ts
+  - src/mcp-server/tools/healthCheck.ts
   - src/mcp-server/tools/meGet.ts
-  - src/mcp-server/tools/meOrganizationsGet.ts
+  - src/mcp-server/tools/meGetOrganizations.ts
   - src/mcp-server/tools/meUpdate.ts
   - src/mcp-server/tools/organizationsCreate.ts
+  - src/models/dashboardinput.ts
+  - src/models/dashboardlistresponse.ts
+  - src/models/dashboardoutput.ts
+  - src/models/dashboardowner.ts
+  - src/models/dashboardsharestatus.ts
+  - src/models/dashboardsortoption.ts
+  - src/models/enhanceddashboard.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
   - src/models/errors/httpclienterrors.ts
@@ -112,6 +135,8 @@ generatedFiles:
   - src/models/errors/responsevalidationerror.ts
   - src/models/errors/sdkvalidationerror.ts
   - src/models/index.ts
+  - src/models/operations/index.ts
+  - src/models/operations/listdashboardsapiv1dashboardsget.ts
   - src/models/organization.ts
   - src/models/organizationcreate.ts
   - src/models/organizationresponse.ts
@@ -120,10 +145,10 @@ generatedFiles:
   - src/models/user.ts
   - src/models/userupdate.ts
   - src/models/validationerror.ts
+  - src/sdk/dashboards.ts
   - src/sdk/health.ts
   - src/sdk/index.ts
   - src/sdk/me.ts
-  - src/sdk/meorganizations.ts
   - src/sdk/organizations.ts
   - src/sdk/sdk.ts
   - src/types/async.ts
@@ -834,4 +859,25 @@ examples:
       responses:
         "200":
           application/json: [{"organization": {"id": 303785, "name": "<value>"}, "role": "<value>"}]
+  create_dashboard_api_v1_dashboards__post:
+    speakeasy-default-create-dashboard-api-v1-dashboards-post:
+      requestBody:
+        application/json: {"name": "<value>", "is_public": false, "id": 315560, "owner_id": 433918}
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_public": false, "id": 906754, "owner_id": 794621, "tile_count": 484150}
+        "422":
+          application/json: {}
+  list_dashboards_api_v1_dashboards__get:
+    speakeasy-default-list-dashboards-api-v1-dashboards-get:
+      parameters:
+        query:
+          page: 1
+          page_size: 10
+          include_metadata: true
+      responses:
+        "200":
+          application/json: {"sections": {"key": [{"id": 306089, "name": "<value>", "tile_count": 131819, "is_pinned": false, "owner": {"id": 567638, "name": "<value>", "email": "Haylie56@yahoo.com", "initials": "<value>"}, "is_shared": false}], "key1": [{"id": 306089, "name": "<value>", "tile_count": 131819, "is_pinned": false, "owner": {"id": 567638, "name": "<value>", "email": "Haylie56@yahoo.com", "initials": "<value>"}, "is_shared": false}], "key2": []}, "total_count": 889173, "meta": {}}
+        "422":
+          application/json: {}
 examplesVersion: 1.0.2

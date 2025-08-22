@@ -141,6 +141,89 @@ class DashboardViewMode(str, Enum):
 
 
 # ============================================================================
+# PAGINATION MODELS
+# ============================================================================
+
+
+class PaginationInfo(SQLModel):
+    """Standard pagination information for API responses"""
+
+    page: int = Field(ge=1, description="Current page number (1-based)")
+    page_size: int = Field(ge=1, le=1000, description="Number of items per page")
+    total_pages: int = Field(ge=0, description="Total number of pages")
+    total_count: int = Field(ge=0, description="Total number of items across all pages")
+    has_next: bool = Field(description="Whether there is a next page")
+    has_previous: bool = Field(description="Whether there is a previous page")
+    next_page: Optional[int] = Field(
+        None, ge=1, description="Next page number if available"
+    )
+    previous_page: Optional[int] = Field(
+        None, ge=1, description="Previous page number if available"
+    )
+
+    @computed_field
+    @property
+    def start_index(self) -> int:
+        """Index of the first item on the current page (0-based)"""
+        return (self.page - 1) * self.page_size
+
+    @computed_field
+    @property
+    def end_index(self) -> int:
+        """Index of the last item on the current page (0-based)"""
+        return min(self.start_index + self.page_size, self.total_count)
+
+    @classmethod
+    def create(
+        cls,
+        page: int,
+        page_size: int,
+        total_count: int,
+    ) -> "PaginationInfo":
+        """Create a PaginationInfo instance with computed fields"""
+        total_pages = (
+            (total_count + page_size - 1) // page_size if total_count > 0 else 0
+        )
+        has_next = page < total_pages
+        has_previous = page > 1
+        next_page = page + 1 if has_next else None
+        previous_page = page - 1 if has_previous else None
+
+        return cls(
+            page=page,
+            page_size=page_size,
+            total_pages=total_pages,
+            total_count=total_count,
+            has_next=has_next,
+            has_previous=has_previous,
+            next_page=next_page,
+            previous_page=previous_page,
+        )
+
+
+class PaginatedResponse(SQLModel, Generic[T]):
+    """Generic paginated response wrapper for any data type"""
+
+    data: List[T] = Field(description="List of items for the current page")
+    pagination: PaginationInfo = Field(description="Pagination information")
+    meta: Optional[Dict[str, Any]] = Field(
+        default_factory=dict, description="Additional metadata for the response"
+    )
+
+    @classmethod
+    def create(
+        cls,
+        data: List[T],
+        page: int,
+        page_size: int,
+        total_count: int,
+    ) -> "PaginatedResponse[T]":
+        """Create a PaginatedResponse instance with computed pagination"""
+        pagination = PaginationInfo.create(page, page_size, total_count)
+        return cls(data=data, pagination=pagination or {})
+
+
+# ============================================================================
 # BASE MODELS
 # ============================================================================
 
@@ -555,6 +638,7 @@ class DashboardBase(SQLModel):
 
     name: str
     description: Optional[str] = None
+    is_draft: bool = False
     is_public: bool = False
     image_url: Optional[str] = None  # URL to a background image for the dashboard
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
@@ -1113,9 +1197,8 @@ class EnhancedDashboard(SQLModel):
 class DashboardListResponse(SQLModel):
     """Response for enhanced dashboard list endpoint"""
 
-    sections: Dict[str, List[EnhancedDashboard]]
-    total_count: int
-    meta: Dict[str, Any] = Field(alias="metadata")
+    data: List[EnhancedDashboard] = Field(description="List of enhanced dashboards")
+    pagination: PaginationInfo = Field(description="Pagination information")
 
 
 class PopulatedTileData(SQLModel):
@@ -1220,25 +1303,3 @@ class APIResponse(SQLModel, Generic[T]):
     data: Optional[T] = None
     message: Optional[str] = None
     errors: Optional[List[str]] = None
-
-
-class PaginatedResponse(SQLModel, Generic[T]):
-    """Generic paginated response wrapper"""
-
-    items: List[T]
-    total: int
-    page: int
-    size: int
-    pages: int
-
-    @computed_field
-    @property
-    def has_next(self) -> bool:
-        """Check if there's a next page"""
-        return self.page < self.pages
-
-    @computed_field
-    @property
-    def has_previous(self) -> bool:
-        """Check if there's a previous page"""
-        return self.page > 1

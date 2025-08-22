@@ -28,7 +28,7 @@ import { Result } from "../types/fp.js";
  * @remarks
  * Public health check endpoint
  */
-export function healthGet(
+export function healthCheck(
   client: DaiCore,
   options?: RequestOptions,
 ): APIPromise<

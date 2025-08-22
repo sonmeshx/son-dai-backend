@@ -231,18 +231,20 @@ run();
 <summary>Available methods</summary>
 
 
+### [dashboards](docs/sdks/dashboards/README.md)
+
+* [create](docs/sdks/dashboards/README.md#create) - Create Dashboard
+* [list](docs/sdks/dashboards/README.md#list) - List Dashboards
+
 ### [health](docs/sdks/health/README.md)
 
-* [get](docs/sdks/health/README.md#get) - Health Check
+* [check](docs/sdks/health/README.md#check) - Health Check
 
 ### [me](docs/sdks/me/README.md)
 
 * [get](docs/sdks/me/README.md#get) - Get User Info
 * [update](docs/sdks/me/README.md#update) - Update User
-
-#### [me.organizations](docs/sdks/meorganizations/README.md)
-
-* [get](docs/sdks/meorganizations/README.md#get) - Get User Organizations
+* [getOrganizations](docs/sdks/me/README.md#getorganizations) - Get User Organizations
 
 ### [organizations](docs/sdks/organizations/README.md)
 
@@ -266,9 +268,11 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 
 <summary>Available standalone functions</summary>
 
-- [`healthGet`](docs/sdks/health/README.md#get) - Health Check
+- [`dashboardsCreate`](docs/sdks/dashboards/README.md#create) - Create Dashboard
+- [`dashboardsList`](docs/sdks/dashboards/README.md#list) - List Dashboards
+- [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
 - [`meGet`](docs/sdks/me/README.md#get) - Get User Info
-- [`meOrganizationsGet`](docs/sdks/meorganizations/README.md#get) - Get User Organizations
+- [`meGetOrganizations`](docs/sdks/me/README.md#getorganizations) - Get User Organizations
 - [`meUpdate`](docs/sdks/me/README.md#update) - Update User
 - [`organizationsCreate`](docs/sdks/organizations/README.md#create) - Create Organization
 
@@ -403,7 +407,7 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 2 of 5 methods.*
+* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 4 of 7 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>

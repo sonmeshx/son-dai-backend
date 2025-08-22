@@ -13,9 +13,11 @@ import {
 } from "./resources.js";
 import { MCPScope } from "./scopes.js";
 import { createRegisterTool } from "./tools.js";
-import { tool$healthGet } from "./tools/healthGet.js";
+import { tool$dashboardsCreate } from "./tools/dashboardsCreate.js";
+import { tool$dashboardsList } from "./tools/dashboardsList.js";
+import { tool$healthCheck } from "./tools/healthCheck.js";
 import { tool$meGet } from "./tools/meGet.js";
-import { tool$meOrganizationsGet } from "./tools/meOrganizationsGet.js";
+import { tool$meGetOrganizations } from "./tools/meGetOrganizations.js";
 import { tool$meUpdate } from "./tools/meUpdate.js";
 import { tool$organizationsCreate } from "./tools/organizationsCreate.js";
 
@@ -29,7 +31,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.5.12",
+    version: "0.8.0",
   });
 
   const client = new DaiCore({
@@ -61,9 +63,11 @@ export function createMCPServer(deps: {
 
   tool(tool$meGet);
   tool(tool$meUpdate);
+  tool(tool$meGetOrganizations);
   tool(tool$organizationsCreate);
-  tool(tool$healthGet);
-  tool(tool$meOrganizationsGet);
+  tool(tool$dashboardsCreate);
+  tool(tool$dashboardsList);
+  tool(tool$healthCheck);
 
   return server;
 }

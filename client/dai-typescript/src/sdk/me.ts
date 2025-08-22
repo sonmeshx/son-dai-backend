@@ -3,18 +3,13 @@
  */
 
 import { meGet } from "../funcs/meGet.js";
+import { meGetOrganizations } from "../funcs/meGetOrganizations.js";
 import { meUpdate } from "../funcs/meUpdate.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import { unwrapAsync } from "../types/fp.js";
-import { MeOrganizations } from "./meorganizations.js";
 
 export class Me extends ClientSDK {
-  private _organizations?: MeOrganizations;
-  get organizations(): MeOrganizations {
-    return (this._organizations ??= new MeOrganizations(this._options));
-  }
-
   /**
    * Get User Info
    *
@@ -45,6 +40,21 @@ export class Me extends ClientSDK {
     return unwrapAsync(meUpdate(
       this,
       request,
+      options,
+    ));
+  }
+
+  /**
+   * Get User Organizations
+   *
+   * @remarks
+   * Get all organizations the current user belongs to with their roles.
+   */
+  async getOrganizations(
+    options?: RequestOptions,
+  ): Promise<Array<models.OrganizationRole>> {
+    return unwrapAsync(meGetOrganizations(
+      this,
       options,
     ));
   }

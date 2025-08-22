@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import config
 from db.database import create_db_and_tables_async
+from routes.dashboards import router as dashboard_router
 from routes.me import router as me_router
 from routes.organizations import router as organization_router
 from utils.auth import get_current_user, public_endpoint
@@ -70,7 +71,7 @@ app.add_middleware(
 
 app.include_router(me_router)
 app.include_router(organization_router)
-
+app.include_router(dashboard_router)
 # Semantic search functionality can be added here when needed
 # semantic_router = APIRouter()
 

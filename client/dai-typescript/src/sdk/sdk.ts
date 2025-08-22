@@ -3,6 +3,7 @@
  */
 
 import { ClientSDK } from "../lib/sdks.js";
+import { Dashboards } from "./dashboards.js";
 import { Health } from "./health.js";
 import { Me } from "./me.js";
 import { Organizations } from "./organizations.js";
@@ -16,6 +17,11 @@ export class Dai extends ClientSDK {
   private _organizations?: Organizations;
   get organizations(): Organizations {
     return (this._organizations ??= new Organizations(this._options));
+  }
+
+  private _dashboards?: Dashboards;
+  get dashboards(): Dashboards {
+    return (this._dashboards ??= new Dashboards(this._options));
   }
 
   private _health?: Health;

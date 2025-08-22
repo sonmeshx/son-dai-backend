@@ -1,10 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from db.database import DbSessionDep
 from models.sql_models import (
     Organization,
     OrganizationCreate,
     OrganizationRepository,
+    PaginatedResponse,
+    PaginationInfo,
     User,
     UserRepository,
 )
@@ -54,3 +58,46 @@ async def create_organization(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to create organization: {str(e)}",
         )
+
+
+@router.get("/")
+async def list_organizations(
+    session: DbSessionDep,
+    user: User = Depends(get_current_user),
+    page: int = Query(1, ge=1, description="Page number (1-based)"),
+    page_size: int = Query(10, ge=1, le=100, description="Items per page"),
+    name: Optional[str] = Query(None, description="Filter by organization name"),
+) -> PaginatedResponse[Organization]:
+    """
+    List organizations with pagination.
+    This endpoint demonstrates how to use the standardized pagination models.
+    """
+    user_repo = UserRepository(session)
+    org_repo = OrganizationRepository(session)
+
+    # Get user's organizations
+    user_orgs = await user_repo.get_user_organizations(user.id)
+    user_org_ids = [org.id for org in user_orgs]
+
+    # Get total count of accessible organizations
+    total_count = len(user_orgs)
+
+    # Apply pagination
+    start_idx = (page - 1) * page_size
+    end_idx = start_idx + page_size
+    paginated_orgs = user_orgs[start_idx:end_idx]
+
+    # Create paginated response using the new model
+    return PaginatedResponse.create(
+        data=paginated_orgs,
+        page=page,
+        page_size=page_size,
+        total_count=total_count,
+        meta={
+            "filter": {
+                "name": name,
+                "user_id": user.id,
+                "total_user_organizations": total_count,
+            }
+        },
+    )

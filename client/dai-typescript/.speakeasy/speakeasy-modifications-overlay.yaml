@@ -2,49 +2,29 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.9
+  version: 0.0.18
   x-speakeasy-metadata:
     after: ""
     before: ""
     type: speakeasy-modifications
 actions:
   - target: $["paths"]["/"]["get"]
-    update:
-      x-speakeasy-group: root
-      x-speakeasy-name-override: get
+    update: {}
     x-speakeasy-metadata:
       after: sdk.root.get()
       before: sdk.<no_group>.read_root__get()
       created_at: 1755709493843
+      disabled: true
       reviewed_at: 1755709497957
       type: method-name
-  - target: $["paths"]["/health"]["get"]
-    update:
-      x-speakeasy-group: health
-      x-speakeasy-name-override: get
-    x-speakeasy-metadata:
-      after: sdk.health.get()
-      before: sdk.<no_group>.health_check_health_get()
-      created_at: 1755709493843
-      reviewed_at: 1755709497957
-      type: method-name
-  - target: $["paths"]["/api/v1/users/me"]["get"]
-    update:
-      x-speakeasy-name-override: getCurrentUserInfo
-    x-speakeasy-metadata:
-      after: sdk.users.getCurrentUserInfo()
-      before: sdk.users.get_current_user_info_api_v1_users_me_get()
-      created_at: 1755774384112
-      reviewed_at: 1755774386502
-      type: method-name
-  - target: $["paths"]["/api/v1/users/me/organizations"]["get"]
+  - target: $["paths"]["/api/v1/me/organizations"]["get"]
     update:
       x-speakeasy-name-override: getOrganizations
     x-speakeasy-metadata:
-      after: sdk.users.getOrganizations()
-      before: sdk.users.get_current_user_organizations_api_v1_users_me_organizations_get()
-      created_at: 1755778425980
-      reviewed_at: 1755778433059
+      after: sdk.me.getOrganizations()
+      before: sdk.me.get_user_organizations_api_v1_me_organizations_get()
+      created_at: 1755851906458
+      reviewed_at: 1755852166581
       type: method-name
   - target: $["paths"]["/api/v1/organizations/"]["post"]
     update:
@@ -52,26 +32,36 @@ actions:
     x-speakeasy-metadata:
       after: sdk.organizations.create()
       before: sdk.organizations.create_organization_api_v1_organizations__post()
-      created_at: 1755778425980
-      reviewed_at: 1755778433059
+      created_at: 1755851906458
+      reviewed_at: 1755852166581
       type: method-name
-  - target: $["paths"]["/api/v1/organizations/"]["get"]
+  - target: $["paths"]["/api/v1/dashboards/"]["post"]
+    update:
+      x-speakeasy-name-override: create
+    x-speakeasy-metadata:
+      after: sdk.dashboards.create()
+      before: sdk.dashboards.create_dashboard_api_v1_dashboards__post()
+      created_at: 1755851906458
+      reviewed_at: 1755852166581
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/"]["get"]
     update:
       x-speakeasy-name-override: list
     x-speakeasy-metadata:
-      after: sdk.organizations.list()
-      before: sdk.organizations.list_organizations_api_v1_organizations__get()
-      created_at: 1755778425980
-      reviewed_at: 1755778433059
+      after: sdk.dashboards.list()
+      before: sdk.dashboards.list_dashboards_api_v1_dashboards__get()
+      created_at: 1755851906458
+      reviewed_at: 1755852166581
       type: method-name
-  - target: $["paths"]["/api/v1/users/me"]["put"]
+  - target: $["paths"]["/health"]["get"]
     update:
-      x-speakeasy-name-override: updateCurrent
+      x-speakeasy-group: health
+      x-speakeasy-name-override: check
     x-speakeasy-metadata:
-      after: sdk.users.updateCurrent()
-      before: sdk.users.update_current_user_api_v1_users_me_put()
-      created_at: 1755805311972
-      reviewed_at: 1755805548719
+      after: sdk.health.check()
+      before: sdk.<no_group>.health_check_health_get()
+      created_at: 1755851906458
+      reviewed_at: 1755852166581
       type: method-name
   - target: $["paths"]["/api/v1/me/"]["get"]
     update:
@@ -79,8 +69,8 @@ actions:
     x-speakeasy-metadata:
       after: sdk.me.get()
       before: sdk.me.get_user_info_api_v1_me__get()
-      created_at: 1755805521281
-      reviewed_at: 1755805548719
+      created_at: 1755851906458
+      reviewed_at: 1755852166581
       type: method-name
   - target: $["paths"]["/api/v1/me/"]["put"]
     update:
@@ -88,16 +78,6 @@ actions:
     x-speakeasy-metadata:
       after: sdk.me.update()
       before: sdk.me.update_user_api_v1_me__put()
-      created_at: 1755805521281
-      reviewed_at: 1755805548719
-      type: method-name
-  - target: $["paths"]["/api/v1/me/organizations"]["get"]
-    update:
-      x-speakeasy-group: me.organizations
-      x-speakeasy-name-override: get
-    x-speakeasy-metadata:
-      after: sdk.me.organizations.get()
-      before: sdk.me.get_user_organizations_api_v1_me_organizations_get()
-      created_at: 1755805521281
-      reviewed_at: 1755805548719
+      created_at: 1755851906458
+      reviewed_at: 1755852166581
       type: method-name

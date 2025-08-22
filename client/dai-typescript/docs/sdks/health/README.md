@@ -5,9 +5,9 @@
 
 ### Available Operations
 
-* [get](#get) - Health Check
+* [check](#check) - Health Check
 
-## get
+## check
 
 Public health check endpoint
 
@@ -22,7 +22,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.health.get();
+  const result = await dai.health.check();
 
   console.log(result);
 }
@@ -36,7 +36,7 @@ The standalone function version of this method:
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { healthGet } from "@meshxdata/dai/funcs/healthGet.js";
+import { healthCheck } from "@meshxdata/dai/funcs/healthCheck.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -45,12 +45,12 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await healthGet(dai);
+  const res = await healthCheck(dai);
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("healthGet failed:", res.error);
+    console.log("healthCheck failed:", res.error);
   }
 }
 
