@@ -8,7 +8,6 @@ from models.sql_models import (
     OrganizationCreate,
     OrganizationRepository,
     PaginatedResponse,
-    PaginationInfo,
     User,
     UserRepository,
 )
