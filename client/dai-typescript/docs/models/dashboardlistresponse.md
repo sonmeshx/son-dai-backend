@@ -8,19 +8,35 @@ Response for enhanced dashboard list endpoint
 import { DashboardListResponse } from "@meshxdata/dai/models";
 
 let value: DashboardListResponse = {
-  sections: {
-    "key": [],
-    "key1": [],
+  data: [
+    {
+      id: 208078,
+      name: "<value>",
+      tileCount: 78320,
+      owner: {
+        id: 527828,
+        name: "<value>",
+        email: "Ismael5@gmail.com",
+        initials: "<value>",
+      },
+    },
+  ],
+  pagination: {
+    page: 619257,
+    pageSize: 427423,
+    totalPages: 709129,
+    totalCount: 933844,
+    hasNext: true,
+    hasPrevious: true,
+    startIndex: 721247,
+    endIndex: 787287,
   },
-  totalCount: 527828,
-  meta: {},
 };
 ```
 
 ## Fields
 
-| Field                                                                        | Type                                                                         | Required                                                                     | Description                                                                  |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `sections`                                                                   | Record<string, [models.EnhancedDashboard](../models/enhanceddashboard.md)[]> | :heavy_check_mark:                                                           | N/A                                                                          |
-| `totalCount`                                                                 | *number*                                                                     | :heavy_check_mark:                                                           | N/A                                                                          |
-| `meta`                                                                       | [models.DashboardListResponseMeta](../models/dashboardlistresponsemeta.md)   | :heavy_check_mark:                                                           | N/A                                                                          |
+| Field                                                        | Type                                                         | Required                                                     | Description                                                  |
+| ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| `data`                                                       | [models.EnhancedDashboard](../models/enhanceddashboard.md)[] | :heavy_check_mark:                                           | List of enhanced dashboards                                  |
+| `pagination`                                                 | [models.PaginationInfo](../models/paginationinfo.md)         | :heavy_check_mark:                                           | Standard pagination information for API responses            |

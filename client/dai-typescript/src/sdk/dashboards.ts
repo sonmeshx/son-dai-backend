@@ -31,9 +31,7 @@ export class Dashboards extends ClientSDK {
    * List Dashboards
    *
    * @remarks
-   * Enhanced dashboard list with sections and metadata
-   *
-   * Returns dashboards organized in sections: pinned, created_by_me, and all
+   * Enhanced dashboard list with metadata
    */
   async list(
     request?: operations.ListDashboardsApiV1DashboardsGetRequest | undefined,

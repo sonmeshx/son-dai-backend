@@ -30,9 +30,7 @@ import { Result } from "../types/fp.js";
  * List Dashboards
  *
  * @remarks
- * Enhanced dashboard list with sections and metadata
- *
- * Returns dashboards organized in sections: pinned, created_by_me, and all
+ * Enhanced dashboard list with metadata
  */
 export function dashboardsList(
   client: DaiCore,
@@ -97,7 +95,6 @@ async function $do(
 
   const query = encodeFormQuery({
     "description": payload?.description,
-    "include_metadata": payload?.include_metadata,
     "name": payload?.name,
     "organizations": payload?.organizations,
     "owners": payload?.owners,

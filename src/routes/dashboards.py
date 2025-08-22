@@ -108,14 +108,20 @@ async def list_dashboards(
     if len(organizations) == 0:
         logger.warning(f"No organizations found for user {user_id}")
         return DashboardListResponse(
-            sections={"pinned": [], "created_by_me": [], "all": []},
-            total_count=0,
-            meta={},
+            dashboards=[],
+            pagination=PaginationInfo(
+                page=page,
+                page_size=page_size,
+                total_count=0,
+                total_pages=0,
+                has_next=False,
+                has_previous=False,
+            ),
         )
 
     # Start with base dashboard query
     base_query = select(Dashboard).where(
-        or_(Dashboard.organization_id.in_(organizations), Dashboard.is_public == True)
+        or_(Dashboard.organization_id.in_(organizations), Dashboard.is_public)
     )
 
     # Apply filters
@@ -231,7 +237,7 @@ async def list_dashboards(
 
         all_dashboards.append(enhanced_dashboard)
 
-    # Apply pagination to the "all" section
+    # TODO: this can be improve with query limits but not a big deal as now.
     start_idx = (page - 1) * page_size
     end_idx = start_idx + page_size
     paginated_all = all_dashboards[start_idx:end_idx]
@@ -406,3 +412,12 @@ async def list_dashboards(
     # except Exception as e:
     #     logger.error(f"Error listing dashboards: {str(e)}")
     #     raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@router.put("/")
+async def update_dashboard(
+    dashboard: Dashboard,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+):
+    print(dashboard)

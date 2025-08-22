@@ -206,9 +206,6 @@ class PaginatedResponse(SQLModel, Generic[T]):
 
     data: List[T] = Field(description="List of items for the current page")
     pagination: PaginationInfo = Field(description="Pagination information")
-    meta: Optional[Dict[str, Any]] = Field(
-        default_factory=dict, description="Additional metadata for the response"
-    )
 
     @classmethod
     def create(
@@ -220,7 +217,7 @@ class PaginatedResponse(SQLModel, Generic[T]):
     ) -> "PaginatedResponse[T]":
         """Create a PaginatedResponse instance with computed pagination"""
         pagination = PaginationInfo.create(page, page_size, total_count)
-        return cls(data=data, pagination=pagination or {})
+        return cls(data=data, pagination=pagination)
 
 
 # ============================================================================

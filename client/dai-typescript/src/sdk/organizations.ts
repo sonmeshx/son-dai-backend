@@ -3,8 +3,10 @@
  */
 
 import { organizationsCreate } from "../funcs/organizationsCreate.js";
+import { organizationsList } from "../funcs/organizationsList.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
+import * as operations from "../models/operations/index.js";
 import { unwrapAsync } from "../types/fp.js";
 
 export class Organizations extends ClientSDK {
@@ -20,6 +22,26 @@ export class Organizations extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.Organization> {
     return unwrapAsync(organizationsCreate(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * List Organizations
+   *
+   * @remarks
+   * List organizations with pagination.
+   * This endpoint demonstrates how to use the standardized pagination models.
+   */
+  async list(
+    request?:
+      | operations.ListOrganizationsApiV1OrganizationsGetRequest
+      | undefined,
+    options?: RequestOptions,
+  ): Promise<models.PaginatedResponseOrganization> {
+    return unwrapAsync(organizationsList(
       this,
       request,
       options,

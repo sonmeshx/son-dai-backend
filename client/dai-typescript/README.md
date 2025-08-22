@@ -249,6 +249,7 @@ run();
 ### [organizations](docs/sdks/organizations/README.md)
 
 * [create](docs/sdks/organizations/README.md#create) - Create Organization
+* [list](docs/sdks/organizations/README.md#list) - List Organizations
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -275,6 +276,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`meGetOrganizations`](docs/sdks/me/README.md#getorganizations) - Get User Organizations
 - [`meUpdate`](docs/sdks/me/README.md#update) - Update User
 - [`organizationsCreate`](docs/sdks/organizations/README.md#create) - Create Organization
+- [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->
@@ -407,7 +409,7 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 4 of 7 methods.*
+* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 5 of 8 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>

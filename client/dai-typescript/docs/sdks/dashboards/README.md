@@ -88,9 +88,7 @@ run();
 
 ## list
 
-Enhanced dashboard list with sections and metadata
-
-Returns dashboards organized in sections: pinned, created_by_me, and all
+Enhanced dashboard list with metadata
 
 ### Example Usage
 

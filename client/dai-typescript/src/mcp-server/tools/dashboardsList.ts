@@ -15,9 +15,7 @@ export const tool$dashboardsList: ToolDefinition<typeof args> = {
   name: "dashboards-list",
   description: `List Dashboards
 
-Enhanced dashboard list with sections and metadata
-
-Returns dashboards organized in sections: pinned, created_by_me, and all`,
+Enhanced dashboard list with metadata`,
   args,
   tool: async (client, args, ctx) => {
     const [result, apiCall] = await dashboardsList(

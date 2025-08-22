@@ -97,20 +97,17 @@ class TestPaginatedResponse:
         assert response.pagination.page == 1
         assert response.pagination.page_size == 10
         assert response.pagination.total_count == 25
-        assert response.meta == {}
 
-    def test_create_response_with_meta(self):
-        """Test creating a paginated response with metadata."""
+    def test_create_response_without_meta(self):
+        """Test creating a paginated response without metadata."""
         data = ["item1", "item2"]
-        meta = {"filter": "active", "sort": "name"}
 
         response = PaginatedResponse.create(
-            data=data, page=2, page_size=5, total_count=10, meta=meta
+            data=data, page=2, page_size=5, total_count=10
         )
 
         assert response.data == data
         assert response.pagination.page == 2
-        assert response.meta == meta
 
     def test_response_structure(self):
         """Test that the response has the correct structure."""
@@ -129,9 +126,8 @@ class TestPaginatedResponse:
         assert hasattr(response, "data")
         assert len(response.data) == 3
 
-        # Check that meta is accessible
-        assert hasattr(response, "meta")
-        assert isinstance(response.meta, dict)
+        # Check that meta field is not present
+        assert not hasattr(response, "meta")
 
 
 class TestPaginationEdgeCases:

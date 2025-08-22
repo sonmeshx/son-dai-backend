@@ -22,7 +22,6 @@ export type ListDashboardsApiV1DashboardsGetRequest = {
   tags?: string | null | undefined;
   page?: number | undefined;
   pageSize?: number | undefined;
-  includeMetadata?: boolean | undefined;
 };
 
 /** @internal */
@@ -40,12 +39,10 @@ export const ListDashboardsApiV1DashboardsGetRequest$inboundSchema: z.ZodType<
   tags: z.nullable(z.string()).optional(),
   page: z.number().int().default(1),
   page_size: z.number().int().default(10),
-  include_metadata: z.boolean().default(true),
 }).transform((v) => {
   return remap$(v, {
     "sort_by": "sortBy",
     "page_size": "pageSize",
-    "include_metadata": "includeMetadata",
   });
 });
 
@@ -60,7 +57,6 @@ export type ListDashboardsApiV1DashboardsGetRequest$Outbound = {
   tags?: string | null | undefined;
   page: number;
   page_size: number;
-  include_metadata: boolean;
 };
 
 /** @internal */
@@ -78,12 +74,10 @@ export const ListDashboardsApiV1DashboardsGetRequest$outboundSchema: z.ZodType<
   tags: z.nullable(z.string()).optional(),
   page: z.number().int().default(1),
   pageSize: z.number().int().default(10),
-  includeMetadata: z.boolean().default(true),
 }).transform((v) => {
   return remap$(v, {
     sortBy: "sort_by",
     pageSize: "page_size",
-    includeMetadata: "include_metadata",
   });
 });
 

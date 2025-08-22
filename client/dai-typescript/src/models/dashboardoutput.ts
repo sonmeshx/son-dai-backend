@@ -16,6 +16,7 @@ export type DashboardOutputMeta = {};
 export type DashboardOutput = {
   name: string;
   description?: string | null | undefined;
+  isDraft?: boolean | undefined;
   isPublic?: boolean | undefined;
   imageUrl?: string | null | undefined;
   thumbnailUrl?: string | null | undefined;
@@ -88,6 +89,7 @@ export const DashboardOutput$inboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   description: z.nullable(z.string()).optional(),
+  is_draft: z.boolean().default(false),
   is_public: z.boolean().default(false),
   image_url: z.nullable(z.string()).optional(),
   thumbnail_url: z.nullable(z.string()).optional(),
@@ -102,6 +104,7 @@ export const DashboardOutput$inboundSchema: z.ZodType<
   tile_count: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
+    "is_draft": "isDraft",
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
@@ -116,6 +119,7 @@ export const DashboardOutput$inboundSchema: z.ZodType<
 export type DashboardOutput$Outbound = {
   name: string;
   description?: string | null | undefined;
+  is_draft: boolean;
   is_public: boolean;
   image_url?: string | null | undefined;
   thumbnail_url?: string | null | undefined;
@@ -137,6 +141,7 @@ export const DashboardOutput$outboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   description: z.nullable(z.string()).optional(),
+  isDraft: z.boolean().default(false),
   isPublic: z.boolean().default(false),
   imageUrl: z.nullable(z.string()).optional(),
   thumbnailUrl: z.nullable(z.string()).optional(),
@@ -150,6 +155,7 @@ export const DashboardOutput$outboundSchema: z.ZodType<
   tileCount: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
+    isDraft: "is_draft",
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",

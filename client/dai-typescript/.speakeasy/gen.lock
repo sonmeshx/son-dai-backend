@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 2b8bce9e442820997a9075f61795c259
+  docChecksum: 1bbb9161176096e50b26040491b8c2a2
   docVersion: "2.0"
   speakeasyVersion: 1.606.2
   generationVersion: 2.687.1
-  releaseVersion: 0.8.0
-  configChecksum: 0ed0a66a4c879b43b5ac1caff7d375fb
+  releaseVersion: 0.8.2
+  configChecksum: 38e234e96ebaefda1625edfa48cfb395
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -42,7 +42,6 @@ generatedFiles:
   - docs/models/dashboardinput.md
   - docs/models/dashboardinputmeta.md
   - docs/models/dashboardlistresponse.md
-  - docs/models/dashboardlistresponsemeta.md
   - docs/models/dashboardoutput.md
   - docs/models/dashboardoutputmeta.md
   - docs/models/dashboardowner.md
@@ -52,10 +51,13 @@ generatedFiles:
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
   - docs/models/operations/listdashboardsapiv1dashboardsgetrequest.md
+  - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
   - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/organizationresponse.md
   - docs/models/organizationrole.md
+  - docs/models/paginatedresponseorganization.md
+  - docs/models/paginationinfo.md
   - docs/models/security.md
   - docs/models/user.md
   - docs/models/userupdate.md
@@ -80,6 +82,7 @@ generatedFiles:
   - src/funcs/meGetOrganizations.ts
   - src/funcs/meUpdate.ts
   - src/funcs/organizationsCreate.ts
+  - src/funcs/organizationsList.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
   - src/hooks/types.ts
@@ -120,6 +123,7 @@ generatedFiles:
   - src/mcp-server/tools/meGetOrganizations.ts
   - src/mcp-server/tools/meUpdate.ts
   - src/mcp-server/tools/organizationsCreate.ts
+  - src/mcp-server/tools/organizationsList.ts
   - src/models/dashboardinput.ts
   - src/models/dashboardlistresponse.ts
   - src/models/dashboardoutput.ts
@@ -137,10 +141,13 @@ generatedFiles:
   - src/models/index.ts
   - src/models/operations/index.ts
   - src/models/operations/listdashboardsapiv1dashboardsget.ts
+  - src/models/operations/listorganizationsapiv1organizationsget.ts
   - src/models/organization.ts
   - src/models/organizationcreate.ts
   - src/models/organizationresponse.ts
   - src/models/organizationrole.ts
+  - src/models/paginatedresponseorganization.ts
+  - src/models/paginationinfo.ts
   - src/models/security.ts
   - src/models/user.ts
   - src/models/userupdate.ts
@@ -807,9 +814,11 @@ examples:
         query:
           skip: 0
           limit: 100
+          page: 1
+          page_size: 10
       responses:
         "200":
-          application/json: "<value>"
+          application/json: {"data": ["<value 1>"], "pagination": {"page": 244353, "page_size": 715557, "total_pages": 97551, "total_count": 609734, "has_next": true, "has_previous": false, "start_index": 967636, "end_index": 609153}}
         "422":
           application/json: {}
   update_current_user_api_v1_users_me_put:
@@ -862,10 +871,10 @@ examples:
   create_dashboard_api_v1_dashboards__post:
     speakeasy-default-create-dashboard-api-v1-dashboards-post:
       requestBody:
-        application/json: {"name": "<value>", "is_public": false, "id": 315560, "owner_id": 433918}
+        application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 315560, "owner_id": 433918}
       responses:
         "200":
-          application/json: {"name": "<value>", "is_public": false, "id": 906754, "owner_id": 794621, "tile_count": 484150}
+          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 906754, "owner_id": 794621, "tile_count": 484150}
         "422":
           application/json: {}
   list_dashboards_api_v1_dashboards__get:
@@ -877,7 +886,7 @@ examples:
           include_metadata: true
       responses:
         "200":
-          application/json: {"sections": {"key": [{"id": 306089, "name": "<value>", "tile_count": 131819, "is_pinned": false, "owner": {"id": 567638, "name": "<value>", "email": "Haylie56@yahoo.com", "initials": "<value>"}, "is_shared": false}], "key1": [{"id": 306089, "name": "<value>", "tile_count": 131819, "is_pinned": false, "owner": {"id": 567638, "name": "<value>", "email": "Haylie56@yahoo.com", "initials": "<value>"}, "is_shared": false}], "key2": []}, "total_count": 889173, "meta": {}}
+          application/json: {"data": [{"id": 966713, "name": "<value>", "tile_count": 306089, "is_pinned": false, "owner": {"id": 131819, "name": "<value>", "email": "Jedediah_Schmitt@yahoo.com", "initials": "<value>"}, "is_shared": false}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

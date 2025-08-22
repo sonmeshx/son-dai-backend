@@ -3,7 +3,6 @@
  */
 
 import * as z from "zod";
-import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import {
@@ -13,65 +12,26 @@ import {
   EnhancedDashboard$outboundSchema,
 } from "./enhanceddashboard.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
-
-export type DashboardListResponseMeta = {};
+import {
+  PaginationInfo,
+  PaginationInfo$inboundSchema,
+  PaginationInfo$Outbound,
+  PaginationInfo$outboundSchema,
+} from "./paginationinfo.js";
 
 /**
  * Response for enhanced dashboard list endpoint
  */
 export type DashboardListResponse = {
-  sections: { [k: string]: Array<EnhancedDashboard> };
-  totalCount: number;
-  meta: DashboardListResponseMeta;
+  /**
+   * List of enhanced dashboards
+   */
+  data: Array<EnhancedDashboard>;
+  /**
+   * Standard pagination information for API responses
+   */
+  pagination: PaginationInfo;
 };
-
-/** @internal */
-export const DashboardListResponseMeta$inboundSchema: z.ZodType<
-  DashboardListResponseMeta,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type DashboardListResponseMeta$Outbound = {};
-
-/** @internal */
-export const DashboardListResponseMeta$outboundSchema: z.ZodType<
-  DashboardListResponseMeta$Outbound,
-  z.ZodTypeDef,
-  DashboardListResponseMeta
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace DashboardListResponseMeta$ {
-  /** @deprecated use `DashboardListResponseMeta$inboundSchema` instead. */
-  export const inboundSchema = DashboardListResponseMeta$inboundSchema;
-  /** @deprecated use `DashboardListResponseMeta$outboundSchema` instead. */
-  export const outboundSchema = DashboardListResponseMeta$outboundSchema;
-  /** @deprecated use `DashboardListResponseMeta$Outbound` instead. */
-  export type Outbound = DashboardListResponseMeta$Outbound;
-}
-
-export function dashboardListResponseMetaToJSON(
-  dashboardListResponseMeta: DashboardListResponseMeta,
-): string {
-  return JSON.stringify(
-    DashboardListResponseMeta$outboundSchema.parse(dashboardListResponseMeta),
-  );
-}
-
-export function dashboardListResponseMetaFromJSON(
-  jsonString: string,
-): SafeParseResult<DashboardListResponseMeta, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => DashboardListResponseMeta$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'DashboardListResponseMeta' from JSON`,
-  );
-}
 
 /** @internal */
 export const DashboardListResponse$inboundSchema: z.ZodType<
@@ -79,20 +39,14 @@ export const DashboardListResponse$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  sections: z.record(z.array(EnhancedDashboard$inboundSchema)),
-  total_count: z.number().int(),
-  meta: z.lazy(() => DashboardListResponseMeta$inboundSchema),
-}).transform((v) => {
-  return remap$(v, {
-    "total_count": "totalCount",
-  });
+  data: z.array(EnhancedDashboard$inboundSchema),
+  pagination: PaginationInfo$inboundSchema,
 });
 
 /** @internal */
 export type DashboardListResponse$Outbound = {
-  sections: { [k: string]: Array<EnhancedDashboard$Outbound> };
-  total_count: number;
-  meta: DashboardListResponseMeta$Outbound;
+  data: Array<EnhancedDashboard$Outbound>;
+  pagination: PaginationInfo$Outbound;
 };
 
 /** @internal */
@@ -101,13 +55,8 @@ export const DashboardListResponse$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardListResponse
 > = z.object({
-  sections: z.record(z.array(EnhancedDashboard$outboundSchema)),
-  totalCount: z.number().int(),
-  meta: z.lazy(() => DashboardListResponseMeta$outboundSchema),
-}).transform((v) => {
-  return remap$(v, {
-    totalCount: "total_count",
-  });
+  data: z.array(EnhancedDashboard$outboundSchema),
+  pagination: PaginationInfo$outboundSchema,
 });
 
 /**

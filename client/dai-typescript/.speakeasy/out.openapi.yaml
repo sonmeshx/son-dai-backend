@@ -78,11 +78,13 @@ paths:
         Create a new organization.
         The authenticated user becomes the owner (admin) of the organization.
       operationId: "create_organization_api_v1_organizations__post"
+      security:
+        - HTTPBearer: []
       requestBody:
+        required: true
         content:
           "application/json":
             schema: {"$ref": "#/components/schemas/OrganizationCreate"}
-        required: true
       responses:
         "200":
           description: "Successful Response"
@@ -94,9 +96,51 @@ paths:
           content:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "create"
+    get:
+      tags:
+        - "organizations"
+      summary: "List Organizations"
+      description: |-
+        List organizations with pagination.
+        This endpoint demonstrates how to use the standardized pagination models.
+      operationId: "list_organizations_api_v1_organizations__get"
       security:
         - HTTPBearer: []
-      x-speakeasy-name-override: "create"
+      parameters:
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            description: "Page number (1-based)"
+            default: 1
+            title: "Page"
+          description: "Page number (1-based)"
+        - name: "page_size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            maximum: 100
+            minimum: 1
+            description: "Items per page"
+            default: 10
+            title: "Page Size"
+          description: "Items per page"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/PaginatedResponse_Organization_"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "list"
   "/api/v1/dashboards/":
     post:
       tags:
@@ -127,10 +171,7 @@ paths:
       tags:
         - "dashboards"
       summary: "List Dashboards"
-      description: |-
-        Enhanced dashboard list with sections and metadata
-
-        Returns dashboards organized in sections: pinned, created_by_me, and all
+      description: "Enhanced dashboard list with metadata"
       operationId: "list_dashboards_api_v1_dashboards__get"
       security:
         - HTTPBearer: []
@@ -202,13 +243,6 @@ paths:
             type: "integer"
             default: 10
             title: "Page Size"
-        - name: "include_metadata"
-          in: "query"
-          required: false
-          schema:
-            type: "boolean"
-            default: true
-            title: "Include Metadata"
       responses:
         "200":
           description: "Successful Response"
@@ -248,6 +282,10 @@ components:
             - type: "string"
             - type: "null"
           title: "Description"
+        "is_draft":
+          type: "boolean"
+          title: "Is Draft"
+          default: false
         "is_public":
           type: "boolean"
           title: "Is Public"
@@ -312,6 +350,10 @@ components:
             - type: "string"
             - type: "null"
           title: "Description"
+        "is_draft":
+          type: "boolean"
+          title: "Is Draft"
+          default: false
         "is_public":
           type: "boolean"
           title: "Is Public"
@@ -374,23 +416,16 @@ components:
       description: "Dashboard model for database operations"
     "DashboardListResponse":
       properties:
-        "sections":
-          additionalProperties:
-            items: {"$ref": "#/components/schemas/EnhancedDashboard"}
-            type: "array"
-          type: "object"
-          title: "Sections"
-        "total_count":
-          type: "integer"
-          title: "Total Count"
-        "meta":
-          type: "object"
-          title: "Meta"
+        "data":
+          items: {"$ref": "#/components/schemas/EnhancedDashboard"}
+          type: "array"
+          title: "Data"
+          description: "List of enhanced dashboards"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
       type: "object"
       required:
-        - "sections"
-        - "total_count"
-        - "meta"
+        - "data"
+        - "pagination"
       title: "DashboardListResponse"
       description: "Response for enhanced dashboard list endpoint"
     "DashboardOwner":
@@ -587,6 +622,86 @@ components:
         - "role"
       title: "OrganizationRole"
       description: "Model for organization with role information"
+    "PaginatedResponse_Organization_":
+      properties:
+        "data":
+          items: {}
+          type: "array"
+          title: "Data"
+          description: "List of items for the current page"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
+      type: "object"
+      required:
+        - "data"
+        - "pagination"
+      title: "PaginatedResponse[Organization]"
+    "PaginationInfo":
+      properties:
+        "page":
+          type: "integer"
+          minimum: 1
+          title: "Page"
+          description: "Current page number (1-based)"
+        "page_size":
+          type: "integer"
+          maximum: 1000
+          minimum: 1
+          title: "Page Size"
+          description: "Number of items per page"
+        "total_pages":
+          type: "integer"
+          minimum: 0
+          title: "Total Pages"
+          description: "Total number of pages"
+        "total_count":
+          type: "integer"
+          minimum: 0
+          title: "Total Count"
+          description: "Total number of items across all pages"
+        "has_next":
+          type: "boolean"
+          title: "Has Next"
+          description: "Whether there is a next page"
+        "has_previous":
+          type: "boolean"
+          title: "Has Previous"
+          description: "Whether there is a previous page"
+        "next_page":
+          anyOf:
+            - type: "integer"
+              minimum: 1
+            - type: "null"
+          title: "Next Page"
+          description: "Next page number if available"
+        "previous_page":
+          anyOf:
+            - type: "integer"
+              minimum: 1
+            - type: "null"
+          title: "Previous Page"
+          description: "Previous page number if available"
+        "start_index":
+          type: "integer"
+          title: "Start Index"
+          description: "Index of the first item on the current page (0-based)"
+          readOnly: true
+        "end_index":
+          type: "integer"
+          title: "End Index"
+          description: "Index of the last item on the current page (0-based)"
+          readOnly: true
+      type: "object"
+      required:
+        - "page"
+        - "page_size"
+        - "total_pages"
+        - "total_count"
+        - "has_next"
+        - "has_previous"
+        - "start_index"
+        - "end_index"
+      title: "PaginationInfo"
+      description: "Standard pagination information for API responses"
     "User":
       properties:
         "id":

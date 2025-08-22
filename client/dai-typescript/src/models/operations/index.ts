@@ -3,3 +3,4 @@
  */
 
 export * from "./listdashboardsapiv1dashboardsget.js";
+export * from "./listorganizationsapiv1organizationsget.js";

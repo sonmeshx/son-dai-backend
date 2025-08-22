@@ -13,6 +13,8 @@ export * from "./organization.js";
 export * from "./organizationcreate.js";
 export * from "./organizationresponse.js";
 export * from "./organizationrole.js";
+export * from "./paginatedresponseorganization.js";
+export * from "./paginationinfo.js";
 export * from "./security.js";
 export * from "./user.js";
 export * from "./userupdate.js";

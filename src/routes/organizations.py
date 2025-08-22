@@ -66,18 +66,15 @@ async def list_organizations(
     user: User = Depends(get_current_user),
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(10, ge=1, le=100, description="Items per page"),
-    name: Optional[str] = Query(None, description="Filter by organization name"),
 ) -> PaginatedResponse[Organization]:
     """
     List organizations with pagination.
     This endpoint demonstrates how to use the standardized pagination models.
     """
     user_repo = UserRepository(session)
-    org_repo = OrganizationRepository(session)
 
     # Get user's organizations
     user_orgs = await user_repo.get_user_organizations(user.id)
-    user_org_ids = [org.id for org in user_orgs]
 
     # Get total count of accessible organizations
     total_count = len(user_orgs)
@@ -93,11 +90,4 @@ async def list_organizations(
         page=page,
         page_size=page_size,
         total_count=total_count,
-        meta={
-            "filter": {
-                "name": name,
-                "user_id": user.id,
-                "total_user_organizations": total_count,
-            }
-        },
     )

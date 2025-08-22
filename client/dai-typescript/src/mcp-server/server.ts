@@ -20,6 +20,7 @@ import { tool$meGet } from "./tools/meGet.js";
 import { tool$meGetOrganizations } from "./tools/meGetOrganizations.js";
 import { tool$meUpdate } from "./tools/meUpdate.js";
 import { tool$organizationsCreate } from "./tools/organizationsCreate.js";
+import { tool$organizationsList } from "./tools/organizationsList.js";
 
 export function createMCPServer(deps: {
   logger: ConsoleLogger;
@@ -31,7 +32,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.8.0",
+    version: "0.8.2",
   });
 
   const client = new DaiCore({
@@ -65,6 +66,7 @@ export function createMCPServer(deps: {
   tool(tool$meUpdate);
   tool(tool$meGetOrganizations);
   tool(tool$organizationsCreate);
+  tool(tool$organizationsList);
   tool(tool$dashboardsCreate);
   tool(tool$dashboardsList);
   tool(tool$healthCheck);
