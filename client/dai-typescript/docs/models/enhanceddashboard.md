@@ -15,7 +15,6 @@ let value: EnhancedDashboard = {
     id: 527828,
     name: "<value>",
     email: "Ismael5@gmail.com",
-    initials: "<value>",
   },
 };
 ```

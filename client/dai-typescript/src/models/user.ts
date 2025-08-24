@@ -3,7 +3,6 @@
  */
 
 import * as z from "zod";
-import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
@@ -15,7 +14,7 @@ export type User = {
   id: number;
   email: string;
   username: string;
-  fullName: string;
+  name: string;
   theme?: string | undefined;
   language?: string | undefined;
   timezone?: string | undefined;
@@ -28,15 +27,11 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
     id: z.number().int(),
     email: z.string(),
     username: z.string(),
-    full_name: z.string(),
+    name: z.string(),
     theme: z.string().default("system"),
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
-  }).transform((v) => {
-    return remap$(v, {
-      "full_name": "fullName",
-    });
   });
 
 /** @internal */
@@ -44,7 +39,7 @@ export type User$Outbound = {
   id: number;
   email: string;
   username: string;
-  full_name: string;
+  name: string;
   theme: string;
   language: string;
   timezone: string;
@@ -57,15 +52,11 @@ export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
     id: z.number().int(),
     email: z.string(),
     username: z.string(),
-    fullName: z.string(),
+    name: z.string(),
     theme: z.string().default("system"),
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
-  }).transform((v) => {
-    return remap$(v, {
-      fullName: "full_name",
-    });
   });
 
 /**

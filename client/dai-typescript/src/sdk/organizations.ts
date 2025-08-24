@@ -3,6 +3,7 @@
  */
 
 import { organizationsCreate } from "../funcs/organizationsCreate.js";
+import { organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost } from "../funcs/organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost.js";
 import { organizationsList } from "../funcs/organizationsList.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
@@ -46,5 +47,28 @@ export class Organizations extends ClientSDK {
       request,
       options,
     ));
+  }
+
+  /**
+   * Join Organization
+   *
+   * @remarks
+   * Join an organization.
+   * The authenticated user will be added as a member of the organization.
+   */
+  async joinOrganizationApiV1OrganizationsOrganizationIdJoinPost(
+    request:
+      operations.JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest,
+    options?: RequestOptions,
+  ): Promise<
+    operations.ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost
+  > {
+    return unwrapAsync(
+      organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost(
+        this,
+        request,
+        options,
+      ),
+    );
   }
 }

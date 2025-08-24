@@ -16,9 +16,7 @@ def client():
 @pytest.fixture
 def mock_user():
     """Mock user for testing"""
-    return User(
-        id=1, email="test@example.com", username="testuser", full_name="Test User"
-    )
+    return User(id=1, email="test@example.com", username="testuser", name="Test User")
 
 
 @pytest.fixture

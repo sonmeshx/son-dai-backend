@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 1bbb9161176096e50b26040491b8c2a2
+  docChecksum: 6f1f4a9fbca54b963973d773c7c4767a
   docVersion: "2.0"
-  speakeasyVersion: 1.606.2
+  speakeasyVersion: 1.606.3
   generationVersion: 2.687.1
-  releaseVersion: 0.8.2
-  configChecksum: 38e234e96ebaefda1625edfa48cfb395
+  releaseVersion: 0.8.4
+  configChecksum: e5bf1300bb98b5904d9dc7553cd04fc0
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -50,8 +50,10 @@ generatedFiles:
   - docs/models/enhanceddashboard.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
+  - docs/models/operations/joinorganizationapiv1organizationsorganizationidjoinpostrequest.md
   - docs/models/operations/listdashboardsapiv1dashboardsgetrequest.md
   - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
+  - docs/models/operations/responsejoinorganizationapiv1organizationsorganizationidjoinpost.md
   - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/organizationresponse.md
@@ -77,11 +79,13 @@ generatedFiles:
   - src/core.ts
   - src/funcs/dashboardsCreate.ts
   - src/funcs/dashboardsList.ts
+  - src/funcs/dashboardsUpdateDashboardApiV1DashboardsPut.ts
   - src/funcs/healthCheck.ts
   - src/funcs/meGet.ts
   - src/funcs/meGetOrganizations.ts
   - src/funcs/meUpdate.ts
   - src/funcs/organizationsCreate.ts
+  - src/funcs/organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost.ts
   - src/funcs/organizationsList.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
@@ -118,11 +122,13 @@ generatedFiles:
   - src/mcp-server/tools.ts
   - src/mcp-server/tools/dashboardsCreate.ts
   - src/mcp-server/tools/dashboardsList.ts
+  - src/mcp-server/tools/dashboardsUpdateDashboardApiV1DashboardsPut.ts
   - src/mcp-server/tools/healthCheck.ts
   - src/mcp-server/tools/meGet.ts
   - src/mcp-server/tools/meGetOrganizations.ts
   - src/mcp-server/tools/meUpdate.ts
   - src/mcp-server/tools/organizationsCreate.ts
+  - src/mcp-server/tools/organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost.ts
   - src/mcp-server/tools/organizationsList.ts
   - src/models/dashboardinput.ts
   - src/models/dashboardlistresponse.ts
@@ -140,6 +146,7 @@ generatedFiles:
   - src/models/errors/sdkvalidationerror.ts
   - src/models/index.ts
   - src/models/operations/index.ts
+  - src/models/operations/joinorganizationapiv1organizationsorganizationidjoinpost.ts
   - src/models/operations/listdashboardsapiv1dashboardsget.ts
   - src/models/operations/listorganizationsapiv1organizationsget.ts
   - src/models/organization.ts
@@ -853,14 +860,14 @@ examples:
     speakeasy-default-get-user-info-api-v1-me-get:
       responses:
         "200":
-          application/json: {"id": 524717, "email": "Matilde.Wisozk@gmail.com", "username": "Leon.Quigley", "full_name": "Megan Keebler", "theme": "system", "language": "en", "timezone": "UTC"}
+          application/json: {"id": 524717, "email": "Matilde.Wisozk@gmail.com", "username": "Leon.Quigley", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC"}
   update_user_api_v1_me__put:
     speakeasy-default-update-user-api-v1-me-put:
       requestBody:
         application/json: {}
       responses:
         "200":
-          application/json: {"id": 869735, "email": "Anabelle14@hotmail.com", "username": "David77", "full_name": "Dr. Eddie Lockman", "theme": "system", "language": "en", "timezone": "UTC"}
+          application/json: {"id": 869735, "email": "Anabelle14@hotmail.com", "username": "David77", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC"}
         "422":
           application/json: {}
   get_user_organizations_api_v1_me_organizations_get:
@@ -886,7 +893,26 @@ examples:
           include_metadata: true
       responses:
         "200":
-          application/json: {"data": [{"id": 966713, "name": "<value>", "tile_count": 306089, "is_pinned": false, "owner": {"id": 131819, "name": "<value>", "email": "Jedediah_Schmitt@yahoo.com", "initials": "<value>"}, "is_shared": false}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
+          application/json: {"data": [{"id": 966713, "name": "<value>", "tile_count": 306089, "is_pinned": false, "owner": {"id": 131819, "name": "<value>", "email": "Jedediah_Schmitt@yahoo.com"}, "is_shared": false}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
+        "422":
+          application/json: {}
+  join_organization_api_v1_organizations__organization_id__join_post:
+    speakeasy-default-join-organization-api-v1-organizations-organization-id-join-post:
+      parameters:
+        path:
+          organization_id: 763102
+      responses:
+        "200":
+          application/json: {}
+        "422":
+          application/json: {}
+  update_dashboard_api_v1_dashboards__put:
+    speakeasy-default-update-dashboard-api-v1-dashboards-put:
+      requestBody:
+        application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 136711, "owner_id": 412777}
+      responses:
+        "200":
+          application/json: "<value>"
         "422":
           application/json: {}
 examplesVersion: 1.0.2

@@ -27,7 +27,7 @@ async def update_user(
 ) -> User:
     """
     Update current user information.
-    Allows updating: full_name, theme, language, timezone, and picture.
+    Allows updating: name, theme, language, timezone, and picture.
     """
     user_repo = UserRepository(session)
     # Update the user with the provided data

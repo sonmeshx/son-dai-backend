@@ -14,7 +14,7 @@ let value: UserUpdate = {};
 
 | Field              | Type               | Required           | Description        |
 | ------------------ | ------------------ | ------------------ | ------------------ |
-| `fullName`         | *string*           | :heavy_minus_sign: | N/A                |
+| `name`             | *string*           | :heavy_minus_sign: | N/A                |
 | `theme`            | *string*           | :heavy_minus_sign: | N/A                |
 | `language`         | *string*           | :heavy_minus_sign: | N/A                |
 | `timezone`         | *string*           | :heavy_minus_sign: | N/A                |

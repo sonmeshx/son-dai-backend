@@ -235,6 +235,7 @@ run();
 
 * [create](docs/sdks/dashboards/README.md#create) - Create Dashboard
 * [list](docs/sdks/dashboards/README.md#list) - List Dashboards
+* [updateDashboardApiV1DashboardsPut](docs/sdks/dashboards/README.md#updatedashboardapiv1dashboardsput) - Update Dashboard
 
 ### [health](docs/sdks/health/README.md)
 
@@ -250,6 +251,7 @@ run();
 
 * [create](docs/sdks/organizations/README.md#create) - Create Organization
 * [list](docs/sdks/organizations/README.md#list) - List Organizations
+* [joinOrganizationApiV1OrganizationsOrganizationIdJoinPost](docs/sdks/organizations/README.md#joinorganizationapiv1organizationsorganizationidjoinpost) - Join Organization
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -271,11 +273,13 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 
 - [`dashboardsCreate`](docs/sdks/dashboards/README.md#create) - Create Dashboard
 - [`dashboardsList`](docs/sdks/dashboards/README.md#list) - List Dashboards
+- [`dashboardsUpdateDashboardApiV1DashboardsPut`](docs/sdks/dashboards/README.md#updatedashboardapiv1dashboardsput) - Update Dashboard
 - [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
 - [`meGet`](docs/sdks/me/README.md#get) - Get User Info
 - [`meGetOrganizations`](docs/sdks/me/README.md#getorganizations) - Get User Organizations
 - [`meUpdate`](docs/sdks/me/README.md#update) - Update User
 - [`organizationsCreate`](docs/sdks/organizations/README.md#create) - Create Organization
+- [`organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost`](docs/sdks/organizations/README.md#joinorganizationapiv1organizationsorganizationidjoinpost) - Join Organization
 - [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
 
 </details>
@@ -409,7 +413,7 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 5 of 8 methods.*
+* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 7 of 10 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>

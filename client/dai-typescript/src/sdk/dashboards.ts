@@ -4,6 +4,7 @@
 
 import { dashboardsCreate } from "../funcs/dashboardsCreate.js";
 import { dashboardsList } from "../funcs/dashboardsList.js";
+import { dashboardsUpdateDashboardApiV1DashboardsPut } from "../funcs/dashboardsUpdateDashboardApiV1DashboardsPut.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
@@ -38,6 +39,20 @@ export class Dashboards extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.DashboardListResponse> {
     return unwrapAsync(dashboardsList(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Update Dashboard
+   */
+  async updateDashboardApiV1DashboardsPut(
+    request: models.DashboardInput,
+    options?: RequestOptions,
+  ): Promise<any> {
+    return unwrapAsync(dashboardsUpdateDashboardApiV1DashboardsPut(
       this,
       request,
       options,

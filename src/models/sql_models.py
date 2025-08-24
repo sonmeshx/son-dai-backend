@@ -433,7 +433,7 @@ class User(SQLModel, table=True):
         unique=True
     )  # OAuth ID (e.g., google-oauth2|102542157529349659533)
 
-    full_name: str
+    name: str
 
     theme: str = Field(default="system")
     language: str = Field(default="en")
@@ -461,7 +461,7 @@ class User(SQLModel, table=True):
 class UserUpdate(SQLModel):
     """Model for updating user information"""
 
-    full_name: Optional[str] = None
+    name: Optional[str] = None
     theme: Optional[str] = None
     language: Optional[str] = None
     timezone: Optional[str] = None
@@ -581,8 +581,8 @@ class UserRepository(BaseRepository):
     async def update_user(self, user: User, update_data: UserUpdate) -> User:
         """Update user information with the provided data"""
         # Update only the fields that are provided
-        if update_data.full_name is not None:
-            user.full_name = update_data.full_name
+        if update_data.name is not None:
+            user.name = update_data.name
         if update_data.theme is not None:
             user.theme = update_data.theme
         if update_data.language is not None:
@@ -1192,7 +1192,7 @@ class DashboardOwner(SQLModel):
     """Owner information for dashboard display"""
 
     id: int
-    full_name: str
+    name: str
     email: str
     picture: Optional[str] = None
 
@@ -1260,6 +1260,7 @@ class PopulatedDashboardTile(SQLModel):
     )  # Custom metadata (owner, team, notes, etc.)
 
 
+# TODO: remove this?
 class PopulatedDashboard(SQLModel):
     """Dashboard with populated tile data"""
 
@@ -1267,7 +1268,7 @@ class PopulatedDashboard(SQLModel):
     name: str
     description: Optional[str] = None
     is_public: bool = False
-    imageUrl: Optional[str] = None
+    image_url: Optional[str] = None
     tiles: List[PopulatedDashboardTile] = Field(default_factory=list)
     last_refresh: datetime = Field(default_factory=lambda: datetime.now())
     error: Optional[str] = None

@@ -3,7 +3,6 @@
  */
 
 import * as z from "zod";
-import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
@@ -15,8 +14,7 @@ export type DashboardOwner = {
   id: number;
   name: string;
   email: string;
-  initials: string;
-  avatarUrl?: string | null | undefined;
+  picture?: string | null | undefined;
 };
 
 /** @internal */
@@ -28,12 +26,7 @@ export const DashboardOwner$inboundSchema: z.ZodType<
   id: z.number().int(),
   name: z.string(),
   email: z.string(),
-  initials: z.string(),
-  avatar_url: z.nullable(z.string()).optional(),
-}).transform((v) => {
-  return remap$(v, {
-    "avatar_url": "avatarUrl",
-  });
+  picture: z.nullable(z.string()).optional(),
 });
 
 /** @internal */
@@ -41,8 +34,7 @@ export type DashboardOwner$Outbound = {
   id: number;
   name: string;
   email: string;
-  initials: string;
-  avatar_url?: string | null | undefined;
+  picture?: string | null | undefined;
 };
 
 /** @internal */
@@ -54,12 +46,7 @@ export const DashboardOwner$outboundSchema: z.ZodType<
   id: z.number().int(),
   name: z.string(),
   email: z.string(),
-  initials: z.string(),
-  avatarUrl: z.nullable(z.string()).optional(),
-}).transform((v) => {
-  return remap$(v, {
-    avatarUrl: "avatar_url",
-  });
+  picture: z.nullable(z.string()).optional(),
 });
 
 /**

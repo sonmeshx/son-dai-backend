@@ -63,16 +63,14 @@ class UserAuthentication:
                 return existing_user_by_email[0]
 
             # Extract name from token if available
-            full_name = (
-                user_info.name or user_info.given_name + " " + user_info.family_name
-            )
-            if not full_name.strip():
-                full_name = email.split("@")[0]  # Use email prefix as fallback
+            name = user_info.name or user_info.given_name + " " + user_info.family_name
+            if not name.strip():
+                name = email.split("@")[0]  # Use email prefix as fallback
 
             # Create new user using repository
             new_user = User(
                 email=email,
-                full_name=full_name,
+                name=name,
                 username=username,
                 picture=user_info.picture,
                 theme="system",
@@ -114,7 +112,7 @@ async def get_current_user(
     Usage:
         @router.get("/protected")
         async def protected_endpoint(user: User = Depends(get_current_user)):
-            return {"message": f"Hello {user.full_name}!"}
+            return {"message": f"Hello {user.name}!"}
 
     Returns:
         User: The current authenticated user

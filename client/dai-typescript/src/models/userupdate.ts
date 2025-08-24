@@ -3,7 +3,6 @@
  */
 
 import * as z from "zod";
-import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
@@ -12,7 +11,7 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
  * Model for updating user information
  */
 export type UserUpdate = {
-  fullName?: string | null | undefined;
+  name?: string | null | undefined;
   theme?: string | null | undefined;
   language?: string | null | undefined;
   timezone?: string | null | undefined;
@@ -25,20 +24,16 @@ export const UserUpdate$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  full_name: z.nullable(z.string()).optional(),
+  name: z.nullable(z.string()).optional(),
   theme: z.nullable(z.string()).optional(),
   language: z.nullable(z.string()).optional(),
   timezone: z.nullable(z.string()).optional(),
   picture: z.nullable(z.string()).optional(),
-}).transform((v) => {
-  return remap$(v, {
-    "full_name": "fullName",
-  });
 });
 
 /** @internal */
 export type UserUpdate$Outbound = {
-  full_name?: string | null | undefined;
+  name?: string | null | undefined;
   theme?: string | null | undefined;
   language?: string | null | undefined;
   timezone?: string | null | undefined;
@@ -51,15 +46,11 @@ export const UserUpdate$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   UserUpdate
 > = z.object({
-  fullName: z.nullable(z.string()).optional(),
+  name: z.nullable(z.string()).optional(),
   theme: z.nullable(z.string()).optional(),
   language: z.nullable(z.string()).optional(),
   timezone: z.nullable(z.string()).optional(),
   picture: z.nullable(z.string()).optional(),
-}).transform((v) => {
-  return remap$(v, {
-    fullName: "full_name",
-  });
 });
 
 /**

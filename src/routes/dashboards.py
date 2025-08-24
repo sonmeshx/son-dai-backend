@@ -9,7 +9,9 @@ from models.sql_models import (
     Dashboard,
     DashboardListResponse,
     DashboardOwner,
+    DashboardShare,
     DashboardSortOption,
+    DashboardTile,
     EnhancedDashboard,
     PaginationInfo,
     User,
@@ -109,20 +111,38 @@ async def list_dashboards(
     if len(organizations) == 0:
         logger.warning(f"No organizations found for user {user_id}")
         return DashboardListResponse(
-            dashboards=[],
-            pagination=PaginationInfo(
+            data=[],
+            pagination=PaginationInfo.create(
                 page=page,
                 page_size=page_size,
                 total_count=0,
-                total_pages=0,
-                has_next=False,
-                has_previous=False,
             ),
         )
 
     # Start with base dashboard query - join with User to get owner information
+    # Use a subquery to count tiles for each dashboard
+    tile_count_subquery = (
+        select(func.count(DashboardTile.id).label("tile_count"))
+        .select_from(DashboardTile)
+        .where(DashboardTile.dashboard_id == Dashboard.id)
+        .scalar_subquery()
+    )
+
+    # Use a subquery to check if dashboard has shares
+    has_shares_subquery = (
+        select(func.count(DashboardShare.id).label("has_shares"))
+        .select_from(DashboardShare)
+        .where(DashboardShare.dashboard_id == Dashboard.id)
+        .scalar_subquery()
+    )
+
     base_query = (
-        select(Dashboard, User)
+        select(
+            Dashboard,
+            User,
+            tile_count_subquery.label("tile_count"),
+            has_shares_subquery.label("has_shares"),
+        )
         .join(User, Dashboard.owner_id == User.id)
         .where(or_(Dashboard.organization_id.in_(organizations), Dashboard.is_public))
     )
@@ -162,6 +182,7 @@ async def list_dashboards(
                 detail="Invalid owners parameter format. Use comma-separated integers.",
             )
 
+    # TODO: this can be better done
     if pinned is not None:
         # Join with user preferences to check pinned status
         base_query = base_query.join(
@@ -216,29 +237,30 @@ async def list_dashboards(
     user_prefs = {pref.dashboard_id: pref for pref in user_prefs_result.scalars().all()}
 
     enhanced_dashboards = []
-    for dashboard, owner in dashboard_user_pairs:
+    for dashboard, owner, tile_count, has_shares in dashboard_user_pairs:
+        # Get user preference for this dashboard
+        user_pref = user_prefs.get(dashboard.id)
+
         # Create enhanced dashboard object
         enhanced_dashboard = EnhancedDashboard(
             id=dashboard.id,
             name=dashboard.name,
             description=dashboard.description,
-            tile_count=dashboard.tile_count,
-            is_pinned=user_prefs.get(dashboard.id, {}).get("is_pinned", False),
-            pinned_at=user_prefs.get(dashboard.id, {}).get("pinned_at"),
+            tile_count=tile_count,
+            is_pinned=user_pref.is_pinned if user_pref else False,
+            pinned_at=user_pref.pinned_at if user_pref else None,
             thumbnail_url=dashboard.thumbnail_url,
-            color=user_prefs.get(dashboard.id, {}).get("color") or dashboard.color,
+            color=user_pref.color if user_pref else dashboard.color,
             owner=DashboardOwner(
                 id=owner.id,
-                full_name=owner.full_name,
+                name=owner.name,
                 email=owner.email,
                 picture=owner.picture,
             ),
-            is_shared=len(dashboard.dashboard_shares) > 0
-            if dashboard.dashboard_shares
-            else False,
+            is_shared=has_shares > 0,
             share_status=None,  # TODO: Implement share status logic
             tags=list(dashboard.tags) if dashboard.tags else [],
-            display_order=user_prefs.get(dashboard.id, {}).get("display_order"),
+            display_order=user_pref.display_order if user_pref else None,
         )
 
         enhanced_dashboards.append(enhanced_dashboard)
@@ -283,34 +305,6 @@ async def list_dashboards(
     #             initials="?",
     #         )
     # TODO: this can be improved by querying with the owner id
-    #         if dashboard.created_by:
-    #             try:
-    #                 logger.debug(
-    #                     f"Getting user details for dashboard owner: {dashboard.created_by}"
-    #                 )
-    #                 user_details = await postgres_service.get_user_details(
-    #                     dashboard.created_by
-    #                 )
-    #                 if user_details:
-    #                     logger.debug(f"Found user details for {dashboard.created_by}")
-    #                     first_name = user_details.get("first_name", "")
-    #                     last_name = user_details.get("last_name", "")
-    #                     full_name = f"{first_name} {last_name}".strip()
-    #                     initials = "".join(
-    #                         [n[0].upper() for n in full_name.split() if n]
-    #                     )[:2]
-
-    #                     owner_info = DashboardOwner(
-    #                         id=dashboard.created_by,
-    #                         name=full_name or "Unknown",
-    #                         email=user_details.get("email", ""),
-    #                         initials=initials or "?",
-    #                     )
-    #             except Exception as e:
-    #                 logger.warning(
-    #                     f"Failed to get owner info for {dashboard.created_by}: {e}"
-    #                 )
-
     #         # Get user preference for this dashboard
     #         pref = user_preferences.get(str(dashboard.id))
     #         is_pinned = pref.is_pinned if pref else False
@@ -318,6 +312,7 @@ async def list_dashboards(
     #         user_color = pref.color if pref else None
     #         display_order = pref.display_order if pref else None
 
+    # TODO: create a function for this ? why is not set in the dashboard creation ?
     #         # Generate default color if none set
     #         if not dashboard.color and not user_color:
     #             # Use dashboard ID to generate consistent color

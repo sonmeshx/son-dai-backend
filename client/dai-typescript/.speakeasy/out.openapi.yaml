@@ -141,6 +141,37 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "list"
+  "/api/v1/organizations/{organization_id}/join":
+    post:
+      tags:
+        - "organizations"
+      summary: "Join Organization"
+      description: |-
+        Join an organization.
+        The authenticated user will be added as a member of the organization.
+      operationId: "join_organization_api_v1_organizations__organization_id__join_post"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Organization Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                title: "Response Join Organization Api V1 Organizations  Organization Id  Join Post"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
   "/api/v1/dashboards/":
     post:
       tags:
@@ -255,6 +286,29 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "list"
+    put:
+      tags:
+        - "dashboards"
+      summary: "Update Dashboard"
+      operationId: "update_dashboard_api_v1_dashboards__put"
+      security:
+        - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/Dashboard-Input"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
   "/health":
     get:
       summary: "Health Check"
@@ -439,20 +493,16 @@ components:
         "email":
           type: "string"
           title: "Email"
-        "initials":
-          type: "string"
-          title: "Initials"
-        "avatar_url":
+        "picture":
           anyOf:
             - type: "string"
             - type: "null"
-          title: "Avatar Url"
+          title: "Picture"
       type: "object"
       required:
         - "id"
         - "name"
         - "email"
-        - "initials"
       title: "DashboardOwner"
       description: "Owner information for dashboard display"
     "DashboardShareStatus":
@@ -713,9 +763,9 @@ components:
         "username":
           type: "string"
           title: "Username"
-        "full_name":
+        "name":
           type: "string"
-          title: "Full Name"
+          title: "Name"
         "theme":
           type: "string"
           title: "Theme"
@@ -738,16 +788,16 @@ components:
         - "id"
         - "email"
         - "username"
-        - "full_name"
+        - "name"
       title: "User"
       description: "User model for database operations"
     "UserUpdate":
       properties:
-        "full_name":
+        "name":
           anyOf:
             - type: "string"
             - type: "null"
-          title: "Full Name"
+          title: "Name"
         "theme":
           anyOf:
             - type: "string"
