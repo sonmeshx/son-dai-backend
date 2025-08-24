@@ -82,6 +82,7 @@ async def list_dashboards(
     user_org_ids = [org.id for org in user_orgs]
     logger.info(f"User {user_id} belongs to organizations: {user_org_ids}")
 
+    # TODO: this can be optimised by using SQL query to filter orgs when select dashboards.
     # Parse organizations parameter
     if organizations:
         try:
@@ -119,9 +120,11 @@ async def list_dashboards(
             ),
         )
 
-    # Start with base dashboard query
-    base_query = select(Dashboard).where(
-        or_(Dashboard.organization_id.in_(organizations), Dashboard.is_public)
+    # Start with base dashboard query - join with User to get owner information
+    base_query = (
+        select(Dashboard, User)
+        .join(User, Dashboard.owner_id == User.id)
+        .where(or_(Dashboard.organization_id.in_(organizations), Dashboard.is_public))
     )
 
     # Apply filters
@@ -198,18 +201,22 @@ async def list_dashboards(
             Dashboard.name.asc(),
         )
 
+    # Get Owner info
+
     # Execute the query
     result = await session.execute(base_query)
-    all_dashboards = result.scalars().all()
+    dashboard_user_pairs = result.all()
 
     # Get user preferences for pinned dashboards and display order
+    # TODO: mixing preferences and listing dashboards is not good idea
     user_prefs_query = select(UserDashboardPreference).where(
         UserDashboardPreference.user_id == user_id
     )
     user_prefs_result = await session.execute(user_prefs_query)
     user_prefs = {pref.dashboard_id: pref for pref in user_prefs_result.scalars().all()}
 
-    for dashboard in all_dashboards:
+    enhanced_dashboards = []
+    for dashboard, owner in dashboard_user_pairs:
         # Create enhanced dashboard object
         enhanced_dashboard = EnhancedDashboard(
             id=dashboard.id,
@@ -221,11 +228,10 @@ async def list_dashboards(
             thumbnail_url=dashboard.thumbnail_url,
             color=user_prefs.get(dashboard.id, {}).get("color") or dashboard.color,
             owner=DashboardOwner(
-                id=dashboard.owner_id,
-                name=dashboard.owner.full_name if dashboard.owner else "Unknown",
-                email=dashboard.owner.email if dashboard.owner else None,
-                initials="",  # TODO: Generate initials from name
-                avatar_url=dashboard.owner.picture if dashboard.owner else None,
+                id=owner.id,
+                full_name=owner.full_name,
+                email=owner.email,
+                picture=owner.picture,
             ),
             is_shared=len(dashboard.dashboard_shares) > 0
             if dashboard.dashboard_shares
@@ -235,22 +241,23 @@ async def list_dashboards(
             display_order=user_prefs.get(dashboard.id, {}).get("display_order"),
         )
 
-        all_dashboards.append(enhanced_dashboard)
+        enhanced_dashboards.append(enhanced_dashboard)
 
     # TODO: this can be improve with query limits but not a big deal as now.
     start_idx = (page - 1) * page_size
     end_idx = start_idx + page_size
-    paginated_all = all_dashboards[start_idx:end_idx]
+    paginated_all = enhanced_dashboards[start_idx:end_idx]
 
     # Create pagination info
     pagination = PaginationInfo.create(
-        page=page, page_size=page_size, total_count=len(all_dashboards)
+        page=page, page_size=page_size, total_count=len(enhanced_dashboards)
     )
     return DashboardListResponse(
         data=paginated_all,
         pagination=pagination,
     )
 
+    # #TODO: ? this should be part of the dashboard, not the user preferences
     #     logger.info(f"Getting share statuses for {len(all_dashboards)} dashboards")
     #     share_statuses = {}
     #     for dashboard in all_dashboards:
@@ -264,6 +271,7 @@ async def list_dashboards(
     #             )
     #     logger.info(f"Found {len(share_statuses)} shared dashboards")
 
+    # TODO: this can be improved by querying with the owner id
     #     # Helper function to enhance dashboard with metadata
     #     async def enhance_dashboard(dashboard: Dashboard) -> EnhancedDashboard:
     #         logger.debug(f"Enhancing dashboard {dashboard.id}: {dashboard.name}")
@@ -274,7 +282,7 @@ async def list_dashboards(
     #             email="",
     #             initials="?",
     #         )
-
+    # TODO: this can be improved by querying with the owner id
     #         if dashboard.created_by:
     #             try:
     #                 logger.debug(

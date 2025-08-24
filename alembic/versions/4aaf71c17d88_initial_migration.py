@@ -35,6 +35,7 @@ def upgrade() -> None:
         existing_type=postgresql.JSON(astext_type=sa.Text()),
         type_=postgresql.ARRAY(sa.String()),
         nullable=True,
+        postgresql_using="tags::character varying[]",
     )
     op.alter_column(
         "dashboards",

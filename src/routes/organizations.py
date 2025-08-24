@@ -90,3 +90,52 @@ async def list_organizations(
         page_size=page_size,
         total_count=total_count,
     )
+
+
+# TODO: Temporary endpoint
+@router.post("/{organization_id}/join")
+async def join_organization(
+    organization_id: int,
+    session: DbSessionDep,
+    user: User = Depends(get_current_user),
+) -> dict:
+    """
+    Join an organization.
+    The authenticated user will be added as a member of the organization.
+    """
+    user_repo = UserRepository(session)
+    org_repo = OrganizationRepository(session)
+
+    # Check if organization exists
+    organization = await org_repo.get(Organization, organization_id)
+    if not organization:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization not found",
+        )
+
+    # Check if user is already a member of the organization
+    if await user_repo.is_user_in_organization(user.id, organization_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User is already a member of this organization",
+        )
+
+    try:
+        # Add user to organization with default "member" role
+        user_org = await user_repo.add_user_to_organization(
+            user_id=user.id, organization_id=organization_id, role="member"
+        )
+
+        return {
+            "message": f"Successfully joined organization '{organization.name}'",
+            "organization_id": organization_id,
+            "user_id": user.id,
+            "role": user_org.role,
+            "joined_at": user_org.joined_at,
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to join organization: {str(e)}",
+        )

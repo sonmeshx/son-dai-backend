@@ -5,9 +5,10 @@ from time import timezone
 from typing import Any, Dict, Generic, List, Optional, Set, TypeVar
 
 from pydantic import computed_field, field_serializer
-from sqlalchemy import JSON, String
+from sqlalchemy import JSON, String, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from db.database import BaseRepository
@@ -480,7 +481,14 @@ class UserRepository(BaseRepository):
 
     async def get_user_organizations(self, user_id: int) -> List[Organization]:
         """Get all organizations a user belongs to"""
-        user_orgs = await self.find_by(UserOrganization, user_id=user_id)
+        statement = (
+            select(UserOrganization)
+            .where(UserOrganization.user_id == user_id)
+            .options(selectinload(UserOrganization.organization))
+        )
+        result = await self.session.execute(statement)
+        user_orgs = result.scalars().all()
+
         return [
             user_org.organization for user_org in user_orgs if user_org.organization
         ]
@@ -534,7 +542,14 @@ class UserRepository(BaseRepository):
         self, user_id: int
     ) -> List[OrganizationRole]:
         """Get all organizations a user belongs to with their roles"""
-        user_orgs = await self.find_by(UserOrganization, user_id=user_id)
+        statement = (
+            select(UserOrganization)
+            .where(UserOrganization.user_id == user_id)
+            .options(selectinload(UserOrganization.organization))
+        )
+        result = await self.session.execute(statement)
+        user_orgs = result.scalars().all()
+
         return [
             OrganizationRole(
                 organization=user_org.organization,
@@ -593,18 +608,28 @@ class OrganizationRepository(BaseRepository):
 
     async def get_organization_users(self, organization_id: int) -> List[User]:
         """Get all users in an organization"""
-        user_orgs = await self.find_by(
-            UserOrganization, organization_id=organization_id
+        statement = (
+            select(UserOrganization)
+            .where(UserOrganization.organization_id == organization_id)
+            .options(selectinload(UserOrganization.user))
         )
+        result = await self.session.execute(statement)
+        user_orgs = result.scalars().all()
+
         return [user_org.user for user_org in user_orgs if user_org.user]
 
     async def get_organization_users_with_roles(
         self, organization_id: int
     ) -> List[dict]:
         """Get all users in an organization with their roles"""
-        user_orgs = await self.find_by(
-            UserOrganization, organization_id=organization_id
+        statement = (
+            select(UserOrganization)
+            .where(UserOrganization.organization_id == organization_id)
+            .options(selectinload(UserOrganization.user))
         )
+        result = await self.session.execute(statement)
+        user_orgs = result.scalars().all()
+
         return [
             {
                 "user": user_org.user,
@@ -619,9 +644,17 @@ class OrganizationRepository(BaseRepository):
         self, organization_id: int, role: str
     ) -> List[User]:
         """Get all users in an organization with a specific role"""
-        user_orgs = await self.find_by(
-            UserOrganization, organization_id=organization_id, role=role
+        statement = (
+            select(UserOrganization)
+            .where(
+                UserOrganization.organization_id == organization_id,
+                UserOrganization.role == role,
+            )
+            .options(selectinload(UserOrganization.user))
         )
+        result = await self.session.execute(statement)
+        user_orgs = result.scalars().all()
+
         return [user_org.user for user_org in user_orgs if user_org.user]
 
 
@@ -1159,10 +1192,9 @@ class DashboardOwner(SQLModel):
     """Owner information for dashboard display"""
 
     id: int
-    name: str
+    full_name: str
     email: str
-    initials: str
-    avatar_url: Optional[str] = None
+    picture: Optional[str] = None
 
 
 class DashboardShareStatus(SQLModel):

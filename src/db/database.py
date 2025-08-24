@@ -120,6 +120,10 @@ class BaseRepository:
         print(f"Model refreshed: {model}")
         return model
 
+    async def create(self, model: SQLModel) -> SQLModel:
+        """Create a new model in the database (alias for add)"""
+        return await self.add(model)
+
     async def get(self, model_class: type, id: int) -> SQLModel | None:
         """Get a model by ID asynchronously"""
         return await self.session.get(model_class, id)
