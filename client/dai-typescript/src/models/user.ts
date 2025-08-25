@@ -11,52 +11,52 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
  * User model for database operations
  */
 export type User = {
-  id: number;
-  email: string;
   username: string;
+  email: string;
   name: string;
   theme?: string | undefined;
   language?: string | undefined;
   timezone?: string | undefined;
   picture?: string | null | undefined;
+  id: number;
 };
 
 /** @internal */
 export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
   .object({
-    id: z.number().int(),
-    email: z.string(),
     username: z.string(),
+    email: z.string(),
     name: z.string(),
     theme: z.string().default("system"),
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
+    id: z.number().int(),
   });
 
 /** @internal */
 export type User$Outbound = {
-  id: number;
-  email: string;
   username: string;
+  email: string;
   name: string;
   theme: string;
   language: string;
   timezone: string;
   picture?: string | null | undefined;
+  id: number;
 };
 
 /** @internal */
 export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
   z.object({
-    id: z.number().int(),
-    email: z.string(),
     username: z.string(),
+    email: z.string(),
     name: z.string(),
     theme: z.string().default("system"),
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
+    id: z.number().int(),
   });
 
 /**

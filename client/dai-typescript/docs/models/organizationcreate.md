@@ -1,7 +1,5 @@
 # OrganizationCreate
 
-Model for creating a new organization (API input)
-
 ## Example Usage
 
 ```typescript

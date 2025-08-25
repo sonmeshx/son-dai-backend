@@ -8,9 +8,6 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-/**
- * Model for creating a new organization (API input)
- */
 export type OrganizationCreate = {
   name: string;
   logoUrl?: string | null | undefined;

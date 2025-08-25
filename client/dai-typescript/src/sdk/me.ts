@@ -52,7 +52,7 @@ export class Me extends ClientSDK {
    */
   async getOrganizations(
     options?: RequestOptions,
-  ): Promise<Array<models.OrganizationRole>> {
+  ): Promise<Array<models.Organization>> {
     return unwrapAsync(meGetOrganizations(
       this,
       options,

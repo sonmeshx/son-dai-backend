@@ -11,9 +11,12 @@ let value: DashboardList = {
   data: [
     {
       name: "<value>",
-      id: 340881,
-      ownerId: 821963,
-      tileCount: 390148,
+      owner: {
+        id: 340881,
+        name: "<value>",
+        email: "Giovani75@hotmail.com",
+        username: "Frank.Jacobi",
+      },
     },
   ],
   pagination: {
@@ -31,7 +34,7 @@ let value: DashboardList = {
 
 ## Fields
 
-| Field                                                | Type                                                 | Required                                             | Description                                          |
-| ---------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- |
-| `data`                                               | [models.Dashboard](../models/dashboard.md)[]         | :heavy_check_mark:                                   | List of enhanced dashboards                          |
-| `pagination`                                         | [models.PaginationInfo](../models/paginationinfo.md) | :heavy_check_mark:                                   | Standard pagination information for API responses    |
+| Field                                                        | Type                                                         | Required                                                     | Description                                                  |
+| ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| `data`                                                       | [models.DashboardResponse](../models/dashboardresponse.md)[] | :heavy_check_mark:                                           | List of dashboards                                           |
+| `pagination`                                                 | [models.PaginationInfo](../models/paginationinfo.md)         | :heavy_check_mark:                                           | Standard pagination information for API responses            |

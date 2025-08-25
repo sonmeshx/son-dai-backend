@@ -209,7 +209,7 @@ run();
 
 ### Response
 
-**Promise\<[models.OrganizationRole[]](../../models/.md)\>**
+**Promise\<[models.Organization[]](../../models/.md)\>**
 
 ### Errors
 

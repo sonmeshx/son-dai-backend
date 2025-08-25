@@ -8,8 +8,8 @@ Organization model for database operations
 import { Organization } from "@meshxdata/dai/models";
 
 let value: Organization = {
-  id: 876527,
   name: "<value>",
+  id: 876527,
 };
 ```
 
@@ -17,6 +17,6 @@ let value: Organization = {
 
 | Field              | Type               | Required           | Description        |
 | ------------------ | ------------------ | ------------------ | ------------------ |
-| `id`               | *number*           | :heavy_check_mark: | N/A                |
 | `name`             | *string*           | :heavy_check_mark: | N/A                |
 | `logoUrl`          | *string*           | :heavy_minus_sign: | N/A                |
+| `id`               | *number*           | :heavy_check_mark: | N/A                |

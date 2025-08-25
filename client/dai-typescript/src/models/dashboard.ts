@@ -14,7 +14,13 @@ export type DashboardMeta = {};
  * Dashboard model for database operations
  */
 export type Dashboard = {
+  /**
+   * Dashboard name is required
+   */
   name: string;
+  /**
+   * Dashboard description
+   */
   description?: string | null | undefined;
   isDraft?: boolean | undefined;
   isPublic?: boolean | undefined;
@@ -23,10 +29,10 @@ export type Dashboard = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardMeta | null | undefined;
+  createdAt?: string | undefined;
   id: number;
   ownerId: number;
-  organizationId?: number | null | undefined;
-  createdAt?: Date | undefined;
+  organizationId: number;
   /**
    * Computed field for the number of tiles in this dashboard
    */
@@ -92,11 +98,10 @@ export const Dashboard$inboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardMeta$inboundSchema)).optional(),
+  created_at: z.string().optional(),
   id: z.number().int(),
   owner_id: z.number().int(),
-  organization_id: z.nullable(z.number().int()).optional(),
-  created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
-    .optional(),
+  organization_id: z.number().int(),
   tile_count: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
@@ -104,9 +109,9 @@ export const Dashboard$inboundSchema: z.ZodType<
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
+    "created_at": "createdAt",
     "owner_id": "ownerId",
     "organization_id": "organizationId",
-    "created_at": "createdAt",
     "tile_count": "tileCount",
   });
 });
@@ -122,10 +127,10 @@ export type Dashboard$Outbound = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardMeta$Outbound | null | undefined;
+  created_at?: string | undefined;
   id: number;
   owner_id: number;
-  organization_id?: number | null | undefined;
-  created_at?: string | undefined;
+  organization_id: number;
   tile_count: number;
 };
 
@@ -144,10 +149,10 @@ export const Dashboard$outboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardMeta$outboundSchema)).optional(),
+  createdAt: z.string().optional(),
   id: z.number().int(),
   ownerId: z.number().int(),
-  organizationId: z.nullable(z.number().int()).optional(),
-  createdAt: z.date().transform(v => v.toISOString()).optional(),
+  organizationId: z.number().int(),
   tileCount: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
@@ -155,9 +160,9 @@ export const Dashboard$outboundSchema: z.ZodType<
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
+    createdAt: "created_at",
     ownerId: "owner_id",
     organizationId: "organization_id",
-    createdAt: "created_at",
     tileCount: "tile_count",
   });
 });

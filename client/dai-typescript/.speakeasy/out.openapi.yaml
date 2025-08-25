@@ -63,7 +63,7 @@ paths:
           content:
             "application/json":
               schema:
-                items: {"$ref": "#/components/schemas/OrganizationRole"}
+                items: {"$ref": "#/components/schemas/Organization"}
                 type: "array"
                 title: "Response Get User Organizations Api V1 Me Organizations Get"
       security:
@@ -386,12 +386,15 @@ components:
       properties:
         "name":
           type: "string"
+          minLength: 1
           title: "Name"
+          description: "Dashboard name is required"
         "description":
           anyOf:
             - type: "string"
             - type: "null"
           title: "Description"
+          description: "Dashboard description"
         "is_draft":
           type: "boolean"
           title: "Is Draft"
@@ -428,6 +431,9 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
+        "created_at":
+          type: "string"
+          title: "Created At"
         "id":
           type: "integer"
           title: "Id"
@@ -435,14 +441,8 @@ components:
           type: "integer"
           title: "Owner Id"
         "organization_id":
-          anyOf:
-            - type: "integer"
-            - type: "null"
+          type: "integer"
           title: "Organization Id"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
         "tile_count":
           type: "integer"
           title: "Tile Count"
@@ -453,6 +453,7 @@ components:
         - "name"
         - "id"
         - "owner_id"
+        - "organization_id"
         - "tile_count"
       title: "Dashboard"
       description: "Dashboard model for database operations"
@@ -460,7 +461,9 @@ components:
       properties:
         "name":
           type: "string"
+          minLength: 1
           title: "Name"
+          description: "Dashboard name is required"
         "description":
           anyOf:
             - type: "string"
@@ -504,25 +507,28 @@ components:
           title: "Meta"
         "owner_id":
           type: "integer"
+          exclusiveMinimum: 0
           title: "Owner Id"
+          description: "Owner ID must be a positive integer"
         "organization_id":
-          anyOf:
-            - type: "integer"
-            - type: "null"
+          type: "integer"
+          exclusiveMinimum: 0
           title: "Organization Id"
+          description: "Organization ID is mandatory and must be a positive integer"
       type: "object"
       required:
         - "name"
         - "owner_id"
+        - "organization_id"
       title: "DashboardCreate"
-      description: "Model for creating a new dashboard"
+      description: "Model for creating a new dashboard (API input)"
     "DashboardList":
       properties:
         "data":
-          items: {"$ref": "#/components/schemas/Dashboard"}
+          items: {"$ref": "#/components/schemas/DashboardResponse"}
           type: "array"
           title: "Data"
-          description: "List of enhanced dashboards"
+          description: "List of dashboards"
         "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
       type: "object"
       required:
@@ -530,6 +536,91 @@ components:
         - "pagination"
       title: "DashboardList"
       description: "Response for enhanced dashboard list endpoint"
+    "DashboardOwnerInfo":
+      properties:
+        "id":
+          type: "integer"
+          title: "Id"
+        "name":
+          type: "string"
+          title: "Name"
+        "email":
+          type: "string"
+          title: "Email"
+        "username":
+          type: "string"
+          title: "Username"
+        "picture":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Picture"
+      type: "object"
+      required:
+        - "id"
+        - "name"
+        - "email"
+        - "username"
+      title: "DashboardOwnerInfo"
+      description: "Owner information for dashboard response"
+    "DashboardResponse":
+      properties:
+        "name":
+          type: "string"
+          minLength: 1
+          title: "Name"
+          description: "Dashboard name is required"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+          description: "Dashboard description"
+        "is_draft":
+          type: "boolean"
+          title: "Is Draft"
+          default: false
+        "is_public":
+          type: "boolean"
+          title: "Is Public"
+          default: false
+        "image_url":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Image Url"
+        "thumbnail_url":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Thumbnail Url"
+        "color":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Color"
+        "tags":
+          anyOf:
+            - items:
+                type: "string"
+              type: "array"
+              uniqueItems: true
+            - type: "null"
+          title: "Tags"
+        "meta":
+          anyOf:
+            - type: "object"
+            - type: "null"
+          title: "Meta"
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "owner": {"$ref": "#/components/schemas/DashboardOwnerInfo"}
+      type: "object"
+      required:
+        - "name"
+        - "owner"
+      title: "DashboardResponse"
     "DashboardSortOption":
       type: "string"
       enum:
@@ -543,25 +634,24 @@ components:
     "DashboardUpdate":
       properties:
         "name":
-          anyOf:
-            - type: "string"
-            - type: "null"
+          type: "string"
+          minLength: 1
           title: "Name"
+          description: "Dashboard name is required"
         "description":
           anyOf:
             - type: "string"
             - type: "null"
           title: "Description"
+          description: "Dashboard description"
         "is_draft":
-          anyOf:
-            - type: "boolean"
-            - type: "null"
+          type: "boolean"
           title: "Is Draft"
+          default: false
         "is_public":
-          anyOf:
-            - type: "boolean"
-            - type: "null"
+          type: "boolean"
           title: "Is Public"
+          default: false
         "image_url":
           anyOf:
             - type: "string"
@@ -590,7 +680,13 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
+        "created_at":
+          type: "string"
+          format: "date-time"
+          title: "Created At"
       type: "object"
+      required:
+        - "name"
       title: "DashboardUpdate"
       description: "Model for updating dashboard information"
     "HTTPValidationError":
@@ -603,9 +699,6 @@ components:
       title: "HTTPValidationError"
     "Organization":
       properties:
-        "id":
-          type: "integer"
-          title: "Id"
         "name":
           type: "string"
           title: "Name"
@@ -614,10 +707,13 @@ components:
             - type: "string"
             - type: "null"
           title: "Logo Url"
+        "id":
+          type: "integer"
+          title: "Id"
       type: "object"
       required:
-        - "id"
         - "name"
+        - "id"
       title: "Organization"
       description: "Organization model for database operations"
     "OrganizationCreate":
@@ -634,38 +730,6 @@ components:
       required:
         - "name"
       title: "OrganizationCreate"
-      description: "Model for creating a new organization (API input)"
-    "OrganizationResponse":
-      properties:
-        "id":
-          type: "integer"
-          title: "Id"
-        "name":
-          type: "string"
-          title: "Name"
-        "logo_url":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Logo Url"
-      type: "object"
-      required:
-        - "id"
-        - "name"
-      title: "OrganizationResponse"
-      description: "Model for organization API responses"
-    "OrganizationRole":
-      properties:
-        "organization": {"$ref": "#/components/schemas/OrganizationResponse"}
-        "role":
-          type: "string"
-          title: "Role"
-      type: "object"
-      required:
-        - "organization"
-        - "role"
-      title: "OrganizationRole"
-      description: "Model for organization with role information"
     "PaginatedResponse_Organization_":
       properties:
         "data":
@@ -748,15 +812,12 @@ components:
       description: "Standard pagination information for API responses"
     "User":
       properties:
-        "id":
-          type: "integer"
-          title: "Id"
-        "email":
-          type: "string"
-          title: "Email"
         "username":
           type: "string"
           title: "Username"
+        "email":
+          type: "string"
+          title: "Email"
         "name":
           type: "string"
           title: "Name"
@@ -777,12 +838,15 @@ components:
             - type: "string"
             - type: "null"
           title: "Picture"
+        "id":
+          type: "integer"
+          title: "Id"
       type: "object"
       required:
-        - "id"
-        - "email"
         - "username"
+        - "email"
         - "name"
+        - "id"
       title: "User"
       description: "User model for database operations"
     "UserUpdate":

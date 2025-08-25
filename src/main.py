@@ -2,7 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import config
@@ -50,8 +50,6 @@ app = FastAPI(
     lifespan=lifespan,
     servers=[{"url": "http://localhost:8000"}],
     **docs_config,
-    # Add global dependencies for authentication
-    dependencies=[Depends(get_current_user)],
 )
 
 # CORS middleware
@@ -114,6 +112,29 @@ app.include_router(dashboard_router)
 
 # Include the semantic router with JWT authentication
 # app.include_router(semantic_router, prefix="/api/v1/semantic", tags=["semantic-search"], dependencies=[Depends(get_current_user)])
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    """WebSocket endpoint for real-time communication"""
+    await websocket.accept()
+    try:
+        while True:
+            # Receive message from client
+            data = await websocket.receive_text()
+            logger.info(f"Received message: {data}")
+
+            # Echo the message back to the client
+            await websocket.send_text(f"Message received: {data}")
+
+    except WebSocketDisconnect:
+        logger.info("WebSocket client disconnected")
+    except Exception as e:
+        logger.error(f"WebSocket error: {e}")
+        try:
+            await websocket.close()
+        except:
+            pass
 
 
 @app.get("/health")

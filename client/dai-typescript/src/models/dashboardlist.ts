@@ -6,11 +6,11 @@ import * as z from "zod";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import {
-  Dashboard,
-  Dashboard$inboundSchema,
-  Dashboard$Outbound,
-  Dashboard$outboundSchema,
-} from "./dashboard.js";
+  DashboardResponse,
+  DashboardResponse$inboundSchema,
+  DashboardResponse$Outbound,
+  DashboardResponse$outboundSchema,
+} from "./dashboardresponse.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 import {
   PaginationInfo,
@@ -24,9 +24,9 @@ import {
  */
 export type DashboardList = {
   /**
-   * List of enhanced dashboards
+   * List of dashboards
    */
-  data: Array<Dashboard>;
+  data: Array<DashboardResponse>;
   /**
    * Standard pagination information for API responses
    */
@@ -39,13 +39,13 @@ export const DashboardList$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  data: z.array(Dashboard$inboundSchema),
+  data: z.array(DashboardResponse$inboundSchema),
   pagination: PaginationInfo$inboundSchema,
 });
 
 /** @internal */
 export type DashboardList$Outbound = {
-  data: Array<Dashboard$Outbound>;
+  data: Array<DashboardResponse$Outbound>;
   pagination: PaginationInfo$Outbound;
 };
 
@@ -55,7 +55,7 @@ export const DashboardList$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardList
 > = z.object({
-  data: z.array(Dashboard$outboundSchema),
+  data: z.array(DashboardResponse$outboundSchema),
   pagination: PaginationInfo$outboundSchema,
 });
 

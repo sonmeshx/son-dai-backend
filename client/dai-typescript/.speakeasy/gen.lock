@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 2fbaf3badc8a1f2d543421c6de163590
+  docChecksum: 73a422d5338b1be4501ae1fa649ce8e7
   docVersion: "2.0"
-  speakeasyVersion: 1.606.3
+  speakeasyVersion: 1.606.5
   generationVersion: 2.687.1
-  releaseVersion: 0.8.11
-  configChecksum: 6efd5b45acecab9890c9c62027c48865
+  releaseVersion: 0.8.12
+  configChecksum: be38de6c1578ee70c0c5b3dbdfdf7f1c
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -44,6 +44,9 @@ generatedFiles:
   - docs/models/dashboardcreatemeta.md
   - docs/models/dashboardlist.md
   - docs/models/dashboardmeta.md
+  - docs/models/dashboardownerinfo.md
+  - docs/models/dashboardresponse.md
+  - docs/models/dashboardresponsemeta.md
   - docs/models/dashboardsortoption.md
   - docs/models/dashboardupdate.md
   - docs/models/dashboardupdatemeta.md
@@ -58,8 +61,6 @@ generatedFiles:
   - docs/models/operations/updatedashboardapiv1dashboardsdashboardidputrequest.md
   - docs/models/organization.md
   - docs/models/organizationcreate.md
-  - docs/models/organizationresponse.md
-  - docs/models/organizationrole.md
   - docs/models/paginatedresponseorganization.md
   - docs/models/paginationinfo.md
   - docs/models/security.md
@@ -139,6 +140,8 @@ generatedFiles:
   - src/models/dashboard.ts
   - src/models/dashboardcreate.ts
   - src/models/dashboardlist.ts
+  - src/models/dashboardownerinfo.ts
+  - src/models/dashboardresponse.ts
   - src/models/dashboardsortoption.ts
   - src/models/dashboardupdate.ts
   - src/models/errors/daidefaulterror.ts
@@ -158,8 +161,6 @@ generatedFiles:
   - src/models/operations/updatedashboardapiv1dashboardsdashboardidput.ts
   - src/models/organization.ts
   - src/models/organizationcreate.ts
-  - src/models/organizationresponse.ts
-  - src/models/organizationrole.ts
   - src/models/paginatedresponseorganization.ts
   - src/models/paginationinfo.ts
   - src/models/security.ts
@@ -819,7 +820,7 @@ examples:
         application/json: {"name": "<value>"}
       responses:
         "200":
-          application/json: {"id": 874569, "name": "<value>"}
+          application/json: {"name": "<value>", "id": 874569}
         "422":
           application/json: {}
   list_organizations_api_v1_organizations__get:
@@ -867,28 +868,28 @@ examples:
     speakeasy-default-get-user-info-api-v1-me-get:
       responses:
         "200":
-          application/json: {"id": 524717, "email": "Matilde.Wisozk@gmail.com", "username": "Leon.Quigley", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC"}
+          application/json: {"username": "Leon.Quigley", "email": "Matilde.Wisozk@gmail.com", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC", "id": 524717}
   update_user_api_v1_me__put:
     speakeasy-default-update-user-api-v1-me-put:
       requestBody:
         application/json: {}
       responses:
         "200":
-          application/json: {"id": 869735, "email": "Anabelle14@hotmail.com", "username": "David77", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC"}
+          application/json: {"username": "David77", "email": "Anabelle14@hotmail.com", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC", "id": 869735}
         "422":
           application/json: {}
   get_user_organizations_api_v1_me_organizations_get:
     speakeasy-default-get-user-organizations-api-v1-me-organizations-get:
       responses:
         "200":
-          application/json: [{"organization": {"id": 303785, "name": "<value>"}, "role": "<value>"}]
+          application/json: [{"name": "<value>", "id": 303785}]
   create_dashboard_api_v1_dashboards__post:
     speakeasy-default-create-dashboard-api-v1-dashboards-post:
       requestBody:
-        application/json: {"name": "<value>", "is_draft": false, "is_public": false, "owner_id": 433918}
+        application/json: {"name": "<value>", "is_draft": false, "is_public": false, "owner_id": 433918, "organization_id": 315560}
       responses:
         "200":
-          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 906754, "owner_id": 794621, "tile_count": 484150}
+          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 906754, "owner_id": 794621, "organization_id": 433918, "tile_count": 484150}
         "422":
           application/json: {}
   list_dashboards_api_v1_dashboards__get:
@@ -900,7 +901,7 @@ examples:
           include_metadata: true
       responses:
         "200":
-          application/json: {"data": [{"name": "<value>", "is_draft": false, "is_public": false, "id": 966713, "owner_id": 893256, "tile_count": 306089}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
+          application/json: {"data": [{"name": "<value>", "is_draft": false, "is_public": false, "owner": {"id": 893256, "name": "<value>", "email": "Elmo41@hotmail.com", "username": "Retha_Mante77"}}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
         "422":
           application/json: {}
   join_organization_api_v1_organizations__organization_id__join_post:
@@ -928,10 +929,10 @@ examples:
         path:
           dashboard_id: 390892
       requestBody:
-        application/json: {}
+        application/json: {"name": "<value>", "is_draft": false, "is_public": false}
       responses:
         "200":
-          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 825988, "owner_id": 93690, "tile_count": 124330}
+          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 825988, "owner_id": 93690, "organization_id": 390892, "tile_count": 124330}
         "422":
           application/json: {}
   delete_dashboard_api_v1_dashboards__dashboard_id__delete:
@@ -951,7 +952,7 @@ examples:
           dashboard_id: 803878
       responses:
         "200":
-          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 592852, "owner_id": 904250, "tile_count": 960447}
+          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 592852, "owner_id": 904250, "organization_id": 803878, "tile_count": 960447}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

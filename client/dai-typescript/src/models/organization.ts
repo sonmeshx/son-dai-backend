@@ -12,9 +12,9 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
  * Organization model for database operations
  */
 export type Organization = {
-  id: number;
   name: string;
   logoUrl?: string | null | undefined;
+  id: number;
 };
 
 /** @internal */
@@ -23,9 +23,9 @@ export const Organization$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  id: z.number().int(),
   name: z.string(),
   logo_url: z.nullable(z.string()).optional(),
+  id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "logo_url": "logoUrl",
@@ -34,9 +34,9 @@ export const Organization$inboundSchema: z.ZodType<
 
 /** @internal */
 export type Organization$Outbound = {
-  id: number;
   name: string;
   logo_url?: string | null | undefined;
+  id: number;
 };
 
 /** @internal */
@@ -45,9 +45,9 @@ export const Organization$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   Organization
 > = z.object({
-  id: z.number().int(),
   name: z.string(),
   logoUrl: z.nullable(z.string()).optional(),
+  id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     logoUrl: "logo_url",

@@ -11,9 +11,12 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 export type DashboardCreateMeta = {};
 
 /**
- * Model for creating a new dashboard
+ * Model for creating a new dashboard (API input)
  */
 export type DashboardCreate = {
+  /**
+   * Dashboard name is required
+   */
   name: string;
   description?: string | null | undefined;
   isDraft?: boolean | undefined;
@@ -23,8 +26,14 @@ export type DashboardCreate = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardCreateMeta | null | undefined;
+  /**
+   * Owner ID must be a positive integer
+   */
   ownerId: number;
-  organizationId?: number | null | undefined;
+  /**
+   * Organization ID is mandatory and must be a positive integer
+   */
+  organizationId: number;
 };
 
 /** @internal */
@@ -91,7 +100,7 @@ export const DashboardCreate$inboundSchema: z.ZodType<
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardCreateMeta$inboundSchema)).optional(),
   owner_id: z.number().int(),
-  organization_id: z.nullable(z.number().int()).optional(),
+  organization_id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
@@ -115,7 +124,7 @@ export type DashboardCreate$Outbound = {
   tags?: Array<string> | null | undefined;
   meta?: DashboardCreateMeta$Outbound | null | undefined;
   owner_id: number;
-  organization_id?: number | null | undefined;
+  organization_id: number;
 };
 
 /** @internal */
@@ -134,7 +143,7 @@ export const DashboardCreate$outboundSchema: z.ZodType<
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardCreateMeta$outboundSchema)).optional(),
   ownerId: z.number().int(),
-  organizationId: z.nullable(z.number().int()).optional(),
+  organizationId: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",

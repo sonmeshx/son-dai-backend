@@ -29,6 +29,7 @@ async function run() {
   const result = await dai.dashboards.create({
     name: "<value>",
     ownerId: 433918,
+    organizationId: 315560,
   });
 
   console.log(result);
@@ -55,6 +56,7 @@ async function run() {
   const res = await dashboardsCreate(dai, {
     name: "<value>",
     ownerId: 433918,
+    organizationId: 315560,
   });
   if (res.ok) {
     const { value: result } = res;
@@ -174,7 +176,9 @@ const dai = new Dai({
 async function run() {
   const result = await dai.dashboards.update({
     dashboardId: 390892,
-    dashboardUpdate: {},
+    dashboardUpdate: {
+      name: "<value>",
+    },
   });
 
   console.log(result);
@@ -200,7 +204,9 @@ const dai = new DaiCore({
 async function run() {
   const res = await dashboardsUpdate(dai, {
     dashboardId: 390892,
-    dashboardUpdate: {},
+    dashboardUpdate: {
+      name: "<value>",
+    },
   });
   if (res.ok) {
     const { value: result } = res;

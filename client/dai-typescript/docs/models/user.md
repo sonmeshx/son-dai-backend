@@ -8,10 +8,10 @@ User model for database operations
 import { User } from "@meshxdata/dai/models";
 
 let value: User = {
-  id: 503572,
-  email: "Jackie43@gmail.com",
-  username: "Eusebio.Fritsch17",
+  username: "Joanie79",
+  email: "Sally.Runte41@yahoo.com",
   name: "<value>",
+  id: 285485,
 };
 ```
 
@@ -19,11 +19,11 @@ let value: User = {
 
 | Field              | Type               | Required           | Description        |
 | ------------------ | ------------------ | ------------------ | ------------------ |
-| `id`               | *number*           | :heavy_check_mark: | N/A                |
-| `email`            | *string*           | :heavy_check_mark: | N/A                |
 | `username`         | *string*           | :heavy_check_mark: | N/A                |
+| `email`            | *string*           | :heavy_check_mark: | N/A                |
 | `name`             | *string*           | :heavy_check_mark: | N/A                |
 | `theme`            | *string*           | :heavy_minus_sign: | N/A                |
 | `language`         | *string*           | :heavy_minus_sign: | N/A                |
 | `timezone`         | *string*           | :heavy_minus_sign: | N/A                |
 | `picture`          | *string*           | :heavy_minus_sign: | N/A                |
+| `id`               | *number*           | :heavy_check_mark: | N/A                |

@@ -34,7 +34,7 @@ export function meGetOrganizations(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    Array<models.OrganizationRole>,
+    Array<models.Organization>,
     | DaiError
     | ResponseValidationError
     | ConnectionError
@@ -57,7 +57,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      Array<models.OrganizationRole>,
+      Array<models.Organization>,
       | DaiError
       | ResponseValidationError
       | ConnectionError
@@ -121,7 +121,7 @@ async function $do(
   const response = doResult.value;
 
   const [result] = await M.match<
-    Array<models.OrganizationRole>,
+    Array<models.Organization>,
     | DaiError
     | ResponseValidationError
     | ConnectionError
@@ -131,7 +131,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, z.array(models.OrganizationRole$inboundSchema)),
+    M.json(200, z.array(models.Organization$inboundSchema)),
     M.fail("4XX"),
     M.fail("5XX"),
   )(response, req);

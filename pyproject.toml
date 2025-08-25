@@ -31,7 +31,7 @@ dependencies = [
     "trio==0.28.0",
     "typer==0.15.1",
     "uuid==1.30",
-    "uvicorn==0.22.0",
+    "uvicorn[standard]==0.22.0",
     "psycopg2>=2.9.10",
     "alembic>=1.16.4",
 ]
