@@ -65,9 +65,7 @@ class Tile(TileBase, table=True):
     organization: "Organization" = Relationship(back_populates="tiles")
     dashboards: List["DashboardTile"] = Relationship(back_populates="tile")
 
-    reference_metrics: List[ReferenceMetric] = Field(
-        default_factory=list, sa_type=JSON
-    )  # Reference metrics are now defined directly on the tile
+    reference_metrics: List["ReferenceMetric"] = Relationship(back_populates="tile")
 
     # @computed_field
     # @property
