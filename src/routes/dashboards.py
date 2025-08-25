@@ -1,25 +1,21 @@
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import selectinload
 
 from db.database import DbSessionDep
-from models.sql_models import (
+from models.sql_dashboards import (
     Dashboard,
     DashboardCreate,
-    DashboardOwner,
-    DashboardShare,
     DashboardSortOption,
-    DashboardTile,
     DashboardUpdate,
-    PaginationInfo,
-    User,
-    UserDashboardPreference,
-    UserRepository,
 )
+from models.sql_pagination import PaginationInfo
+from models.sql_users import User
+from services.service_user import UserService
 from utils.auth import CurrentUser
 
 router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
@@ -27,10 +23,24 @@ router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 logger = logging.getLogger(__name__)
 
 
+class DashboardOwnerInfo(BaseModel):
+    """Owner information for dashboard response"""
+
+    id: int
+    name: str
+    email: str
+    username: str
+    picture: Optional[str] = None
+
+
+class DashboardResponse(Dashboard):
+    owner: DashboardOwnerInfo
+
+
 class DashboardList(BaseModel):
     """Response for enhanced dashboard list endpoint"""
 
-    data: List[Dashboard] = Field(description="List of enhanced dashboards")
+    data: List[DashboardResponse] = Field(description="List of dashboards")
     pagination: PaginationInfo = Field(description="Pagination information")
 
 
@@ -44,19 +54,17 @@ async def create_dashboard(
     """
     Create a new dashboard
     """
-    user_repo = UserRepository(session)
+    user_repo = UserService(session)
 
+    # Check if user belongs to the organization (organization_id is mandatory)
     is_user_in_organization = await user_repo.is_user_in_organization(
         user.id, dashboard.organization_id
     )
-
     if not is_user_in_organization:
         raise HTTPException(400, "User must belong to organization to create dashboard")
 
     if dashboard.owner_id != user.id:
         raise HTTPException(400, "User must be the owner of the dashboard")
-
-    dashboard.color = get_dashboard_color(dashboard.id)
 
     # Create the dashboard instance
     new_dashboard = Dashboard(
@@ -72,6 +80,15 @@ async def create_dashboard(
         owner_id=dashboard.owner_id,
         organization_id=dashboard.organization_id,
     )
+
+    # Set a default color if none provided
+    if not new_dashboard.color:
+        # Use a hash of the name or a random color since we don't have an ID yet
+        import hashlib
+
+        name_hash = hashlib.md5(dashboard.name.encode()).hexdigest()
+        color_index = int(name_hash[:8], 16) % 8
+        new_dashboard.color = get_dashboard_color(color_index)
 
     session.add(new_dashboard)
     await session.commit()
@@ -145,33 +162,13 @@ async def list_dashboards(
             ),
         )
 
-    # Start with base dashboard query - join with User to get owner information
-    # Use a subquery to count tiles for each dashboard
-    tile_count_subquery = (
-        select(func.count(DashboardTile.id).label("tile_count"))
-        .select_from(DashboardTile)
-        .where(DashboardTile.dashboard_id == Dashboard.id)
-        .scalar_subquery()
-    )
-
-    # Use a subquery to check if dashboard has shares
-    has_shares_subquery = (
-        select(func.count(DashboardShare.id).label("has_shares"))
-        .select_from(DashboardShare)
-        .where(DashboardShare.dashboard_id == Dashboard.id)
-        .scalar_subquery()
-    )
+    # Start with base dashboard query - load owner information via relationship
 
     base_query = (
-        select(
-            Dashboard,
-            User,
-            tile_count_subquery.label("tile_count"),
-            has_shares_subquery.label("has_shares"),
-        )
-        .join(User, Dashboard.owner_id == User.id)
+        select(Dashboard)
         .where(or_(Dashboard.organization_id.in_(organizations), Dashboard.is_public))
         .options(selectinload(Dashboard.tiles))
+        .options(selectinload(Dashboard.owner))
     )
 
     # Apply filters
@@ -232,7 +229,7 @@ async def list_dashboards(
     elif sort_by == DashboardSortOption.NAME:
         base_query = base_query.order_by(Dashboard.name.asc())
     elif sort_by == DashboardSortOption.OWNER:
-        base_query = base_query.order_by(User.username.asc())
+        base_query = base_query.order_by(Dashboard.owner.name.asc())
     elif sort_by == DashboardSortOption.MANUAL:
         # For manual sorting, we'll need to join with preferences
         base_query = base_query.join(
@@ -250,28 +247,37 @@ async def list_dashboards(
 
     # Execute the query
     result = await session.execute(base_query)
-    dashboard_user_pairs = result.all()
+    dashboards = result.scalars().all()
+    print(f"Dashboards: {dashboards}")
 
-    # TODO: is this needed?
-    enhanced_dashboards = []
-    for dashboard, owner, tile_count, has_shares in dashboard_user_pairs:
-        # Set the owner relationship on the existing dashboard object
-        dashboard.owner = owner
-        enhanced_dashboards.append(dashboard)
+    for dashboard in dashboards:
+        if dashboard.owner:
+            print(f"Owner: {dashboard.owner.name} ({dashboard.owner.email})")
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail="Owner not loaded",
+            )
 
     # TODO: this can be improve with query limits but not a big deal as now.
     start_idx = (page - 1) * page_size
     end_idx = start_idx + page_size
-    paginated_all = enhanced_dashboards[start_idx:end_idx]
+    paginated_all = dashboards[start_idx:end_idx]
+
+    # Dashboard objects already have owner relationship loaded via selectinload
 
     # Create pagination info
     pagination = PaginationInfo.create(
-        page=page, page_size=page_size, total_count=len(enhanced_dashboards)
+        page=page, page_size=page_size, total_count=len(dashboards)
     )
-    return DashboardList(
+
+    response = DashboardList(
         data=paginated_all,
         pagination=pagination,
     )
+    print(f"Response: {response.data[0].owner.name}")
+    print(f"Response: {response}")
+    return response
 
     # #TODO: ? this should be part of the dashboard, not the user preferences
     #     logger.info(f"Getting share statuses for {len(all_dashboards)} dashboards")
@@ -422,7 +428,6 @@ async def update_dashboard(
     session.add(existing_dashboard)
     await session.commit()
     await session.refresh(existing_dashboard)
-
     return existing_dashboard
 
 

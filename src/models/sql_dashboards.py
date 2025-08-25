@@ -1,0 +1,115 @@
+from datetime import datetime
+from enum import Enum
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
+
+from pydantic import computed_field, field_serializer
+from sqlalchemy import JSON, String
+from sqlalchemy.dialects import postgresql
+from sqlmodel import Column, Field, Relationship, SQLModel
+
+from models.sql_dashboards_tiles import DashboardTile
+from models.sql_organisations import Organization
+from models.sql_users import User
+from utils.utils import serialize_datetime
+
+if TYPE_CHECKING:
+    from models.sql_dashboards_tiles import DashboardTile
+
+
+class DashboardSortOption(str, Enum):
+    """Options for sorting dashboards"""
+
+    MANUAL = "MANUAL"
+    CREATED_DATE = "CREATED_DATE"
+    UPDATED_DATE = "UPDATED_DATE"
+    NAME = "NAME"
+    OWNER = "OWNER"
+
+
+class DashboardViewMode(str, Enum):
+    """Display mode for dashboards"""
+
+    GRID = "GRID"
+    LIST = "LIST"
+
+
+class DashboardBase(SQLModel):
+    """Base dashboard model"""
+
+    name: str = Field(..., min_length=1, description="Dashboard name is required")
+    description: Optional[str] = Field(None, description="Dashboard description")
+    is_draft: bool = False
+    is_public: bool = False
+    image_url: Optional[str] = None  # URL to a background image for the dashboard
+    thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
+    color: Optional[str] = None  # Hex color code for dashboard card
+    tags: Optional[Set[str]] = Field(
+        default=None, sa_column=Column(postgresql.ARRAY(String()))
+    )
+    meta: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+
+class DashboardCreate(SQLModel):
+    """Model for creating a new dashboard (API input)"""
+
+    name: str = Field(..., min_length=1, description="Dashboard name is required")
+    description: Optional[str] = None
+    is_draft: bool = False
+    is_public: bool = False
+    image_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    color: Optional[str] = None
+    tags: Optional[Set[str]] = None
+    meta: Optional[Dict[str, Any]] = None
+    owner_id: int = Field(..., gt=0, description="Owner ID must be a positive integer")
+    organization_id: int = Field(
+        ...,
+        gt=0,
+        description="Organization ID is mandatory and must be a positive integer",
+    )
+
+
+class DashboardUpdate(DashboardBase):
+    """Model for updating dashboard information"""
+
+    pass
+
+
+class Dashboard(DashboardBase, table=True):
+    """Dashboard model for database operations"""
+
+    __tablename__ = "dashboards"
+
+    id: int = Field(primary_key=True)
+
+    owner_id: int = Field(foreign_key="user.id")
+    owner: User = Relationship(back_populates="dashboards")
+
+    organization_id: int = Field(foreign_key="organization.id")
+    organization: Organization = Relationship(back_populates="dashboards")
+
+    # Relationships
+    tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
+
+    # user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
+    #     back_populates="dashboard"
+    # )
+    # dashboard_shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
+    # conversations: List["Conversation"] = Relationship(back_populates="dashboard")
+
+    @computed_field
+    @property
+    def tile_count(self) -> int:
+        """Computed field for the number of tiles in this dashboard"""
+        return len(self.tiles) if self.tiles else 0
+
+    def has_tile(self, tile_id: int) -> bool:
+        """Check if a specific tile is present in this dashboard"""
+        return (
+            any(tile.tile_id == tile_id for tile in self.tiles) if self.tiles else False
+        )

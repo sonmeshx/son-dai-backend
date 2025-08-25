@@ -3,7 +3,9 @@ from typing import List
 from fastapi import APIRouter
 
 from db.database import DbSessionDep
-from models.sql_models import OrganizationRole, User, UserRepository, UserUpdate
+from models.sql_organisations import Organization
+from models.sql_users import User, UserUpdate
+from services.service_user import UserService
 from utils.auth import CurrentUser
 
 router = APIRouter(prefix="/api/v1/me", tags=["me"])
@@ -29,9 +31,9 @@ async def update_user(
     Update current user information.
     Allows updating: name, theme, language, timezone, and picture.
     """
-    user_repo = UserRepository(session)
+    user_service = UserService(session)
     # Update the user with the provided data
-    updated_user = await user_repo.update_user(user, user_update)
+    updated_user = await user_service.update(user, user_update)
     return updated_user
 
 
@@ -39,12 +41,9 @@ async def update_user(
 async def get_user_organizations(
     session: DbSessionDep,
     user: User = CurrentUser,
-) -> List[OrganizationRole]:
+) -> List[Organization]:
     """
     Get all organizations the current user belongs to with their roles.
     """
-    user_repo = UserRepository(session)
-    organizations_with_roles = await user_repo.get_user_organizations_with_roles(
-        user.id
-    )
-    return organizations_with_roles
+    user_service = UserService(session)
+    return await user_service.get_user_organizations(user.id)

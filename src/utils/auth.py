@@ -2,7 +2,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from db.database import DbSessionDep
-from models.sql_models import User, UserRepository
+from models.sql_users import User
+from services.service_user import UserService
 
 from .auth0 import Auth0Service
 
@@ -42,8 +43,9 @@ class UserAuthentication:
 
         # TODO: check token validity and cache it
         # TODO: user permissions goes here
-        user_repo = UserRepository(session)
-        user = await user_repo.get_by_username(username)
+        # TODO: dep injection
+        user_service = UserService(session)
+        user = await user_service.get_by_username(username)
         if user:
             return user
         else:
@@ -57,10 +59,12 @@ class UserAuthentication:
                 )
 
             # Check if user already exists with this email
-            existing_user_by_email = await user_repo.find_by(User, email=email)
+            existing_user_by_email = await user_service.find_by(User, email=email)
             if existing_user_by_email:
-                # User exists with this email, return the existing user
-                return existing_user_by_email[0]
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="User with email already exists",
+                )
 
             # Extract name from token if available
             name = user_info.name or user_info.given_name + " " + user_info.family_name
@@ -80,7 +84,7 @@ class UserAuthentication:
 
             try:
                 # Add the user to the database and return it
-                created_user = await user_repo.add(new_user)
+                created_user = await user_service.add(new_user)
                 return created_user
             except Exception as add_error:
                 # Check if the error is due to a constraint violation
@@ -89,7 +93,7 @@ class UserAuthentication:
                     or "unique constraint" in str(add_error).lower()
                 ):
                     # User might have been created by another request, try to fetch it
-                    existing_user = await user_repo.get_by_username(username)
+                    existing_user = await user_service.get_by_username(username)
                     if existing_user:
                         return existing_user
                 raise add_error

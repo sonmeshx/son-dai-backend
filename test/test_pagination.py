@@ -2,7 +2,6 @@
 Tests for the pagination models to ensure they work correctly.
 """
 
-import pytest
 
 from models.sql_models import PaginatedResponse, PaginationInfo
 
