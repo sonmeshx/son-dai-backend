@@ -90,18 +90,18 @@ class UserAuthentication:
                 created_user = await user_service.add(new_user)
 
                 # TODO this is temporary
-                # Add user to organisation veloria by default
+                # Add user to organisation velora by default
                 print(
-                    f"Adding user {created_user.id} to organisation veloria by default"
+                    f"Adding user {created_user.id} to organisation velora by default"
                 )
                 organization_service = OrganizationService(session)
                 organization = await organization_service.get_by_name(
-                    Organization, "veloria"
+                    Organization, "velora"
                 )
 
                 if not organization:
                     org_service = OrganizationService(session)
-                    new_org = Organization(name="veloria")
+                    new_org = Organization(name="velora")
                     organization = await org_service.create(new_org)
                 await user_service.add_user_to_organization(
                     created_user.id, organization.id, OrganizationRole.MEMBER

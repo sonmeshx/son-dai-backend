@@ -50,6 +50,8 @@ app = FastAPI(
     lifespan=lifespan,
     servers=[{"url": "http://localhost:8000"}],
     **docs_config,
+    # Add global dependencies for authentication
+    # dependencies=[Depends(get_current_user)],
 )
 
 # CORS middleware
@@ -131,10 +133,7 @@ async def websocket_endpoint(websocket: WebSocket):
         logger.info("WebSocket client disconnected")
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
-        try:
-            await websocket.close()
-        except:
-            pass
+        await websocket.close()
 
 
 @app.get("/health")

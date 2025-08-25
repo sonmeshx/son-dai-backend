@@ -30,15 +30,8 @@ async def update_user(
     Update current user information.
     Allows updating: name, theme, language, timezone, and picture.
     """
-    db_user = session.get(User, user.id)
-    if not db_user:
-        raise HTTPException(status_code=404, detail="User not found")
-    user_data = user_update.model_dump(exclude_unset=True)
-    db_user.sqlmodel_update(user_data)
-    session.add(db_user)
-    session.commit()
-    session.refresh(db_user)
-    return db_user
+    user_service = UserService(session)
+    return await user_service.update_user(user, user_update)
 
 
 @router.get("/organizations")

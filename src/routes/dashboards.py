@@ -278,8 +278,6 @@ async def list_dashboards(
         data=paginated_all,
         pagination=pagination,
     )
-    print(f"Response: {response.data[0].owner.name}")
-    print(f"Response: {response}")
     return response
 
     # #TODO: ? this should be part of the dashboard, not the user preferences
