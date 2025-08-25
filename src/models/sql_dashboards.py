@@ -8,12 +8,12 @@ from sqlalchemy.dialects import postgresql
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from models.sql_dashboards_tiles import DashboardTile
-from models.sql_organisations import Organization
 from models.sql_users import User
 from utils.utils import serialize_datetime
 
 if TYPE_CHECKING:
     from models.sql_dashboards_tiles import DashboardTile
+    from models.sql_organisations import Organization
 
 
 class DashboardSortOption(str, Enum):
@@ -89,7 +89,7 @@ class Dashboard(DashboardBase, table=True):
     owner: User = Relationship(back_populates="dashboards")
 
     organization_id: int = Field(foreign_key="organization.id")
-    organization: Organization = Relationship(back_populates="dashboards")
+    organization: "Organization" = Relationship(back_populates="dashboards")
 
     # Relationships
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")

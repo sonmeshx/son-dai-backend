@@ -5,12 +5,12 @@ from pydantic import Field, field_serializer
 from sqlalchemy import JSON
 from sqlmodel import JSON, Field, Relationship, SQLModel
 
-from models.sql_organisations import Organization
 from models.sql_reference_metrics import ReferenceMetric
 from utils.utils import serialize_datetime
 
 if TYPE_CHECKING:
     from models.sql_dashboards_tiles import DashboardTile
+    from models.sql_organisations import Organization
     from models.sql_reference_metrics import ReferenceMetric
 
 
@@ -61,7 +61,8 @@ class Tile(TileBase, table=True):
     """Tile model for database operations"""
 
     id: int = Field(primary_key=True)
-    organization: Optional[Organization] = Relationship(back_populates="tiles")
+    organization_id: int = Field(foreign_key="organization.id")
+    organization: "Organization" = Relationship(back_populates="tiles")
     dashboards: List["DashboardTile"] = Relationship(back_populates="tile")
 
     reference_metrics: List[ReferenceMetric] = Field(

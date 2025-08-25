@@ -45,4 +45,4 @@ class ReferenceMetric(ReferenceMetricBase, table=True):
 
     id: int = Field(primary_key=True)
     tile_id: int = Field(foreign_key="tile.id")
-    tile: "Tile" = Relationship(back_populates="reference_metrics")
+    tile: "Tile" = Relationship()

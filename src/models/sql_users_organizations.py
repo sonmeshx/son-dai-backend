@@ -14,5 +14,5 @@ class UsersOrganizations(SQLModel, table=True):
     organization_id: int = Field(foreign_key="organization.id", primary_key=True)
     role: str = Field(default="member")  # member, admin, owner
 
-    organization: "Organization" = Relationship(back_populates="user_links")
-    user: "User" = Relationship(back_populates="organization_links")
+    organization: "Organization" = Relationship(back_populates="users")
+    user: "User" = Relationship(back_populates="organizations")

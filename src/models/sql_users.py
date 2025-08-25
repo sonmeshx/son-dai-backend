@@ -4,7 +4,7 @@ from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
     from models.sql_dashboards import Dashboard
-    from models.sql_organisations import UserOrganizationLink
+    from models.sql_users_organizations import UsersOrganizations
 
 
 class UserBase(SQLModel):
@@ -38,9 +38,7 @@ class User(UserBase, table=True):
     #     back_populates="created_by_user"
     # )
     # user_activity_stats: List["UserActivityStat"] = Relationship(back_populates="user")
-    organization_links: List["UserOrganizationLink"] = Relationship(
-        back_populates="user"
-    )
+    organizations: List["UsersOrganizations"] = Relationship(back_populates="user")
     dashboards: List["Dashboard"] = Relationship(back_populates="owner")
 
 
