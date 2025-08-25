@@ -719,6 +719,37 @@ class Dashboard(DashboardBase, table=True):
         return None
 
 
+# # TODO: finish splitting this into a different section out of the dashboard model - DashboardUserPreferences?
+# class EnhancedDashboard(SQLModel):
+#     """Enhanced dashboard with additional display information"""
+
+#     is_pinned: bool = False
+#     is_shared: bool = False
+#     share_status: Optional[DashboardShareStatus] = None
+#     display_order: Optional[int] = None
+
+
+class DashboardCreate(DashboardBase):
+    """Model for creating a new dashboard"""
+
+    owner_id: int
+    organization_id: Optional[int] = None
+
+
+class DashboardUpdate(SQLModel):
+    """Model for updating dashboard information"""
+
+    name: Optional[str] = None
+    description: Optional[str] = None
+    is_draft: Optional[bool] = None
+    is_public: Optional[bool] = None
+    image_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    color: Optional[str] = None
+    tags: Optional[Set[str]] = None
+    meta: Optional[Dict[str, Any]] = None
+
+
 # ============================================================================
 # TILE MODELS
 # ============================================================================
@@ -1022,7 +1053,6 @@ class UserDashboardPreference(SQLModel, table=True):
     user_id: int = Field(foreign_key="users.id")
     dashboard_id: int = Field(foreign_key="dashboards.id")
     is_pinned: bool = False
-    pinned_at: Optional[datetime] = None
     display_order: Optional[int] = None
     color: Optional[str] = None  # Hex color code
 
@@ -1203,31 +1233,6 @@ class DashboardShareStatus(SQLModel):
     is_shared: bool
     share_url: Optional[str] = None
     expires_at: Optional[datetime] = None
-
-
-class EnhancedDashboard(SQLModel):
-    """Enhanced dashboard with additional display information"""
-
-    id: int
-    name: str
-    description: Optional[str] = None
-    tile_count: int
-    is_pinned: bool = False
-    pinned_at: Optional[datetime] = None
-    thumbnail_url: Optional[str] = None
-    color: Optional[str] = None
-    owner: DashboardOwner
-    is_shared: bool = False
-    share_status: Optional[DashboardShareStatus] = None
-    tags: List[str] = Field(default_factory=list)
-    display_order: Optional[int] = None
-
-
-class DashboardListResponse(SQLModel):
-    """Response for enhanced dashboard list endpoint"""
-
-    data: List[EnhancedDashboard] = Field(description="List of enhanced dashboards")
-    pagination: PaginationInfo = Field(description="Pagination information")
 
 
 class PopulatedTileData(SQLModel):

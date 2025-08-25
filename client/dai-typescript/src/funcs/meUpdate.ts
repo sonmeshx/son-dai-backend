@@ -30,7 +30,7 @@ import { Result } from "../types/fp.js";
  *
  * @remarks
  * Update current user information.
- * Allows updating: full_name, theme, language, timezone, and picture.
+ * Allows updating: name, theme, language, timezone, and picture.
  */
 export function meUpdate(
   client: DaiCore,

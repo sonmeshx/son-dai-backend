@@ -2,17 +2,19 @@ import logging
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import selectinload
 
 from db.database import DbSessionDep
 from models.sql_models import (
     Dashboard,
-    DashboardListResponse,
+    DashboardCreate,
     DashboardOwner,
     DashboardShare,
     DashboardSortOption,
     DashboardTile,
-    EnhancedDashboard,
+    DashboardUpdate,
     PaginationInfo,
     User,
     UserDashboardPreference,
@@ -25,10 +27,17 @@ router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 logger = logging.getLogger(__name__)
 
 
+class DashboardList(BaseModel):
+    """Response for enhanced dashboard list endpoint"""
+
+    data: List[Dashboard] = Field(description="List of enhanced dashboards")
+    pagination: PaginationInfo = Field(description="Pagination information")
+
+
 # Dashboard endpoints
 @router.post("/")
 async def create_dashboard(
-    dashboard: Dashboard,
+    dashboard: DashboardCreate,
     session: DbSessionDep,
     user: User = CurrentUser,
 ) -> Dashboard:
@@ -47,10 +56,27 @@ async def create_dashboard(
     if dashboard.owner_id != user.id:
         raise HTTPException(400, "User must be the owner of the dashboard")
 
-    session.add(dashboard)
+    dashboard.color = get_dashboard_color(dashboard.id)
+
+    # Create the dashboard instance
+    new_dashboard = Dashboard(
+        name=dashboard.name,
+        description=dashboard.description,
+        is_draft=dashboard.is_draft,
+        is_public=dashboard.is_public,
+        image_url=dashboard.image_url,
+        thumbnail_url=dashboard.thumbnail_url,
+        color=dashboard.color,
+        tags=dashboard.tags,
+        meta=dashboard.meta,
+        owner_id=dashboard.owner_id,
+        organization_id=dashboard.organization_id,
+    )
+
+    session.add(new_dashboard)
     await session.commit()
-    await session.refresh(dashboard)
-    return dashboard
+    await session.refresh(new_dashboard)
+    return new_dashboard
 
 
 @router.get("/")
@@ -61,14 +87,14 @@ async def list_dashboards(
         str
     ] = None,  # Changed to str to handle comma-separated values
     owners: Optional[str] = None,  # Changed to str to handle comma-separated values
-    pinned: Optional[bool] = False,
+    # pinned: Optional[bool] = False,
     name: Optional[str] = None,
     description: Optional[str] = None,
     tags: Optional[str] = None,  # Changed to str to handle comma-separated values
     page: int = 1,
     page_size: int = 10,
     user: User = CurrentUser,
-) -> DashboardListResponse:
+) -> DashboardList:
     """
     Enhanced dashboard list with metadata
     """
@@ -110,7 +136,7 @@ async def list_dashboards(
 
     if len(organizations) == 0:
         logger.warning(f"No organizations found for user {user_id}")
-        return DashboardListResponse(
+        return DashboardList(
             data=[],
             pagination=PaginationInfo.create(
                 page=page,
@@ -145,6 +171,7 @@ async def list_dashboards(
         )
         .join(User, Dashboard.owner_id == User.id)
         .where(or_(Dashboard.organization_id.in_(organizations), Dashboard.is_public))
+        .options(selectinload(Dashboard.tiles))
     )
 
     # Apply filters
@@ -182,18 +209,18 @@ async def list_dashboards(
                 detail="Invalid owners parameter format. Use comma-separated integers.",
             )
 
-    # TODO: this can be better done
-    if pinned is not None:
-        # Join with user preferences to check pinned status
-        base_query = base_query.join(
-            UserDashboardPreference,
-            and_(
-                Dashboard.id == UserDashboardPreference.dashboard_id,
-                UserDashboardPreference.user_id == user_id,
-                UserDashboardPreference.is_pinned == pinned,
-            ),
-            isouter=True,
-        )
+    # # TODO: this can be better done - the UI requests a list of pinned dashboards and the requests a list
+    # if pinned is not None:
+    #     # Join with user preferences to check pinned status
+    #     base_query = base_query.join(
+    #         UserDashboardPreference,
+    #         and_(
+    #             Dashboard.id == UserDashboardPreference.dashboard_id,
+    #             UserDashboardPreference.user_id == user_id,
+    #             UserDashboardPreference.is_pinned == pinned,
+    #         ),
+    #         isouter=True,
+    #     )
 
     # Apply sorting
     if sort_by == DashboardSortOption.CREATED_DATE:
@@ -205,7 +232,6 @@ async def list_dashboards(
     elif sort_by == DashboardSortOption.NAME:
         base_query = base_query.order_by(Dashboard.name.asc())
     elif sort_by == DashboardSortOption.OWNER:
-        base_query = base_query.join(User, Dashboard.owner_id == User.id)
         base_query = base_query.order_by(User.username.asc())
     elif sort_by == DashboardSortOption.MANUAL:
         # For manual sorting, we'll need to join with preferences
@@ -222,48 +248,16 @@ async def list_dashboards(
             Dashboard.name.asc(),
         )
 
-    # Get Owner info
-
     # Execute the query
     result = await session.execute(base_query)
     dashboard_user_pairs = result.all()
 
-    # Get user preferences for pinned dashboards and display order
-    # TODO: mixing preferences and listing dashboards is not good idea
-    user_prefs_query = select(UserDashboardPreference).where(
-        UserDashboardPreference.user_id == user_id
-    )
-    user_prefs_result = await session.execute(user_prefs_query)
-    user_prefs = {pref.dashboard_id: pref for pref in user_prefs_result.scalars().all()}
-
+    # TODO: is this needed?
     enhanced_dashboards = []
     for dashboard, owner, tile_count, has_shares in dashboard_user_pairs:
-        # Get user preference for this dashboard
-        user_pref = user_prefs.get(dashboard.id)
-
-        # Create enhanced dashboard object
-        enhanced_dashboard = EnhancedDashboard(
-            id=dashboard.id,
-            name=dashboard.name,
-            description=dashboard.description,
-            tile_count=tile_count,
-            is_pinned=user_pref.is_pinned if user_pref else False,
-            pinned_at=user_pref.pinned_at if user_pref else None,
-            thumbnail_url=dashboard.thumbnail_url,
-            color=user_pref.color if user_pref else dashboard.color,
-            owner=DashboardOwner(
-                id=owner.id,
-                name=owner.name,
-                email=owner.email,
-                picture=owner.picture,
-            ),
-            is_shared=has_shares > 0,
-            share_status=None,  # TODO: Implement share status logic
-            tags=list(dashboard.tags) if dashboard.tags else [],
-            display_order=user_pref.display_order if user_pref else None,
-        )
-
-        enhanced_dashboards.append(enhanced_dashboard)
+        # Set the owner relationship on the existing dashboard object
+        dashboard.owner = owner
+        enhanced_dashboards.append(dashboard)
 
     # TODO: this can be improve with query limits but not a big deal as now.
     start_idx = (page - 1) * page_size
@@ -274,7 +268,7 @@ async def list_dashboards(
     pagination = PaginationInfo.create(
         page=page, page_size=page_size, total_count=len(enhanced_dashboards)
     )
-    return DashboardListResponse(
+    return DashboardList(
         data=paginated_all,
         pagination=pagination,
     )
@@ -311,41 +305,6 @@ async def list_dashboards(
     #         pinned_at = pref.pinned_at if pref else None
     #         user_color = pref.color if pref else None
     #         display_order = pref.display_order if pref else None
-
-    # TODO: create a function for this ? why is not set in the dashboard creation ?
-    #         # Generate default color if none set
-    #         if not dashboard.color and not user_color:
-    #             # Use dashboard ID to generate consistent color
-    #             colors = [
-    #                 "#FF5733",
-    #                 "#33FF57",
-    #                 "#3357FF",
-    #                 "#FF33F5",
-    #                 "#F5FF33",
-    #                 "#33FFF5",
-    #                 "#FF9633",
-    #                 "#9633FF",
-    #             ]
-    #             hash_val = hash(str(dashboard.id))
-    #             dashboard.color = colors[hash_val % len(colors)]
-
-    #         return EnhancedDashboard(
-    #             id=str(dashboard.id),
-    #             name=dashboard.name,
-    #             description=dashboard.description,
-    #             tile_count=len(dashboard.tile_ids),
-    #             is_pinned=is_pinned,
-    #             pinned_at=pinned_at,
-    #             thumbnail_path=dashboard.thumbnail_path,
-    #             color=user_color or dashboard.color,
-    #             owner=owner_info,
-    #             created_at=dashboard.created_at,
-    #             updated_at=dashboard.updated_at,
-    #             is_shared=str(dashboard.id) in share_statuses,
-    #             share_status=share_statuses.get(str(dashboard.id)),
-    #             tags=dashboard.tags or [],
-    #             display_order=display_order,
-    #         )
 
     #     # Enhance all dashboards
     #     logger.info(f"Starting enhancement of {len(all_dashboards)} dashboards")
@@ -417,10 +376,148 @@ async def list_dashboards(
     #     raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
-@router.put("/")
+@router.put("/{dashboard_id}")
 async def update_dashboard(
-    dashboard: Dashboard,
+    dashboard_id: int,
+    dashboard_update: DashboardUpdate,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> Dashboard:
+    """
+    Update an existing dashboard
+    """
+    # Get the existing dashboard
+    existing_dashboard = await session.get(Dashboard, dashboard_id)
+    if not existing_dashboard:
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+
+    # Check if user has permission to update this dashboard
+    user_repo = UserRepository(session)
+
+    # Only the owner can update the dashboard
+    if existing_dashboard.owner_id != user.id:
+        raise HTTPException(
+            status_code=403, detail="Only the dashboard owner can update the dashboard"
+        )
+
+    # Check if user belongs to the organization (if dashboard has one)
+    if existing_dashboard.organization_id:
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, existing_dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't belong to the organization this dashboard belongs to.",
+            )
+
+    # Update only the fields that are provided
+    update_data = dashboard_update.model_dump(exclude_unset=True)
+
+    for field, value in update_data.items():
+        if hasattr(existing_dashboard, field):
+            setattr(existing_dashboard, field, value)
+
+    # Save the updated dashboard
+    session.add(existing_dashboard)
+    await session.commit()
+    await session.refresh(existing_dashboard)
+
+    return existing_dashboard
+
+
+@router.delete("/{dashboard_id}")
+async def delete_dashboard(
+    dashboard_id: int,
     session: DbSessionDep,
     user: User = CurrentUser,
 ):
-    print(dashboard)
+    """
+    Delete an existing dashboard
+    """
+    # Get the existing dashboard
+    existing_dashboard = await session.get(Dashboard, dashboard_id)
+    if not existing_dashboard:
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+
+    # Check if user has permission to delete this dashboard
+    user_repo = UserRepository(session)
+
+    # Only the owner can delete the dashboard
+    if existing_dashboard.owner_id != user.id:
+        raise HTTPException(
+            status_code=403, detail="Only the dashboard owner can delete the dashboard"
+        )
+
+    # Check if user belongs to the organization (if dashboard has one)
+    if existing_dashboard.organization_id:
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, existing_dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't belong to the organization this dashboard belongs to.",
+            )
+
+    # Delete the dashboard
+    await session.delete(existing_dashboard)
+    await session.commit()
+
+    return {"message": "Dashboard deleted successfully"}
+
+
+@router.get("/{dashboard_id}")
+async def get_dashboard(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> Dashboard:
+    """
+    Get a specific dashboard by ID
+    """
+    # Get the dashboard
+    dashboard = await session.get(Dashboard, dashboard_id)
+    if not dashboard:
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+
+    # Check if user has access to this dashboard
+    user_repo = UserRepository(session)
+
+    # If dashboard is public, allow access
+    if dashboard.is_public:
+        return dashboard
+
+    # If dashboard is not public, check if user belongs to the organization
+    if dashboard.organization_id:
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. Dashboard is not public and you don't belong to the organization.",
+            )
+
+    # If user is the owner, allow access
+    if dashboard.owner_id == user.id:
+        return dashboard
+
+    raise HTTPException(
+        status_code=403,
+        detail="Access denied. Dashboard is not public and you don't have permission to view it.",
+    )
+
+
+def get_dashboard_color(id: int) -> str:
+    colors = [
+        "#FF5733",
+        "#33FF57",
+        "#3357FF",
+        "#FF33F5",
+        "#F5FF33",
+        "#33FFF5",
+        "#FF9633",
+        "#9633FF",
+    ]
+    return colors[id % len(colors)]

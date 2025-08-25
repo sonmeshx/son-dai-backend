@@ -33,11 +33,11 @@ import { Result } from "../types/fp.js";
  */
 export function dashboardsCreate(
   client: DaiCore,
-  request: models.DashboardInput,
+  request: models.DashboardCreate,
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.DashboardOutput,
+    models.Dashboard,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -58,12 +58,12 @@ export function dashboardsCreate(
 
 async function $do(
   client: DaiCore,
-  request: models.DashboardInput,
+  request: models.DashboardCreate,
   options?: RequestOptions,
 ): Promise<
   [
     Result<
-      models.DashboardOutput,
+      models.Dashboard,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -79,7 +79,7 @@ async function $do(
 > {
   const parsed = safeParse(
     request,
-    (value) => models.DashboardInput$outboundSchema.parse(value),
+    (value) => models.DashboardCreate$outboundSchema.parse(value),
     "Input validation failed",
   );
   if (!parsed.ok) {
@@ -145,7 +145,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    models.DashboardOutput,
+    models.Dashboard,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -156,7 +156,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.DashboardOutput$inboundSchema),
+    M.json(200, models.Dashboard$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

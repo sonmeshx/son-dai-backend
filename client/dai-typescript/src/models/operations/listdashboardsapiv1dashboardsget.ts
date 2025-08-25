@@ -16,7 +16,6 @@ export type ListDashboardsApiV1DashboardsGetRequest = {
   sortBy?: models.DashboardSortOption | undefined;
   organizations?: string | null | undefined;
   owners?: string | null | undefined;
-  pinned?: boolean | null | undefined;
   name?: string | null | undefined;
   description?: string | null | undefined;
   tags?: string | null | undefined;
@@ -33,7 +32,6 @@ export const ListDashboardsApiV1DashboardsGetRequest$inboundSchema: z.ZodType<
   sort_by: models.DashboardSortOption$inboundSchema.optional(),
   organizations: z.nullable(z.string()).optional(),
   owners: z.nullable(z.string()).optional(),
-  pinned: z.nullable(z.boolean()).optional(),
   name: z.nullable(z.string()).optional(),
   description: z.nullable(z.string()).optional(),
   tags: z.nullable(z.string()).optional(),
@@ -51,7 +49,6 @@ export type ListDashboardsApiV1DashboardsGetRequest$Outbound = {
   sort_by?: string | undefined;
   organizations?: string | null | undefined;
   owners?: string | null | undefined;
-  pinned?: boolean | null | undefined;
   name?: string | null | undefined;
   description?: string | null | undefined;
   tags?: string | null | undefined;
@@ -68,7 +65,6 @@ export const ListDashboardsApiV1DashboardsGetRequest$outboundSchema: z.ZodType<
   sortBy: models.DashboardSortOption$outboundSchema.optional(),
   organizations: z.nullable(z.string()).optional(),
   owners: z.nullable(z.string()).optional(),
-  pinned: z.nullable(z.boolean()).optional(),
   name: z.nullable(z.string()).optional(),
   description: z.nullable(z.string()).optional(),
   tags: z.nullable(z.string()).optional(),

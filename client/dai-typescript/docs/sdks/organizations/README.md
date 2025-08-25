@@ -7,7 +7,7 @@
 
 * [create](#create) - Create Organization
 * [list](#list) - List Organizations
-* [joinOrganizationApiV1OrganizationsOrganizationIdJoinPost](#joinorganizationapiv1organizationsorganizationidjoinpost) - Join Organization
+* [join](#join) - Join Organization
 
 ## create
 
@@ -155,7 +155,7 @@ run();
 | errors.HTTPValidationError | 422                        | application/json           |
 | errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
 
-## joinOrganizationApiV1OrganizationsOrganizationIdJoinPost
+## join
 
 Join an organization.
 The authenticated user will be added as a member of the organization.
@@ -171,7 +171,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.organizations.joinOrganizationApiV1OrganizationsOrganizationIdJoinPost({
+  const result = await dai.organizations.join({
     organizationId: 763102,
   });
 
@@ -187,7 +187,7 @@ The standalone function version of this method:
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost } from "@meshxdata/dai/funcs/organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost.js";
+import { organizationsJoin } from "@meshxdata/dai/funcs/organizationsJoin.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -196,14 +196,14 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost(dai, {
+  const res = await organizationsJoin(dai, {
     organizationId: 763102,
   });
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost failed:", res.error);
+    console.log("organizationsJoin failed:", res.error);
   }
 }
 

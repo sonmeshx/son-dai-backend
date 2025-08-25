@@ -7,7 +7,7 @@ import * as models from "../../models/index.js";
 import { formatResult, ToolDefinition } from "../tools.js";
 
 const args = {
-  request: models.DashboardInput$inboundSchema,
+  request: models.DashboardCreate$inboundSchema,
 };
 
 export const tool$dashboardsCreate: ToolDefinition<typeof args> = {

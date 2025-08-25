@@ -1,17 +1,17 @@
-# DashboardOutput
+# Dashboard
 
 Dashboard model for database operations
 
 ## Example Usage
 
 ```typescript
-import { DashboardOutput } from "@meshxdata/dai/models";
+import { Dashboard } from "@meshxdata/dai/models";
 
-let value: DashboardOutput = {
+let value: Dashboard = {
   name: "<value>",
-  id: 648955,
-  ownerId: 272598,
-  tileCount: 210391,
+  id: 520292,
+  ownerId: 635401,
+  tileCount: 185511,
 };
 ```
 
@@ -27,7 +27,7 @@ let value: DashboardOutput = {
 | `thumbnailUrl`                                                                                | *string*                                                                                      | :heavy_minus_sign:                                                                            | N/A                                                                                           |
 | `color`                                                                                       | *string*                                                                                      | :heavy_minus_sign:                                                                            | N/A                                                                                           |
 | `tags`                                                                                        | *string*[]                                                                                    | :heavy_minus_sign:                                                                            | N/A                                                                                           |
-| `meta`                                                                                        | [models.DashboardOutputMeta](../models/dashboardoutputmeta.md)                                | :heavy_minus_sign:                                                                            | N/A                                                                                           |
+| `meta`                                                                                        | [models.DashboardMeta](../models/dashboardmeta.md)                                            | :heavy_minus_sign:                                                                            | N/A                                                                                           |
 | `id`                                                                                          | *number*                                                                                      | :heavy_check_mark:                                                                            | N/A                                                                                           |
 | `ownerId`                                                                                     | *number*                                                                                      | :heavy_check_mark:                                                                            | N/A                                                                                           |
 | `organizationId`                                                                              | *number*                                                                                      | :heavy_minus_sign:                                                                            | N/A                                                                                           |

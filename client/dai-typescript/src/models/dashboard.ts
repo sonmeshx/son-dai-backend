@@ -8,12 +8,12 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type DashboardInputMeta = {};
+export type DashboardMeta = {};
 
 /**
  * Dashboard model for database operations
  */
-export type DashboardInput = {
+export type Dashboard = {
   name: string;
   description?: string | null | undefined;
   isDraft?: boolean | undefined;
@@ -22,64 +22,64 @@ export type DashboardInput = {
   thumbnailUrl?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardInputMeta | null | undefined;
+  meta?: DashboardMeta | null | undefined;
   id: number;
   ownerId: number;
   organizationId?: number | null | undefined;
   createdAt?: Date | undefined;
+  /**
+   * Computed field for the number of tiles in this dashboard
+   */
+  tileCount: number;
 };
 
 /** @internal */
-export const DashboardInputMeta$inboundSchema: z.ZodType<
-  DashboardInputMeta,
+export const DashboardMeta$inboundSchema: z.ZodType<
+  DashboardMeta,
   z.ZodTypeDef,
   unknown
 > = z.object({});
 
 /** @internal */
-export type DashboardInputMeta$Outbound = {};
+export type DashboardMeta$Outbound = {};
 
 /** @internal */
-export const DashboardInputMeta$outboundSchema: z.ZodType<
-  DashboardInputMeta$Outbound,
+export const DashboardMeta$outboundSchema: z.ZodType<
+  DashboardMeta$Outbound,
   z.ZodTypeDef,
-  DashboardInputMeta
+  DashboardMeta
 > = z.object({});
 
 /**
  * @internal
  * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
  */
-export namespace DashboardInputMeta$ {
-  /** @deprecated use `DashboardInputMeta$inboundSchema` instead. */
-  export const inboundSchema = DashboardInputMeta$inboundSchema;
-  /** @deprecated use `DashboardInputMeta$outboundSchema` instead. */
-  export const outboundSchema = DashboardInputMeta$outboundSchema;
-  /** @deprecated use `DashboardInputMeta$Outbound` instead. */
-  export type Outbound = DashboardInputMeta$Outbound;
+export namespace DashboardMeta$ {
+  /** @deprecated use `DashboardMeta$inboundSchema` instead. */
+  export const inboundSchema = DashboardMeta$inboundSchema;
+  /** @deprecated use `DashboardMeta$outboundSchema` instead. */
+  export const outboundSchema = DashboardMeta$outboundSchema;
+  /** @deprecated use `DashboardMeta$Outbound` instead. */
+  export type Outbound = DashboardMeta$Outbound;
 }
 
-export function dashboardInputMetaToJSON(
-  dashboardInputMeta: DashboardInputMeta,
-): string {
-  return JSON.stringify(
-    DashboardInputMeta$outboundSchema.parse(dashboardInputMeta),
-  );
+export function dashboardMetaToJSON(dashboardMeta: DashboardMeta): string {
+  return JSON.stringify(DashboardMeta$outboundSchema.parse(dashboardMeta));
 }
 
-export function dashboardInputMetaFromJSON(
+export function dashboardMetaFromJSON(
   jsonString: string,
-): SafeParseResult<DashboardInputMeta, SDKValidationError> {
+): SafeParseResult<DashboardMeta, SDKValidationError> {
   return safeParse(
     jsonString,
-    (x) => DashboardInputMeta$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'DashboardInputMeta' from JSON`,
+    (x) => DashboardMeta$inboundSchema.parse(JSON.parse(x)),
+    `Failed to parse 'DashboardMeta' from JSON`,
   );
 }
 
 /** @internal */
-export const DashboardInput$inboundSchema: z.ZodType<
-  DashboardInput,
+export const Dashboard$inboundSchema: z.ZodType<
+  Dashboard,
   z.ZodTypeDef,
   unknown
 > = z.object({
@@ -91,12 +91,13 @@ export const DashboardInput$inboundSchema: z.ZodType<
   thumbnail_url: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardInputMeta$inboundSchema)).optional(),
+  meta: z.nullable(z.lazy(() => DashboardMeta$inboundSchema)).optional(),
   id: z.number().int(),
   owner_id: z.number().int(),
   organization_id: z.nullable(z.number().int()).optional(),
   created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
     .optional(),
+  tile_count: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
@@ -106,11 +107,12 @@ export const DashboardInput$inboundSchema: z.ZodType<
     "owner_id": "ownerId",
     "organization_id": "organizationId",
     "created_at": "createdAt",
+    "tile_count": "tileCount",
   });
 });
 
 /** @internal */
-export type DashboardInput$Outbound = {
+export type Dashboard$Outbound = {
   name: string;
   description?: string | null | undefined;
   is_draft: boolean;
@@ -119,18 +121,19 @@ export type DashboardInput$Outbound = {
   thumbnail_url?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardInputMeta$Outbound | null | undefined;
+  meta?: DashboardMeta$Outbound | null | undefined;
   id: number;
   owner_id: number;
   organization_id?: number | null | undefined;
   created_at?: string | undefined;
+  tile_count: number;
 };
 
 /** @internal */
-export const DashboardInput$outboundSchema: z.ZodType<
-  DashboardInput$Outbound,
+export const Dashboard$outboundSchema: z.ZodType<
+  Dashboard$Outbound,
   z.ZodTypeDef,
-  DashboardInput
+  Dashboard
 > = z.object({
   name: z.string(),
   description: z.nullable(z.string()).optional(),
@@ -140,11 +143,12 @@ export const DashboardInput$outboundSchema: z.ZodType<
   thumbnailUrl: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardInputMeta$outboundSchema)).optional(),
+  meta: z.nullable(z.lazy(() => DashboardMeta$outboundSchema)).optional(),
   id: z.number().int(),
   ownerId: z.number().int(),
   organizationId: z.nullable(z.number().int()).optional(),
   createdAt: z.date().transform(v => v.toISOString()).optional(),
+  tileCount: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
@@ -154,6 +158,7 @@ export const DashboardInput$outboundSchema: z.ZodType<
     ownerId: "owner_id",
     organizationId: "organization_id",
     createdAt: "created_at",
+    tileCount: "tile_count",
   });
 });
 
@@ -161,25 +166,25 @@ export const DashboardInput$outboundSchema: z.ZodType<
  * @internal
  * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
  */
-export namespace DashboardInput$ {
-  /** @deprecated use `DashboardInput$inboundSchema` instead. */
-  export const inboundSchema = DashboardInput$inboundSchema;
-  /** @deprecated use `DashboardInput$outboundSchema` instead. */
-  export const outboundSchema = DashboardInput$outboundSchema;
-  /** @deprecated use `DashboardInput$Outbound` instead. */
-  export type Outbound = DashboardInput$Outbound;
+export namespace Dashboard$ {
+  /** @deprecated use `Dashboard$inboundSchema` instead. */
+  export const inboundSchema = Dashboard$inboundSchema;
+  /** @deprecated use `Dashboard$outboundSchema` instead. */
+  export const outboundSchema = Dashboard$outboundSchema;
+  /** @deprecated use `Dashboard$Outbound` instead. */
+  export type Outbound = Dashboard$Outbound;
 }
 
-export function dashboardInputToJSON(dashboardInput: DashboardInput): string {
-  return JSON.stringify(DashboardInput$outboundSchema.parse(dashboardInput));
+export function dashboardToJSON(dashboard: Dashboard): string {
+  return JSON.stringify(Dashboard$outboundSchema.parse(dashboard));
 }
 
-export function dashboardInputFromJSON(
+export function dashboardFromJSON(
   jsonString: string,
-): SafeParseResult<DashboardInput, SDKValidationError> {
+): SafeParseResult<Dashboard, SDKValidationError> {
   return safeParse(
     jsonString,
-    (x) => DashboardInput$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'DashboardInput' from JSON`,
+    (x) => Dashboard$inboundSchema.parse(JSON.parse(x)),
+    `Failed to parse 'Dashboard' from JSON`,
   );
 }

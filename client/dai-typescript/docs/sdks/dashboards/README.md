@@ -7,7 +7,9 @@
 
 * [create](#create) - Create Dashboard
 * [list](#list) - List Dashboards
-* [updateDashboardApiV1DashboardsPut](#updatedashboardapiv1dashboardsput) - Update Dashboard
+* [update](#update) - Update Dashboard
+* [delete](#delete) - Delete Dashboard
+* [get](#get) - Get Dashboard
 
 ## create
 
@@ -26,7 +28,6 @@ const dai = new Dai({
 async function run() {
   const result = await dai.dashboards.create({
     name: "<value>",
-    id: 315560,
     ownerId: 433918,
   });
 
@@ -53,7 +54,6 @@ const dai = new DaiCore({
 async function run() {
   const res = await dashboardsCreate(dai, {
     name: "<value>",
-    id: 315560,
     ownerId: 433918,
   });
   if (res.ok) {
@@ -71,14 +71,14 @@ run();
 
 | Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`                                                                                                                                                                      | [models.DashboardInput](../../models/dashboardinput.md)                                                                                                                        | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `request`                                                                                                                                                                      | [models.DashboardCreate](../../models/dashboardcreate.md)                                                                                                                      | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
 | `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
 | `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
 | `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
 
 ### Response
 
-**Promise\<[models.DashboardOutput](../../models/dashboardoutput.md)\>**
+**Promise\<[models.Dashboard](../../models/dashboard.md)\>**
 
 ### Errors
 
@@ -148,7 +148,7 @@ run();
 
 ### Response
 
-**Promise\<[models.DashboardListResponse](../../models/dashboardlistresponse.md)\>**
+**Promise\<[models.DashboardList](../../models/dashboardlist.md)\>**
 
 ### Errors
 
@@ -157,13 +157,13 @@ run();
 | errors.HTTPValidationError | 422                        | application/json           |
 | errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
 
-## updateDashboardApiV1DashboardsPut
+## update
 
-Update Dashboard
+Update an existing dashboard
 
 ### Example Usage
 
-<!-- UsageSnippet language="typescript" operationID="update_dashboard_api_v1_dashboards__put" method="put" path="/api/v1/dashboards/" -->
+<!-- UsageSnippet language="typescript" operationID="update_dashboard_api_v1_dashboards__dashboard_id__put" method="put" path="/api/v1/dashboards/{dashboard_id}" -->
 ```typescript
 import { Dai } from "@meshxdata/dai";
 
@@ -172,10 +172,9 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.dashboards.updateDashboardApiV1DashboardsPut({
-    name: "<value>",
-    id: 136711,
-    ownerId: 412777,
+  const result = await dai.dashboards.update({
+    dashboardId: 390892,
+    dashboardUpdate: {},
   });
 
   console.log(result);
@@ -190,7 +189,7 @@ The standalone function version of this method:
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { dashboardsUpdateDashboardApiV1DashboardsPut } from "@meshxdata/dai/funcs/dashboardsUpdateDashboardApiV1DashboardsPut.js";
+import { dashboardsUpdate } from "@meshxdata/dai/funcs/dashboardsUpdate.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -199,16 +198,15 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await dashboardsUpdateDashboardApiV1DashboardsPut(dai, {
-    name: "<value>",
-    id: 136711,
-    ownerId: 412777,
+  const res = await dashboardsUpdate(dai, {
+    dashboardId: 390892,
+    dashboardUpdate: {},
   });
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("dashboardsUpdateDashboardApiV1DashboardsPut failed:", res.error);
+    console.log("dashboardsUpdate failed:", res.error);
   }
 }
 
@@ -219,7 +217,81 @@ run();
 
 | Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`                                                                                                                                                                      | [models.DashboardInput](../../models/dashboardinput.md)                                                                                                                        | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `request`                                                                                                                                                                      | [operations.UpdateDashboardApiV1DashboardsDashboardIdPutRequest](../../models/operations/updatedashboardapiv1dashboardsdashboardidputrequest.md)                               | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[models.Dashboard](../../models/dashboard.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## delete
+
+Delete an existing dashboard
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="delete_dashboard_api_v1_dashboards__dashboard_id__delete" method="delete" path="/api/v1/dashboards/{dashboard_id}" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.dashboards.delete({
+    dashboardId: 683270,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { dashboardsDelete } from "@meshxdata/dai/funcs/dashboardsDelete.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await dashboardsDelete(dai, {
+    dashboardId: 683270,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("dashboardsDelete failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.DeleteDashboardApiV1DashboardsDashboardIdDeleteRequest](../../models/operations/deletedashboardapiv1dashboardsdashboardiddeleterequest.md)                         | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
 | `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
 | `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
 | `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
@@ -227,6 +299,80 @@ run();
 ### Response
 
 **Promise\<[any](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## get
+
+Get a specific dashboard by ID
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="get_dashboard_api_v1_dashboards__dashboard_id__get" method="get" path="/api/v1/dashboards/{dashboard_id}" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.dashboards.get({
+    dashboardId: 803878,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { dashboardsGet } from "@meshxdata/dai/funcs/dashboardsGet.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await dashboardsGet(dai, {
+    dashboardId: 803878,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("dashboardsGet failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.GetDashboardApiV1DashboardsDashboardIdGetRequest](../../models/operations/getdashboardapiv1dashboardsdashboardidgetrequest.md)                                     | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[models.Dashboard](../../models/dashboard.md)\>**
 
 ### Errors
 

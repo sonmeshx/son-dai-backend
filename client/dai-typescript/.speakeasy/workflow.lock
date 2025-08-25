@@ -2,8 +2,8 @@ speakeasyVersion: 1.606.3
 sources:
     Mini-Foundation API:
         sourceNamespace: mini-foundation-api
-        sourceRevisionDigest: sha256:8750a3cc7ff6f440a32d503b12e1343cb379341ffed0ea56bb5eda1e4d318e94
-        sourceBlobDigest: sha256:a674058cb054093c28da2a7723c43b4dc065f9dab87900e96dd8c6121dcfc747
+        sourceRevisionDigest: sha256:76395587283c3264072bde77566d0b88b88d7dfaffd2de2d5a2c5008665703f2
+        sourceBlobDigest: sha256:e7cb931f97b0e4c042e43c704d371134a8743a5fc034d5bbdf8d2757ab5deb00
         tags:
             - latest
             - "2.0"
@@ -11,10 +11,10 @@ targets:
     dai:
         source: Mini-Foundation API
         sourceNamespace: mini-foundation-api
-        sourceRevisionDigest: sha256:8750a3cc7ff6f440a32d503b12e1343cb379341ffed0ea56bb5eda1e4d318e94
-        sourceBlobDigest: sha256:a674058cb054093c28da2a7723c43b4dc065f9dab87900e96dd8c6121dcfc747
+        sourceRevisionDigest: sha256:76395587283c3264072bde77566d0b88b88d7dfaffd2de2d5a2c5008665703f2
+        sourceBlobDigest: sha256:e7cb931f97b0e4c042e43c704d371134a8743a5fc034d5bbdf8d2757ab5deb00
         codeSamplesNamespace: mini-foundation-api-typescript-code-samples
-        codeSamplesRevisionDigest: sha256:38208e1d1e2185b363ef231592e42db75ddab996b0f877cf285d9f91ce5c77d3
+        codeSamplesRevisionDigest: sha256:5d5194d60d5cc704ec24cb1ab95a6653f24dcccc50ca96bc0ce3f133fa82ea14
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest

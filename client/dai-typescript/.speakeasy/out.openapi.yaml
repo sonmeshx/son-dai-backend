@@ -29,7 +29,7 @@ paths:
       summary: "Update User"
       description: |-
         Update current user information.
-        Allows updating: full_name, theme, language, timezone, and picture.
+        Allows updating: name, theme, language, timezone, and picture.
       operationId: "update_user_api_v1_me__put"
       requestBody:
         content:
@@ -172,6 +172,7 @@ paths:
           content:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "join"
   "/api/v1/dashboards/":
     post:
       tags:
@@ -185,13 +186,13 @@ paths:
         required: true
         content:
           "application/json":
-            schema: {"$ref": "#/components/schemas/Dashboard-Input"}
+            schema: {"$ref": "#/components/schemas/DashboardCreate"}
       responses:
         "200":
           description: "Successful Response"
           content:
             "application/json":
-              schema: {"$ref": "#/components/schemas/Dashboard-Output"}
+              schema: {"$ref": "#/components/schemas/Dashboard"}
         "422":
           description: "Validation Error"
           content:
@@ -227,15 +228,6 @@ paths:
               - type: "string"
               - type: "null"
             title: "Owners"
-        - name: "pinned"
-          in: "query"
-          required: false
-          schema:
-            anyOf:
-              - type: "boolean"
-              - type: "null"
-            default: false
-            title: "Pinned"
         - name: "name"
           in: "query"
           required: false
@@ -279,25 +271,61 @@ paths:
           description: "Successful Response"
           content:
             "application/json":
-              schema: {"$ref": "#/components/schemas/DashboardListResponse"}
+              schema: {"$ref": "#/components/schemas/DashboardList"}
         "422":
           description: "Validation Error"
           content:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "list"
+  "/api/v1/dashboards/{dashboard_id}":
     put:
       tags:
         - "dashboards"
       summary: "Update Dashboard"
-      operationId: "update_dashboard_api_v1_dashboards__put"
+      description: "Update an existing dashboard"
+      operationId: "update_dashboard_api_v1_dashboards__dashboard_id__put"
       security:
         - HTTPBearer: []
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Dashboard Id"
       requestBody:
         required: true
         content:
           "application/json":
-            schema: {"$ref": "#/components/schemas/Dashboard-Input"}
+            schema: {"$ref": "#/components/schemas/DashboardUpdate"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Dashboard"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "update"
+    delete:
+      tags:
+        - "dashboards"
+      summary: "Delete Dashboard"
+      description: "Delete an existing dashboard"
+      operationId: "delete_dashboard_api_v1_dashboards__dashboard_id__delete"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Dashboard Id"
       responses:
         "200":
           description: "Successful Response"
@@ -309,6 +337,34 @@ paths:
           content:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "delete"
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Dashboard"
+      description: "Get a specific dashboard by ID"
+      operationId: "get_dashboard_api_v1_dashboards__dashboard_id__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Dashboard"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "get"
   "/health":
     get:
       summary: "Health Check"
@@ -326,75 +382,7 @@ paths:
       x-speakeasy-name-override: "check"
 components:
   schemas:
-    "Dashboard-Input":
-      properties:
-        "name":
-          type: "string"
-          title: "Name"
-        "description":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Description"
-        "is_draft":
-          type: "boolean"
-          title: "Is Draft"
-          default: false
-        "is_public":
-          type: "boolean"
-          title: "Is Public"
-          default: false
-        "image_url":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Image Url"
-        "thumbnail_url":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Thumbnail Url"
-        "color":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Color"
-        "tags":
-          anyOf:
-            - items:
-                type: "string"
-              type: "array"
-              uniqueItems: true
-            - type: "null"
-          title: "Tags"
-        "meta":
-          anyOf:
-            - type: "object"
-            - type: "null"
-          title: "Meta"
-        "id":
-          type: "integer"
-          title: "Id"
-        "owner_id":
-          type: "integer"
-          title: "Owner Id"
-        "organization_id":
-          anyOf:
-            - type: "integer"
-            - type: "null"
-          title: "Organization Id"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
-      type: "object"
-      required:
-        - "name"
-        - "id"
-        - "owner_id"
-      title: "Dashboard"
-      description: "Dashboard model for database operations"
-    "Dashboard-Output":
+    "Dashboard":
       properties:
         "name":
           type: "string"
@@ -468,79 +456,8 @@ components:
         - "tile_count"
       title: "Dashboard"
       description: "Dashboard model for database operations"
-    "DashboardListResponse":
+    "DashboardCreate":
       properties:
-        "data":
-          items: {"$ref": "#/components/schemas/EnhancedDashboard"}
-          type: "array"
-          title: "Data"
-          description: "List of enhanced dashboards"
-        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
-      type: "object"
-      required:
-        - "data"
-        - "pagination"
-      title: "DashboardListResponse"
-      description: "Response for enhanced dashboard list endpoint"
-    "DashboardOwner":
-      properties:
-        "id":
-          type: "integer"
-          title: "Id"
-        "name":
-          type: "string"
-          title: "Name"
-        "email":
-          type: "string"
-          title: "Email"
-        "picture":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Picture"
-      type: "object"
-      required:
-        - "id"
-        - "name"
-        - "email"
-      title: "DashboardOwner"
-      description: "Owner information for dashboard display"
-    "DashboardShareStatus":
-      properties:
-        "is_shared":
-          type: "boolean"
-          title: "Is Shared"
-        "share_url":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Share Url"
-        "expires_at":
-          anyOf:
-            - type: "string"
-              format: "date-time"
-            - type: "null"
-          title: "Expires At"
-      type: "object"
-      required:
-        - "is_shared"
-      title: "DashboardShareStatus"
-      description: "Share status for a dashboard"
-    "DashboardSortOption":
-      type: "string"
-      enum:
-        - "MANUAL"
-        - "CREATED_DATE"
-        - "UPDATED_DATE"
-        - "NAME"
-        - "OWNER"
-      title: "DashboardSortOption"
-      description: "Options for sorting dashboards"
-    "EnhancedDashboard":
-      properties:
-        "id":
-          type: "integer"
-          title: "Id"
         "name":
           type: "string"
           title: "Name"
@@ -549,19 +466,19 @@ components:
             - type: "string"
             - type: "null"
           title: "Description"
-        "tile_count":
-          type: "integer"
-          title: "Tile Count"
-        "is_pinned":
+        "is_draft":
           type: "boolean"
-          title: "Is Pinned"
+          title: "Is Draft"
           default: false
-        "pinned_at":
+        "is_public":
+          type: "boolean"
+          title: "Is Public"
+          default: false
+        "image_url":
           anyOf:
             - type: "string"
-              format: "date-time"
             - type: "null"
-          title: "Pinned At"
+          title: "Image Url"
         "thumbnail_url":
           anyOf:
             - type: "string"
@@ -572,33 +489,110 @@ components:
             - type: "string"
             - type: "null"
           title: "Color"
-        "owner": {"$ref": "#/components/schemas/DashboardOwner"}
-        "is_shared":
-          type: "boolean"
-          title: "Is Shared"
-          default: false
-        "share_status":
-          anyOf:
-            - {"$ref": "#/components/schemas/DashboardShareStatus"}
-            - type: "null"
         "tags":
-          items:
-            type: "string"
-          type: "array"
+          anyOf:
+            - items:
+                type: "string"
+              type: "array"
+              uniqueItems: true
+            - type: "null"
           title: "Tags"
-        "display_order":
+        "meta":
+          anyOf:
+            - type: "object"
+            - type: "null"
+          title: "Meta"
+        "owner_id":
+          type: "integer"
+          title: "Owner Id"
+        "organization_id":
           anyOf:
             - type: "integer"
             - type: "null"
-          title: "Display Order"
+          title: "Organization Id"
       type: "object"
       required:
-        - "id"
         - "name"
-        - "tile_count"
-        - "owner"
-      title: "EnhancedDashboard"
-      description: "Enhanced dashboard with additional display information"
+        - "owner_id"
+      title: "DashboardCreate"
+      description: "Model for creating a new dashboard"
+    "DashboardList":
+      properties:
+        "data":
+          items: {"$ref": "#/components/schemas/Dashboard"}
+          type: "array"
+          title: "Data"
+          description: "List of enhanced dashboards"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
+      type: "object"
+      required:
+        - "data"
+        - "pagination"
+      title: "DashboardList"
+      description: "Response for enhanced dashboard list endpoint"
+    "DashboardSortOption":
+      type: "string"
+      enum:
+        - "MANUAL"
+        - "CREATED_DATE"
+        - "UPDATED_DATE"
+        - "NAME"
+        - "OWNER"
+      title: "DashboardSortOption"
+      description: "Options for sorting dashboards"
+    "DashboardUpdate":
+      properties:
+        "name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "is_draft":
+          anyOf:
+            - type: "boolean"
+            - type: "null"
+          title: "Is Draft"
+        "is_public":
+          anyOf:
+            - type: "boolean"
+            - type: "null"
+          title: "Is Public"
+        "image_url":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Image Url"
+        "thumbnail_url":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Thumbnail Url"
+        "color":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Color"
+        "tags":
+          anyOf:
+            - items:
+                type: "string"
+              type: "array"
+              uniqueItems: true
+            - type: "null"
+          title: "Tags"
+        "meta":
+          anyOf:
+            - type: "object"
+            - type: "null"
+          title: "Meta"
+      type: "object"
+      title: "DashboardUpdate"
+      description: "Model for updating dashboard information"
     "HTTPValidationError":
       properties:
         "detail":

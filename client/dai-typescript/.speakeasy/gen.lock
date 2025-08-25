@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 6f1f4a9fbca54b963973d773c7c4767a
+  docChecksum: 2fbaf3badc8a1f2d543421c6de163590
   docVersion: "2.0"
   speakeasyVersion: 1.606.3
   generationVersion: 2.687.1
-  releaseVersion: 0.8.4
-  configChecksum: e5bf1300bb98b5904d9dc7553cd04fc0
+  releaseVersion: 0.8.11
+  configChecksum: 6efd5b45acecab9890c9c62027c48865
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -39,21 +39,23 @@ generatedFiles:
   - RUNTIMES.md
   - USAGE.md
   - docs/lib/utils/retryconfig.md
-  - docs/models/dashboardinput.md
-  - docs/models/dashboardinputmeta.md
-  - docs/models/dashboardlistresponse.md
-  - docs/models/dashboardoutput.md
-  - docs/models/dashboardoutputmeta.md
-  - docs/models/dashboardowner.md
-  - docs/models/dashboardsharestatus.md
+  - docs/models/dashboard.md
+  - docs/models/dashboardcreate.md
+  - docs/models/dashboardcreatemeta.md
+  - docs/models/dashboardlist.md
+  - docs/models/dashboardmeta.md
   - docs/models/dashboardsortoption.md
-  - docs/models/enhanceddashboard.md
+  - docs/models/dashboardupdate.md
+  - docs/models/dashboardupdatemeta.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
+  - docs/models/operations/deletedashboardapiv1dashboardsdashboardiddeleterequest.md
+  - docs/models/operations/getdashboardapiv1dashboardsdashboardidgetrequest.md
   - docs/models/operations/joinorganizationapiv1organizationsorganizationidjoinpostrequest.md
   - docs/models/operations/listdashboardsapiv1dashboardsgetrequest.md
   - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
   - docs/models/operations/responsejoinorganizationapiv1organizationsorganizationidjoinpost.md
+  - docs/models/operations/updatedashboardapiv1dashboardsdashboardidputrequest.md
   - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/organizationresponse.md
@@ -78,14 +80,16 @@ generatedFiles:
   - package.json
   - src/core.ts
   - src/funcs/dashboardsCreate.ts
+  - src/funcs/dashboardsDelete.ts
+  - src/funcs/dashboardsGet.ts
   - src/funcs/dashboardsList.ts
-  - src/funcs/dashboardsUpdateDashboardApiV1DashboardsPut.ts
+  - src/funcs/dashboardsUpdate.ts
   - src/funcs/healthCheck.ts
   - src/funcs/meGet.ts
   - src/funcs/meGetOrganizations.ts
   - src/funcs/meUpdate.ts
   - src/funcs/organizationsCreate.ts
-  - src/funcs/organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost.ts
+  - src/funcs/organizationsJoin.ts
   - src/funcs/organizationsList.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
@@ -121,22 +125,22 @@ generatedFiles:
   - src/mcp-server/shared.ts
   - src/mcp-server/tools.ts
   - src/mcp-server/tools/dashboardsCreate.ts
+  - src/mcp-server/tools/dashboardsDelete.ts
+  - src/mcp-server/tools/dashboardsGet.ts
   - src/mcp-server/tools/dashboardsList.ts
-  - src/mcp-server/tools/dashboardsUpdateDashboardApiV1DashboardsPut.ts
+  - src/mcp-server/tools/dashboardsUpdate.ts
   - src/mcp-server/tools/healthCheck.ts
   - src/mcp-server/tools/meGet.ts
   - src/mcp-server/tools/meGetOrganizations.ts
   - src/mcp-server/tools/meUpdate.ts
   - src/mcp-server/tools/organizationsCreate.ts
-  - src/mcp-server/tools/organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost.ts
+  - src/mcp-server/tools/organizationsJoin.ts
   - src/mcp-server/tools/organizationsList.ts
-  - src/models/dashboardinput.ts
-  - src/models/dashboardlistresponse.ts
-  - src/models/dashboardoutput.ts
-  - src/models/dashboardowner.ts
-  - src/models/dashboardsharestatus.ts
+  - src/models/dashboard.ts
+  - src/models/dashboardcreate.ts
+  - src/models/dashboardlist.ts
   - src/models/dashboardsortoption.ts
-  - src/models/enhanceddashboard.ts
+  - src/models/dashboardupdate.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
   - src/models/errors/httpclienterrors.ts
@@ -145,10 +149,13 @@ generatedFiles:
   - src/models/errors/responsevalidationerror.ts
   - src/models/errors/sdkvalidationerror.ts
   - src/models/index.ts
+  - src/models/operations/deletedashboardapiv1dashboardsdashboardiddelete.ts
+  - src/models/operations/getdashboardapiv1dashboardsdashboardidget.ts
   - src/models/operations/index.ts
   - src/models/operations/joinorganizationapiv1organizationsorganizationidjoinpost.ts
   - src/models/operations/listdashboardsapiv1dashboardsget.ts
   - src/models/operations/listorganizationsapiv1organizationsget.ts
+  - src/models/operations/updatedashboardapiv1dashboardsdashboardidput.ts
   - src/models/organization.ts
   - src/models/organizationcreate.ts
   - src/models/organizationresponse.ts
@@ -878,7 +885,7 @@ examples:
   create_dashboard_api_v1_dashboards__post:
     speakeasy-default-create-dashboard-api-v1-dashboards-post:
       requestBody:
-        application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 315560, "owner_id": 433918}
+        application/json: {"name": "<value>", "is_draft": false, "is_public": false, "owner_id": 433918}
       responses:
         "200":
           application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 906754, "owner_id": 794621, "tile_count": 484150}
@@ -893,7 +900,7 @@ examples:
           include_metadata: true
       responses:
         "200":
-          application/json: {"data": [{"id": 966713, "name": "<value>", "tile_count": 306089, "is_pinned": false, "owner": {"id": 131819, "name": "<value>", "email": "Jedediah_Schmitt@yahoo.com"}, "is_shared": false}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
+          application/json: {"data": [{"name": "<value>", "is_draft": false, "is_public": false, "id": 966713, "owner_id": 893256, "tile_count": 306089}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
         "422":
           application/json: {}
   join_organization_api_v1_organizations__organization_id__join_post:
@@ -913,6 +920,38 @@ examples:
       responses:
         "200":
           application/json: "<value>"
+        "422":
+          application/json: {}
+  update_dashboard_api_v1_dashboards__dashboard_id__put:
+    speakeasy-default-update-dashboard-api-v1-dashboards-dashboard-id-put:
+      parameters:
+        path:
+          dashboard_id: 390892
+      requestBody:
+        application/json: {}
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 825988, "owner_id": 93690, "tile_count": 124330}
+        "422":
+          application/json: {}
+  delete_dashboard_api_v1_dashboards__dashboard_id__delete:
+    speakeasy-default-delete-dashboard-api-v1-dashboards-dashboard-id-delete:
+      parameters:
+        path:
+          dashboard_id: 683270
+      responses:
+        "200":
+          application/json: "<value>"
+        "422":
+          application/json: {}
+  get_dashboard_api_v1_dashboards__dashboard_id__get:
+    speakeasy-default-get-dashboard-api-v1-dashboards-dashboard-id-get:
+      parameters:
+        path:
+          dashboard_id: 803878
+      responses:
+        "200":
+          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 592852, "owner_id": 904250, "tile_count": 960447}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

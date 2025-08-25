@@ -15,7 +15,7 @@ export const tool$meUpdate: ToolDefinition<typeof args> = {
   description: `Update User
 
 Update current user information.
-Allows updating: full_name, theme, language, timezone, and picture.`,
+Allows updating: name, theme, language, timezone, and picture.`,
   args,
   tool: async (client, args, ctx) => {
     const [result, apiCall] = await meUpdate(

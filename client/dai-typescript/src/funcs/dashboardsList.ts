@@ -38,7 +38,7 @@ export function dashboardsList(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.DashboardListResponse,
+    models.DashboardList,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -64,7 +64,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      models.DashboardListResponse,
+      models.DashboardList,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -100,7 +100,6 @@ async function $do(
     "owners": payload?.owners,
     "page": payload?.page,
     "page_size": payload?.page_size,
-    "pinned": payload?.pinned,
     "sort_by": payload?.sort_by,
     "tags": payload?.tags,
   });
@@ -160,7 +159,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    models.DashboardListResponse,
+    models.DashboardList,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -171,7 +170,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.DashboardListResponse$inboundSchema),
+    M.json(200, models.DashboardList$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

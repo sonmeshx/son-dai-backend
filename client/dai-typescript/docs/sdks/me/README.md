@@ -81,7 +81,7 @@ run();
 ## update
 
 Update current user information.
-Allows updating: full_name, theme, language, timezone, and picture.
+Allows updating: name, theme, language, timezone, and picture.
 
 ### Example Usage
 

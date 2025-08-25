@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.20
+  version: 0.0.22
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -89,4 +89,40 @@ actions:
       before: sdk.organizations.list_organizations_api_v1_organizations__get()
       created_at: 1755855291203
       reviewed_at: 1755855295390
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/{dashboard_id}"]["delete"]
+    update:
+      x-speakeasy-name-override: delete
+    x-speakeasy-metadata:
+      after: sdk.dashboards.delete()
+      before: sdk.dashboards.delete_dashboard_api_v1_dashboards__dashboard_id__delete()
+      created_at: 1756110924673
+      reviewed_at: 1756114759520
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/{dashboard_id}"]["get"]
+    update:
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.dashboards.get()
+      before: sdk.dashboards.get_dashboard_api_v1_dashboards__dashboard_id__get()
+      created_at: 1756110924673
+      reviewed_at: 1756114759520
+      type: method-name
+  - target: $["paths"]["/api/v1/organizations/{organization_id}/join"]["post"]
+    update:
+      x-speakeasy-name-override: join
+    x-speakeasy-metadata:
+      after: sdk.organizations.join()
+      before: sdk.organizations.join_organization_api_v1_organizations__organization_id__join_post()
+      created_at: 1756110924673
+      reviewed_at: 1756114759520
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/{dashboard_id}"]["put"]
+    update:
+      x-speakeasy-name-override: update
+    x-speakeasy-metadata:
+      after: sdk.dashboards.update()
+      before: sdk.dashboards.update_dashboard_api_v1_dashboards__dashboard_id__put()
+      created_at: 1756110924673
+      reviewed_at: 1756114759520
       type: method-name

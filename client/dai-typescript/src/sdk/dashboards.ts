@@ -3,8 +3,10 @@
  */
 
 import { dashboardsCreate } from "../funcs/dashboardsCreate.js";
+import { dashboardsDelete } from "../funcs/dashboardsDelete.js";
+import { dashboardsGet } from "../funcs/dashboardsGet.js";
 import { dashboardsList } from "../funcs/dashboardsList.js";
-import { dashboardsUpdateDashboardApiV1DashboardsPut } from "../funcs/dashboardsUpdateDashboardApiV1DashboardsPut.js";
+import { dashboardsUpdate } from "../funcs/dashboardsUpdate.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
@@ -18,9 +20,9 @@ export class Dashboards extends ClientSDK {
    * Create a new dashboard
    */
   async create(
-    request: models.DashboardInput,
+    request: models.DashboardCreate,
     options?: RequestOptions,
-  ): Promise<models.DashboardOutput> {
+  ): Promise<models.Dashboard> {
     return unwrapAsync(dashboardsCreate(
       this,
       request,
@@ -37,7 +39,7 @@ export class Dashboards extends ClientSDK {
   async list(
     request?: operations.ListDashboardsApiV1DashboardsGetRequest | undefined,
     options?: RequestOptions,
-  ): Promise<models.DashboardListResponse> {
+  ): Promise<models.DashboardList> {
     return unwrapAsync(dashboardsList(
       this,
       request,
@@ -47,12 +49,49 @@ export class Dashboards extends ClientSDK {
 
   /**
    * Update Dashboard
+   *
+   * @remarks
+   * Update an existing dashboard
    */
-  async updateDashboardApiV1DashboardsPut(
-    request: models.DashboardInput,
+  async update(
+    request: operations.UpdateDashboardApiV1DashboardsDashboardIdPutRequest,
+    options?: RequestOptions,
+  ): Promise<models.Dashboard> {
+    return unwrapAsync(dashboardsUpdate(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Delete Dashboard
+   *
+   * @remarks
+   * Delete an existing dashboard
+   */
+  async delete(
+    request: operations.DeleteDashboardApiV1DashboardsDashboardIdDeleteRequest,
     options?: RequestOptions,
   ): Promise<any> {
-    return unwrapAsync(dashboardsUpdateDashboardApiV1DashboardsPut(
+    return unwrapAsync(dashboardsDelete(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Dashboard
+   *
+   * @remarks
+   * Get a specific dashboard by ID
+   */
+  async get(
+    request: operations.GetDashboardApiV1DashboardsDashboardIdGetRequest,
+    options?: RequestOptions,
+  ): Promise<models.Dashboard> {
+    return unwrapAsync(dashboardsGet(
       this,
       request,
       options,

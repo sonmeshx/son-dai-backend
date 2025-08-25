@@ -21,25 +21,24 @@ import {
 import * as errors from "../models/errors/index.js";
 import { ResponseValidationError } from "../models/errors/responsevalidationerror.js";
 import { SDKValidationError } from "../models/errors/sdkvalidationerror.js";
+import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
 import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
 
 /**
- * Join Organization
+ * Get Dashboard
  *
  * @remarks
- * Join an organization.
- * The authenticated user will be added as a member of the organization.
+ * Get a specific dashboard by ID
  */
-export function organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost(
+export function dashboardsGet(
   client: DaiCore,
-  request:
-    operations.JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest,
+  request: operations.GetDashboardApiV1DashboardsDashboardIdGetRequest,
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    operations.ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost,
+    models.Dashboard,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -60,13 +59,12 @@ export function organizationsJoinOrganizationApiV1OrganizationsOrganizationIdJoi
 
 async function $do(
   client: DaiCore,
-  request:
-    operations.JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest,
+  request: operations.GetDashboardApiV1DashboardsDashboardIdGetRequest,
   options?: RequestOptions,
 ): Promise<
   [
     Result<
-      operations.ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost,
+      models.Dashboard,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -83,8 +81,7 @@ async function $do(
   const parsed = safeParse(
     request,
     (value) =>
-      operations
-        .JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest$outboundSchema
+      operations.GetDashboardApiV1DashboardsDashboardIdGetRequest$outboundSchema
         .parse(value),
     "Input validation failed",
   );
@@ -95,15 +92,13 @@ async function $do(
   const body = null;
 
   const pathParams = {
-    organization_id: encodeSimple("organization_id", payload.organization_id, {
+    dashboard_id: encodeSimple("dashboard_id", payload.dashboard_id, {
       explode: false,
       charEncoding: "percent",
     }),
   };
 
-  const path = pathToFunc("/api/v1/organizations/{organization_id}/join")(
-    pathParams,
-  );
+  const path = pathToFunc("/api/v1/dashboards/{dashboard_id}")(pathParams);
 
   const headers = new Headers(compactMap({
     Accept: "application/json",
@@ -116,8 +111,7 @@ async function $do(
   const context = {
     options: client._options,
     baseURL: options?.serverURL ?? client._baseURL ?? "",
-    operationID:
-      "join_organization_api_v1_organizations__organization_id__join_post",
+    operationID: "get_dashboard_api_v1_dashboards__dashboard_id__get",
     oAuth2Scopes: [],
 
     resolvedSecurity: requestSecurity,
@@ -131,7 +125,7 @@ async function $do(
 
   const requestRes = client._createRequest(context, {
     security: requestSecurity,
-    method: "POST",
+    method: "GET",
     baseURL: options?.serverURL,
     path: path,
     headers: headers,
@@ -160,7 +154,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    operations.ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost,
+    models.Dashboard,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -171,11 +165,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(
-      200,
-      operations
-        .ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$inboundSchema,
-    ),
+    M.json(200, models.Dashboard$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

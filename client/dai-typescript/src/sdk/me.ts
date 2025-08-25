@@ -31,7 +31,7 @@ export class Me extends ClientSDK {
    *
    * @remarks
    * Update current user information.
-   * Allows updating: full_name, theme, language, timezone, and picture.
+   * Allows updating: name, theme, language, timezone, and picture.
    */
   async update(
     request: models.UserUpdate,

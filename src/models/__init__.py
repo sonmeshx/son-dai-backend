@@ -13,7 +13,7 @@ from .sql_models import (
     # Dashboard Models
     Dashboard,
     DashboardBase,
-    DashboardListResponse,
+    DashboardCreate,
     # Response Models
     DashboardOwner,
     # Search and Filter Models
@@ -27,10 +27,10 @@ from .sql_models import (
     DashboardTileCreate,
     DashboardTileResponse,
     DashboardTileUpdate,
+    DashboardUpdate,
     DashboardViewMode,
     DataType,
     DateVisibility,
-    EnhancedDashboard,
     Feedback,
     FeedbackType,
     Filter,
@@ -105,6 +105,8 @@ __all__ = [
     "User",
     "Dashboard",
     "DashboardBase",
+    "DashboardCreate",
+    "DashboardUpdate",
     "DashboardResponse",
     "Tile",
     "TileBase",
@@ -138,8 +140,6 @@ __all__ = [
     "DashboardShare",
     "DashboardOwner",
     "DashboardShareStatus",
-    "EnhancedDashboard",
-    "DashboardListResponse",
     "PopulatedTileData",
     "PopulatedDashboardTile",
     "PopulatedDashboard",

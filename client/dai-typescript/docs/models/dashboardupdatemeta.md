@@ -1,11 +1,11 @@
-# DashboardOutputMeta
+# DashboardUpdateMeta
 
 ## Example Usage
 
 ```typescript
-import { DashboardOutputMeta } from "@meshxdata/dai/models";
+import { DashboardUpdateMeta } from "@meshxdata/dai/models";
 
-let value: DashboardOutputMeta = {};
+let value: DashboardUpdateMeta = {};
 ```
 
 ## Fields
