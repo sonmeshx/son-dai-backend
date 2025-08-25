@@ -7,8 +7,8 @@ from sqlalchemy.orm import selectinload
 
 from db.database import BaseRepository
 from models.sql_organisations import Organization
-from models.sql_users import User
-from models.sql_users_organizations import UsersOrganizations
+from models.sql_users import User, UserUpdate
+from models.sql_users_organizations import OrganizationRole, UsersOrganizations
 
 
 class UserService(BaseRepository):
@@ -39,20 +39,19 @@ class UserService(BaseRepository):
     async def is_user_in_organization(self, user_id: int, organization_id: int) -> bool:
         """Check if a user belongs to a specific organization"""
         user_orgs = await self.find_by(
-            UserOrganizationLink, user_id=user_id, organization_id=organization_id
+            UsersOrganizations, user_id=user_id, organization_id=organization_id
         )
         return len(user_orgs) > 0
 
-    # async def add_user_to_organization(
-    #     self, user_id: int, organization_id: int, role: str = "member"
-    # ) -> "UserOrganization":
-    #     """Add a user to an organization"""
-    #     user_org = UserOrganizationLink(
-    #         user_id=user_id, organization_id=organization_id, role=role
-    #     )
-    #     return await self.create(user_org)
+    async def add_user_to_organization(
+        self, user_id: int, organization_id: int, role: OrganizationRole
+    ) -> UsersOrganizations:
+        """Add a user to an organization"""
+        user_org = UsersOrganizations(
+            user_id=user_id, organization_id=organization_id, role=role
+        )
+        return await self.add(user_org)
 
-    # async def remove_user_from_organization(
     #     self, user_id: int, organization_id: int
     # ) -> bool:
     #     """Remove a user from an organization (hard delete)"""
@@ -121,18 +120,19 @@ class UserService(BaseRepository):
     #     # Then check if they're in the organization using their ID
     #     return await self.is_user_in_organization(user.id, organization_id)
 
-    # async def update_user(self, user: User, update_data: UserUpdate) -> User:
-    #     """Update user information with the provided data"""
-    #     # Update only the fields that are provided
-    #     if update_data.name is not None:
-    #         user.name = update_data.name
-    #     if update_data.theme is not None:
-    #         user.theme = update_data.theme
-    #     if update_data.language is not None:
-    #         user.language = update_data.language
-    #     if update_data.timezone is not None:
-    #         user.timezone = update_data.timezone
-    #     if update_data.picture is not None:
-    #         user.picture = update_data.picture
-    #     # Use the base repository update method
-    #     return await self.update(user)
+    async def update_user(self, user: User, update_data: UserUpdate) -> User:
+        # TODO: add validation for the update data
+        """Update user information with the provided data"""
+        # Update only the fields that are provided
+        if update_data.name is not None:
+            user.name = update_data.name
+        if update_data.theme is not None:
+            user.theme = update_data.theme
+        if update_data.language is not None:
+            user.language = update_data.language
+        if update_data.timezone is not None:
+            user.timezone = update_data.timezone
+        if update_data.picture is not None:
+            user.picture = update_data.picture
+        # Use the base repository update method
+        return await self.update(user)

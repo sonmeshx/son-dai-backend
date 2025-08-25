@@ -2,7 +2,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from db.database import DbSessionDep
+from models.sql_organisations import Organization
 from models.sql_users import User
+from models.sql_users_organizations import OrganizationRole
+from services.service_organisation import OrganizationService
 from services.service_user import UserService
 
 from .auth0 import Auth0Service
@@ -85,6 +88,25 @@ class UserAuthentication:
             try:
                 # Add the user to the database and return it
                 created_user = await user_service.add(new_user)
+
+                # TODO this is temporary
+                # Add user to organisation veloria by default
+                print(
+                    f"Adding user {created_user.id} to organisation veloria by default"
+                )
+                organization_service = OrganizationService(session)
+                organization = await organization_service.get_by_name(
+                    Organization, "veloria"
+                )
+
+                if not organization:
+                    org_service = OrganizationService(session)
+                    new_org = Organization(name="veloria")
+                    organization = await org_service.create(new_org)
+                await user_service.add_user_to_organization(
+                    created_user.id, organization.id, OrganizationRole.MEMBER
+                )
+
                 return created_user
             except Exception as add_error:
                 # Check if the error is due to a constraint violation

@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from db.database import DbSessionDep
 from models.sql_organisations import Organization
@@ -17,7 +17,6 @@ async def get_user_info(user: User = CurrentUser) -> User:
     Get current user information or create if doesn't exist.
     Uses the JWT token subject (sub) to identify the user.
     """
-    print(user)
     return user
 
 
@@ -31,10 +30,15 @@ async def update_user(
     Update current user information.
     Allows updating: name, theme, language, timezone, and picture.
     """
-    user_service = UserService(session)
-    # Update the user with the provided data
-    updated_user = await user_service.update(user, user_update)
-    return updated_user
+    db_user = session.get(User, user.id)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user_data = user_update.model_dump(exclude_unset=True)
+    db_user.sqlmodel_update(user_data)
+    session.add(db_user)
+    session.commit()
+    session.refresh(db_user)
+    return db_user
 
 
 @router.get("/organizations")

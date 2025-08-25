@@ -157,5 +157,11 @@ class BaseRepository:
         result = await self.session.execute(statement)
         return result.scalars().all()
 
+    async def get_by_name(self, model_class: type, name: str) -> SQLModel | None:
+        """Get a model by name asynchronously"""
+        statement = select(model_class).where(model_class.name == name)
+        result = await self.session.execute(statement)
+        return result.scalar_one_or_none()
+
 
 DbSessionDep = Annotated[AsyncSession, Depends(get_async_session)]
