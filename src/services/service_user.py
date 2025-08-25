@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from db.database import BaseRepository
 from models.sql_organisations import Organization
 from models.sql_users import User
-from models.sql_users_organisations import UserOrganizationLink
+from models.sql_users_organizations import UsersOrganizations
 
 
 class UserService(BaseRepository):
@@ -25,9 +25,9 @@ class UserService(BaseRepository):
     async def get_user_organizations(self, user_id: int) -> List[Organization]:
         """Get all organizations a user belongs to"""
         statement = (
-            select(UserOrganizationLink)
-            .where(UserOrganizationLink.user_id == user_id)
-            .options(selectinload(UserOrganizationLink.organization))
+            select(UsersOrganizations)
+            .where(UsersOrganizations.user_id == user_id)
+            .options(selectinload(UsersOrganizations.organization))
         )
         result = await self.session.execute(statement)
         user_orgs = result.scalars().all()

@@ -60,8 +60,6 @@ class TileBase(SQLModel):
 class Tile(TileBase, table=True):
     """Tile model for database operations"""
 
-    __tablename__ = "tiles"
-
     id: int = Field(primary_key=True)
     organization: Optional[Organization] = Relationship(back_populates="tiles")
     dashboards: List["DashboardTile"] = Relationship(back_populates="tile")

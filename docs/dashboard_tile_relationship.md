@@ -77,7 +77,6 @@ CREATE TABLE dashboard_tiles (
 ### Dashboard Model
 ```python
 class Dashboard(DashboardBase, table=True):
-    __tablename__ = "dashboards"
     
     id: int = Field(primary_key=True)
     owner_id: int = Field(foreign_key="users.id")
@@ -110,7 +109,6 @@ class Dashboard(DashboardBase, table=True):
 ### Tile Model
 ```python
 class Tile(TileBase, table=True):
-    __tablename__ = "tiles"
     
     id: Optional[int] = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now())

@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from db.database import DbSessionDep
 from models.sql_dashboards import (
     Dashboard,
+    DashboardBase,
     DashboardCreate,
     DashboardSortOption,
     DashboardUpdate,
@@ -33,7 +34,7 @@ class DashboardOwnerInfo(BaseModel):
     picture: Optional[str] = None
 
 
-class DashboardResponse(Dashboard):
+class DashboardResponse(DashboardBase):
     owner: DashboardOwnerInfo
 
 
@@ -66,6 +67,15 @@ async def create_dashboard(
     if dashboard.owner_id != user.id:
         raise HTTPException(400, "User must be the owner of the dashboard")
 
+    # Set a default color if none provided
+    if not dashboard.color:
+        # Use a hash of the name or a random color since we don't have an ID yet
+        import hashlib
+
+        name_hash = hashlib.md5(dashboard.name.encode()).hexdigest()
+        color_index = int(name_hash[:8], 16) % 8
+        dashboard.color = get_dashboard_color(color_index)
+
     # Create the dashboard instance
     new_dashboard = Dashboard(
         name=dashboard.name,
@@ -80,15 +90,6 @@ async def create_dashboard(
         owner_id=dashboard.owner_id,
         organization_id=dashboard.organization_id,
     )
-
-    # Set a default color if none provided
-    if not new_dashboard.color:
-        # Use a hash of the name or a random color since we don't have an ID yet
-        import hashlib
-
-        name_hash = hashlib.md5(dashboard.name.encode()).hexdigest()
-        color_index = int(name_hash[:8], 16) % 8
-        new_dashboard.color = get_dashboard_color(color_index)
 
     session.add(new_dashboard)
     await session.commit()
@@ -121,7 +122,7 @@ async def list_dashboards(
         f"list_dashboards called for user: {user_id}, org_id: {organizations}, sort_by: {sort_by}"
     )
 
-    user_repo = UserRepository(session)
+    user_repo = UserService(session)
     # Get all user's organization IDs
     user_orgs = await user_repo.get_user_organizations(user.id)
     user_org_ids = [org.id for org in user_orgs]
@@ -231,19 +232,21 @@ async def list_dashboards(
     elif sort_by == DashboardSortOption.OWNER:
         base_query = base_query.order_by(Dashboard.owner.name.asc())
     elif sort_by == DashboardSortOption.MANUAL:
-        # For manual sorting, we'll need to join with preferences
-        base_query = base_query.join(
-            UserDashboardPreference,
-            and_(
-                Dashboard.id == UserDashboardPreference.dashboard_id,
-                UserDashboardPreference.user_id == user_id,
-            ),
-            isouter=True,
-        )
-        base_query = base_query.order_by(
-            UserDashboardPreference.display_order.asc().nulls_last(),
-            Dashboard.name.asc(),
-        )
+        # TODO: this can be improved by querying with the owner id
+        pass
+        # # For manual sorting, we'll need to join with preferences
+        # base_query = base_query.join(
+        #     UserDashboardPreference,
+        #     and_(
+        #         Dashboard.id == UserDashboardPreference.dashboard_id,
+        #         UserDashboardPreference.user_id == user_id,
+        #     ),
+        #     isouter=True,
+        # )
+        # base_query = base_query.order_by(
+        #     UserDashboardPreference.display_order.asc().nulls_last(),
+        #     Dashboard.name.asc(),
+        # )
 
     # Execute the query
     result = await session.execute(base_query)
@@ -398,7 +401,7 @@ async def update_dashboard(
         raise HTTPException(status_code=404, detail="Dashboard not found")
 
     # Check if user has permission to update this dashboard
-    user_repo = UserRepository(session)
+    user_repo = UserService(session)
 
     # Only the owner can update the dashboard
     if existing_dashboard.owner_id != user.id:
@@ -446,7 +449,7 @@ async def delete_dashboard(
         raise HTTPException(status_code=404, detail="Dashboard not found")
 
     # Check if user has permission to delete this dashboard
-    user_repo = UserRepository(session)
+    user_repo = UserService(session)
 
     # Only the owner can delete the dashboard
     if existing_dashboard.owner_id != user.id:
@@ -487,7 +490,7 @@ async def get_dashboard(
         raise HTTPException(status_code=404, detail="Dashboard not found")
 
     # Check if user has access to this dashboard
-    user_repo = UserRepository(session)
+    user_repo = UserService(session)
 
     # If dashboard is public, allow access
     if dashboard.is_public:

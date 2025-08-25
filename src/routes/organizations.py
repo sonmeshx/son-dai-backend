@@ -1,15 +1,14 @@
-
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from db.database import DbSessionDep
-from models.sql_models import (
+from models.sql_organisations import (
     Organization,
     OrganizationCreate,
-    OrganizationRepository,
-    PaginatedResponse,
-    User,
-    UserRepository,
 )
+from models.sql_pagination import PaginatedResponse
+from models.sql_users import User
+from services.service_organisation import OrganizationService
+from services.service_user import UserService
 from utils.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/organizations", tags=["organizations"])
@@ -25,11 +24,11 @@ async def create_organization(
     Create a new organization.
     The authenticated user becomes the owner (admin) of the organization.
     """
-    user_repo = UserRepository(session)
-    org_repo = OrganizationRepository(session)
+    user_service = UserService(session)
+    org_service = OrganizationService(session)
 
     # Check if organization name already exists
-    existing_org = await org_repo.get_by_name(organization_data.name)
+    existing_org = await org_service.get_by_name(organization_data.name)
     if existing_org:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -43,10 +42,10 @@ async def create_organization(
     )
 
     try:
-        created_org = await org_repo.create(new_org)
+        created_org = await org_service.create(new_org)
 
         # Add the creator as an admin of the organization
-        await user_repo.add_user_to_organization(
+        await user_service.add_user_to_organization(
             user_id=user.id, organization_id=created_org.id, role="admin"
         )
 
@@ -69,10 +68,10 @@ async def list_organizations(
     List organizations with pagination.
     This endpoint demonstrates how to use the standardized pagination models.
     """
-    user_repo = UserRepository(session)
+    user_service = UserService(session)
 
     # Get user's organizations
-    user_orgs = await user_repo.get_user_organizations(user.id)
+    user_orgs = await user_service.get_user_organizations(user.id)
 
     # Get total count of accessible organizations
     total_count = len(user_orgs)
@@ -102,11 +101,11 @@ async def join_organization(
     Join an organization.
     The authenticated user will be added as a member of the organization.
     """
-    user_repo = UserRepository(session)
-    org_repo = OrganizationRepository(session)
+    user_service = UserService(session)
+    org_service = OrganizationService(session)
 
     # Check if organization exists
-    organization = await org_repo.get(Organization, organization_id)
+    organization = await org_service.get(Organization, organization_id)
     if not organization:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -114,7 +113,7 @@ async def join_organization(
         )
 
     # Check if user is already a member of the organization
-    if await user_repo.is_user_in_organization(user.id, organization_id):
+    if await user_service.is_user_in_organization(user.id, organization_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="User is already a member of this organization",
@@ -122,7 +121,7 @@ async def join_organization(
 
     try:
         # Add user to organization with default "member" role
-        user_org = await user_repo.add_user_to_organization(
+        user_org = await user_service.add_user_to_organization(
             user_id=user.id, organization_id=organization_id, role="member"
         )
 

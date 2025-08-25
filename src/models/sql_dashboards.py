@@ -83,8 +83,6 @@ class DashboardUpdate(DashboardBase):
 class Dashboard(DashboardBase, table=True):
     """Dashboard model for database operations"""
 
-    __tablename__ = "dashboards"
-
     id: int = Field(primary_key=True)
 
     owner_id: int = Field(foreign_key="user.id")

@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from models.sql_users import User
 
 
-class UserOrganizationLink(SQLModel, table=True):
+class UsersOrganizations(SQLModel, table=True):
     """Junction table for many-to-many relationship between users and organizations"""
 
     user_id: int = Field(foreign_key="user.id", primary_key=True)
