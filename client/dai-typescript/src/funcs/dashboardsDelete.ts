@@ -31,6 +31,10 @@ import { Result } from "../types/fp.js";
  *
  * @remarks
  * Delete an existing dashboard
+ *
+ * This endpoint removes the dashboard and its tile associations while preserving
+ * the actual tile objects and other associated entities. Only the dashboard
+ * owner can delete their dashboards.
  */
 export function dashboardsDelete(
   client: DaiCore,

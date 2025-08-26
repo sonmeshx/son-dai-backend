@@ -33,10 +33,10 @@ export type Dashboard = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardMeta | null | undefined;
-  ownerId: number;
-  organizationId: number;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
+  ownerId: number;
+  organizationId: number;
 };
 
 /** @internal */
@@ -99,20 +99,20 @@ export const Dashboard$inboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardMeta$inboundSchema)).optional(),
-  owner_id: z.number().int(),
-  organization_id: z.number().int(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
+  owner_id: z.number().int(),
+  organization_id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
-    "owner_id": "ownerId",
-    "organization_id": "organizationId",
     "created_at": "createdAt",
     "updated_at": "updatedAt",
+    "owner_id": "ownerId",
+    "organization_id": "organizationId",
   });
 });
 
@@ -128,10 +128,10 @@ export type Dashboard$Outbound = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardMeta$Outbound | null | undefined;
-  owner_id: number;
-  organization_id: number;
   created_at?: string | undefined;
   updated_at?: string | undefined;
+  owner_id: number;
+  organization_id: number;
 };
 
 /** @internal */
@@ -150,20 +150,20 @@ export const Dashboard$outboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardMeta$outboundSchema)).optional(),
-  ownerId: z.number().int(),
-  organizationId: z.number().int(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
+  ownerId: z.number().int(),
+  organizationId: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
-    ownerId: "owner_id",
-    organizationId: "organization_id",
     createdAt: "created_at",
     updatedAt: "updated_at",
+    ownerId: "owner_id",
+    organizationId: "organization_id",
   });
 });
 

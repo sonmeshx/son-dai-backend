@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.22
+  version: 0.0.25
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -125,4 +125,30 @@ actions:
       before: sdk.dashboards.update_dashboard_api_v1_dashboards__dashboard_id__put()
       created_at: 1756110924673
       reviewed_at: 1756114759520
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/owners"]["get"]
+    update:
+      x-speakeasy-name-override: getOwners
+    x-speakeasy-metadata:
+      after: sdk.dashboards.getOwners()
+      before: sdk.dashboards.get_owners_api_v1_dashboards_owners_get()
+      created_at: 1756202513447
+      reviewed_at: 1756202538505
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/tags"]["get"]
+    update:
+      x-speakeasy-name-override: getTags
+    x-speakeasy-metadata:
+      after: sdk.dashboards.getTags()
+      before: sdk.dashboards.get_tags_api_v1_dashboards_tags_get()
+      created_at: 1756202513447
+      reviewed_at: 1756202538505
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/potato"]["get"]
+    update:
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.dashboards.get()
+      before: sdk.dashboards.potato_api_v1_dashboards_potato_get()
+      created_at: 1756205399924
       type: method-name

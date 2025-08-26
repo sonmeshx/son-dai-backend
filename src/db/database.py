@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlmodel import Session, SQLModel, create_engine, select
 
 # Import models to ensure they are registered with SQLModel metadata
-import models
 from config import config
 
 # Database configuration

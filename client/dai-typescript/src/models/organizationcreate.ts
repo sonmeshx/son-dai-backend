@@ -11,7 +11,7 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 export type OrganizationCreate = {
   name: string;
   logoUrl?: string | null | undefined;
-  createdAt?: Date | null | undefined;
+  createdAt?: Date | undefined;
   updatedAt?: Date | null | undefined;
 };
 
@@ -23,9 +23,8 @@ export const OrganizationCreate$inboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   logo_url: z.nullable(z.string()).optional(),
-  created_at: z.nullable(
-    z.string().datetime({ offset: true }).transform(v => new Date(v)),
-  ).optional(),
+  created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
+    .optional(),
   updated_at: z.nullable(
     z.string().datetime({ offset: true }).transform(v => new Date(v)),
   ).optional(),
@@ -41,7 +40,7 @@ export const OrganizationCreate$inboundSchema: z.ZodType<
 export type OrganizationCreate$Outbound = {
   name: string;
   logo_url?: string | null | undefined;
-  created_at?: string | null | undefined;
+  created_at?: string | undefined;
   updated_at?: string | null | undefined;
 };
 
@@ -53,7 +52,7 @@ export const OrganizationCreate$outboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   logoUrl: z.nullable(z.string()).optional(),
-  createdAt: z.nullable(z.date().transform(v => v.toISOString())).optional(),
+  createdAt: z.date().transform(v => v.toISOString()).optional(),
   updatedAt: z.nullable(z.date().transform(v => v.toISOString())).optional(),
 }).transform((v) => {
   return remap$(v, {

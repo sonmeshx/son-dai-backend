@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from db.database import DbSessionDep
 from models.sql_organisations import Organization

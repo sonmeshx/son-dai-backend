@@ -1,6 +1,5 @@
-from typing import List, Optional
+from typing import List
 
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload

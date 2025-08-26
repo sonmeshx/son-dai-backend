@@ -12,6 +12,12 @@ import {
   DashboardOwnerInfo$Outbound,
   DashboardOwnerInfo$outboundSchema,
 } from "./dashboardownerinfo.js";
+import {
+  DashboardTile,
+  DashboardTile$inboundSchema,
+  DashboardTile$Outbound,
+  DashboardTile$outboundSchema,
+} from "./dashboardtile.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
 export type DashboardResponseMeta = {};
@@ -36,10 +42,16 @@ export type DashboardResponse = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardResponseMeta | null | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
   /**
    * Owner information for dashboard response
    */
   owner: DashboardOwnerInfo;
+  /**
+   * List of tiles in this dashboard
+   */
+  tiles?: Array<DashboardTile> | undefined;
   /**
    * Computed field for the number of tiles in this dashboard
    */
@@ -111,7 +123,10 @@ export const DashboardResponse$inboundSchema: z.ZodType<
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardResponseMeta$inboundSchema))
     .optional(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
   owner: DashboardOwnerInfo$inboundSchema,
+  tiles: z.array(DashboardTile$inboundSchema).optional(),
   tile_count: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
@@ -119,6 +134,8 @@ export const DashboardResponse$inboundSchema: z.ZodType<
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
     "tile_count": "tileCount",
   });
 });
@@ -135,7 +152,10 @@ export type DashboardResponse$Outbound = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardResponseMeta$Outbound | null | undefined;
+  created_at?: string | undefined;
+  updated_at?: string | undefined;
   owner: DashboardOwnerInfo$Outbound;
+  tiles?: Array<DashboardTile$Outbound> | undefined;
   tile_count: number;
 };
 
@@ -156,7 +176,10 @@ export const DashboardResponse$outboundSchema: z.ZodType<
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardResponseMeta$outboundSchema))
     .optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
   owner: DashboardOwnerInfo$outboundSchema,
+  tiles: z.array(DashboardTile$outboundSchema).optional(),
   tileCount: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
@@ -164,6 +187,8 @@ export const DashboardResponse$outboundSchema: z.ZodType<
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
+    createdAt: "created_at",
+    updatedAt: "updated_at",
     tileCount: "tile_count",
   });
 });

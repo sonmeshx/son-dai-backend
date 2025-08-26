@@ -16,6 +16,8 @@ import { createRegisterTool } from "./tools.js";
 import { tool$dashboardsCreate } from "./tools/dashboardsCreate.js";
 import { tool$dashboardsDelete } from "./tools/dashboardsDelete.js";
 import { tool$dashboardsGet } from "./tools/dashboardsGet.js";
+import { tool$dashboardsGetOwners } from "./tools/dashboardsGetOwners.js";
+import { tool$dashboardsGetTags } from "./tools/dashboardsGetTags.js";
 import { tool$dashboardsList } from "./tools/dashboardsList.js";
 import { tool$dashboardsUpdate } from "./tools/dashboardsUpdate.js";
 import { tool$healthCheck } from "./tools/healthCheck.js";
@@ -36,7 +38,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.8.17",
+    version: "0.8.23",
   });
 
   const client = new DaiCore({
@@ -77,6 +79,8 @@ export function createMCPServer(deps: {
   tool(tool$dashboardsUpdate);
   tool(tool$dashboardsDelete);
   tool(tool$dashboardsGet);
+  tool(tool$dashboardsGetOwners);
+  tool(tool$dashboardsGetTags);
   tool(tool$healthCheck);
 
   return server;

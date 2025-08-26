@@ -1,10 +1,8 @@
 from datetime import datetime
 from enum import Enum
-from time import timezone
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict
 
-from pydantic import Field, field_serializer
-from sqlalchemy import JSON
+from pydantic import field_serializer
 from sqlmodel import JSON, Field, Relationship, SQLModel
 
 from utils.utils import serialize_datetime
@@ -41,7 +39,7 @@ class ReferenceMetricBase(SQLModel):
     # For PREDICTION, params must contain `prediction_table_name` (str),
     #   `prediction_date_column` (str), `prediction_value_column` (str),
     #   and optionally `days_ahead` (int, default 1).
-    #   Optionally `metadata_table` (str) can be provided to fetch model metadata.
+    #   Optionally `metadata_table` (str) can be provided to fetch model
 
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(

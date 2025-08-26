@@ -35,3 +35,19 @@ dependencies = [
     "psycopg2>=2.9.10",
     "alembic>=1.16.4",
 ]
+
+[dependency-groups]
+dev = [
+    "flake8>=7.3.0",
+    "ruff>=0.12.1",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"

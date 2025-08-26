@@ -4,6 +4,8 @@
 
 export * from "./deletedashboardapiv1dashboardsdashboardiddelete.js";
 export * from "./getdashboardapiv1dashboardsdashboardidget.js";
+export * from "./getownersapiv1dashboardsownersget.js";
+export * from "./gettagsapiv1dashboardstagsget.js";
 export * from "./joinorganizationapiv1organizationsorganizationidjoinpost.js";
 export * from "./listdashboardsapiv1dashboardsget.js";
 export * from "./listorganizationsapiv1organizationsget.js";

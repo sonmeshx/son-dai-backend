@@ -5,6 +5,8 @@
 import { dashboardsCreate } from "../funcs/dashboardsCreate.js";
 import { dashboardsDelete } from "../funcs/dashboardsDelete.js";
 import { dashboardsGet } from "../funcs/dashboardsGet.js";
+import { dashboardsGetOwners } from "../funcs/dashboardsGetOwners.js";
+import { dashboardsGetTags } from "../funcs/dashboardsGetTags.js";
 import { dashboardsList } from "../funcs/dashboardsList.js";
 import { dashboardsUpdate } from "../funcs/dashboardsUpdate.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
@@ -69,6 +71,10 @@ export class Dashboards extends ClientSDK {
    *
    * @remarks
    * Delete an existing dashboard
+   *
+   * This endpoint removes the dashboard and its tile associations while preserving
+   * the actual tile objects and other associated entities. Only the dashboard
+   * owner can delete their dashboards.
    */
   async delete(
     request: operations.DeleteDashboardApiV1DashboardsDashboardIdDeleteRequest,
@@ -92,6 +98,62 @@ export class Dashboards extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.Dashboard> {
     return unwrapAsync(dashboardsGet(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Owners
+   *
+   * @remarks
+   * Get all unique owners of dashboards in a specific organization.
+   *
+   * Args:
+   *     organization_id: The ID of the organization to query
+   *     session: Database session dependency
+   *     user: Current authenticated user
+   *
+   * Returns:
+   *     List of unique dashboard owners in the organization
+   *
+   * Raises:
+   *     HTTPException: 400 if organization_id is invalid, 403 if access denied
+   */
+  async getOwners(
+    request: operations.GetOwnersApiV1DashboardsOwnersGetRequest,
+    options?: RequestOptions,
+  ): Promise<Array<models.DashboardOwnerInfo>> {
+    return unwrapAsync(dashboardsGetOwners(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Tags
+   *
+   * @remarks
+   * Get all unique tags from dashboards in a specific organization.
+   *
+   * Args:
+   *     organization_id: The ID of the organization to query
+   *     session: Database session dependency
+   *     user: Current authenticated user
+   *
+   * Returns:
+   *     List of unique, sorted tags from dashboards in the organization
+   *
+   * Raises:
+   *     HTTPException: 400 if organization_id is invalid, 403 if access denied
+   */
+  async getTags(
+    request: operations.GetTagsApiV1DashboardsTagsGetRequest,
+    options?: RequestOptions,
+  ): Promise<Array<string>> {
+    return unwrapAsync(dashboardsGetTags(
       this,
       request,
       options,

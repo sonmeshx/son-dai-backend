@@ -1,8 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict
 
-from pydantic import Field, field_serializer
-from sqlalchemy import JSON
+from pydantic import field_serializer
 from sqlmodel import JSON, Field, Relationship, SQLModel
 
 from utils.utils import serialize_datetime

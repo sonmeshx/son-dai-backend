@@ -57,7 +57,10 @@ class Config(pydantic_settings.BaseSettings):
             "disable_existing_loggers": not self.debug,
             "formatters": {
                 "default": {
-                    "format": "[%(asctime)s][%(name)s:%(lineno)d][%(levelname)s]: %(message)s",
+                    "format": (
+                        "[%(asctime)s][%(name)s:%(lineno)d][%(levelname)s]: "
+                        "%(message)s"
+                    ),
                     "datefmt": "%Y-%m-%d %H:%M:%S",
                 },
             },

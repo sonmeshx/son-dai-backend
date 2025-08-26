@@ -315,7 +315,12 @@ paths:
       tags:
         - "dashboards"
       summary: "Delete Dashboard"
-      description: "Delete an existing dashboard"
+      description: |-
+        Delete an existing dashboard
+
+        This endpoint removes the dashboard and its tile associations while preserving
+        the actual tile objects and other associated entities. Only the dashboard
+        owner can delete their dashboards.
       operationId: "delete_dashboard_api_v1_dashboards__dashboard_id__delete"
       security:
         - HTTPBearer: []
@@ -365,6 +370,93 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "get"
+  "/api/v1/dashboards/owners":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Owners"
+      description: |-
+        Get all unique owners of dashboards in a specific organization.
+
+        Args:
+            organization_id: The ID of the organization to query
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of unique dashboard owners in the organization
+
+        Raises:
+            HTTPException: 400 if organization_id is invalid, 403 if access denied
+      operationId: "get_owners_api_v1_dashboards_owners_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            title: "Organization Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/DashboardOwnerInfo"}
+                title: "Response Get Owners Api V1 Dashboards Owners Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getOwners"
+  "/api/v1/dashboards/tags":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Tags"
+      description: |-
+        Get all unique tags from dashboards in a specific organization.
+
+        Args:
+            organization_id: The ID of the organization to query
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of unique, sorted tags from dashboards in the organization
+
+        Raises:
+            HTTPException: 400 if organization_id is invalid, 403 if access denied
+      operationId: "get_tags_api_v1_dashboards_tags_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            title: "Organization Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  type: "string"
+                title: "Response Get Tags Api V1 Dashboards Tags Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getTags"
   "/health":
     get:
       summary: "Health Check"
@@ -433,18 +525,18 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
-        "owner_id":
-          type: "integer"
-          title: "Owner Id"
-        "organization_id":
-          type: "integer"
-          title: "Organization Id"
         "created_at":
           type: "string"
           title: "Created At"
         "updated_at":
           type: "string"
           title: "Updated At"
+        "owner_id":
+          type: "integer"
+          title: "Owner Id"
+        "organization_id":
+          type: "integer"
+          title: "Organization Id"
       type: "object"
       required:
         - "id"
@@ -612,7 +704,18 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
         "owner": {"$ref": "#/components/schemas/DashboardOwnerInfo"}
+        "tiles":
+          items: {"$ref": "#/components/schemas/DashboardTile"}
+          type: "array"
+          title: "Tiles"
+          description: "List of tiles in this dashboard"
         "tile_count":
           type: "integer"
           title: "Tile Count"
@@ -635,6 +738,50 @@ components:
         - "OWNER"
       title: "DashboardSortOption"
       description: "Options for sorting dashboards"
+    "DashboardTile":
+      properties:
+        "title":
+          type: "string"
+          title: "Title"
+        "tile_type":
+          type: "string"
+          title: "Tile Type"
+        "position_x":
+          type: "integer"
+          title: "Position X"
+        "position_y":
+          type: "integer"
+          title: "Position Y"
+        "width":
+          type: "integer"
+          title: "Width"
+          default: 1
+        "height":
+          type: "integer"
+          title: "Height"
+          default: 1
+        "config":
+          type: "object"
+          title: "Config"
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "dashboard_id":
+          type: "integer"
+          title: "Dashboard Id"
+        "tile_id":
+          type: "integer"
+          title: "Tile Id"
+      type: "object"
+      required:
+        - "title"
+        - "tile_type"
+        - "position_x"
+        - "position_y"
+        - "dashboard_id"
+        - "tile_id"
+      title: "DashboardTile"
+      description: "Dashboard tile model for database operations"
     "DashboardUpdate":
       properties:
         "id":
@@ -688,6 +835,16 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
+        "created_at":
+          type: "string"
+          format: "date-time"
+          title: "Created At"
+        "updated_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Updated At"
       type: "object"
       required:
         - "id"
@@ -738,10 +895,8 @@ components:
             - type: "null"
           title: "Logo Url"
         "created_at":
-          anyOf:
-            - type: "string"
-              format: "date-time"
-            - type: "null"
+          type: "string"
+          format: "date-time"
           title: "Created At"
         "updated_at":
           anyOf:

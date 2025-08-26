@@ -238,6 +238,8 @@ run();
 * [update](docs/sdks/dashboards/README.md#update) - Update Dashboard
 * [delete](docs/sdks/dashboards/README.md#delete) - Delete Dashboard
 * [get](docs/sdks/dashboards/README.md#get) - Get Dashboard
+* [getOwners](docs/sdks/dashboards/README.md#getowners) - Get Owners
+* [getTags](docs/sdks/dashboards/README.md#gettags) - Get Tags
 
 ### [health](docs/sdks/health/README.md)
 
@@ -276,6 +278,8 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`dashboardsCreate`](docs/sdks/dashboards/README.md#create) - Create Dashboard
 - [`dashboardsDelete`](docs/sdks/dashboards/README.md#delete) - Delete Dashboard
 - [`dashboardsGet`](docs/sdks/dashboards/README.md#get) - Get Dashboard
+- [`dashboardsGetOwners`](docs/sdks/dashboards/README.md#getowners) - Get Owners
+- [`dashboardsGetTags`](docs/sdks/dashboards/README.md#gettags) - Get Tags
 - [`dashboardsList`](docs/sdks/dashboards/README.md#list) - List Dashboards
 - [`dashboardsUpdate`](docs/sdks/dashboards/README.md#update) - Update Dashboard
 - [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
@@ -417,7 +421,7 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 9 of 12 methods.*
+* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 11 of 14 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>

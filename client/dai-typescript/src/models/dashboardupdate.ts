@@ -33,6 +33,8 @@ export type DashboardUpdate = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardUpdateMeta | null | undefined;
+  createdAt?: Date | undefined;
+  updatedAt?: Date | null | undefined;
 };
 
 /** @internal */
@@ -99,12 +101,19 @@ export const DashboardUpdate$inboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardUpdateMeta$inboundSchema)).optional(),
+  created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
+    .optional(),
+  updated_at: z.nullable(
+    z.string().datetime({ offset: true }).transform(v => new Date(v)),
+  ).optional(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
   });
 });
 
@@ -120,6 +129,8 @@ export type DashboardUpdate$Outbound = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardUpdateMeta$Outbound | null | undefined;
+  created_at?: string | undefined;
+  updated_at?: string | null | undefined;
 };
 
 /** @internal */
@@ -138,12 +149,16 @@ export const DashboardUpdate$outboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardUpdateMeta$outboundSchema)).optional(),
+  createdAt: z.date().transform(v => v.toISOString()).optional(),
+  updatedAt: z.nullable(z.date().transform(v => v.toISOString())).optional(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
+    createdAt: "created_at",
+    updatedAt: "updated_at",
   });
 });
 

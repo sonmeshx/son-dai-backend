@@ -47,9 +47,27 @@ class DashboardBase(SQLModel):
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
     color: Optional[str] = None  # Hex color code for dashboard card
     tags: Optional[Set[str]] = Field(
-        default=None, sa_column=Column(postgresql.ARRAY(String()))
+        default=None, 
+        sa_column=Column(postgresql.ARRAY(String()))
     )
-    meta: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    meta: Optional[Dict[str, Any]] = Field(
+        default=None, 
+        sa_column=Column(JSON)
+    )
+    
+    created_at: datetime = Field(default_factory=datetime.now)
+    updated_at: Optional[datetime] = Field(
+        default_factory=lambda: datetime.now(),
+        sa_column_kwargs={"onupdate": lambda: datetime.now},
+    )
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
 
 
 class DashboardCreate(SQLModel):
@@ -64,7 +82,11 @@ class DashboardCreate(SQLModel):
     color: Optional[str] = None
     tags: Optional[Set[str]] = None
     meta: Optional[Dict[str, Any]] = None
-    owner_id: int = Field(..., gt=0, description="Owner ID must be a positive integer")
+    owner_id: int = Field(
+        ..., 
+        gt=0, 
+        description="Owner ID must be a positive integer"
+    )
     organization_id: int = Field(
         ...,
         gt=0,
@@ -88,20 +110,10 @@ class Dashboard(DashboardBase, table=True):
     organization: "Organization" = Relationship(back_populates="dashboards")
 
     # Relationships
-    tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now(),
-        sa_column_kwargs={"onupdate": lambda: datetime.now},
+    tiles: List["DashboardTile"] = Relationship(
+        back_populates="dashboard",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
     )
-
-    @field_serializer("created_at")
-    def serialize_created_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
-
-    @field_serializer("updated_at")
-    def serialize_updated_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
 
     # user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
     #     back_populates="dashboard"
@@ -122,18 +134,13 @@ class DashboardOwnerInfo(BaseModel):
 
 class DashboardResponse(DashboardBase):
     owner: DashboardOwnerInfo
+    tiles: List["DashboardTile"] = Field(default_factory=list, description="List of tiles in this dashboard")
 
     @computed_field
     @property
     def tile_count(self) -> int:
         """Computed field for the number of tiles in this dashboard"""
         return len(self.tiles) if self.tiles else 0
-
-    def has_tile(self, tile_id: int) -> bool:
-        """Check if a specific tile is present in this dashboard"""
-        return (
-            any(tile.tile_id == tile_id for tile in self.tiles) if self.tiles else False
-        )
 
 
 class DashboardList(BaseModel):

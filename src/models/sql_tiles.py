@@ -1,12 +1,9 @@
 from datetime import datetime
-from time import timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from pydantic import Field, field_serializer
-from sqlalchemy import JSON
+from pydantic import field_serializer
 from sqlmodel import JSON, Field, Relationship, SQLModel
 
-from models.sql_reference_metrics import ReferenceMetric
 from utils.utils import serialize_datetime
 
 if TYPE_CHECKING:

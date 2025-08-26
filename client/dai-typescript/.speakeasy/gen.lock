@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 050336c5c994b66ae85e35ed7451e860
+  docChecksum: e7a00573bd41ce697d14f465bd784ba0
   docVersion: "2.0"
   speakeasyVersion: 1.606.5
   generationVersion: 2.687.1
-  releaseVersion: 0.8.17
-  configChecksum: ba7d83d2ec585e1c805568c88dda7ae9
+  releaseVersion: 0.8.23
+  configChecksum: f4b9b272984dd0e873b1f9590079dbcb
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -39,6 +39,7 @@ generatedFiles:
   - RUNTIMES.md
   - USAGE.md
   - docs/lib/utils/retryconfig.md
+  - docs/models/config.md
   - docs/models/dashboard.md
   - docs/models/dashboardcreate.md
   - docs/models/dashboardcreatemeta.md
@@ -48,12 +49,15 @@ generatedFiles:
   - docs/models/dashboardresponse.md
   - docs/models/dashboardresponsemeta.md
   - docs/models/dashboardsortoption.md
+  - docs/models/dashboardtile.md
   - docs/models/dashboardupdate.md
   - docs/models/dashboardupdatemeta.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
   - docs/models/operations/deletedashboardapiv1dashboardsdashboardiddeleterequest.md
   - docs/models/operations/getdashboardapiv1dashboardsdashboardidgetrequest.md
+  - docs/models/operations/getownersapiv1dashboardsownersgetrequest.md
+  - docs/models/operations/gettagsapiv1dashboardstagsgetrequest.md
   - docs/models/operations/joinorganizationapiv1organizationsorganizationidjoinpostrequest.md
   - docs/models/operations/listdashboardsapiv1dashboardsgetrequest.md
   - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
@@ -83,6 +87,8 @@ generatedFiles:
   - src/funcs/dashboardsCreate.ts
   - src/funcs/dashboardsDelete.ts
   - src/funcs/dashboardsGet.ts
+  - src/funcs/dashboardsGetOwners.ts
+  - src/funcs/dashboardsGetTags.ts
   - src/funcs/dashboardsList.ts
   - src/funcs/dashboardsUpdate.ts
   - src/funcs/healthCheck.ts
@@ -128,6 +134,8 @@ generatedFiles:
   - src/mcp-server/tools/dashboardsCreate.ts
   - src/mcp-server/tools/dashboardsDelete.ts
   - src/mcp-server/tools/dashboardsGet.ts
+  - src/mcp-server/tools/dashboardsGetOwners.ts
+  - src/mcp-server/tools/dashboardsGetTags.ts
   - src/mcp-server/tools/dashboardsList.ts
   - src/mcp-server/tools/dashboardsUpdate.ts
   - src/mcp-server/tools/healthCheck.ts
@@ -143,6 +151,7 @@ generatedFiles:
   - src/models/dashboardownerinfo.ts
   - src/models/dashboardresponse.ts
   - src/models/dashboardsortoption.ts
+  - src/models/dashboardtile.ts
   - src/models/dashboardupdate.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
@@ -154,6 +163,8 @@ generatedFiles:
   - src/models/index.ts
   - src/models/operations/deletedashboardapiv1dashboardsdashboardiddelete.ts
   - src/models/operations/getdashboardapiv1dashboardsdashboardidget.ts
+  - src/models/operations/getownersapiv1dashboardsownersget.ts
+  - src/models/operations/gettagsapiv1dashboardstagsget.ts
   - src/models/operations/index.ts
   - src/models/operations/joinorganizationapiv1organizationsorganizationidjoinpost.ts
   - src/models/operations/listdashboardsapiv1dashboardsget.ts
@@ -955,4 +966,29 @@ examples:
           application/json: {"id": 592852, "name": "<value>", "is_draft": false, "is_public": false, "owner_id": 904250, "organization_id": 803878}
         "422":
           application/json: {}
+  get_owners_api_v1_dashboards_owners_get:
+    speakeasy-default-get-owners-api-v1-dashboards-owners-get:
+      parameters:
+        query:
+          organization_id: 3132
+      responses:
+        "200":
+          application/json: [{"id": 101112, "name": "<value>", "email": "Saige55@gmail.com", "username": "Whitney36"}]
+        "422":
+          application/json: {}
+  get_tags_api_v1_dashboards_tags_get:
+    speakeasy-default-get-tags-api-v1-dashboards-tags-get:
+      parameters:
+        query:
+          organization_id: 978021
+      responses:
+        "200":
+          application/json: ["<value 1>", "<value 2>"]
+        "422":
+          application/json: {}
+  potato_api_v1_dashboards_potato_get:
+    speakeasy-default-potato-api-v1-dashboards-potato-get:
+      responses:
+        "200":
+          application/json: "<value>"
 examplesVersion: 1.0.2

@@ -8,6 +8,7 @@ export * from "./dashboardlist.js";
 export * from "./dashboardownerinfo.js";
 export * from "./dashboardresponse.js";
 export * from "./dashboardsortoption.js";
+export * from "./dashboardtile.js";
 export * from "./dashboardupdate.js";
 export * from "./organization.js";
 export * from "./organizationcreate.js";
