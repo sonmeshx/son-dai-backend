@@ -1,9 +1,13 @@
+from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict
+from time import timezone
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
-from pydantic import Field
+from pydantic import Field, field_serializer
 from sqlalchemy import JSON
 from sqlmodel import JSON, Field, Relationship, SQLModel
+
+from utils.utils import serialize_datetime
 
 if TYPE_CHECKING:
     from models.sql_tiles import Tile
@@ -38,6 +42,20 @@ class ReferenceMetricBase(SQLModel):
     #   `prediction_date_column` (str), `prediction_value_column` (str),
     #   and optionally `days_ahead` (int, default 1).
     #   Optionally `metadata_table` (str) can be provided to fetch model metadata.
+
+    created_at: datetime = Field(default_factory=datetime.now)
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(),
+        sa_column_kwargs={"onupdate": lambda: datetime.now},
+    )
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
 
 
 class ReferenceMetric(ReferenceMetricBase, table=True):

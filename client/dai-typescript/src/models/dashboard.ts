@@ -15,6 +15,10 @@ export type DashboardMeta = {};
  */
 export type Dashboard = {
   /**
+   * Dashboard ID
+   */
+  id: number;
+  /**
    * Dashboard name is required
    */
   name: string;
@@ -29,14 +33,10 @@ export type Dashboard = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardMeta | null | undefined;
-  createdAt?: string | undefined;
-  id: number;
   ownerId: number;
   organizationId: number;
-  /**
-   * Computed field for the number of tiles in this dashboard
-   */
-  tileCount: number;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
 };
 
 /** @internal */
@@ -89,6 +89,7 @@ export const Dashboard$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
+  id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()).optional(),
   is_draft: z.boolean().default(false),
@@ -98,26 +99,26 @@ export const Dashboard$inboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardMeta$inboundSchema)).optional(),
-  created_at: z.string().optional(),
-  id: z.number().int(),
   owner_id: z.number().int(),
   organization_id: z.number().int(),
-  tile_count: z.number().int(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
-    "created_at": "createdAt",
     "owner_id": "ownerId",
     "organization_id": "organizationId",
-    "tile_count": "tileCount",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
   });
 });
 
 /** @internal */
 export type Dashboard$Outbound = {
+  id: number;
   name: string;
   description?: string | null | undefined;
   is_draft: boolean;
@@ -127,11 +128,10 @@ export type Dashboard$Outbound = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardMeta$Outbound | null | undefined;
-  created_at?: string | undefined;
-  id: number;
   owner_id: number;
   organization_id: number;
-  tile_count: number;
+  created_at?: string | undefined;
+  updated_at?: string | undefined;
 };
 
 /** @internal */
@@ -140,6 +140,7 @@ export const Dashboard$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   Dashboard
 > = z.object({
+  id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()).optional(),
   isDraft: z.boolean().default(false),
@@ -149,21 +150,20 @@ export const Dashboard$outboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardMeta$outboundSchema)).optional(),
-  createdAt: z.string().optional(),
-  id: z.number().int(),
   ownerId: z.number().int(),
   organizationId: z.number().int(),
-  tileCount: z.number().int(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
-    createdAt: "created_at",
     ownerId: "owner_id",
     organizationId: "organization_id",
-    tileCount: "tile_count",
+    createdAt: "created_at",
+    updatedAt: "updated_at",
   });
 });
 

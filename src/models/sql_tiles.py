@@ -1,4 +1,5 @@
 from datetime import datetime
+from time import timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from pydantic import Field, field_serializer
@@ -66,6 +67,20 @@ class Tile(TileBase, table=True):
     dashboards: List["DashboardTile"] = Relationship(back_populates="tile")
 
     reference_metrics: List["ReferenceMetric"] = Relationship(back_populates="tile")
+
+    created_at: datetime = Field(default_factory=datetime.now)
+    updated_at: Optional[datetime] = Field(
+        default_factory=lambda: datetime.now(),
+        sa_column_kwargs={"onupdate": lambda: datetime.now},
+    )
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
 
     # @computed_field
     # @property

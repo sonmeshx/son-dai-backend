@@ -376,14 +376,16 @@ paths:
           content:
             "application/json":
               schema: {}
-      security:
-        - HTTPBearer: []
       x-speakeasy-group: "health"
       x-speakeasy-name-override: "check"
 components:
   schemas:
     "Dashboard":
       properties:
+        "id":
+          type: "integer"
+          title: "Id"
+          description: "Dashboard ID"
         "name":
           type: "string"
           minLength: 1
@@ -431,30 +433,24 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
-        "created_at":
-          type: "string"
-          title: "Created At"
-        "id":
-          type: "integer"
-          title: "Id"
         "owner_id":
           type: "integer"
           title: "Owner Id"
         "organization_id":
           type: "integer"
           title: "Organization Id"
-        "tile_count":
-          type: "integer"
-          title: "Tile Count"
-          description: "Computed field for the number of tiles in this dashboard"
-          readOnly: true
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
       type: "object"
       required:
-        - "name"
         - "id"
+        - "name"
         - "owner_id"
         - "organization_id"
-        - "tile_count"
       title: "Dashboard"
       description: "Dashboard model for database operations"
     "DashboardCreate":
@@ -565,6 +561,10 @@ components:
       description: "Owner information for dashboard response"
     "DashboardResponse":
       properties:
+        "id":
+          type: "integer"
+          title: "Id"
+          description: "Dashboard ID"
         "name":
           type: "string"
           minLength: 1
@@ -612,14 +612,18 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
-        "created_at":
-          type: "string"
-          title: "Created At"
         "owner": {"$ref": "#/components/schemas/DashboardOwnerInfo"}
+        "tile_count":
+          type: "integer"
+          title: "Tile Count"
+          description: "Computed field for the number of tiles in this dashboard"
+          readOnly: true
       type: "object"
       required:
+        - "id"
         - "name"
         - "owner"
+        - "tile_count"
       title: "DashboardResponse"
     "DashboardSortOption":
       type: "string"
@@ -633,6 +637,10 @@ components:
       description: "Options for sorting dashboards"
     "DashboardUpdate":
       properties:
+        "id":
+          type: "integer"
+          title: "Id"
+          description: "Dashboard ID"
         "name":
           type: "string"
           minLength: 1
@@ -680,12 +688,9 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
       type: "object"
       required:
+        - "id"
         - "name"
       title: "DashboardUpdate"
       description: "Model for updating dashboard information"
@@ -707,6 +712,12 @@ components:
             - type: "string"
             - type: "null"
           title: "Logo Url"
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
         "id":
           type: "integer"
           title: "Id"
@@ -726,6 +737,18 @@ components:
             - type: "string"
             - type: "null"
           title: "Logo Url"
+        "created_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Created At"
+        "updated_at":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Updated At"
       type: "object"
       required:
         - "name"
@@ -838,6 +861,12 @@ components:
             - type: "string"
             - type: "null"
           title: "Picture"
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
         "id":
           type: "integer"
           title: "Id"

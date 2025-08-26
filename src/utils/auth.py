@@ -35,7 +35,9 @@ class UserAuthentication:
         This dependency can be used in any endpoint that requires authentication
         and needs access to the current user's information.
         """
+        print("Verifying user")
         user_token = await self.auth0_service.verify(token.credentials)
+        print(f"User token: {user_token}")
         # Extract user ID from token
         username = user_token.sub
         if not username:
@@ -48,10 +50,11 @@ class UserAuthentication:
         # TODO: user permissions goes here
         # TODO: dep injection
         user_service = UserService(session)
+        print(f"Getting user by username: {username}")
         user = await user_service.get_by_username(username)
-        if user:
-            return user
-        else:
+        print(f"User2: {user}")
+        if not user:
+            print("User not found, creating new user")
             # Get user info from Auth0
             user_info = await self.auth0_service.get_user_info(token.credentials)
             email = user_info.email
@@ -61,6 +64,7 @@ class UserAuthentication:
                     detail="Email is required in token to create new user",
                 )
 
+            print(f"Checking if user already exists with email: {email}")
             # Check if user already exists with this email
             existing_user_by_email = await user_service.find_by(User, email=email)
             if existing_user_by_email:
@@ -87,38 +91,41 @@ class UserAuthentication:
 
             try:
                 # Add the user to the database and return it
-                created_user = await user_service.add(new_user)
-
-                # TODO this is temporary
-                # Add user to organisation velora by default
-                print(
-                    f"Adding user {created_user.id} to organisation velora by default"
-                )
-                organization_service = OrganizationService(session)
-                organization = await organization_service.get_by_name(
-                    Organization, "velora"
-                )
-
-                if not organization:
-                    org_service = OrganizationService(session)
-                    new_org = Organization(name="velora")
-                    organization = await org_service.create(new_org)
-                await user_service.add_user_to_organization(
-                    created_user.id, organization.id, OrganizationRole.MEMBER
-                )
-
-                return created_user
+                user = await user_service.add(new_user)
             except Exception as add_error:
                 # Check if the error is due to a constraint violation
                 if (
                     "duplicate key" in str(add_error).lower()
                     or "unique constraint" in str(add_error).lower()
                 ):
-                    # User might have been created by another request, try to fetch it
+                    # User might have been created by another request
                     existing_user = await user_service.get_by_username(username)
                     if existing_user:
                         return existing_user
                 raise add_error
+
+        # TODO this is temporary
+        # Add user to organisation velora by default
+        print(f"Adding user {user.id} to organisation velora by default")
+        organization_service = OrganizationService(session)
+        organization = await organization_service.get_by_name(
+            Organization,
+            "velora",
+        )
+
+        if not organization:
+            org_service = OrganizationService(session)
+            new_org = Organization(name="velora")
+            organization = await org_service.create(new_org)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, organization.id
+        )
+        if not is_user_in_organization:
+            await user_service.add_user_to_organization(
+                user.id, organization.id, OrganizationRole.MEMBER
+            )
+
+        return user
 
 
 # Global instance for easy access

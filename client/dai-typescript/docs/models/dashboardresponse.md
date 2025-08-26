@@ -6,13 +6,15 @@
 import { DashboardResponse } from "@meshxdata/dai/models";
 
 let value: DashboardResponse = {
+  id: 318584,
   name: "<value>",
   owner: {
-    id: 340881,
+    id: 821963,
     name: "<value>",
-    email: "Giovani75@hotmail.com",
-    username: "Frank.Jacobi",
+    email: "Deonte36@yahoo.com",
+    username: "Grayce_Lakin",
   },
+  tileCount: 180542,
 };
 ```
 
@@ -20,6 +22,7 @@ let value: DashboardResponse = {
 
 | Field                                                              | Type                                                               | Required                                                           | Description                                                        |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `id`                                                               | *number*                                                           | :heavy_check_mark:                                                 | Dashboard ID                                                       |
 | `name`                                                             | *string*                                                           | :heavy_check_mark:                                                 | Dashboard name is required                                         |
 | `description`                                                      | *string*                                                           | :heavy_minus_sign:                                                 | Dashboard description                                              |
 | `isDraft`                                                          | *boolean*                                                          | :heavy_minus_sign:                                                 | N/A                                                                |
@@ -29,5 +32,5 @@ let value: DashboardResponse = {
 | `color`                                                            | *string*                                                           | :heavy_minus_sign:                                                 | N/A                                                                |
 | `tags`                                                             | *string*[]                                                         | :heavy_minus_sign:                                                 | N/A                                                                |
 | `meta`                                                             | [models.DashboardResponseMeta](../models/dashboardresponsemeta.md) | :heavy_minus_sign:                                                 | N/A                                                                |
-| `createdAt`                                                        | *string*                                                           | :heavy_minus_sign:                                                 | N/A                                                                |
 | `owner`                                                            | [models.DashboardOwnerInfo](../models/dashboardownerinfo.md)       | :heavy_check_mark:                                                 | Owner information for dashboard response                           |
+| `tileCount`                                                        | *number*                                                           | :heavy_check_mark:                                                 | Computed field for the number of tiles in this dashboard           |

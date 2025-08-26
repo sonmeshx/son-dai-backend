@@ -1,16 +1,15 @@
 import logging
-from typing import List, Optional
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
 from db.database import DbSessionDep
 from models.sql_dashboards import (
     Dashboard,
-    DashboardBase,
     DashboardCreate,
+    DashboardList,
     DashboardSortOption,
     DashboardUpdate,
 )
@@ -22,27 +21,6 @@ from utils.auth import CurrentUser
 router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 
 logger = logging.getLogger(__name__)
-
-
-class DashboardOwnerInfo(BaseModel):
-    """Owner information for dashboard response"""
-
-    id: int
-    name: str
-    email: str
-    username: str
-    picture: Optional[str] = None
-
-
-class DashboardResponse(DashboardBase):
-    owner: DashboardOwnerInfo
-
-
-class DashboardList(BaseModel):
-    """Response for enhanced dashboard list endpoint"""
-
-    data: List[DashboardResponse] = Field(description="List of dashboards")
-    pagination: PaginationInfo = Field(description="Pagination information")
 
 
 # Dashboard endpoints

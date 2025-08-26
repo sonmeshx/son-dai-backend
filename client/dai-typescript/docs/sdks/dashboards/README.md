@@ -177,6 +177,7 @@ async function run() {
   const result = await dai.dashboards.update({
     dashboardId: 390892,
     dashboardUpdate: {
+      id: 390892,
       name: "<value>",
     },
   });
@@ -205,6 +206,7 @@ async function run() {
   const res = await dashboardsUpdate(dai, {
     dashboardId: 390892,
     dashboardUpdate: {
+      id: 390892,
       name: "<value>",
     },
   });

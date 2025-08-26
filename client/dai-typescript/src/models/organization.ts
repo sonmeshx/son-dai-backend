@@ -14,6 +14,8 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 export type Organization = {
   name: string;
   logoUrl?: string | null | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
   id: number;
 };
 
@@ -25,10 +27,14 @@ export const Organization$inboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   logo_url: z.nullable(z.string()).optional(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
   id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "logo_url": "logoUrl",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
   });
 });
 
@@ -36,6 +42,8 @@ export const Organization$inboundSchema: z.ZodType<
 export type Organization$Outbound = {
   name: string;
   logo_url?: string | null | undefined;
+  created_at?: string | undefined;
+  updated_at?: string | undefined;
   id: number;
 };
 
@@ -47,10 +55,14 @@ export const Organization$outboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   logoUrl: z.nullable(z.string()).optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
   id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     logoUrl: "logo_url",
+    createdAt: "created_at",
+    updatedAt: "updated_at",
   });
 });
 

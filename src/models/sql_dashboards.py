@@ -2,12 +2,13 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
-from pydantic import computed_field, field_serializer
+from pydantic import BaseModel, computed_field, field_serializer
 from sqlalchemy import JSON, String
 from sqlalchemy.dialects import postgresql
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from models.sql_dashboards_tiles import DashboardTile
+from models.sql_pagination import PaginationInfo
 from models.sql_users import User
 from utils.utils import serialize_datetime
 
@@ -36,6 +37,8 @@ class DashboardViewMode(str, Enum):
 class DashboardBase(SQLModel):
     """Base dashboard model"""
 
+    id: int = Field(primary_key=True, description="Dashboard ID")
+
     name: str = Field(..., min_length=1, description="Dashboard name is required")
     description: Optional[str] = Field(None, description="Dashboard description")
     is_draft: bool = False
@@ -47,11 +50,6 @@ class DashboardBase(SQLModel):
         default=None, sa_column=Column(postgresql.ARRAY(String()))
     )
     meta: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-
-    @field_serializer("created_at")
-    def serialize_created_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
 
 
 class DashboardCreate(SQLModel):
@@ -83,8 +81,6 @@ class DashboardUpdate(DashboardBase):
 class Dashboard(DashboardBase, table=True):
     """Dashboard model for database operations"""
 
-    id: int = Field(primary_key=True)
-
     owner_id: int = Field(foreign_key="user.id")
     owner: User = Relationship(back_populates="dashboards")
 
@@ -93,12 +89,39 @@ class Dashboard(DashboardBase, table=True):
 
     # Relationships
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
+    created_at: datetime = Field(default_factory=datetime.now)
+    updated_at: Optional[datetime] = Field(
+        default_factory=lambda: datetime.now(),
+        sa_column_kwargs={"onupdate": lambda: datetime.now},
+    )
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
 
     # user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
     #     back_populates="dashboard"
     # )
     # dashboard_shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
     # conversations: List["Conversation"] = Relationship(back_populates="dashboard")
+
+
+class DashboardOwnerInfo(BaseModel):
+    """Owner information for dashboard response"""
+
+    id: int
+    name: str
+    email: str
+    username: str
+    picture: Optional[str] = None
+
+
+class DashboardResponse(DashboardBase):
+    owner: DashboardOwnerInfo
 
     @computed_field
     @property
@@ -111,3 +134,10 @@ class Dashboard(DashboardBase, table=True):
         return (
             any(tile.tile_id == tile_id for tile in self.tiles) if self.tiles else False
         )
+
+
+class DashboardList(BaseModel):
+    """Response for enhanced dashboard list endpoint"""
+
+    data: List[DashboardResponse] = Field(description="List of dashboards")
+    pagination: PaginationInfo = Field(description="Pagination information")

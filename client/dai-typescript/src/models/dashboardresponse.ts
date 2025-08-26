@@ -18,6 +18,10 @@ export type DashboardResponseMeta = {};
 
 export type DashboardResponse = {
   /**
+   * Dashboard ID
+   */
+  id: number;
+  /**
    * Dashboard name is required
    */
   name: string;
@@ -32,11 +36,14 @@ export type DashboardResponse = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardResponseMeta | null | undefined;
-  createdAt?: string | undefined;
   /**
    * Owner information for dashboard response
    */
   owner: DashboardOwnerInfo;
+  /**
+   * Computed field for the number of tiles in this dashboard
+   */
+  tileCount: number;
 };
 
 /** @internal */
@@ -93,6 +100,7 @@ export const DashboardResponse$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
+  id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()).optional(),
   is_draft: z.boolean().default(false),
@@ -103,20 +111,21 @@ export const DashboardResponse$inboundSchema: z.ZodType<
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardResponseMeta$inboundSchema))
     .optional(),
-  created_at: z.string().optional(),
   owner: DashboardOwnerInfo$inboundSchema,
+  tile_count: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
-    "created_at": "createdAt",
+    "tile_count": "tileCount",
   });
 });
 
 /** @internal */
 export type DashboardResponse$Outbound = {
+  id: number;
   name: string;
   description?: string | null | undefined;
   is_draft: boolean;
@@ -126,8 +135,8 @@ export type DashboardResponse$Outbound = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardResponseMeta$Outbound | null | undefined;
-  created_at?: string | undefined;
   owner: DashboardOwnerInfo$Outbound;
+  tile_count: number;
 };
 
 /** @internal */
@@ -136,6 +145,7 @@ export const DashboardResponse$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardResponse
 > = z.object({
+  id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()).optional(),
   isDraft: z.boolean().default(false),
@@ -146,15 +156,15 @@ export const DashboardResponse$outboundSchema: z.ZodType<
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardResponseMeta$outboundSchema))
     .optional(),
-  createdAt: z.string().optional(),
   owner: DashboardOwnerInfo$outboundSchema,
+  tileCount: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
-    createdAt: "created_at",
+    tileCount: "tile_count",
   });
 });
 

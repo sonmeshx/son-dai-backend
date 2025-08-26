@@ -15,6 +15,10 @@ export type DashboardUpdateMeta = {};
  */
 export type DashboardUpdate = {
   /**
+   * Dashboard ID
+   */
+  id: number;
+  /**
    * Dashboard name is required
    */
   name: string;
@@ -29,7 +33,6 @@ export type DashboardUpdate = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardUpdateMeta | null | undefined;
-  createdAt?: Date | undefined;
 };
 
 /** @internal */
@@ -86,6 +89,7 @@ export const DashboardUpdate$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
+  id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()).optional(),
   is_draft: z.boolean().default(false),
@@ -95,20 +99,18 @@ export const DashboardUpdate$inboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardUpdateMeta$inboundSchema)).optional(),
-  created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
-    .optional(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
-    "created_at": "createdAt",
   });
 });
 
 /** @internal */
 export type DashboardUpdate$Outbound = {
+  id: number;
   name: string;
   description?: string | null | undefined;
   is_draft: boolean;
@@ -118,7 +120,6 @@ export type DashboardUpdate$Outbound = {
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardUpdateMeta$Outbound | null | undefined;
-  created_at?: string | undefined;
 };
 
 /** @internal */
@@ -127,6 +128,7 @@ export const DashboardUpdate$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardUpdate
 > = z.object({
+  id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()).optional(),
   isDraft: z.boolean().default(false),
@@ -136,14 +138,12 @@ export const DashboardUpdate$outboundSchema: z.ZodType<
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardUpdateMeta$outboundSchema)).optional(),
-  createdAt: z.date().transform(v => v.toISOString()).optional(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
-    createdAt: "created_at",
   });
 });
 

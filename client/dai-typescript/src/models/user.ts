@@ -3,6 +3,7 @@
  */
 
 import * as z from "zod";
+import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
@@ -18,6 +19,8 @@ export type User = {
   language?: string | undefined;
   timezone?: string | undefined;
   picture?: string | null | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
   id: number;
 };
 
@@ -31,7 +34,14 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
+    created_at: z.string().optional(),
+    updated_at: z.string().optional(),
     id: z.number().int(),
+  }).transform((v) => {
+    return remap$(v, {
+      "created_at": "createdAt",
+      "updated_at": "updatedAt",
+    });
   });
 
 /** @internal */
@@ -43,6 +53,8 @@ export type User$Outbound = {
   language: string;
   timezone: string;
   picture?: string | null | undefined;
+  created_at?: string | undefined;
+  updated_at?: string | undefined;
   id: number;
 };
 
@@ -56,7 +68,14 @@ export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
     id: z.number().int(),
+  }).transform((v) => {
+    return remap$(v, {
+      createdAt: "created_at",
+      updatedAt: "updated_at",
+    });
   });
 
 /**

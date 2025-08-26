@@ -10,13 +10,15 @@ import { DashboardList } from "@meshxdata/dai/models";
 let value: DashboardList = {
   data: [
     {
+      id: 340881,
       name: "<value>",
       owner: {
-        id: 340881,
+        id: 821963,
         name: "<value>",
-        email: "Giovani75@hotmail.com",
-        username: "Frank.Jacobi",
+        email: "Deonte36@yahoo.com",
+        username: "Grayce_Lakin",
       },
+      tileCount: 289926,
     },
   ],
   pagination: {

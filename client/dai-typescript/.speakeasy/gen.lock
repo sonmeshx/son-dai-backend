@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 73a422d5338b1be4501ae1fa649ce8e7
+  docChecksum: 050336c5c994b66ae85e35ed7451e860
   docVersion: "2.0"
   speakeasyVersion: 1.606.5
   generationVersion: 2.687.1
-  releaseVersion: 0.8.12
-  configChecksum: be38de6c1578ee70c0c5b3dbdfdf7f1c
+  releaseVersion: 0.8.17
+  configChecksum: ba7d83d2ec585e1c805568c88dda7ae9
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -889,7 +889,7 @@ examples:
         application/json: {"name": "<value>", "is_draft": false, "is_public": false, "owner_id": 433918, "organization_id": 315560}
       responses:
         "200":
-          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 906754, "owner_id": 794621, "organization_id": 433918, "tile_count": 484150}
+          application/json: {"id": 906754, "name": "<value>", "is_draft": false, "is_public": false, "owner_id": 794621, "organization_id": 433918}
         "422":
           application/json: {}
   list_dashboards_api_v1_dashboards__get:
@@ -901,7 +901,7 @@ examples:
           include_metadata: true
       responses:
         "200":
-          application/json: {"data": [{"name": "<value>", "is_draft": false, "is_public": false, "owner": {"id": 893256, "name": "<value>", "email": "Elmo41@hotmail.com", "username": "Retha_Mante77"}}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
+          application/json: {"data": [{"id": 893256, "name": "<value>", "is_draft": false, "is_public": false, "owner": {"id": 893256, "name": "<value>", "email": "Elmo41@hotmail.com", "username": "Retha_Mante77"}, "tile_count": 893256}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
         "422":
           application/json: {}
   join_organization_api_v1_organizations__organization_id__join_post:
@@ -929,10 +929,10 @@ examples:
         path:
           dashboard_id: 390892
       requestBody:
-        application/json: {"name": "<value>", "is_draft": false, "is_public": false}
+        application/json: {"id": 390892, "name": "<value>", "is_draft": false, "is_public": false}
       responses:
         "200":
-          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 825988, "owner_id": 93690, "organization_id": 390892, "tile_count": 124330}
+          application/json: {"id": 825988, "name": "<value>", "is_draft": false, "is_public": false, "owner_id": 93690, "organization_id": 390892}
         "422":
           application/json: {}
   delete_dashboard_api_v1_dashboards__dashboard_id__delete:
@@ -952,7 +952,7 @@ examples:
           dashboard_id: 803878
       responses:
         "200":
-          application/json: {"name": "<value>", "is_draft": false, "is_public": false, "id": 592852, "owner_id": 904250, "organization_id": 803878, "tile_count": 960447}
+          application/json: {"id": 592852, "name": "<value>", "is_draft": false, "is_public": false, "owner_id": 904250, "organization_id": 803878}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

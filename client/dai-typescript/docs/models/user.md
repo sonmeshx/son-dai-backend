@@ -26,4 +26,6 @@ let value: User = {
 | `language`         | *string*           | :heavy_minus_sign: | N/A                |
 | `timezone`         | *string*           | :heavy_minus_sign: | N/A                |
 | `picture`          | *string*           | :heavy_minus_sign: | N/A                |
+| `createdAt`        | *string*           | :heavy_minus_sign: | N/A                |
+| `updatedAt`        | *string*           | :heavy_minus_sign: | N/A                |
 | `id`               | *number*           | :heavy_check_mark: | N/A                |
