@@ -23,5 +23,6 @@ export * from "./searchmetricsbynameapiv1metricssearchnameget.js";
 export * from "./searchmetricsbytypeapiv1metricssearchtypeget.js";
 export * from "./searchproductsbynameapiv1productssearchget.js";
 export * from "./updatedashboardapiv1dashboardsdashboardidput.js";
+export * from "./updatedashboardtilesapiv1dashboardsdashboardidtilesupdateput.js";
 export * from "./updatemetricapiv1metricsmetricidput.js";
 export * from "./updatetileapiv1tilestileidput.js";

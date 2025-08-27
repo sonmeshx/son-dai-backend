@@ -11,6 +11,8 @@ export * from "./dashboardownerinfo.js";
 export * from "./dashboardresponse.js";
 export * from "./dashboardsortoption.js";
 export * from "./dashboardtile.js";
+export * from "./dashboardtilesupdaterequest.js";
+export * from "./dashboardtileupdate.js";
 export * from "./dashboardupdate.js";
 export * from "./metriccreate.js";
 export * from "./metriclist.js";

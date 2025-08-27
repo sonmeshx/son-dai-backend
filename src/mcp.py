@@ -14,11 +14,9 @@ from bson.errors import InvalidId
 from text2sql.text2sql import get_text2sql_converter
 
 from ..models.sql_dashboards import Dashboard
-from ..services.dashboard_service import DashboardService
-from ..services.data_product_service import DataProductService
-from ..services.llm_query_service import LLMQueryService
-from .services.dashboard_service import DashboardService
-from .services.data_product_service import DataProductService
+from ..services.service_dashboard import DashboardService
+from ..services.service_data_product import DataProductService
+from ..services.service_llm_query import LLMQueryService
 
 # Set up logging
 logger = logging.getLogger(__name__)

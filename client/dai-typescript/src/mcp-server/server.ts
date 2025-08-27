@@ -21,8 +21,9 @@ import { tool$dashboardsGetOwners } from "./tools/dashboardsGetOwners.js";
 import { tool$dashboardsGetTags } from "./tools/dashboardsGetTags.js";
 import { tool$dashboardsList } from "./tools/dashboardsList.js";
 import { tool$dashboardsUpdate } from "./tools/dashboardsUpdate.js";
+import { tool$dashboardsUpdateTiles } from "./tools/dashboardsUpdateTiles.js";
 import { tool$healthCheck } from "./tools/healthCheck.js";
-import { tool$meGet } from "./tools/meGet.js";
+import { tool$meGetInfo } from "./tools/meGetInfo.js";
 import { tool$meGetOrganizations } from "./tools/meGetOrganizations.js";
 import { tool$metricsCreate } from "./tools/metricsCreate.js";
 import { tool$metricsDelete } from "./tools/metricsDelete.js";
@@ -55,7 +56,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.8.37",
+    version: "0.10.1",
   });
 
   const client = new DaiCore({
@@ -85,7 +86,7 @@ export function createMCPServer(deps: {
   const register = { tool, resource, resourceTemplate, prompt };
   void register; // suppress unused warnings
 
-  tool(tool$meGet);
+  tool(tool$meGetInfo);
   tool(tool$meUpdate);
   tool(tool$meGetOrganizations);
   tool(tool$organizationsCreate);
@@ -99,6 +100,7 @@ export function createMCPServer(deps: {
   tool(tool$dashboardsDelete);
   tool(tool$dashboardsGet);
   tool(tool$dashboardsAddTile);
+  tool(tool$dashboardsUpdateTiles);
   tool(tool$metricsCreate);
   tool(tool$metricsList);
   tool(tool$metricsGet);

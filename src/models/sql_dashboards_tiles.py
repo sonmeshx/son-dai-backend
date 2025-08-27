@@ -1,6 +1,7 @@
-from typing import TYPE_CHECKING, Any, Dict
+from typing import TYPE_CHECKING
 
-from sqlmodel import JSON, Column, Field, Relationship, SQLModel
+from pydantic import BaseModel
+from sqlmodel import Field, Relationship, SQLModel
 
 from ..models.common import TimestampMixin
 
@@ -12,13 +13,7 @@ if TYPE_CHECKING:
 class DashboardTileBase(SQLModel):
     """Base dashboard tile model"""
 
-    title: str
-    tile_type: str  # chart, metric, table, etc.
-    position_x: int
-    position_y: int
-    width: int = 1
-    height: int = 1
-    config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    order: int
 
 
 class DashboardTile(DashboardTileBase, TimestampMixin, table=True):
@@ -29,3 +24,16 @@ class DashboardTile(DashboardTileBase, TimestampMixin, table=True):
 
     tile_id: int = Field(foreign_key="tile.id", primary_key=True)
     tile: "Tile" = Relationship(back_populates="dashboards")
+
+
+class DashboardTileUpdate(BaseModel):
+    """Model for updating a single dashboard tile"""
+
+    tile_id: int
+    order: int
+
+
+class DashboardTilesUpdateRequest(BaseModel):
+    """Model for updating multiple dashboard tiles"""
+
+    tiles: list[DashboardTileUpdate]

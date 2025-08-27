@@ -17,7 +17,7 @@ from ..models.sql_dashboards import (
     DashboardSortOption,
     DashboardUpdate,
 )
-from ..models.sql_dashboards_tiles import DashboardTile
+from ..models.sql_dashboards_tiles import DashboardTile, DashboardTilesUpdateRequest
 from ..models.sql_tiles import Tile
 from ..models.sql_users import User
 from ..services.service_user import UserService
@@ -889,35 +889,22 @@ async def add_tile_to_dashboard(
 
     # Create the association
     try:
-        # Get the next available position (simple grid layout)
+        # Get the next available order position
         existing_tiles = await session.execute(
             select(DashboardTile).where(DashboardTile.dashboard_id == dashboard_id)
         )
         existing_tiles = existing_tiles.scalars().all()
 
-        # Simple grid positioning - find the next available spot
-        max_x = (
-            max([
-                tile_assoc.position_x + tile_assoc.width
-                for tile_assoc in existing_tiles
-            ])
-            if existing_tiles
-            else 0
+        # Calculate the next order value (place at the end)
+        next_order = (
+            max([tile_assoc.order for tile_assoc in existing_tiles], default=0) + 1
         )
-        position_x = max_x
-        position_y = 0
 
         # Create the dashboard-tile association
         dashboard_tile = DashboardTile(
             dashboard_id=dashboard_id,
             tile_id=tile_id,
-            title=tile.name,
-            tile_type="chart",  # Default type, can be made configurable
-            position_x=position_x,
-            position_y=position_y,
-            width=1,
-            height=1,
-            config={},
+            order=next_order,
         )
 
         session.add(dashboard_tile)
@@ -929,8 +916,7 @@ async def add_tile_to_dashboard(
             "message": "Tile added to dashboard successfully",
             "dashboard_id": dashboard_id,
             "tile_id": tile_id,
-            "position_x": position_x,
-            "position_y": position_y,
+            "order": next_order,
             "status": "added",
         }
 
@@ -941,6 +927,120 @@ async def add_tile_to_dashboard(
         await session.rollback()
         raise HTTPException(
             status_code=500, detail=f"Failed to add tile to dashboard: {str(e)}"
+        )
+
+
+@router.put("/{dashboard_id}/tiles/update")
+async def update_dashboard_tiles(
+    dashboard_id: int,
+    request: DashboardTilesUpdateRequest,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+):
+    """
+    Update tiles associated with a dashboard.
+
+    This endpoint allows updating the order of multiple tiles
+    within a dashboard in a single request.
+
+    Args:
+        dashboard_id: ID of the dashboard to update tiles for
+        request: DashboardTilesUpdateRequest containing list of tile updates
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Success message with updated tile count
+
+    Raises:
+        HTTPException: 400 if validation fails, 403 if access denied, 404 if dashboard not found
+    """
+
+    logger.info(
+        f"User {user.id} requesting to update tiles for dashboard {dashboard_id}"
+    )
+
+    # Get the dashboard and verify user access
+    dashboard = await session.execute(
+        select(Dashboard).where(Dashboard.id == dashboard_id)
+    )
+    dashboard = dashboard.scalar_one_or_none()
+
+    if not dashboard:
+        logger.warning(f"Dashboard {dashboard_id} not found")
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+
+    # Check if user belongs to the dashboard's organization
+    user_repo = UserService(session)
+    is_user_in_organization = await user_repo.is_user_in_organization(
+        user.id, dashboard.organization_id
+    )
+    if not is_user_in_organization:
+        logger.warning(
+            f"User {user.id} denied access to dashboard {dashboard_id} in organization {dashboard.organization_id}"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't have access to this dashboard.",
+        )
+
+    try:
+        # Validate that all tiles in the request exist and belong to the dashboard
+        tile_ids = [tile.tile_id for tile in request.tiles]
+
+        # Get existing dashboard tiles
+        existing_tiles = await session.execute(
+            select(DashboardTile).where(DashboardTile.dashboard_id == dashboard_id)
+        )
+        existing_tiles = existing_tiles.scalars().all()
+        existing_tile_ids = {tile.tile_id for tile in existing_tiles}
+
+        # Check if all requested tiles exist in the dashboard
+        missing_tiles = set(tile_ids) - existing_tile_ids
+        if missing_tiles:
+            logger.warning(
+                f"Tiles {missing_tiles} not found in dashboard {dashboard_id}"
+            )
+            raise HTTPException(
+                status_code=400,
+                detail=f"Tiles {list(missing_tiles)} are not associated with this dashboard",
+            )
+
+        # Update each tile
+        updated_count = 0
+        for tile_update in request.tiles:
+            # Find the existing dashboard tile
+            dashboard_tile = next(
+                (dt for dt in existing_tiles if dt.tile_id == tile_update.tile_id), None
+            )
+
+            if dashboard_tile:
+                # Update the order field
+                dashboard_tile.order = tile_update.order
+                updated_count += 1
+
+        # Commit all changes
+        await session.commit()
+
+        logger.info(
+            f"Successfully updated {updated_count} tiles in dashboard {dashboard_id}"
+        )
+
+        return {
+            "message": f"Successfully updated {updated_count} tiles in dashboard",
+            "dashboard_id": dashboard_id,
+            "updated_tiles_count": updated_count,
+            "status": "success",
+        }
+
+    except HTTPException:
+        # Re-raise HTTP exceptions
+        raise
+    except Exception as e:
+        logger.error(f"Error updating tiles for dashboard {dashboard_id}: {str(e)}")
+        await session.rollback()
+        raise HTTPException(
+            status_code=500, detail=f"Failed to update dashboard tiles: {str(e)}"
         )
 
 

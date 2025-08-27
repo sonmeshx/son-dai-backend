@@ -22,7 +22,7 @@ paths:
               schema: {"$ref": "#/components/schemas/User"}
       security:
         - HTTPBearer: []
-      x-speakeasy-name-override: "get"
+      x-speakeasy-name-override: "getInfo"
     put:
       tags:
         - "me"
@@ -508,6 +508,55 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "addTile"
+  "/api/v1/dashboards/{dashboard_id}/tiles/update":
+    put:
+      tags:
+        - "dashboards"
+      summary: "Update Dashboard Tiles"
+      description: |-
+        Update tiles associated with a dashboard.
+
+        This endpoint allows updating the order, position, and other properties
+        of multiple tiles within a dashboard in a single request.
+
+        Args:
+            dashboard_id: ID of the dashboard to update tiles for
+            request: DashboardTilesUpdateRequest containing list of tile updates
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Success message with updated tile count
+
+        Raises:
+            HTTPException: 400 if validation fails, 403 if access denied, 404 if dashboard not found
+      operationId: "update_dashboard_tiles_api_v1_dashboards__dashboard_id__tiles_update_put"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Dashboard Id"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/DashboardTilesUpdateRequest"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "updateTiles"
   "/api/v1/metrics/":
     post:
       tags:
@@ -1580,30 +1629,9 @@ components:
         "updated_at":
           type: "string"
           title: "Updated At"
-        "title":
-          type: "string"
-          title: "Title"
-        "tile_type":
-          type: "string"
-          title: "Tile Type"
-        "position_x":
+        "order":
           type: "integer"
-          title: "Position X"
-        "position_y":
-          type: "integer"
-          title: "Position Y"
-        "width":
-          type: "integer"
-          title: "Width"
-          default: 1
-        "height":
-          type: "integer"
-          title: "Height"
-          default: 1
-        "config":
-          additionalProperties: true
-          type: "object"
-          title: "Config"
+          title: "Order"
         "dashboard_id":
           type: "integer"
           title: "Dashboard Id"
@@ -1612,14 +1640,26 @@ components:
           title: "Tile Id"
       type: "object"
       required:
-        - "title"
-        - "tile_type"
-        - "position_x"
-        - "position_y"
+        - "order"
         - "dashboard_id"
         - "tile_id"
       title: "DashboardTile"
       description: "Dashboard tile model for database operations"
+    "DashboardTileUpdate":
+      type: "object"
+      title: "DashboardTileUpdate"
+      description: "Model for updating a single dashboard tile"
+    "DashboardTilesUpdateRequest":
+      properties:
+        "tiles":
+          items: {"$ref": "#/components/schemas/DashboardTileUpdate"}
+          type: "array"
+          title: "Tiles"
+      type: "object"
+      required:
+        - "tiles"
+      title: "DashboardTilesUpdateRequest"
+      description: "Model for updating multiple dashboard tiles"
     "DashboardUpdate":
       properties:
         "name":

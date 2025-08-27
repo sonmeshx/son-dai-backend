@@ -10,6 +10,7 @@ import { dashboardsGetOwners } from "../funcs/dashboardsGetOwners.js";
 import { dashboardsGetTags } from "../funcs/dashboardsGetTags.js";
 import { dashboardsList } from "../funcs/dashboardsList.js";
 import { dashboardsUpdate } from "../funcs/dashboardsUpdate.js";
+import { dashboardsUpdateTiles } from "../funcs/dashboardsUpdateTiles.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
@@ -185,6 +186,39 @@ export class Dashboards extends ClientSDK {
     options?: RequestOptions,
   ): Promise<{ [k: string]: any }> {
     return unwrapAsync(dashboardsAddTile(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Update Dashboard Tiles
+   *
+   * @remarks
+   * Update tiles associated with a dashboard.
+   *
+   * This endpoint allows updating the order, position, and other properties
+   * of multiple tiles within a dashboard in a single request.
+   *
+   * Args:
+   *     dashboard_id: ID of the dashboard to update tiles for
+   *     request: DashboardTilesUpdateRequest containing list of tile updates
+   *     session: Database session dependency
+   *     user: Current authenticated user
+   *
+   * Returns:
+   *     Success message with updated tile count
+   *
+   * Raises:
+   *     HTTPException: 400 if validation fails, 403 if access denied, 404 if dashboard not found
+   */
+  async updateTiles(
+    request:
+      operations.UpdateDashboardTilesApiV1DashboardsDashboardIdTilesUpdatePutRequest,
+    options?: RequestOptions,
+  ): Promise<any> {
+    return unwrapAsync(dashboardsUpdateTiles(
       this,
       request,
       options,

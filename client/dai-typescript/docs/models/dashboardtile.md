@@ -8,27 +8,18 @@ Dashboard tile model for database operations
 import { DashboardTile } from "@meshxdata/dai/models";
 
 let value: DashboardTile = {
-  title: "<value>",
-  tileType: "<value>",
-  positionX: 977847,
-  positionY: 618323,
-  dashboardId: 576054,
-  tileId: 995127,
+  order: 977847,
+  dashboardId: 618323,
+  tileId: 576054,
 };
 ```
 
 ## Fields
 
-| Field                 | Type                  | Required              | Description           |
-| --------------------- | --------------------- | --------------------- | --------------------- |
-| `createdAt`           | *string*              | :heavy_minus_sign:    | N/A                   |
-| `updatedAt`           | *string*              | :heavy_minus_sign:    | N/A                   |
-| `title`               | *string*              | :heavy_check_mark:    | N/A                   |
-| `tileType`            | *string*              | :heavy_check_mark:    | N/A                   |
-| `positionX`           | *number*              | :heavy_check_mark:    | N/A                   |
-| `positionY`           | *number*              | :heavy_check_mark:    | N/A                   |
-| `width`               | *number*              | :heavy_minus_sign:    | N/A                   |
-| `height`              | *number*              | :heavy_minus_sign:    | N/A                   |
-| `config`              | Record<string, *any*> | :heavy_minus_sign:    | N/A                   |
-| `dashboardId`         | *number*              | :heavy_check_mark:    | N/A                   |
-| `tileId`              | *number*              | :heavy_check_mark:    | N/A                   |
+| Field              | Type               | Required           | Description        |
+| ------------------ | ------------------ | ------------------ | ------------------ |
+| `createdAt`        | *string*           | :heavy_minus_sign: | N/A                |
+| `updatedAt`        | *string*           | :heavy_minus_sign: | N/A                |
+| `order`            | *number*           | :heavy_check_mark: | N/A                |
+| `dashboardId`      | *number*           | :heavy_check_mark: | N/A                |
+| `tileId`           | *number*           | :heavy_check_mark: | N/A                |

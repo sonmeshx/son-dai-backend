@@ -184,7 +184,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.me.get();
+  const result = await dai.me.getInfo();
 
   console.log(result);
 }
@@ -214,7 +214,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.me.get();
+  const result = await dai.me.getInfo();
 
   console.log(result);
 }
@@ -241,6 +241,7 @@ run();
 * [delete](docs/sdks/dashboards/README.md#delete) - Delete Dashboard
 * [get](docs/sdks/dashboards/README.md#get) - Get Dashboard
 * [addTile](docs/sdks/dashboards/README.md#addtile) - Add Tile To Dashboard
+* [updateTiles](docs/sdks/dashboards/README.md#updatetiles) - Update Dashboard Tiles
 
 ### [health](docs/sdks/health/README.md)
 
@@ -248,7 +249,7 @@ run();
 
 ### [me](docs/sdks/me/README.md)
 
-* [get](docs/sdks/me/README.md#get) - Get User Info
+* [getInfo](docs/sdks/me/README.md#getinfo) - Get User Info
 * [update](docs/sdks/me/README.md#update) - Update User
 * [getOrganizations](docs/sdks/me/README.md#getorganizations) - Get User Organizations
 
@@ -309,8 +310,9 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`dashboardsGetTags`](docs/sdks/dashboards/README.md#gettags) - Get Tags
 - [`dashboardsList`](docs/sdks/dashboards/README.md#list) - List Dashboards
 - [`dashboardsUpdate`](docs/sdks/dashboards/README.md#update) - Update Dashboard
+- [`dashboardsUpdateTiles`](docs/sdks/dashboards/README.md#updatetiles) - Update Dashboard Tiles
 - [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
-- [`meGet`](docs/sdks/me/README.md#get) - Get User Info
+- [`meGetInfo`](docs/sdks/me/README.md#getinfo) - Get User Info
 - [`meGetOrganizations`](docs/sdks/me/README.md#getorganizations) - Get User Organizations
 - [`metricsCreate`](docs/sdks/metrics/README.md#create) - Create Metric
 - [`metricsDelete`](docs/sdks/metrics/README.md#delete) - Delete Metric
@@ -350,7 +352,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.me.get({
+  const result = await dai.me.getInfo({
     retries: {
       strategy: "backoff",
       backoff: {
@@ -389,7 +391,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.me.get();
+  const result = await dai.me.getInfo();
 
   console.log(result);
 }
@@ -487,7 +489,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.me.get();
+  const result = await dai.me.getInfo();
 
   console.log(result);
 }

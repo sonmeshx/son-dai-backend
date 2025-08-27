@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 09e50eadb9571a851b024be8d34b633e
+  docChecksum: 4bd68b4091514881b33315ac859a2d07
   docVersion: "2.0"
-  speakeasyVersion: 1.606.7
-  generationVersion: 2.687.11
-  releaseVersion: 0.8.37
-  configChecksum: 9c00e2b76ad219534e315f11ad520f47
+  speakeasyVersion: 1.606.8
+  generationVersion: 2.687.13
+  releaseVersion: 0.10.1
+  configChecksum: 1487979e05d85b5895a9e1bbbe2cde28
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -48,6 +48,8 @@ generatedFiles:
   - docs/models/dashboardresponse.md
   - docs/models/dashboardsortoption.md
   - docs/models/dashboardtile.md
+  - docs/models/dashboardtilesupdaterequest.md
+  - docs/models/dashboardtileupdate.md
   - docs/models/dashboardupdate.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
@@ -78,6 +80,7 @@ generatedFiles:
   - docs/models/operations/searchmetricsbytypeapiv1metricssearchtypegetrequest.md
   - docs/models/operations/searchproductsbynameapiv1productssearchgetrequest.md
   - docs/models/operations/updatedashboardapiv1dashboardsdashboardidputrequest.md
+  - docs/models/operations/updatedashboardtilesapiv1dashboardsdashboardidtilesupdateputrequest.md
   - docs/models/operations/updatemetricapiv1metricsmetricidputrequest.md
   - docs/models/operations/updatetileapiv1tilestileidputrequest.md
   - docs/models/organization.md
@@ -107,7 +110,7 @@ generatedFiles:
   - eslint.config.mjs
   - examples/.env.template
   - examples/README.md
-  - examples/meGet.example.ts
+  - examples/meGetInfo.example.ts
   - examples/package.json
   - jsr.json
   - package.json
@@ -120,8 +123,9 @@ generatedFiles:
   - src/funcs/dashboardsGetTags.ts
   - src/funcs/dashboardsList.ts
   - src/funcs/dashboardsUpdate.ts
+  - src/funcs/dashboardsUpdateTiles.ts
   - src/funcs/healthCheck.ts
-  - src/funcs/meGet.ts
+  - src/funcs/meGetInfo.ts
   - src/funcs/meGetOrganizations.ts
   - src/funcs/meUpdate.ts
   - src/funcs/metricsCreate.ts
@@ -184,8 +188,9 @@ generatedFiles:
   - src/mcp-server/tools/dashboardsGetTags.ts
   - src/mcp-server/tools/dashboardsList.ts
   - src/mcp-server/tools/dashboardsUpdate.ts
+  - src/mcp-server/tools/dashboardsUpdateTiles.ts
   - src/mcp-server/tools/healthCheck.ts
-  - src/mcp-server/tools/meGet.ts
+  - src/mcp-server/tools/meGetInfo.ts
   - src/mcp-server/tools/meGetOrganizations.ts
   - src/mcp-server/tools/meUpdate.ts
   - src/mcp-server/tools/metricsCreate.ts
@@ -216,6 +221,8 @@ generatedFiles:
   - src/models/dashboardresponse.ts
   - src/models/dashboardsortoption.ts
   - src/models/dashboardtile.ts
+  - src/models/dashboardtilesupdaterequest.ts
+  - src/models/dashboardtileupdate.ts
   - src/models/dashboardupdate.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
@@ -253,6 +260,7 @@ generatedFiles:
   - src/models/operations/searchmetricsbytypeapiv1metricssearchtypeget.ts
   - src/models/operations/searchproductsbynameapiv1productssearchget.ts
   - src/models/operations/updatedashboardapiv1dashboardsdashboardidput.ts
+  - src/models/operations/updatedashboardtilesapiv1dashboardsdashboardidtilesupdateput.ts
   - src/models/operations/updatemetricapiv1metricsmetricidput.ts
   - src/models/operations/updatetileapiv1tilestileidput.ts
   - src/models/organization.ts
@@ -1267,6 +1275,18 @@ examples:
       responses:
         "200":
           application/json: {"data": [{"id": 495123, "organization_id": 414276, "urn": "<value>", "label": "<value>", "description": "boohoo provided squid wolf ah following metal duh cricket"}], "pagination": {"page": 414276, "page_size": 845473, "total_pages": 378675, "total_count": 316128, "has_next": true, "has_previous": true, "start_index": 871196, "end_index": 64574}}
+        "422":
+          application/json: {}
+  update_dashboard_tiles_api_v1_dashboards__dashboard_id__tiles_update_put:
+    speakeasy-default-update-dashboard-tiles-api-v1-dashboards-dashboard-id-tiles-update-put:
+      parameters:
+        path:
+          dashboard_id: 1296
+      requestBody:
+        application/json: {"tiles": [{}]}
+      responses:
+        "200":
+          application/json: "<value>"
         "422":
           application/json: {}
 examplesVersion: 1.0.2

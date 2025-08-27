@@ -14,13 +14,7 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 export type DashboardTile = {
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
-  title: string;
-  tileType: string;
-  positionX: number;
-  positionY: number;
-  width?: number | undefined;
-  height?: number | undefined;
-  config?: { [k: string]: any } | undefined;
+  order: number;
   dashboardId: number;
   tileId: number;
 };
@@ -33,22 +27,13 @@ export const DashboardTile$inboundSchema: z.ZodType<
 > = z.object({
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
-  title: z.string(),
-  tile_type: z.string(),
-  position_x: z.number().int(),
-  position_y: z.number().int(),
-  width: z.number().int().default(1),
-  height: z.number().int().default(1),
-  config: z.record(z.any()).optional(),
+  order: z.number().int(),
   dashboard_id: z.number().int(),
   tile_id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "created_at": "createdAt",
     "updated_at": "updatedAt",
-    "tile_type": "tileType",
-    "position_x": "positionX",
-    "position_y": "positionY",
     "dashboard_id": "dashboardId",
     "tile_id": "tileId",
   });
@@ -58,13 +43,7 @@ export const DashboardTile$inboundSchema: z.ZodType<
 export type DashboardTile$Outbound = {
   created_at?: string | undefined;
   updated_at?: string | undefined;
-  title: string;
-  tile_type: string;
-  position_x: number;
-  position_y: number;
-  width: number;
-  height: number;
-  config?: { [k: string]: any } | undefined;
+  order: number;
   dashboard_id: number;
   tile_id: number;
 };
@@ -77,22 +56,13 @@ export const DashboardTile$outboundSchema: z.ZodType<
 > = z.object({
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
-  title: z.string(),
-  tileType: z.string(),
-  positionX: z.number().int(),
-  positionY: z.number().int(),
-  width: z.number().int().default(1),
-  height: z.number().int().default(1),
-  config: z.record(z.any()).optional(),
+  order: z.number().int(),
   dashboardId: z.number().int(),
   tileId: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     createdAt: "created_at",
     updatedAt: "updated_at",
-    tileType: "tile_type",
-    positionX: "position_x",
-    positionY: "position_y",
     dashboardId: "dashboard_id",
     tileId: "tile_id",
   });

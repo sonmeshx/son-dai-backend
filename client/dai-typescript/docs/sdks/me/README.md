@@ -5,11 +5,11 @@
 
 ### Available Operations
 
-* [get](#get) - Get User Info
+* [getInfo](#getinfo) - Get User Info
 * [update](#update) - Update User
 * [getOrganizations](#getorganizations) - Get User Organizations
 
-## get
+## getInfo
 
 Get current user information or create if doesn't exist.
 Uses the JWT token subject (sub) to identify the user.
@@ -25,7 +25,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.me.get();
+  const result = await dai.me.getInfo();
 
   console.log(result);
 }
@@ -39,7 +39,7 @@ The standalone function version of this method:
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { meGet } from "@meshxdata/dai/funcs/meGet.js";
+import { meGetInfo } from "@meshxdata/dai/funcs/meGetInfo.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -48,12 +48,12 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await meGet(dai);
+  const res = await meGetInfo(dai);
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("meGet failed:", res.error);
+    console.log("meGetInfo failed:", res.error);
   }
 }
 

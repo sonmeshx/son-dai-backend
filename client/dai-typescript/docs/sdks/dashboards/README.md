@@ -13,6 +13,7 @@
 * [delete](#delete) - Delete Dashboard
 * [get](#get) - Get Dashboard
 * [addTile](#addtile) - Add Tile To Dashboard
+* [updateTiles](#updatetiles) - Update Dashboard Tiles
 
 ## getOwners
 
@@ -640,6 +641,105 @@ run();
 ### Response
 
 **Promise\<[{ [k: string]: any }](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## updateTiles
+
+Update tiles associated with a dashboard.
+
+This endpoint allows updating the order, position, and other properties
+of multiple tiles within a dashboard in a single request.
+
+Args:
+    dashboard_id: ID of the dashboard to update tiles for
+    request: DashboardTilesUpdateRequest containing list of tile updates
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    Success message with updated tile count
+
+Raises:
+    HTTPException: 400 if validation fails, 403 if access denied, 404 if dashboard not found
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="update_dashboard_tiles_api_v1_dashboards__dashboard_id__tiles_update_put" method="put" path="/api/v1/dashboards/{dashboard_id}/tiles/update" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.dashboards.updateTiles({
+    dashboardId: 1296,
+    dashboardTilesUpdateRequest: {
+      tiles: [
+        {},
+      ],
+    },
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { dashboardsUpdateTiles } from "@meshxdata/dai/funcs/dashboardsUpdateTiles.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await dashboardsUpdateTiles(dai, {
+    dashboardId: 1296,
+    dashboardTilesUpdateRequest: {
+      tiles: [
+        {},
+      ],
+    },
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("dashboardsUpdateTiles failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                        | Type                                                                                                                                                                             | Required                                                                                                                                                                         | Description                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`                                                                                                                                                                        | [operations.UpdateDashboardTilesApiV1DashboardsDashboardIdTilesUpdatePutRequest](../../models/operations/updatedashboardtilesapiv1dashboardsdashboardidtilesupdateputrequest.md) | :heavy_check_mark:                                                                                                                                                               | The request object to use for the request.                                                                                                                                       |
+| `options`                                                                                                                                                                        | RequestOptions                                                                                                                                                                   | :heavy_minus_sign:                                                                                                                                                               | Used to set various options for making HTTP requests.                                                                                                                            |
+| `options.fetchOptions`                                                                                                                                                           | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                          | :heavy_minus_sign:                                                                                                                                                               | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed.   |
+| `options.retries`                                                                                                                                                                | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                    | :heavy_minus_sign:                                                                                                                                                               | Enables retrying HTTP requests under certain failure conditions.                                                                                                                 |
+
+### Response
+
+**Promise\<[any](../../models/.md)\>**
 
 ### Errors
 

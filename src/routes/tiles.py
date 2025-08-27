@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..db.database import DbSessionDep
 from ..models.common import PaginationInfo
+from ..models.sql_dashboards import Dashboard
 from ..models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
 from ..models.sql_users import User
 from ..services.service_tile import TileService
@@ -108,7 +109,7 @@ async def get_tile(
                 detail="Access denied. You don't have access to this tile.",
             )
 
-        return tile
+        return TileResponse.model_validate(tile)
     except HTTPException:
         raise
     except Exception as e:
@@ -388,8 +389,7 @@ async def get_tiles_by_dashboard(
 
     try:
         # First check if the dashboard exists and get its organization
-        dashboard_service = DashboardService(session)
-        dashboard = await dashboard_service.get_by_id(dashboard_id)
+        dashboard = await session.get(Dashboard, dashboard_id)
 
         if not dashboard:
             raise HTTPException(status_code=404, detail="Dashboard not found")
