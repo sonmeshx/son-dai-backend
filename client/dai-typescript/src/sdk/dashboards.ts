@@ -16,6 +16,62 @@ import { unwrapAsync } from "../types/fp.js";
 
 export class Dashboards extends ClientSDK {
   /**
+   * Get Owners
+   *
+   * @remarks
+   * Get all unique owners of dashboards in a specific organization.
+   *
+   * Args:
+   *     organization_id: The ID of the organization to query
+   *     session: Database session dependency
+   *     user: Current authenticated user
+   *
+   * Returns:
+   *     List of unique dashboard owners in the organization
+   *
+   * Raises:
+   *     HTTPException: 400 if organization_id is invalid, 403 if access denied
+   */
+  async getOwners(
+    request: operations.GetOwnersApiV1DashboardsOwnersGetRequest,
+    options?: RequestOptions,
+  ): Promise<Array<models.DashboardOwnerInfo>> {
+    return unwrapAsync(dashboardsGetOwners(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Tags
+   *
+   * @remarks
+   * Get all unique tags from dashboards in a specific organization.
+   *
+   * Args:
+   *     organization_id: The ID of the organization to query
+   *     session: Database session dependency
+   *     user: Current authenticated user
+   *
+   * Returns:
+   *     List of unique, sorted tags from dashboards in the organization
+   *
+   * Raises:
+   *     HTTPException: 400 if organization_id is invalid, 403 if access denied
+   */
+  async getTags(
+    request: operations.GetTagsApiV1DashboardsTagsGetRequest,
+    options?: RequestOptions,
+  ): Promise<Array<string>> {
+    return unwrapAsync(dashboardsGetTags(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
    * Create Dashboard
    *
    * @remarks
@@ -98,62 +154,6 @@ export class Dashboards extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.Dashboard> {
     return unwrapAsync(dashboardsGet(
-      this,
-      request,
-      options,
-    ));
-  }
-
-  /**
-   * Get Owners
-   *
-   * @remarks
-   * Get all unique owners of dashboards in a specific organization.
-   *
-   * Args:
-   *     organization_id: The ID of the organization to query
-   *     session: Database session dependency
-   *     user: Current authenticated user
-   *
-   * Returns:
-   *     List of unique dashboard owners in the organization
-   *
-   * Raises:
-   *     HTTPException: 400 if organization_id is invalid, 403 if access denied
-   */
-  async getOwners(
-    request: operations.GetOwnersApiV1DashboardsOwnersGetRequest,
-    options?: RequestOptions,
-  ): Promise<Array<models.DashboardOwnerInfo>> {
-    return unwrapAsync(dashboardsGetOwners(
-      this,
-      request,
-      options,
-    ));
-  }
-
-  /**
-   * Get Tags
-   *
-   * @remarks
-   * Get all unique tags from dashboards in a specific organization.
-   *
-   * Args:
-   *     organization_id: The ID of the organization to query
-   *     session: Database session dependency
-   *     user: Current authenticated user
-   *
-   * Returns:
-   *     List of unique, sorted tags from dashboards in the organization
-   *
-   * Raises:
-   *     HTTPException: 400 if organization_id is invalid, 403 if access denied
-   */
-  async getTags(
-    request: operations.GetTagsApiV1DashboardsTagsGetRequest,
-    options?: RequestOptions,
-  ): Promise<Array<string>> {
-    return unwrapAsync(dashboardsGetTags(
       this,
       request,
       options,

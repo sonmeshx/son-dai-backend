@@ -173,6 +173,93 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "join"
+  "/api/v1/dashboards/owners":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Owners"
+      description: |-
+        Get all unique owners of dashboards in a specific organization.
+
+        Args:
+            organization_id: The ID of the organization to query
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of unique dashboard owners in the organization
+
+        Raises:
+            HTTPException: 400 if organization_id is invalid, 403 if access denied
+      operationId: "get_owners_api_v1_dashboards_owners_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            title: "Organization Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/DashboardOwnerInfo"}
+                title: "Response Get Owners Api V1 Dashboards Owners Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getOwners"
+  "/api/v1/dashboards/tags":
+    get:
+      tags:
+        - "dashboards"
+      summary: "Get Tags"
+      description: |-
+        Get all unique tags from dashboards in a specific organization.
+
+        Args:
+            organization_id: The ID of the organization to query
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of unique, sorted tags from dashboards in the organization
+
+        Raises:
+            HTTPException: 400 if organization_id is invalid, 403 if access denied
+      operationId: "get_tags_api_v1_dashboards_tags_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            title: "Organization Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  type: "string"
+                title: "Response Get Tags Api V1 Dashboards Tags Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getTags"
   "/api/v1/dashboards/":
     post:
       tags:
@@ -370,93 +457,6 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "get"
-  "/api/v1/dashboards/owners":
-    get:
-      tags:
-        - "dashboards"
-      summary: "Get Owners"
-      description: |-
-        Get all unique owners of dashboards in a specific organization.
-
-        Args:
-            organization_id: The ID of the organization to query
-            session: Database session dependency
-            user: Current authenticated user
-
-        Returns:
-            List of unique dashboard owners in the organization
-
-        Raises:
-            HTTPException: 400 if organization_id is invalid, 403 if access denied
-      operationId: "get_owners_api_v1_dashboards_owners_get"
-      security:
-        - HTTPBearer: []
-      parameters:
-        - name: "organization_id"
-          in: "query"
-          required: true
-          schema:
-            type: "integer"
-            title: "Organization Id"
-      responses:
-        "200":
-          description: "Successful Response"
-          content:
-            "application/json":
-              schema:
-                type: "array"
-                items: {"$ref": "#/components/schemas/DashboardOwnerInfo"}
-                title: "Response Get Owners Api V1 Dashboards Owners Get"
-        "422":
-          description: "Validation Error"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
-      x-speakeasy-name-override: "getOwners"
-  "/api/v1/dashboards/tags":
-    get:
-      tags:
-        - "dashboards"
-      summary: "Get Tags"
-      description: |-
-        Get all unique tags from dashboards in a specific organization.
-
-        Args:
-            organization_id: The ID of the organization to query
-            session: Database session dependency
-            user: Current authenticated user
-
-        Returns:
-            List of unique, sorted tags from dashboards in the organization
-
-        Raises:
-            HTTPException: 400 if organization_id is invalid, 403 if access denied
-      operationId: "get_tags_api_v1_dashboards_tags_get"
-      security:
-        - HTTPBearer: []
-      parameters:
-        - name: "organization_id"
-          in: "query"
-          required: true
-          schema:
-            type: "integer"
-            title: "Organization Id"
-      responses:
-        "200":
-          description: "Successful Response"
-          content:
-            "application/json":
-              schema:
-                type: "array"
-                items:
-                  type: "string"
-                title: "Response Get Tags Api V1 Dashboards Tags Get"
-        "422":
-          description: "Validation Error"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
-      x-speakeasy-name-override: "getTags"
   "/health":
     get:
       summary: "Health Check"
@@ -484,9 +484,7 @@ components:
           title: "Name"
           description: "Dashboard name is required"
         "description":
-          anyOf:
-            - type: "string"
-            - type: "null"
+          type: "string"
           title: "Description"
           description: "Dashboard description"
         "is_draft":
@@ -541,6 +539,7 @@ components:
       required:
         - "id"
         - "name"
+        - "description"
         - "owner_id"
         - "organization_id"
       title: "Dashboard"
@@ -663,9 +662,7 @@ components:
           title: "Name"
           description: "Dashboard name is required"
         "description":
-          anyOf:
-            - type: "string"
-            - type: "null"
+          type: "string"
           title: "Description"
           description: "Dashboard description"
         "is_draft":
@@ -725,6 +722,7 @@ components:
       required:
         - "id"
         - "name"
+        - "description"
         - "owner"
         - "tile_count"
       title: "DashboardResponse"
@@ -794,9 +792,7 @@ components:
           title: "Name"
           description: "Dashboard name is required"
         "description":
-          anyOf:
-            - type: "string"
-            - type: "null"
+          type: "string"
           title: "Description"
           description: "Dashboard description"
         "is_draft":
@@ -849,6 +845,7 @@ components:
       required:
         - "id"
         - "name"
+        - "description"
       title: "DashboardUpdate"
       description: "Model for updating dashboard information"
     "HTTPValidationError":

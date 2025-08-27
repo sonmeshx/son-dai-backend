@@ -10,6 +10,7 @@ let value: UpdateDashboardApiV1DashboardsDashboardIdPutRequest = {
   dashboardUpdate: {
     id: 746506,
     name: "<value>",
+    description: "thick deserted decouple buttery lowball",
   },
 };
 ```

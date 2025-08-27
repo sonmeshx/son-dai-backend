@@ -144,11 +144,3 @@ actions:
       created_at: 1756202513447
       reviewed_at: 1756202538505
       type: method-name
-  - target: $["paths"]["/api/v1/dashboards/potato"]["get"]
-    update:
-      x-speakeasy-name-override: get
-    x-speakeasy-metadata:
-      after: sdk.dashboards.get()
-      before: sdk.dashboards.potato_api_v1_dashboards_potato_get()
-      created_at: 1756205399924
-      type: method-name

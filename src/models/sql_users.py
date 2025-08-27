@@ -8,6 +8,8 @@ from utils.utils import serialize_datetime
 
 if TYPE_CHECKING:
     from models.sql_dashboards import Dashboard
+    from models.sql_metrics import Metric
+    from models.sql_tiles import Tile
     from models.sql_users_organizations import UsersOrganizations
 
 
@@ -57,6 +59,8 @@ class User(UserBase, table=True):
     # user_activity_stats: List["UserActivityStat"] = Relationship(back_populates="user")
     organizations: List["UsersOrganizations"] = Relationship(back_populates="user")
     dashboards: List["Dashboard"] = Relationship(back_populates="owner")
+    metrics: List["Metric"] = Relationship(back_populates="owner")
+    tiles: List["Tile"] = Relationship(back_populates="owner")
 
 
 class UserUpdate(SQLModel):

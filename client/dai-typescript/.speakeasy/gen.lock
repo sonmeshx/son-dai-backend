@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: e7a00573bd41ce697d14f465bd784ba0
+  docChecksum: 02c1a63e487c4ae5595b125605a7c583
   docVersion: "2.0"
   speakeasyVersion: 1.606.5
   generationVersion: 2.687.1
-  releaseVersion: 0.8.23
-  configChecksum: f4b9b272984dd0e873b1f9590079dbcb
+  releaseVersion: 0.8.25
+  configChecksum: 43f176b2f704f455343f9195051ef22d
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -900,7 +900,7 @@ examples:
         application/json: {"name": "<value>", "is_draft": false, "is_public": false, "owner_id": 433918, "organization_id": 315560}
       responses:
         "200":
-          application/json: {"id": 906754, "name": "<value>", "is_draft": false, "is_public": false, "owner_id": 794621, "organization_id": 433918}
+          application/json: {"id": 906754, "name": "<value>", "description": "while following whine till sympathetically", "is_draft": false, "is_public": false, "owner_id": 794621, "organization_id": 433918}
         "422":
           application/json: {}
   list_dashboards_api_v1_dashboards__get:
@@ -912,7 +912,7 @@ examples:
           include_metadata: true
       responses:
         "200":
-          application/json: {"data": [{"id": 893256, "name": "<value>", "is_draft": false, "is_public": false, "owner": {"id": 893256, "name": "<value>", "email": "Elmo41@hotmail.com", "username": "Retha_Mante77"}, "tile_count": 893256}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
+          application/json: {"data": [{"id": 893256, "name": "<value>", "description": "ack upwardly than concrete saloon dulcimer duh diligently since boo", "is_draft": false, "is_public": false, "owner": {"id": 893256, "name": "<value>", "email": "Elmo41@hotmail.com", "username": "Retha_Mante77"}, "tile_count": 893256}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 7646, "end_index": 146189}}
         "422":
           application/json: {}
   join_organization_api_v1_organizations__organization_id__join_post:
@@ -940,10 +940,10 @@ examples:
         path:
           dashboard_id: 390892
       requestBody:
-        application/json: {"id": 390892, "name": "<value>", "is_draft": false, "is_public": false}
+        application/json: {"id": 390892, "name": "<value>", "description": "till whenever wholly brr slipper other", "is_draft": false, "is_public": false}
       responses:
         "200":
-          application/json: {"id": 825988, "name": "<value>", "is_draft": false, "is_public": false, "owner_id": 93690, "organization_id": 390892}
+          application/json: {"id": 825988, "name": "<value>", "description": "consequently versus caption hurtful short railway midst gee miserly eventually", "is_draft": false, "is_public": false, "owner_id": 93690, "organization_id": 390892}
         "422":
           application/json: {}
   delete_dashboard_api_v1_dashboards__dashboard_id__delete:
@@ -963,7 +963,7 @@ examples:
           dashboard_id: 803878
       responses:
         "200":
-          application/json: {"id": 592852, "name": "<value>", "is_draft": false, "is_public": false, "owner_id": 904250, "organization_id": 803878}
+          application/json: {"id": 592852, "name": "<value>", "description": "or and vainly failing frankly roger gorgeous pfft kindheartedly", "is_draft": false, "is_public": false, "owner_id": 904250, "organization_id": 803878}
         "422":
           application/json: {}
   get_owners_api_v1_dashboards_owners_get:

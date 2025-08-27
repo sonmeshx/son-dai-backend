@@ -3,7 +3,7 @@ import logging
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import distinct, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
 from db.database import DbSessionDep
@@ -25,6 +25,163 @@ router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 
 logger = logging.getLogger(__name__)
 
+
+@router.get("/owners")
+async def get_owners(
+    organization_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> List[DashboardOwnerInfo]:
+    """
+    Get all unique owners of dashboards in a specific organization.
+    
+    Args:
+        organization_id: The ID of the organization to query
+        session: Database session dependency
+        user: Current authenticated user
+        
+    Returns:
+        List of unique dashboard owners in the organization
+        
+    Raises:
+        HTTPException: 400 if organization_id is invalid, 403 if access denied
+    """
+    # Input validation
+    if organization_id <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Organization ID must be a positive integer"
+        )
+    
+    logger.info(f"User {user.id} requesting dashboard owners for organization {organization_id}")
+    
+    user_repo = UserService(session)
+    
+    # Check if user belongs to the specified organization
+    is_user_in_organization = await user_repo.is_user_in_organization(
+        user.id, organization_id
+    )
+    if not is_user_in_organization:
+        logger.warning(f"User {user.id} denied access to organization {organization_id}")
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't belong to the specified organization."
+        )
+    
+    try:
+        statement = (
+            select(User.id, User.name, User.email, User.username, User.picture)
+            .select_from(Dashboard)
+            .join(User, Dashboard.owner_id == User.id)
+            .where(Dashboard.organization_id == organization_id)
+            .distinct()
+        )
+        result = await session.execute(statement)
+        owners_data = result.all()
+        print(f"Owners data: {owners_data}")
+        
+        if not owners_data:
+            logger.info(f"No dashboard owners found for organization {organization_id}")
+            return []
+        
+        # Convert to DashboardOwnerInfo format using list comprehension for better performance
+        owner_info_list = [
+            DashboardOwnerInfo(
+                id=owner.id,
+                name=owner.name,
+                email=owner.email,
+                username=owner.username,
+                picture=owner.picture
+            )
+            for owner in owners_data
+        ]
+        
+        logger.info(f"Found {len(owner_info_list)} unique dashboard owners for organization {organization_id}")
+        return owner_info_list
+        
+    except Exception as e:
+        logger.error(f"Error fetching dashboard owners for organization {organization_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Internal server error while fetching dashboard owners"
+        )
+
+
+@router.get("/tags")
+async def get_tags(
+    organization_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> List[str]:
+    """
+    Get all unique tags from dashboards in a specific organization.
+    
+    Args:
+        organization_id: The ID of the organization to query
+        session: Database session dependency
+        user: Current authenticated user
+        
+    Returns:
+        List of unique, sorted tags from dashboards in the organization
+        
+    Raises:
+        HTTPException: 400 if organization_id is invalid, 403 if access denied
+    """
+    # Input validation
+    if organization_id <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Organization ID must be a positive integer"
+        )
+    
+    logger.info(f"User {user.id} requesting dashboard tags for organization {organization_id}")
+    
+    user_repo = UserService(session)
+    
+    # Check if user belongs to the specified organization
+    is_user_in_organization = await user_repo.is_user_in_organization(
+        user.id, organization_id
+    )
+    if not is_user_in_organization:
+        logger.warning(f"User {user.id} denied access to organization {organization_id}")
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't belong to the specified organization."
+        )
+    
+    try:
+        # Query for all tags from dashboards in this organization
+        statement = (
+            select(Dashboard.tags)
+            .where(Dashboard.organization_id == organization_id)
+            .where(Dashboard.tags.isnot(None))
+        )
+        
+        result = await session.execute(statement)
+        tags_results = result.scalars().all()
+        
+        if not tags_results:
+            logger.info(f"No tags found for organization {organization_id}")
+            return []
+        
+        # Flatten and deduplicate tags using set operations for better performance
+        all_tags = set()
+        for tags in tags_results:
+            if tags:  # Check if tags is not None and not empty
+                all_tags.update(tags)
+        
+        # Convert to sorted list
+        sorted_tags = sorted(list(all_tags))
+        
+        logger.info(f"Found {len(sorted_tags)} unique tags for organization {organization_id}")
+        return sorted_tags
+        
+    except Exception as e:
+        logger.error(f"Error fetching dashboard tags for organization {organization_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Internal server error while fetching dashboard tags"
+        )
 
 # Dashboard endpoints
 @router.post("/")
@@ -595,158 +752,3 @@ def get_dashboard_color(id: int) -> str:
     ]
     return colors[id % len(colors)]
 
-
-@router.get("/owners")
-async def get_owners(
-    organization_id: int,
-    session: DbSessionDep,
-    user: User = CurrentUser,
-) -> List[DashboardOwnerInfo]:
-    """
-    Get all unique owners of dashboards in a specific organization.
-    
-    Args:
-        organization_id: The ID of the organization to query
-        session: Database session dependency
-        user: Current authenticated user
-        
-    Returns:
-        List of unique dashboard owners in the organization
-        
-    Raises:
-        HTTPException: 400 if organization_id is invalid, 403 if access denied
-    """
-    # Input validation
-    if organization_id <= 0:
-        raise HTTPException(
-            status_code=400,
-            detail="Organization ID must be a positive integer"
-        )
-    
-    logger.info(f"User {user.id} requesting dashboard owners for organization {organization_id}")
-    
-    user_repo = UserService(session)
-    
-    # Check if user belongs to the specified organization
-    is_user_in_organization = await user_repo.is_user_in_organization(
-        user.id, organization_id
-    )
-    if not is_user_in_organization:
-        logger.warning(f"User {user.id} denied access to organization {organization_id}")
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied. You don't belong to the specified organization."
-        )
-    
-    try:
-        statement = (
-            select(distinct(User.id), User.name, User.email, User.username, User.picture)
-            .select_from(Dashboard)
-            .join(User, Dashboard.owner_id == User.id)
-            .where(Dashboard.organization_id == organization_id)
-        )
-        result = await session.execute(statement)
-        owners_data = result.all()
-        
-        if not owners_data:
-            logger.info(f"No dashboard owners found for organization {organization_id}")
-            return []
-        
-        # Convert to DashboardOwnerInfo format using list comprehension for better performance
-        owner_info_list = [
-            DashboardOwnerInfo(
-                id=owner.id,
-                name=owner.name,
-                email=owner.email,
-                username=owner.username,
-                picture=owner.picture
-            )
-            for owner in owners_data
-        ]
-        
-        logger.info(f"Found {len(owner_info_list)} unique dashboard owners for organization {organization_id}")
-        return owner_info_list
-        
-    except Exception as e:
-        logger.error(f"Error fetching dashboard owners for organization {organization_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="Internal server error while fetching dashboard owners"
-        )
-
-
-@router.get("/tags")
-async def get_tags(
-    organization_id: int,
-    session: DbSessionDep,
-    user: User = CurrentUser,
-) -> List[str]:
-    """
-    Get all unique tags from dashboards in a specific organization.
-    
-    Args:
-        organization_id: The ID of the organization to query
-        session: Database session dependency
-        user: Current authenticated user
-        
-    Returns:
-        List of unique, sorted tags from dashboards in the organization
-        
-    Raises:
-        HTTPException: 400 if organization_id is invalid, 403 if access denied
-    """
-    # Input validation
-    if organization_id <= 0:
-        raise HTTPException(
-            status_code=400,
-            detail="Organization ID must be a positive integer"
-        )
-    
-    logger.info(f"User {user.id} requesting dashboard tags for organization {organization_id}")
-    
-    user_repo = UserService(session)
-    
-    # Check if user belongs to the specified organization
-    is_user_in_organization = await user_repo.is_user_in_organization(
-        user.id, organization_id
-    )
-    if not is_user_in_organization:
-        logger.warning(f"User {user.id} denied access to organization {organization_id}")
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied. You don't belong to the specified organization."
-        )
-    
-    try:
-        # Query for all tags from dashboards in this organization
-        statement = (
-            select(Dashboard.tags)
-            .where(Dashboard.organization_id == organization_id)
-            .where(Dashboard.tags.isnot(None))
-        )
-        
-        result = await session.execute(statement)
-        tags_results = result.scalars().all()
-        
-        if not tags_results:
-            logger.info(f"No tags found for organization {organization_id}")
-            return []
-        
-        # Flatten and deduplicate tags using set operations for better performance
-        all_tags = set()
-        for tags in tags_results:
-            if tags:  # Check if tags is not None and not empty
-                all_tags.update(tags)
-        
-        # Convert to sorted list
-        sorted_tags = sorted(list(all_tags))
-        
-        logger.info(f"Found {len(sorted_tags)} unique tags for organization {organization_id}")
-        return sorted_tags
-        
-    except Exception as e:
-        logger.error(f"Error fetching dashboard tags for organization {organization_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="Internal server error while fetching dashboard tags"
-        )

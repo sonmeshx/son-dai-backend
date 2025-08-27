@@ -233,13 +233,13 @@ run();
 
 ### [dashboards](docs/sdks/dashboards/README.md)
 
+* [getOwners](docs/sdks/dashboards/README.md#getowners) - Get Owners
+* [getTags](docs/sdks/dashboards/README.md#gettags) - Get Tags
 * [create](docs/sdks/dashboards/README.md#create) - Create Dashboard
 * [list](docs/sdks/dashboards/README.md#list) - List Dashboards
 * [update](docs/sdks/dashboards/README.md#update) - Update Dashboard
 * [delete](docs/sdks/dashboards/README.md#delete) - Delete Dashboard
 * [get](docs/sdks/dashboards/README.md#get) - Get Dashboard
-* [getOwners](docs/sdks/dashboards/README.md#getowners) - Get Owners
-* [getTags](docs/sdks/dashboards/README.md#gettags) - Get Tags
 
 ### [health](docs/sdks/health/README.md)
 

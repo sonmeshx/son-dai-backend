@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from pydantic import field_serializer
-from sqlmodel import JSON, Field, Relationship, SQLModel
+from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
 from utils.utils import serialize_datetime
 
@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from models.sql_dashboards_tiles import DashboardTile
     from models.sql_organisations import Organization
     from models.sql_reference_metrics import ReferenceMetric
+    from models.sql_users import User
 
 
 class TileBase(SQLModel):
@@ -17,13 +18,17 @@ class TileBase(SQLModel):
 
     name: str
     description: Optional[str] = None
+
     config: Dict[str, Any] = Field(
-        default_factory=dict, sa_type=JSON
+        default_factory=dict, sa_column=Column(JSON)
     )  # Store as Dict to avoid serialization issues
-    refresh_interval: Optional[int] = None  # Global refresh interval in seconds
-    product_name: Optional[str] = (
-        None  # Associated product name for reference and filtering
-    )
+
+    # TODO: this is redudant, we will use the metrics instead.
+    product_name: str
+
+    tile_metadata: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    tags: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+
     created_at: datetime = Field(default_factory=lambda: datetime.now())
 
     @field_serializer("created_at")
@@ -36,23 +41,9 @@ class TileBase(SQLModel):
     # glow_metric: Optional[ReferenceMetricType] = (
     #     None  # Reference metric type to use for tile background color
     # )
-    # is_derived: bool = False  # Whether this tile is derived from another tile
-    # parent_tile_id: Optional[str] = (
-    #     None  # ID of the parent tile if this is a derived tile
-    # )
     # dimension_value: Optional[str] = (
     #     None  # Specific value of the dimension this derived tile represents
     # )
-    # created_by: Optional[int] = None  # user ID
-    # meta: Dict[str, Any] = Field(
-    #     default_factory=dict, sa_type=JSON, alias="metadata"
-    # )  # Custom metadata (owner, team, notes, etc.)
-    # organization_id: Optional[int] = Field(
-    #     default=None, foreign_key="organizations.id"
-    # )  # Organization this belongs to
-    # tags: List[str] = Field(
-    #     default_factory=list, sa_type=JSON
-    # )  # Optional tags for categorization
 
 
 class Tile(TileBase, table=True):
@@ -62,6 +53,8 @@ class Tile(TileBase, table=True):
     organization_id: int = Field(foreign_key="organization.id")
     organization: "Organization" = Relationship(back_populates="tiles")
     dashboards: List["DashboardTile"] = Relationship(back_populates="tile")
+    owner_id: int = Field(foreign_key="user.id")
+    owner: "User" = Relationship(back_populates="tiles")
 
     reference_metrics: List["ReferenceMetric"] = Relationship(back_populates="tile")
 

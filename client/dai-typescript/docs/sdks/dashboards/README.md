@@ -5,13 +5,183 @@
 
 ### Available Operations
 
+* [getOwners](#getowners) - Get Owners
+* [getTags](#gettags) - Get Tags
 * [create](#create) - Create Dashboard
 * [list](#list) - List Dashboards
 * [update](#update) - Update Dashboard
 * [delete](#delete) - Delete Dashboard
 * [get](#get) - Get Dashboard
-* [getOwners](#getowners) - Get Owners
-* [getTags](#gettags) - Get Tags
+
+## getOwners
+
+Get all unique owners of dashboards in a specific organization.
+
+Args:
+    organization_id: The ID of the organization to query
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    List of unique dashboard owners in the organization
+
+Raises:
+    HTTPException: 400 if organization_id is invalid, 403 if access denied
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="get_owners_api_v1_dashboards_owners_get" method="get" path="/api/v1/dashboards/owners" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.dashboards.getOwners({
+    organizationId: 3132,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { dashboardsGetOwners } from "@meshxdata/dai/funcs/dashboardsGetOwners.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await dashboardsGetOwners(dai, {
+    organizationId: 3132,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("dashboardsGetOwners failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.GetOwnersApiV1DashboardsOwnersGetRequest](../../models/operations/getownersapiv1dashboardsownersgetrequest.md)                                                     | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[models.DashboardOwnerInfo[]](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## getTags
+
+Get all unique tags from dashboards in a specific organization.
+
+Args:
+    organization_id: The ID of the organization to query
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    List of unique, sorted tags from dashboards in the organization
+
+Raises:
+    HTTPException: 400 if organization_id is invalid, 403 if access denied
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="get_tags_api_v1_dashboards_tags_get" method="get" path="/api/v1/dashboards/tags" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.dashboards.getTags({
+    organizationId: 978021,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { dashboardsGetTags } from "@meshxdata/dai/funcs/dashboardsGetTags.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await dashboardsGetTags(dai, {
+    organizationId: 978021,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("dashboardsGetTags failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.GetTagsApiV1DashboardsTagsGetRequest](../../models/operations/gettagsapiv1dashboardstagsgetrequest.md)                                                             | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[string[]](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
 
 ## create
 
@@ -181,6 +351,7 @@ async function run() {
     dashboardUpdate: {
       id: 390892,
       name: "<value>",
+      description: "till whenever wholly brr slipper other",
     },
   });
 
@@ -210,6 +381,7 @@ async function run() {
     dashboardUpdate: {
       id: 390892,
       name: "<value>",
+      description: "till whenever wholly brr slipper other",
     },
   });
   if (res.ok) {
@@ -387,176 +559,6 @@ run();
 ### Response
 
 **Promise\<[models.Dashboard](../../models/dashboard.md)\>**
-
-### Errors
-
-| Error Type                 | Status Code                | Content Type               |
-| -------------------------- | -------------------------- | -------------------------- |
-| errors.HTTPValidationError | 422                        | application/json           |
-| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
-
-## getOwners
-
-Get all unique owners of dashboards in a specific organization.
-
-Args:
-    organization_id: The ID of the organization to query
-    session: Database session dependency
-    user: Current authenticated user
-
-Returns:
-    List of unique dashboard owners in the organization
-
-Raises:
-    HTTPException: 400 if organization_id is invalid, 403 if access denied
-
-### Example Usage
-
-<!-- UsageSnippet language="typescript" operationID="get_owners_api_v1_dashboards_owners_get" method="get" path="/api/v1/dashboards/owners" -->
-```typescript
-import { Dai } from "@meshxdata/dai";
-
-const dai = new Dai({
-  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
-});
-
-async function run() {
-  const result = await dai.dashboards.getOwners({
-    organizationId: 3132,
-  });
-
-  console.log(result);
-}
-
-run();
-```
-
-### Standalone function
-
-The standalone function version of this method:
-
-```typescript
-import { DaiCore } from "@meshxdata/dai/core.js";
-import { dashboardsGetOwners } from "@meshxdata/dai/funcs/dashboardsGetOwners.js";
-
-// Use `DaiCore` for best tree-shaking performance.
-// You can create one instance of it to use across an application.
-const dai = new DaiCore({
-  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
-});
-
-async function run() {
-  const res = await dashboardsGetOwners(dai, {
-    organizationId: 3132,
-  });
-  if (res.ok) {
-    const { value: result } = res;
-    console.log(result);
-  } else {
-    console.log("dashboardsGetOwners failed:", res.error);
-  }
-}
-
-run();
-```
-
-### Parameters
-
-| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`                                                                                                                                                                      | [operations.GetOwnersApiV1DashboardsOwnersGetRequest](../../models/operations/getownersapiv1dashboardsownersgetrequest.md)                                                     | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
-| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
-| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
-| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
-
-### Response
-
-**Promise\<[models.DashboardOwnerInfo[]](../../models/.md)\>**
-
-### Errors
-
-| Error Type                 | Status Code                | Content Type               |
-| -------------------------- | -------------------------- | -------------------------- |
-| errors.HTTPValidationError | 422                        | application/json           |
-| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
-
-## getTags
-
-Get all unique tags from dashboards in a specific organization.
-
-Args:
-    organization_id: The ID of the organization to query
-    session: Database session dependency
-    user: Current authenticated user
-
-Returns:
-    List of unique, sorted tags from dashboards in the organization
-
-Raises:
-    HTTPException: 400 if organization_id is invalid, 403 if access denied
-
-### Example Usage
-
-<!-- UsageSnippet language="typescript" operationID="get_tags_api_v1_dashboards_tags_get" method="get" path="/api/v1/dashboards/tags" -->
-```typescript
-import { Dai } from "@meshxdata/dai";
-
-const dai = new Dai({
-  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
-});
-
-async function run() {
-  const result = await dai.dashboards.getTags({
-    organizationId: 978021,
-  });
-
-  console.log(result);
-}
-
-run();
-```
-
-### Standalone function
-
-The standalone function version of this method:
-
-```typescript
-import { DaiCore } from "@meshxdata/dai/core.js";
-import { dashboardsGetTags } from "@meshxdata/dai/funcs/dashboardsGetTags.js";
-
-// Use `DaiCore` for best tree-shaking performance.
-// You can create one instance of it to use across an application.
-const dai = new DaiCore({
-  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
-});
-
-async function run() {
-  const res = await dashboardsGetTags(dai, {
-    organizationId: 978021,
-  });
-  if (res.ok) {
-    const { value: result } = res;
-    console.log(result);
-  } else {
-    console.log("dashboardsGetTags failed:", res.error);
-  }
-}
-
-run();
-```
-
-### Parameters
-
-| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`                                                                                                                                                                      | [operations.GetTagsApiV1DashboardsTagsGetRequest](../../models/operations/gettagsapiv1dashboardstagsgetrequest.md)                                                             | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
-| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
-| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
-| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
-
-### Response
-
-**Promise\<[string[]](../../models/.md)\>**
 
 ### Errors
 

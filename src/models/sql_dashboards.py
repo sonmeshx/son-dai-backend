@@ -40,7 +40,7 @@ class DashboardBase(SQLModel):
     id: int = Field(primary_key=True, description="Dashboard ID")
 
     name: str = Field(..., min_length=1, description="Dashboard name is required")
-    description: Optional[str] = Field(None, description="Dashboard description")
+    description: str = Field(description="Dashboard description")
     is_draft: bool = False
     is_public: bool = False
     image_url: Optional[str] = None  # URL to a background image for the dashboard

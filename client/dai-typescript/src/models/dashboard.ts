@@ -25,7 +25,7 @@ export type Dashboard = {
   /**
    * Dashboard description
    */
-  description?: string | null | undefined;
+  description: string;
   isDraft?: boolean | undefined;
   isPublic?: boolean | undefined;
   imageUrl?: string | null | undefined;
@@ -91,7 +91,7 @@ export const Dashboard$inboundSchema: z.ZodType<
 > = z.object({
   id: z.number().int(),
   name: z.string(),
-  description: z.nullable(z.string()).optional(),
+  description: z.string(),
   is_draft: z.boolean().default(false),
   is_public: z.boolean().default(false),
   image_url: z.nullable(z.string()).optional(),
@@ -120,7 +120,7 @@ export const Dashboard$inboundSchema: z.ZodType<
 export type Dashboard$Outbound = {
   id: number;
   name: string;
-  description?: string | null | undefined;
+  description: string;
   is_draft: boolean;
   is_public: boolean;
   image_url?: string | null | undefined;
@@ -142,7 +142,7 @@ export const Dashboard$outboundSchema: z.ZodType<
 > = z.object({
   id: z.number().int(),
   name: z.string(),
-  description: z.nullable(z.string()).optional(),
+  description: z.string(),
   isDraft: z.boolean().default(false),
   isPublic: z.boolean().default(false),
   imageUrl: z.nullable(z.string()).optional(),

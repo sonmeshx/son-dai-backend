@@ -8,13 +8,14 @@ import { DashboardResponse } from "@meshxdata/dai/models";
 let value: DashboardResponse = {
   id: 318584,
   name: "<value>",
+  description: "incidentally ceramic potable forgery",
   owner: {
-    id: 821963,
+    id: 791088,
     name: "<value>",
-    email: "Deonte36@yahoo.com",
-    username: "Grayce_Lakin",
+    email: "Horace.Pfannerstill@yahoo.com",
+    username: "Jody.Kerluke",
   },
-  tileCount: 180542,
+  tileCount: 999244,
 };
 ```
 
@@ -24,7 +25,7 @@ let value: DashboardResponse = {
 | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | `id`                                                               | *number*                                                           | :heavy_check_mark:                                                 | Dashboard ID                                                       |
 | `name`                                                             | *string*                                                           | :heavy_check_mark:                                                 | Dashboard name is required                                         |
-| `description`                                                      | *string*                                                           | :heavy_minus_sign:                                                 | Dashboard description                                              |
+| `description`                                                      | *string*                                                           | :heavy_check_mark:                                                 | Dashboard description                                              |
 | `isDraft`                                                          | *boolean*                                                          | :heavy_minus_sign:                                                 | N/A                                                                |
 | `isPublic`                                                         | *boolean*                                                          | :heavy_minus_sign:                                                 | N/A                                                                |
 | `imageUrl`                                                         | *string*                                                           | :heavy_minus_sign:                                                 | N/A                                                                |

@@ -10,8 +10,10 @@ import { Dashboard } from "@meshxdata/dai/models";
 let value: Dashboard = {
   id: 520292,
   name: "<value>",
-  ownerId: 635401,
-  organizationId: 185511,
+  description:
+    "misappropriate hepatitis phooey given unwilling apud instead nectarine",
+  ownerId: 621935,
+  organizationId: 370491,
 };
 ```
 
@@ -21,7 +23,7 @@ let value: Dashboard = {
 | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- |
 | `id`                                               | *number*                                           | :heavy_check_mark:                                 | Dashboard ID                                       |
 | `name`                                             | *string*                                           | :heavy_check_mark:                                 | Dashboard name is required                         |
-| `description`                                      | *string*                                           | :heavy_minus_sign:                                 | Dashboard description                              |
+| `description`                                      | *string*                                           | :heavy_check_mark:                                 | Dashboard description                              |
 | `isDraft`                                          | *boolean*                                          | :heavy_minus_sign:                                 | N/A                                                |
 | `isPublic`                                         | *boolean*                                          | :heavy_minus_sign:                                 | N/A                                                |
 | `imageUrl`                                         | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |

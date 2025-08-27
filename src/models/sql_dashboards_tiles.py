@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict
 
 from pydantic import field_serializer
-from sqlmodel import JSON, Field, Relationship, SQLModel
+from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
 from utils.utils import serialize_datetime
 
@@ -20,7 +20,7 @@ class DashboardTileBase(SQLModel):
     position_y: int
     width: int = 1
     height: int = 1
-    config: Dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+    config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=lambda: datetime.now())
 
     @field_serializer("created_at")
