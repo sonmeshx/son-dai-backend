@@ -7,7 +7,16 @@ import { UpdateTileApiV1TilesTileIdPutRequest } from "@meshxdata/dai/models/oper
 
 let value: UpdateTileApiV1TilesTileIdPutRequest = {
   tileId: 671553,
-  tileUpdate: {},
+  tileUpdate: {
+    name: "<value>",
+    description: "pigpen jealously er instead boohoo yum gadzooks",
+    config: {},
+    productName: "<value>",
+    tileMetadata: {
+      "key": "<value>",
+    },
+    tags: null,
+  },
 };
 ```
 

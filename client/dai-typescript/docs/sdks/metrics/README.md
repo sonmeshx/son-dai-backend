@@ -460,7 +460,7 @@ run();
 
 ### Response
 
-**Promise\<[operations.ResponseDeleteMetricApiV1MetricsMetricIdDelete](../../models/operations/responsedeletemetricapiv1metricsmetriciddelete.md)\>**
+**Promise\<[{ [k: string]: any }](../../models/.md)\>**
 
 ### Errors
 

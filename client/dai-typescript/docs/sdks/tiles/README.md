@@ -41,6 +41,7 @@ const dai = new Dai({
 async function run() {
   const result = await dai.tiles.create({
     name: "<value>",
+    description: "whoa across bend outdo cook relative above wiggly impressionable",
     productName: "<value>",
     organizationId: 601533,
     ownerId: 872996,
@@ -69,6 +70,7 @@ const dai = new DaiCore({
 async function run() {
   const res = await tilesCreate(dai, {
     name: "<value>",
+    description: "whoa across bend outdo cook relative above wiggly impressionable",
     productName: "<value>",
     organizationId: 601533,
     ownerId: 872996,
@@ -306,7 +308,25 @@ const dai = new Dai({
 async function run() {
   const result = await dai.tiles.update({
     tileId: 285174,
-    tileUpdate: {},
+    tileUpdate: {
+      name: "<value>",
+      description: null,
+      config: {
+        "key": "<value>",
+        "key1": "<value>",
+        "key2": "<value>",
+      },
+      productName: null,
+      tileMetadata: {
+        "key": "<value>",
+        "key1": "<value>",
+        "key2": "<value>",
+      },
+      tags: [
+        "<value 1>",
+        "<value 2>",
+      ],
+    },
   });
 
   console.log(result);
@@ -332,7 +352,25 @@ const dai = new DaiCore({
 async function run() {
   const res = await tilesUpdate(dai, {
     tileId: 285174,
-    tileUpdate: {},
+    tileUpdate: {
+      name: "<value>",
+      description: null,
+      config: {
+        "key": "<value>",
+        "key1": "<value>",
+        "key2": "<value>",
+      },
+      productName: null,
+      tileMetadata: {
+        "key": "<value>",
+        "key1": "<value>",
+        "key2": "<value>",
+      },
+      tags: [
+        "<value 1>",
+        "<value 2>",
+      ],
+    },
   });
   if (res.ok) {
     const { value: result } = res;
@@ -441,7 +479,7 @@ run();
 
 ### Response
 
-**Promise\<[operations.ResponseDeleteTileApiV1TilesTileIdDelete](../../models/operations/responsedeletetileapiv1tilestileiddelete.md)\>**
+**Promise\<[{ [k: string]: any }](../../models/.md)\>**
 
 ### Errors
 

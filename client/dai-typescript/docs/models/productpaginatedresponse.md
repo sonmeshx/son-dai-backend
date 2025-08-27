@@ -1,12 +1,22 @@
-# PaginatedResponseProduct
+# ProductPaginatedResponse
+
+Paginated response for products
 
 ## Example Usage
 
 ```typescript
-import { PaginatedResponseProduct } from "@meshxdata/dai/models";
+import { ProductPaginatedResponse } from "@meshxdata/dai/models";
 
-let value: PaginatedResponseProduct = {
-  data: [],
+let value: ProductPaginatedResponse = {
+  data: [
+    {
+      id: 577514,
+      organizationId: 921646,
+      urn: "<value>",
+      label: "<value>",
+      description: "when crooked gallivant",
+    },
+  ],
   pagination: {
     page: 619257,
     pageSize: 427423,
@@ -24,5 +34,5 @@ let value: PaginatedResponseProduct = {
 
 | Field                                                | Type                                                 | Required                                             | Description                                          |
 | ---------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- |
-| `data`                                               | *any*[]                                              | :heavy_check_mark:                                   | List of items for the current page                   |
+| `data`                                               | [models.Product](../models/product.md)[]             | :heavy_check_mark:                                   | List of products for the current page                |
 | `pagination`                                         | [models.PaginationInfo](../models/paginationinfo.md) | :heavy_check_mark:                                   | Standard pagination information for API responses    |

@@ -25,7 +25,7 @@ generation:
     generateNewTests: true
     skipResponseBodyAssertions: false
 typescript:
-  version: 0.8.32
+  version: 0.8.37
   additionalDependencies:
     dependencies: {}
     devDependencies: {}

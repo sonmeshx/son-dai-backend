@@ -151,7 +151,7 @@ export class Tiles extends ClientSDK {
   async delete(
     request: operations.DeleteTileApiV1TilesTileIdDeleteRequest,
     options?: RequestOptions,
-  ): Promise<operations.ResponseDeleteTileApiV1TilesTileIdDelete> {
+  ): Promise<{ [k: string]: any }> {
     return unwrapAsync(tilesDelete(
       this,
       request,

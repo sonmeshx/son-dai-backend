@@ -221,7 +221,7 @@ run();
 
 ### Response
 
-**Promise\<[operations.ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost](../../models/operations/responsejoinorganizationapiv1organizationsorganizationidjoinpost.md)\>**
+**Promise\<[{ [k: string]: any }](../../models/.md)\>**
 
 ### Errors
 

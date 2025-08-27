@@ -8,117 +8,17 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type TileUpdateConfig = {};
-
-export type TileUpdateTileMetadata = {};
-
 /**
  * Model for updating a tile - all fields optional
  */
 export type TileUpdate = {
-  name?: string | null | undefined;
-  description?: string | null | undefined;
-  config?: TileUpdateConfig | null | undefined;
-  productName?: string | null | undefined;
-  tileMetadata?: TileUpdateTileMetadata | null | undefined;
-  tags?: Array<string> | null | undefined;
+  name: string | null;
+  description: string | null;
+  config: { [k: string]: any } | null;
+  productName: string | null;
+  tileMetadata: { [k: string]: any } | null;
+  tags: Array<string> | null;
 };
-
-/** @internal */
-export const TileUpdateConfig$inboundSchema: z.ZodType<
-  TileUpdateConfig,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type TileUpdateConfig$Outbound = {};
-
-/** @internal */
-export const TileUpdateConfig$outboundSchema: z.ZodType<
-  TileUpdateConfig$Outbound,
-  z.ZodTypeDef,
-  TileUpdateConfig
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace TileUpdateConfig$ {
-  /** @deprecated use `TileUpdateConfig$inboundSchema` instead. */
-  export const inboundSchema = TileUpdateConfig$inboundSchema;
-  /** @deprecated use `TileUpdateConfig$outboundSchema` instead. */
-  export const outboundSchema = TileUpdateConfig$outboundSchema;
-  /** @deprecated use `TileUpdateConfig$Outbound` instead. */
-  export type Outbound = TileUpdateConfig$Outbound;
-}
-
-export function tileUpdateConfigToJSON(
-  tileUpdateConfig: TileUpdateConfig,
-): string {
-  return JSON.stringify(
-    TileUpdateConfig$outboundSchema.parse(tileUpdateConfig),
-  );
-}
-
-export function tileUpdateConfigFromJSON(
-  jsonString: string,
-): SafeParseResult<TileUpdateConfig, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => TileUpdateConfig$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'TileUpdateConfig' from JSON`,
-  );
-}
-
-/** @internal */
-export const TileUpdateTileMetadata$inboundSchema: z.ZodType<
-  TileUpdateTileMetadata,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type TileUpdateTileMetadata$Outbound = {};
-
-/** @internal */
-export const TileUpdateTileMetadata$outboundSchema: z.ZodType<
-  TileUpdateTileMetadata$Outbound,
-  z.ZodTypeDef,
-  TileUpdateTileMetadata
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace TileUpdateTileMetadata$ {
-  /** @deprecated use `TileUpdateTileMetadata$inboundSchema` instead. */
-  export const inboundSchema = TileUpdateTileMetadata$inboundSchema;
-  /** @deprecated use `TileUpdateTileMetadata$outboundSchema` instead. */
-  export const outboundSchema = TileUpdateTileMetadata$outboundSchema;
-  /** @deprecated use `TileUpdateTileMetadata$Outbound` instead. */
-  export type Outbound = TileUpdateTileMetadata$Outbound;
-}
-
-export function tileUpdateTileMetadataToJSON(
-  tileUpdateTileMetadata: TileUpdateTileMetadata,
-): string {
-  return JSON.stringify(
-    TileUpdateTileMetadata$outboundSchema.parse(tileUpdateTileMetadata),
-  );
-}
-
-export function tileUpdateTileMetadataFromJSON(
-  jsonString: string,
-): SafeParseResult<TileUpdateTileMetadata, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => TileUpdateTileMetadata$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'TileUpdateTileMetadata' from JSON`,
-  );
-}
 
 /** @internal */
 export const TileUpdate$inboundSchema: z.ZodType<
@@ -126,13 +26,12 @@ export const TileUpdate$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  name: z.nullable(z.string()).optional(),
-  description: z.nullable(z.string()).optional(),
-  config: z.nullable(z.lazy(() => TileUpdateConfig$inboundSchema)).optional(),
-  product_name: z.nullable(z.string()).optional(),
-  tile_metadata: z.nullable(z.lazy(() => TileUpdateTileMetadata$inboundSchema))
-    .optional(),
-  tags: z.nullable(z.array(z.string())).optional(),
+  name: z.nullable(z.string()),
+  description: z.nullable(z.string()),
+  config: z.nullable(z.record(z.any())),
+  product_name: z.nullable(z.string()),
+  tile_metadata: z.nullable(z.record(z.any())),
+  tags: z.nullable(z.array(z.string())),
 }).transform((v) => {
   return remap$(v, {
     "product_name": "productName",
@@ -142,12 +41,12 @@ export const TileUpdate$inboundSchema: z.ZodType<
 
 /** @internal */
 export type TileUpdate$Outbound = {
-  name?: string | null | undefined;
-  description?: string | null | undefined;
-  config?: TileUpdateConfig$Outbound | null | undefined;
-  product_name?: string | null | undefined;
-  tile_metadata?: TileUpdateTileMetadata$Outbound | null | undefined;
-  tags?: Array<string> | null | undefined;
+  name: string | null;
+  description: string | null;
+  config: { [k: string]: any } | null;
+  product_name: string | null;
+  tile_metadata: { [k: string]: any } | null;
+  tags: Array<string> | null;
 };
 
 /** @internal */
@@ -156,13 +55,12 @@ export const TileUpdate$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   TileUpdate
 > = z.object({
-  name: z.nullable(z.string()).optional(),
-  description: z.nullable(z.string()).optional(),
-  config: z.nullable(z.lazy(() => TileUpdateConfig$outboundSchema)).optional(),
-  productName: z.nullable(z.string()).optional(),
-  tileMetadata: z.nullable(z.lazy(() => TileUpdateTileMetadata$outboundSchema))
-    .optional(),
-  tags: z.nullable(z.array(z.string())).optional(),
+  name: z.nullable(z.string()),
+  description: z.nullable(z.string()),
+  config: z.nullable(z.record(z.any())),
+  productName: z.nullable(z.string()),
+  tileMetadata: z.nullable(z.record(z.any())),
+  tags: z.nullable(z.array(z.string())),
 }).transform((v) => {
   return remap$(v, {
     productName: "product_name",

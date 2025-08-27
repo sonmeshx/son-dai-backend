@@ -12,6 +12,7 @@
 * [update](#update) - Update Dashboard
 * [delete](#delete) - Delete Dashboard
 * [get](#get) - Get Dashboard
+* [addTile](#addtile) - Add Tile To Dashboard
 
 ## getOwners
 
@@ -551,6 +552,94 @@ run();
 ### Response
 
 **Promise\<[models.Dashboard](../../models/dashboard.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## addTile
+
+Add a tile to a dashboard.
+
+Args:
+    dashboard_id: The ID of the dashboard to add the tile to
+    tile_id: The ID of the tile to add
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    Dictionary with success message and details
+
+Raises:
+    HTTPException: 404 if dashboard or tile not found, 403 if access denied
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="add_tile_to_dashboard_api_v1_dashboards__dashboard_id__tiles__tile_id__post" method="post" path="/api/v1/dashboards/{dashboard_id}/tiles/{tile_id}" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.dashboards.addTile({
+    dashboardId: 84815,
+    tileId: 850289,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { dashboardsAddTile } from "@meshxdata/dai/funcs/dashboardsAddTile.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await dashboardsAddTile(dai, {
+    dashboardId: 84815,
+    tileId: 850289,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("dashboardsAddTile failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.AddTileToDashboardApiV1DashboardsDashboardIdTilesTileIdPostRequest](../../models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpostrequest.md) | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[{ [k: string]: any }](../../models/.md)\>**
 
 ### Errors
 

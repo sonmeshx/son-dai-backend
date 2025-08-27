@@ -148,7 +148,7 @@ export class Metrics extends ClientSDK {
   async delete(
     request: operations.DeleteMetricApiV1MetricsMetricIdDeleteRequest,
     options?: RequestOptions,
-  ): Promise<operations.ResponseDeleteMetricApiV1MetricsMetricIdDelete> {
+  ): Promise<{ [k: string]: any }> {
     return unwrapAsync(metricsDelete(
       this,
       request,

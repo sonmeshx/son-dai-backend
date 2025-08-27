@@ -40,7 +40,7 @@ export function productsGetByOrganization(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.PaginatedResponseProduct,
+    models.ProductPaginatedResponse,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -67,7 +67,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      models.PaginatedResponseProduct,
+      models.ProductPaginatedResponse,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -167,7 +167,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    models.PaginatedResponseProduct,
+    models.ProductPaginatedResponse,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -178,7 +178,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.PaginatedResponseProduct$inboundSchema),
+    M.json(200, models.ProductPaginatedResponse$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

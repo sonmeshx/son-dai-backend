@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 class OrganizationBase(SQLModel, TimestampMixin):
-    name: str
+    name: str = Field(unique=True)
     logo_url: Optional[str] = None
 
 

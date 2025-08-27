@@ -12,12 +12,6 @@ export type JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest = {
   organizationId: number;
 };
 
-/**
- * Successful Response
- */
-export type ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost =
-  {};
-
 /** @internal */
 export const JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest$inboundSchema:
   z.ZodType<
@@ -90,66 +84,5 @@ export function joinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequestF
       JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest$inboundSchema
         .parse(JSON.parse(x)),
     `Failed to parse 'JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest' from JSON`,
-  );
-}
-
-/** @internal */
-export const ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$inboundSchema:
-  z.ZodType<
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost,
-    z.ZodTypeDef,
-    unknown
-  > = z.object({});
-
-/** @internal */
-export type ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$Outbound =
-  {};
-
-/** @internal */
-export const ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$outboundSchema:
-  z.ZodType<
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$Outbound,
-    z.ZodTypeDef,
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost
-  > = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$ {
-  /** @deprecated use `ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$inboundSchema` instead. */
-  export const inboundSchema =
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$inboundSchema;
-  /** @deprecated use `ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$outboundSchema` instead. */
-  export const outboundSchema =
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$outboundSchema;
-  /** @deprecated use `ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$Outbound` instead. */
-  export type Outbound =
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$Outbound;
-}
-
-export function responseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPostToJSON(
-  responseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost:
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost,
-): string {
-  return JSON.stringify(
-    ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$outboundSchema
-      .parse(responseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost),
-  );
-}
-
-export function responseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPostFromJSON(
-  jsonString: string,
-): SafeParseResult<
-  ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost,
-  SDKValidationError
-> {
-  return safeParse(
-    jsonString,
-    (x) =>
-      ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost$inboundSchema
-        .parse(JSON.parse(x)),
-    `Failed to parse 'ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost' from JSON`,
   );
 }

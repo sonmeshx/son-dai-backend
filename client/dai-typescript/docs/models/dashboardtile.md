@@ -19,16 +19,16 @@ let value: DashboardTile = {
 
 ## Fields
 
-| Field                                                          | Type                                                           | Required                                                       | Description                                                    |
-| -------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- |
-| `createdAt`                                                    | *string*                                                       | :heavy_minus_sign:                                             | N/A                                                            |
-| `updatedAt`                                                    | *string*                                                       | :heavy_minus_sign:                                             | N/A                                                            |
-| `title`                                                        | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `tileType`                                                     | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `positionX`                                                    | *number*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `positionY`                                                    | *number*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `width`                                                        | *number*                                                       | :heavy_minus_sign:                                             | N/A                                                            |
-| `height`                                                       | *number*                                                       | :heavy_minus_sign:                                             | N/A                                                            |
-| `config`                                                       | [models.DashboardTileConfig](../models/dashboardtileconfig.md) | :heavy_minus_sign:                                             | N/A                                                            |
-| `dashboardId`                                                  | *number*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `tileId`                                                       | *number*                                                       | :heavy_check_mark:                                             | N/A                                                            |
+| Field                 | Type                  | Required              | Description           |
+| --------------------- | --------------------- | --------------------- | --------------------- |
+| `createdAt`           | *string*              | :heavy_minus_sign:    | N/A                   |
+| `updatedAt`           | *string*              | :heavy_minus_sign:    | N/A                   |
+| `title`               | *string*              | :heavy_check_mark:    | N/A                   |
+| `tileType`            | *string*              | :heavy_check_mark:    | N/A                   |
+| `positionX`           | *number*              | :heavy_check_mark:    | N/A                   |
+| `positionY`           | *number*              | :heavy_check_mark:    | N/A                   |
+| `width`               | *number*              | :heavy_minus_sign:    | N/A                   |
+| `height`              | *number*              | :heavy_minus_sign:    | N/A                   |
+| `config`              | Record<string, *any*> | :heavy_minus_sign:    | N/A                   |
+| `dashboardId`         | *number*              | :heavy_check_mark:    | N/A                   |
+| `tileId`              | *number*              | :heavy_check_mark:    | N/A                   |

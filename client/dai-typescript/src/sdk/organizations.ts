@@ -60,9 +60,7 @@ export class Organizations extends ClientSDK {
     request:
       operations.JoinOrganizationApiV1OrganizationsOrganizationIdJoinPostRequest,
     options?: RequestOptions,
-  ): Promise<
-    operations.ResponseJoinOrganizationApiV1OrganizationsOrganizationIdJoinPost
-  > {
+  ): Promise<{ [k: string]: any }> {
     return unwrapAsync(organizationsJoin(
       this,
       request,

@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.29
+  version: 0.0.31
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -278,4 +278,22 @@ actions:
       before: sdk.products.get_products_by_organization_api_v1_products_organization__organization_id__get()
       created_at: 1756297658070
       reviewed_at: 1756297660414
+      type: method-name
+  - target: $["paths"]["/api/v1/dashboards/{dashboard_id}/tiles/{tile_id}"]["post"]
+    update:
+      x-speakeasy-name-override: addTile
+    x-speakeasy-metadata:
+      after: sdk.dashboards.addTile()
+      before: sdk.dashboards.add_tile_to_dashboard_api_v1_dashboards__dashboard_id__tiles__tile_id__post()
+      created_at: 1756309203514
+      reviewed_at: 1756309290479
+      type: method-name
+  - target: $["paths"]["/api/v1/products/search"]["get"]
+    update:
+      x-speakeasy-name-override: searchByName
+    x-speakeasy-metadata:
+      after: sdk.products.searchByName()
+      before: sdk.products.search_products_by_name_api_v1_products_search_get()
+      created_at: 1756309203514
+      reviewed_at: 1756309290479
       type: method-name

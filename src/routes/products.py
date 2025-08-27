@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ..db.database import DbSessionDep
-from ..models.common import PaginatedResponse
-from ..models.sql_product import Product
+from ..models.sql_product import Product, ProductPaginatedResponse
 from ..models.sql_users import User
 from ..services.service_user import UserService
 from ..utils.auth import get_current_user
@@ -133,7 +132,7 @@ async def get_products_by_organization(
     user: User = Depends(get_current_user),
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(10, ge=1, le=100, description="Items per page"),
-) -> PaginatedResponse[Product]:
+) -> ProductPaginatedResponse:
     """
     Get all products in a specific organization.
     The user must have permission to access the organization.
@@ -163,7 +162,7 @@ async def get_products_by_organization(
         end_idx = start_idx + page_size
         paginated_products = products[start_idx:end_idx]
 
-        return PaginatedResponse.create(
+        return ProductPaginatedResponse.create(
             data=paginated_products,
             page=page,
             page_size=page_size,
@@ -174,4 +173,76 @@ async def get_products_by_organization(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve products: {str(e)}",
+        )
+
+
+@router.get("/search")
+async def search_products_by_name(
+    session: DbSessionDep,
+    user: User = Depends(get_current_user),
+    name: str = Query(..., description="Product name to search for"),
+    organization_id: int = Query(
+        None, description="Optional: Filter by organization ID"
+    ),
+    page: int = Query(1, ge=1, description="Page number (1-based)"),
+    page_size: int = Query(10, ge=1, le=100, description="Items per page"),
+) -> ProductPaginatedResponse:
+    """
+    Search products by name within an organization.
+    The user must have permission to access the organization.
+    """
+    user_service = UserService(session)
+
+    # If organization_id is provided, check permissions
+    if organization_id:
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, organization_id
+        )
+
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=("You don't have permission to access this organization"),
+            )
+
+    try:
+        # Get all products (in a real implementation,
+        # this would be filtered by organization)
+        all_products = get_mock_products()
+
+        # Filter products by name (case-insensitive search)
+        filtered_products = [
+            product
+            for product in all_products
+            if (organization_id is None or product.organization_id == organization_id)
+        ]
+
+        # Search by name (case-insensitive)
+        search_results = [
+            product
+            for product in filtered_products
+            if (
+                name.lower() in product.label.lower()
+                or name.lower() in product.description.lower()
+            )
+        ]
+
+        total_count = len(search_results)
+
+        # Apply pagination
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+        paginated_results = search_results[start_idx:end_idx]
+
+        return ProductPaginatedResponse.create(
+            data=paginated_results,
+            page=page,
+            page_size=page_size,
+            total_count=total_count,
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to search products: {str(e)}",
         )

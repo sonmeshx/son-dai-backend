@@ -11,31 +11,36 @@ import { TileResponse } from "@meshxdata/dai/models";
 let value: TileResponse = {
   id: 360391,
   name: "<value>",
-  config: {},
+  description: "midst ugh joyously",
+  config: {
+    "key": "<value>",
+    "key1": "<value>",
+  },
   productName: "<value>",
-  tileMetadata: {},
+  tileMetadata: {
+    "key": "<value>",
+    "key1": "<value>",
+    "key2": "<value>",
+  },
   tags: [
     "<value 1>",
     "<value 2>",
-    "<value 3>",
   ],
-  organizationId: 85420,
-  ownerId: 638538,
+  organizationId: 474946,
+  ownerId: 603968,
 };
 ```
 
 ## Fields
 
-| Field                                                                    | Type                                                                     | Required                                                                 | Description                                                              |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `id`                                                                     | *number*                                                                 | :heavy_check_mark:                                                       | N/A                                                                      |
-| `name`                                                                   | *string*                                                                 | :heavy_check_mark:                                                       | N/A                                                                      |
-| `description`                                                            | *string*                                                                 | :heavy_minus_sign:                                                       | N/A                                                                      |
-| `config`                                                                 | [models.TileResponseConfig](../models/tileresponseconfig.md)             | :heavy_check_mark:                                                       | N/A                                                                      |
-| `productName`                                                            | *string*                                                                 | :heavy_check_mark:                                                       | N/A                                                                      |
-| `tileMetadata`                                                           | [models.TileResponseTileMetadata](../models/tileresponsetilemetadata.md) | :heavy_check_mark:                                                       | N/A                                                                      |
-| `tags`                                                                   | *string*[]                                                               | :heavy_check_mark:                                                       | N/A                                                                      |
-| `organizationId`                                                         | *number*                                                                 | :heavy_check_mark:                                                       | N/A                                                                      |
-| `ownerId`                                                                | *number*                                                                 | :heavy_check_mark:                                                       | N/A                                                                      |
-| `createdAt`                                                              | *string*                                                                 | :heavy_minus_sign:                                                       | N/A                                                                      |
-| `updatedAt`                                                              | *string*                                                                 | :heavy_minus_sign:                                                       | N/A                                                                      |
+| Field                 | Type                  | Required              | Description           |
+| --------------------- | --------------------- | --------------------- | --------------------- |
+| `id`                  | *number*              | :heavy_check_mark:    | N/A                   |
+| `name`                | *string*              | :heavy_check_mark:    | N/A                   |
+| `description`         | *string*              | :heavy_check_mark:    | N/A                   |
+| `config`              | Record<string, *any*> | :heavy_check_mark:    | N/A                   |
+| `productName`         | *string*              | :heavy_check_mark:    | N/A                   |
+| `tileMetadata`        | Record<string, *any*> | :heavy_check_mark:    | N/A                   |
+| `tags`                | *string*[]            | :heavy_check_mark:    | N/A                   |
+| `organizationId`      | *number*              | :heavy_check_mark:    | N/A                   |
+| `ownerId`             | *number*              | :heavy_check_mark:    | N/A                   |

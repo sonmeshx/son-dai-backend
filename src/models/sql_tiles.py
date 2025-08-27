@@ -15,8 +15,9 @@ class TileBase(SQLModel):
     """Base tile model with common fields"""
 
     name: str
-    description: Optional[str] = None
+    description: Optional[str]
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    # TODO: replace by product Id after integrating system
     product_name: str
     tile_metadata: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     tags: List[str] = Field(default_factory=list, sa_column=Column(JSON))
@@ -42,15 +43,15 @@ class TileCreate(TileBase):
     owner_id: int
 
 
-class TileUpdate(TileBase):
+class TileUpdate(SQLModel):
     """Model for updating a tile - all fields optional"""
 
-    name: Optional[str] = None
-    description: Optional[str] = None
-    config: Optional[Dict[str, Any]] = None
-    product_name: Optional[str] = None
-    tile_metadata: Optional[Dict[str, Any]] = None
-    tags: Optional[List[str]] = None
+    name: Optional[str]
+    description: Optional[str]
+    config: Optional[Dict[str, Any]]
+    product_name: Optional[str]
+    tile_metadata: Optional[Dict[str, Any]]
+    tags: Optional[List[str]]
 
 
 class TileResponse(SQLModel):
@@ -59,15 +60,15 @@ class TileResponse(SQLModel):
 
     id: int
     name: str
-    description: Optional[str] = None
+    description: Optional[str]
     config: Dict[str, Any]
     product_name: str
     tile_metadata: Dict[str, Any]
     tags: List[str]
     organization_id: int
     owner_id: int
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
+    # created_at: str
+    # updated_at: str
 
 
 class TileList(SQLModel):

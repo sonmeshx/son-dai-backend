@@ -18,19 +18,19 @@ let value: Dashboard = {
 
 ## Fields
 
-| Field                                              | Type                                               | Required                                           | Description                                        |
-| -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- |
-| `createdAt`                                        | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
-| `updatedAt`                                        | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
-| `name`                                             | *string*                                           | :heavy_check_mark:                                 | Dashboard name is required                         |
-| `description`                                      | *string*                                           | :heavy_check_mark:                                 | Dashboard description                              |
-| `isDraft`                                          | *boolean*                                          | :heavy_minus_sign:                                 | N/A                                                |
-| `isPublic`                                         | *boolean*                                          | :heavy_minus_sign:                                 | N/A                                                |
-| `imageUrl`                                         | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
-| `thumbnailUrl`                                     | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
-| `color`                                            | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
-| `tags`                                             | *string*[]                                         | :heavy_minus_sign:                                 | N/A                                                |
-| `meta`                                             | [models.DashboardMeta](../models/dashboardmeta.md) | :heavy_minus_sign:                                 | N/A                                                |
-| `id`                                               | *number*                                           | :heavy_check_mark:                                 | Dashboard ID                                       |
-| `ownerId`                                          | *number*                                           | :heavy_check_mark:                                 | N/A                                                |
-| `organizationId`                                   | *number*                                           | :heavy_check_mark:                                 | N/A                                                |
+| Field                      | Type                       | Required                   | Description                |
+| -------------------------- | -------------------------- | -------------------------- | -------------------------- |
+| `createdAt`                | *string*                   | :heavy_minus_sign:         | N/A                        |
+| `updatedAt`                | *string*                   | :heavy_minus_sign:         | N/A                        |
+| `name`                     | *string*                   | :heavy_check_mark:         | Dashboard name is required |
+| `description`              | *string*                   | :heavy_check_mark:         | Dashboard description      |
+| `isDraft`                  | *boolean*                  | :heavy_minus_sign:         | N/A                        |
+| `isPublic`                 | *boolean*                  | :heavy_minus_sign:         | N/A                        |
+| `imageUrl`                 | *string*                   | :heavy_minus_sign:         | N/A                        |
+| `thumbnailUrl`             | *string*                   | :heavy_minus_sign:         | N/A                        |
+| `color`                    | *string*                   | :heavy_minus_sign:         | N/A                        |
+| `tags`                     | *string*[]                 | :heavy_minus_sign:         | N/A                        |
+| `meta`                     | Record<string, *any*>      | :heavy_minus_sign:         | N/A                        |
+| `id`                       | *number*                   | :heavy_check_mark:         | Dashboard ID               |
+| `ownerId`                  | *number*                   | :heavy_check_mark:         | N/A                        |
+| `organizationId`           | *number*                   | :heavy_check_mark:         | N/A                        |

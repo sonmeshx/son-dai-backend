@@ -3,6 +3,7 @@
  */
 
 import { productsGetByOrganization } from "../funcs/productsGetByOrganization.js";
+import { productsSearchByName } from "../funcs/productsSearchByName.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
@@ -20,8 +21,26 @@ export class Products extends ClientSDK {
     request:
       operations.GetProductsByOrganizationApiV1ProductsOrganizationOrganizationIdGetRequest,
     options?: RequestOptions,
-  ): Promise<models.PaginatedResponseProduct> {
+  ): Promise<models.ProductPaginatedResponse> {
     return unwrapAsync(productsGetByOrganization(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Search Products By Name
+   *
+   * @remarks
+   * Search products by name within an organization.
+   * The user must have permission to access the organization.
+   */
+  async searchByName(
+    request: operations.SearchProductsByNameApiV1ProductsSearchGetRequest,
+    options?: RequestOptions,
+  ): Promise<models.ProductPaginatedResponse> {
+    return unwrapAsync(productsSearchByName(
       this,
       request,
       options,

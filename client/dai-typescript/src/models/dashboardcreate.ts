@@ -8,8 +8,6 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type DashboardCreateMeta = {};
-
 /**
  * Model for creating a new dashboard (API input)
  */
@@ -25,7 +23,7 @@ export type DashboardCreate = {
   thumbnailUrl?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardCreateMeta | null | undefined;
+  meta?: { [k: string]: any } | null | undefined;
   /**
    * Owner ID must be a positive integer
    */
@@ -35,54 +33,6 @@ export type DashboardCreate = {
    */
   organizationId: number;
 };
-
-/** @internal */
-export const DashboardCreateMeta$inboundSchema: z.ZodType<
-  DashboardCreateMeta,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type DashboardCreateMeta$Outbound = {};
-
-/** @internal */
-export const DashboardCreateMeta$outboundSchema: z.ZodType<
-  DashboardCreateMeta$Outbound,
-  z.ZodTypeDef,
-  DashboardCreateMeta
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace DashboardCreateMeta$ {
-  /** @deprecated use `DashboardCreateMeta$inboundSchema` instead. */
-  export const inboundSchema = DashboardCreateMeta$inboundSchema;
-  /** @deprecated use `DashboardCreateMeta$outboundSchema` instead. */
-  export const outboundSchema = DashboardCreateMeta$outboundSchema;
-  /** @deprecated use `DashboardCreateMeta$Outbound` instead. */
-  export type Outbound = DashboardCreateMeta$Outbound;
-}
-
-export function dashboardCreateMetaToJSON(
-  dashboardCreateMeta: DashboardCreateMeta,
-): string {
-  return JSON.stringify(
-    DashboardCreateMeta$outboundSchema.parse(dashboardCreateMeta),
-  );
-}
-
-export function dashboardCreateMetaFromJSON(
-  jsonString: string,
-): SafeParseResult<DashboardCreateMeta, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => DashboardCreateMeta$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'DashboardCreateMeta' from JSON`,
-  );
-}
 
 /** @internal */
 export const DashboardCreate$inboundSchema: z.ZodType<
@@ -98,7 +48,7 @@ export const DashboardCreate$inboundSchema: z.ZodType<
   thumbnail_url: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardCreateMeta$inboundSchema)).optional(),
+  meta: z.nullable(z.record(z.any())).optional(),
   owner_id: z.number().int(),
   organization_id: z.number().int(),
 }).transform((v) => {
@@ -122,7 +72,7 @@ export type DashboardCreate$Outbound = {
   thumbnail_url?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardCreateMeta$Outbound | null | undefined;
+  meta?: { [k: string]: any } | null | undefined;
   owner_id: number;
   organization_id: number;
 };
@@ -141,7 +91,7 @@ export const DashboardCreate$outboundSchema: z.ZodType<
   thumbnailUrl: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardCreateMeta$outboundSchema)).optional(),
+  meta: z.nullable(z.record(z.any())).optional(),
   ownerId: z.number().int(),
   organizationId: z.number().int(),
 }).transform((v) => {

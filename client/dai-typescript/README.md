@@ -240,6 +240,7 @@ run();
 * [update](docs/sdks/dashboards/README.md#update) - Update Dashboard
 * [delete](docs/sdks/dashboards/README.md#delete) - Delete Dashboard
 * [get](docs/sdks/dashboards/README.md#get) - Get Dashboard
+* [addTile](docs/sdks/dashboards/README.md#addtile) - Add Tile To Dashboard
 
 ### [health](docs/sdks/health/README.md)
 
@@ -270,6 +271,7 @@ run();
 ### [products](docs/sdks/products/README.md)
 
 * [getByOrganization](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
+* [searchByName](docs/sdks/products/README.md#searchbyname) - Search Products By Name
 
 ### [tiles](docs/sdks/tiles/README.md)
 
@@ -299,6 +301,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 
 <summary>Available standalone functions</summary>
 
+- [`dashboardsAddTile`](docs/sdks/dashboards/README.md#addtile) - Add Tile To Dashboard
 - [`dashboardsCreate`](docs/sdks/dashboards/README.md#create) - Create Dashboard
 - [`dashboardsDelete`](docs/sdks/dashboards/README.md#delete) - Delete Dashboard
 - [`dashboardsGet`](docs/sdks/dashboards/README.md#get) - Get Dashboard
@@ -321,6 +324,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`organizationsJoin`](docs/sdks/organizations/README.md#join) - Join Organization
 - [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
 - [`productsGetByOrganization`](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
+- [`productsSearchByName`](docs/sdks/products/README.md#searchbyname) - Search Products By Name
 - [`tilesCreate`](docs/sdks/tiles/README.md#create) - Create Tile
 - [`tilesDelete`](docs/sdks/tiles/README.md#delete) - Delete Tile
 - [`tilesGet`](docs/sdks/tiles/README.md#get) - Get Tile

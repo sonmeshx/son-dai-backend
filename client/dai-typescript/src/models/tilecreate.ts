@@ -8,119 +8,19 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type TileCreateConfig = {};
-
-export type TileCreateTileMetadata = {};
-
 /**
  * Model for creating a new tile
  */
 export type TileCreate = {
   name: string;
-  description?: string | null | undefined;
-  config?: TileCreateConfig | undefined;
+  description: string | null;
+  config?: { [k: string]: any } | undefined;
   productName: string;
-  tileMetadata?: TileCreateTileMetadata | undefined;
+  tileMetadata?: { [k: string]: any } | undefined;
   tags?: Array<string> | undefined;
   organizationId: number;
   ownerId: number;
 };
-
-/** @internal */
-export const TileCreateConfig$inboundSchema: z.ZodType<
-  TileCreateConfig,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type TileCreateConfig$Outbound = {};
-
-/** @internal */
-export const TileCreateConfig$outboundSchema: z.ZodType<
-  TileCreateConfig$Outbound,
-  z.ZodTypeDef,
-  TileCreateConfig
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace TileCreateConfig$ {
-  /** @deprecated use `TileCreateConfig$inboundSchema` instead. */
-  export const inboundSchema = TileCreateConfig$inboundSchema;
-  /** @deprecated use `TileCreateConfig$outboundSchema` instead. */
-  export const outboundSchema = TileCreateConfig$outboundSchema;
-  /** @deprecated use `TileCreateConfig$Outbound` instead. */
-  export type Outbound = TileCreateConfig$Outbound;
-}
-
-export function tileCreateConfigToJSON(
-  tileCreateConfig: TileCreateConfig,
-): string {
-  return JSON.stringify(
-    TileCreateConfig$outboundSchema.parse(tileCreateConfig),
-  );
-}
-
-export function tileCreateConfigFromJSON(
-  jsonString: string,
-): SafeParseResult<TileCreateConfig, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => TileCreateConfig$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'TileCreateConfig' from JSON`,
-  );
-}
-
-/** @internal */
-export const TileCreateTileMetadata$inboundSchema: z.ZodType<
-  TileCreateTileMetadata,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type TileCreateTileMetadata$Outbound = {};
-
-/** @internal */
-export const TileCreateTileMetadata$outboundSchema: z.ZodType<
-  TileCreateTileMetadata$Outbound,
-  z.ZodTypeDef,
-  TileCreateTileMetadata
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace TileCreateTileMetadata$ {
-  /** @deprecated use `TileCreateTileMetadata$inboundSchema` instead. */
-  export const inboundSchema = TileCreateTileMetadata$inboundSchema;
-  /** @deprecated use `TileCreateTileMetadata$outboundSchema` instead. */
-  export const outboundSchema = TileCreateTileMetadata$outboundSchema;
-  /** @deprecated use `TileCreateTileMetadata$Outbound` instead. */
-  export type Outbound = TileCreateTileMetadata$Outbound;
-}
-
-export function tileCreateTileMetadataToJSON(
-  tileCreateTileMetadata: TileCreateTileMetadata,
-): string {
-  return JSON.stringify(
-    TileCreateTileMetadata$outboundSchema.parse(tileCreateTileMetadata),
-  );
-}
-
-export function tileCreateTileMetadataFromJSON(
-  jsonString: string,
-): SafeParseResult<TileCreateTileMetadata, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => TileCreateTileMetadata$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'TileCreateTileMetadata' from JSON`,
-  );
-}
 
 /** @internal */
 export const TileCreate$inboundSchema: z.ZodType<
@@ -129,10 +29,10 @@ export const TileCreate$inboundSchema: z.ZodType<
   unknown
 > = z.object({
   name: z.string(),
-  description: z.nullable(z.string()).optional(),
-  config: z.lazy(() => TileCreateConfig$inboundSchema).optional(),
+  description: z.nullable(z.string()),
+  config: z.record(z.any()).optional(),
   product_name: z.string(),
-  tile_metadata: z.lazy(() => TileCreateTileMetadata$inboundSchema).optional(),
+  tile_metadata: z.record(z.any()).optional(),
   tags: z.array(z.string()).optional(),
   organization_id: z.number().int(),
   owner_id: z.number().int(),
@@ -148,10 +48,10 @@ export const TileCreate$inboundSchema: z.ZodType<
 /** @internal */
 export type TileCreate$Outbound = {
   name: string;
-  description?: string | null | undefined;
-  config?: TileCreateConfig$Outbound | undefined;
+  description: string | null;
+  config?: { [k: string]: any } | undefined;
   product_name: string;
-  tile_metadata?: TileCreateTileMetadata$Outbound | undefined;
+  tile_metadata?: { [k: string]: any } | undefined;
   tags?: Array<string> | undefined;
   organization_id: number;
   owner_id: number;
@@ -164,10 +64,10 @@ export const TileCreate$outboundSchema: z.ZodType<
   TileCreate
 > = z.object({
   name: z.string(),
-  description: z.nullable(z.string()).optional(),
-  config: z.lazy(() => TileCreateConfig$outboundSchema).optional(),
+  description: z.nullable(z.string()),
+  config: z.record(z.any()).optional(),
   productName: z.string(),
-  tileMetadata: z.lazy(() => TileCreateTileMetadata$outboundSchema).optional(),
+  tileMetadata: z.record(z.any()).optional(),
   tags: z.array(z.string()).optional(),
   organizationId: z.number().int(),
   ownerId: z.number().int(),

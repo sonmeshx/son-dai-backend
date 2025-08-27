@@ -12,11 +12,6 @@ export type DeleteTileApiV1TilesTileIdDeleteRequest = {
   tileId: number;
 };
 
-/**
- * Successful Response
- */
-export type ResponseDeleteTileApiV1TilesTileIdDelete = {};
-
 /** @internal */
 export const DeleteTileApiV1TilesTileIdDeleteRequest$inboundSchema: z.ZodType<
   DeleteTileApiV1TilesTileIdDeleteRequest,
@@ -87,64 +82,5 @@ export function deleteTileApiV1TilesTileIdDeleteRequestFromJSON(
         JSON.parse(x),
       ),
     `Failed to parse 'DeleteTileApiV1TilesTileIdDeleteRequest' from JSON`,
-  );
-}
-
-/** @internal */
-export const ResponseDeleteTileApiV1TilesTileIdDelete$inboundSchema: z.ZodType<
-  ResponseDeleteTileApiV1TilesTileIdDelete,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type ResponseDeleteTileApiV1TilesTileIdDelete$Outbound = {};
-
-/** @internal */
-export const ResponseDeleteTileApiV1TilesTileIdDelete$outboundSchema: z.ZodType<
-  ResponseDeleteTileApiV1TilesTileIdDelete$Outbound,
-  z.ZodTypeDef,
-  ResponseDeleteTileApiV1TilesTileIdDelete
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace ResponseDeleteTileApiV1TilesTileIdDelete$ {
-  /** @deprecated use `ResponseDeleteTileApiV1TilesTileIdDelete$inboundSchema` instead. */
-  export const inboundSchema =
-    ResponseDeleteTileApiV1TilesTileIdDelete$inboundSchema;
-  /** @deprecated use `ResponseDeleteTileApiV1TilesTileIdDelete$outboundSchema` instead. */
-  export const outboundSchema =
-    ResponseDeleteTileApiV1TilesTileIdDelete$outboundSchema;
-  /** @deprecated use `ResponseDeleteTileApiV1TilesTileIdDelete$Outbound` instead. */
-  export type Outbound = ResponseDeleteTileApiV1TilesTileIdDelete$Outbound;
-}
-
-export function responseDeleteTileApiV1TilesTileIdDeleteToJSON(
-  responseDeleteTileApiV1TilesTileIdDelete:
-    ResponseDeleteTileApiV1TilesTileIdDelete,
-): string {
-  return JSON.stringify(
-    ResponseDeleteTileApiV1TilesTileIdDelete$outboundSchema.parse(
-      responseDeleteTileApiV1TilesTileIdDelete,
-    ),
-  );
-}
-
-export function responseDeleteTileApiV1TilesTileIdDeleteFromJSON(
-  jsonString: string,
-): SafeParseResult<
-  ResponseDeleteTileApiV1TilesTileIdDelete,
-  SDKValidationError
-> {
-  return safeParse(
-    jsonString,
-    (x) =>
-      ResponseDeleteTileApiV1TilesTileIdDelete$inboundSchema.parse(
-        JSON.parse(x),
-      ),
-    `Failed to parse 'ResponseDeleteTileApiV1TilesTileIdDelete' from JSON`,
   );
 }

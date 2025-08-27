@@ -12,11 +12,6 @@ export type DeleteMetricApiV1MetricsMetricIdDeleteRequest = {
   metricId: number;
 };
 
-/**
- * Successful Response
- */
-export type ResponseDeleteMetricApiV1MetricsMetricIdDelete = {};
-
 /** @internal */
 export const DeleteMetricApiV1MetricsMetricIdDeleteRequest$inboundSchema:
   z.ZodType<
@@ -89,67 +84,5 @@ export function deleteMetricApiV1MetricsMetricIdDeleteRequestFromJSON(
         JSON.parse(x),
       ),
     `Failed to parse 'DeleteMetricApiV1MetricsMetricIdDeleteRequest' from JSON`,
-  );
-}
-
-/** @internal */
-export const ResponseDeleteMetricApiV1MetricsMetricIdDelete$inboundSchema:
-  z.ZodType<
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete,
-    z.ZodTypeDef,
-    unknown
-  > = z.object({});
-
-/** @internal */
-export type ResponseDeleteMetricApiV1MetricsMetricIdDelete$Outbound = {};
-
-/** @internal */
-export const ResponseDeleteMetricApiV1MetricsMetricIdDelete$outboundSchema:
-  z.ZodType<
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete$Outbound,
-    z.ZodTypeDef,
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete
-  > = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace ResponseDeleteMetricApiV1MetricsMetricIdDelete$ {
-  /** @deprecated use `ResponseDeleteMetricApiV1MetricsMetricIdDelete$inboundSchema` instead. */
-  export const inboundSchema =
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete$inboundSchema;
-  /** @deprecated use `ResponseDeleteMetricApiV1MetricsMetricIdDelete$outboundSchema` instead. */
-  export const outboundSchema =
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete$outboundSchema;
-  /** @deprecated use `ResponseDeleteMetricApiV1MetricsMetricIdDelete$Outbound` instead. */
-  export type Outbound =
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete$Outbound;
-}
-
-export function responseDeleteMetricApiV1MetricsMetricIdDeleteToJSON(
-  responseDeleteMetricApiV1MetricsMetricIdDelete:
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete,
-): string {
-  return JSON.stringify(
-    ResponseDeleteMetricApiV1MetricsMetricIdDelete$outboundSchema.parse(
-      responseDeleteMetricApiV1MetricsMetricIdDelete,
-    ),
-  );
-}
-
-export function responseDeleteMetricApiV1MetricsMetricIdDeleteFromJSON(
-  jsonString: string,
-): SafeParseResult<
-  ResponseDeleteMetricApiV1MetricsMetricIdDelete,
-  SDKValidationError
-> {
-  return safeParse(
-    jsonString,
-    (x) =>
-      ResponseDeleteMetricApiV1MetricsMetricIdDelete$inboundSchema.parse(
-        JSON.parse(x),
-      ),
-    `Failed to parse 'ResponseDeleteMetricApiV1MetricsMetricIdDelete' from JSON`,
   );
 }

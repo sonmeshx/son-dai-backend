@@ -8,8 +8,6 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type DashboardMeta = {};
-
 /**
  * Dashboard model for database operations
  */
@@ -30,7 +28,7 @@ export type Dashboard = {
   thumbnailUrl?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardMeta | null | undefined;
+  meta?: { [k: string]: any } | null | undefined;
   /**
    * Dashboard ID
    */
@@ -38,50 +36,6 @@ export type Dashboard = {
   ownerId: number;
   organizationId: number;
 };
-
-/** @internal */
-export const DashboardMeta$inboundSchema: z.ZodType<
-  DashboardMeta,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type DashboardMeta$Outbound = {};
-
-/** @internal */
-export const DashboardMeta$outboundSchema: z.ZodType<
-  DashboardMeta$Outbound,
-  z.ZodTypeDef,
-  DashboardMeta
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace DashboardMeta$ {
-  /** @deprecated use `DashboardMeta$inboundSchema` instead. */
-  export const inboundSchema = DashboardMeta$inboundSchema;
-  /** @deprecated use `DashboardMeta$outboundSchema` instead. */
-  export const outboundSchema = DashboardMeta$outboundSchema;
-  /** @deprecated use `DashboardMeta$Outbound` instead. */
-  export type Outbound = DashboardMeta$Outbound;
-}
-
-export function dashboardMetaToJSON(dashboardMeta: DashboardMeta): string {
-  return JSON.stringify(DashboardMeta$outboundSchema.parse(dashboardMeta));
-}
-
-export function dashboardMetaFromJSON(
-  jsonString: string,
-): SafeParseResult<DashboardMeta, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => DashboardMeta$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'DashboardMeta' from JSON`,
-  );
-}
 
 /** @internal */
 export const Dashboard$inboundSchema: z.ZodType<
@@ -99,7 +53,7 @@ export const Dashboard$inboundSchema: z.ZodType<
   thumbnail_url: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardMeta$inboundSchema)).optional(),
+  meta: z.nullable(z.record(z.any())).optional(),
   id: z.number().int(),
   owner_id: z.number().int(),
   organization_id: z.number().int(),
@@ -128,7 +82,7 @@ export type Dashboard$Outbound = {
   thumbnail_url?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardMeta$Outbound | null | undefined;
+  meta?: { [k: string]: any } | null | undefined;
   id: number;
   owner_id: number;
   organization_id: number;
@@ -150,7 +104,7 @@ export const Dashboard$outboundSchema: z.ZodType<
   thumbnailUrl: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardMeta$outboundSchema)).optional(),
+  meta: z.nullable(z.record(z.any())).optional(),
   id: z.number().int(),
   ownerId: z.number().int(),
   organizationId: z.number().int(),

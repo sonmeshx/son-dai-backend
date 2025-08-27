@@ -17,6 +17,8 @@ from ..models.sql_dashboards import (
     DashboardSortOption,
     DashboardUpdate,
 )
+from ..models.sql_dashboards_tiles import DashboardTile
+from ..models.sql_tiles import Tile
 from ..models.sql_users import User
 from ..services.service_user import UserService
 from ..utils.auth import CurrentUser
@@ -770,6 +772,176 @@ async def get_dashboard(
         status_code=403,
         detail="Access denied. Dashboard is not public and you don't have permission to view it.",
     )
+
+
+@router.post("/{dashboard_id}/tiles/{tile_id}")
+async def add_tile_to_dashboard(
+    dashboard_id: int,
+    tile_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> dict:
+    """
+    Add a tile to a dashboard.
+
+    Args:
+        dashboard_id: The ID of the dashboard to add the tile to
+        tile_id: The ID of the tile to add
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Dictionary with success message and details
+
+    Raises:
+        HTTPException: 404 if dashboard or tile not found, 403 if access denied
+    """
+    logger.info(
+        f"User {user.id} attempting to add tile {tile_id} to dashboard {dashboard_id}"
+    )
+
+    # Get the dashboard with owner and organization loaded
+    dashboard = await session.execute(
+        select(Dashboard)
+        .where(Dashboard.id == dashboard_id)
+        .options(selectinload(Dashboard.owner))
+        .options(selectinload(Dashboard.organization))
+    )
+    dashboard = dashboard.scalar_one_or_none()
+
+    if not dashboard:
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+
+    # Check if user is the owner of the dashboard
+    if dashboard.owner_id != user.id:
+        logger.warning(
+            f"User {user.id} denied access to dashboard {dashboard_id} - not the owner"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. Only the dashboard owner can add tiles.",
+        )
+
+    # Get the tile with organization loaded
+    tile = await session.execute(
+        select(Tile).where(Tile.id == tile_id).options(selectinload(Tile.organization))
+    )
+    tile = tile.scalar_one_or_none()
+
+    if not tile:
+        raise HTTPException(status_code=404, detail="Tile not found")
+
+    # Check if both dashboard and tile belong to the same organization as the user
+    user_repo = UserService(session)
+
+    # Check if user belongs to dashboard's organization
+    is_user_in_dashboard_org = await user_repo.is_user_in_organization(
+        user.id, dashboard.organization_id
+    )
+    if not is_user_in_dashboard_org:
+        logger.warning(
+            f"User {user.id} denied access to dashboard {dashboard_id} - not in organization {dashboard.organization_id}"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't belong to the dashboard's organization.",
+        )
+
+    # Check if user belongs to tile's organization
+    is_user_in_tile_org = await user_repo.is_user_in_organization(
+        user.id, tile.organization_id
+    )
+    if not is_user_in_tile_org:
+        logger.warning(
+            f"User {user.id} denied access to tile {tile_id} - not in organization {tile.organization_id}"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't belong to the tile's organization.",
+        )
+
+    # Check if dashboard and tile belong to the same organization
+    if dashboard.organization_id != tile.organization_id:
+        logger.warning(
+            f"Dashboard {dashboard_id} and tile {tile_id} belong to different organizations"
+        )
+        raise HTTPException(
+            status_code=400,
+            detail="Dashboard and tile must belong to the same organization.",
+        )
+
+    # Check if tile is already in the dashboard
+    existing_association = await session.execute(
+        select(DashboardTile)
+        .where(DashboardTile.dashboard_id == dashboard_id)
+        .where(DashboardTile.tile_id == tile_id)
+    )
+    existing_association = existing_association.scalar_one_or_none()
+
+    if existing_association:
+        logger.info(f"Tile {tile_id} is already in dashboard {dashboard_id}")
+        return {
+            "message": "Tile is already in the dashboard",
+            "dashboard_id": dashboard_id,
+            "tile_id": tile_id,
+            "status": "already_exists",
+        }
+
+    # Create the association
+    try:
+        # Get the next available position (simple grid layout)
+        existing_tiles = await session.execute(
+            select(DashboardTile).where(DashboardTile.dashboard_id == dashboard_id)
+        )
+        existing_tiles = existing_tiles.scalars().all()
+
+        # Simple grid positioning - find the next available spot
+        max_x = (
+            max([
+                tile_assoc.position_x + tile_assoc.width
+                for tile_assoc in existing_tiles
+            ])
+            if existing_tiles
+            else 0
+        )
+        position_x = max_x
+        position_y = 0
+
+        # Create the dashboard-tile association
+        dashboard_tile = DashboardTile(
+            dashboard_id=dashboard_id,
+            tile_id=tile_id,
+            title=tile.name,
+            tile_type="chart",  # Default type, can be made configurable
+            position_x=position_x,
+            position_y=position_y,
+            width=1,
+            height=1,
+            config={},
+        )
+
+        session.add(dashboard_tile)
+        await session.commit()
+
+        logger.info(f"Successfully added tile {tile_id} to dashboard {dashboard_id}")
+
+        return {
+            "message": "Tile added to dashboard successfully",
+            "dashboard_id": dashboard_id,
+            "tile_id": tile_id,
+            "position_x": position_x,
+            "position_y": position_y,
+            "status": "added",
+        }
+
+    except Exception as e:
+        logger.error(
+            f"Error adding tile {tile_id} to dashboard {dashboard_id}: {str(e)}"
+        )
+        await session.rollback()
+        raise HTTPException(
+            status_code=500, detail=f"Failed to add tile to dashboard: {str(e)}"
+        )
 
 
 def get_dashboard_color(id: int) -> str:

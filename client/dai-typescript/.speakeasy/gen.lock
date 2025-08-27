@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 0f55d398c37af003ddf9481b4067a3d8
+  docChecksum: 09e50eadb9571a851b024be8d34b633e
   docVersion: "2.0"
-  speakeasyVersion: 1.606.6
+  speakeasyVersion: 1.606.7
   generationVersion: 2.687.11
-  releaseVersion: 0.8.32
-  configChecksum: 2aa67f7e2594aacda46b954b11bf164f
+  releaseVersion: 0.8.37
+  configChecksum: 9c00e2b76ad219534e315f11ad520f47
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -43,17 +43,12 @@ generatedFiles:
   - docs/models/customparams.md
   - docs/models/dashboard.md
   - docs/models/dashboardcreate.md
-  - docs/models/dashboardcreatemeta.md
   - docs/models/dashboardlist.md
-  - docs/models/dashboardmeta.md
   - docs/models/dashboardownerinfo.md
   - docs/models/dashboardresponse.md
-  - docs/models/dashboardresponsemeta.md
   - docs/models/dashboardsortoption.md
   - docs/models/dashboardtile.md
-  - docs/models/dashboardtileconfig.md
   - docs/models/dashboardupdate.md
-  - docs/models/dashboardupdatemeta.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/loc.md
   - docs/models/metriccreate.md
@@ -62,6 +57,7 @@ generatedFiles:
   - docs/models/metrictype.md
   - docs/models/metricupdate.md
   - docs/models/movingaverageparams.md
+  - docs/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpostrequest.md
   - docs/models/operations/deletedashboardapiv1dashboardsdashboardiddeleterequest.md
   - docs/models/operations/deletemetricapiv1metricsmetriciddeleterequest.md
   - docs/models/operations/deletetileapiv1tilestileiddeleterequest.md
@@ -78,32 +74,25 @@ generatedFiles:
   - docs/models/operations/listmetricsapiv1metricsgetrequest.md
   - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
   - docs/models/operations/listtilesapiv1tilesgetrequest.md
-  - docs/models/operations/responsedeletemetricapiv1metricsmetriciddelete.md
-  - docs/models/operations/responsedeletetileapiv1tilestileiddelete.md
-  - docs/models/operations/responsejoinorganizationapiv1organizationsorganizationidjoinpost.md
   - docs/models/operations/searchmetricsbynameapiv1metricssearchnamegetrequest.md
   - docs/models/operations/searchmetricsbytypeapiv1metricssearchtypegetrequest.md
+  - docs/models/operations/searchproductsbynameapiv1productssearchgetrequest.md
   - docs/models/operations/updatedashboardapiv1dashboardsdashboardidputrequest.md
   - docs/models/operations/updatemetricapiv1metricsmetricidputrequest.md
   - docs/models/operations/updatetileapiv1tilestileidputrequest.md
   - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/paginatedresponseorganization.md
-  - docs/models/paginatedresponseproduct.md
   - docs/models/paginationinfo.md
   - docs/models/predictionparams.md
+  - docs/models/product.md
+  - docs/models/productpaginatedresponse.md
   - docs/models/security.md
   - docs/models/targetparams.md
   - docs/models/tilecreate.md
-  - docs/models/tilecreateconfig.md
-  - docs/models/tilecreatetilemetadata.md
   - docs/models/tilelist.md
   - docs/models/tileresponse.md
-  - docs/models/tileresponseconfig.md
-  - docs/models/tileresponsetilemetadata.md
   - docs/models/tileupdate.md
-  - docs/models/tileupdateconfig.md
-  - docs/models/tileupdatetilemetadata.md
   - docs/models/user.md
   - docs/models/userupdate.md
   - docs/models/validationerror.md
@@ -123,6 +112,7 @@ generatedFiles:
   - jsr.json
   - package.json
   - src/core.ts
+  - src/funcs/dashboardsAddTile.ts
   - src/funcs/dashboardsCreate.ts
   - src/funcs/dashboardsDelete.ts
   - src/funcs/dashboardsGet.ts
@@ -145,6 +135,7 @@ generatedFiles:
   - src/funcs/organizationsJoin.ts
   - src/funcs/organizationsList.ts
   - src/funcs/productsGetByOrganization.ts
+  - src/funcs/productsSearchByName.ts
   - src/funcs/tilesCreate.ts
   - src/funcs/tilesDelete.ts
   - src/funcs/tilesGet.ts
@@ -185,6 +176,7 @@ generatedFiles:
   - src/mcp-server/server.ts
   - src/mcp-server/shared.ts
   - src/mcp-server/tools.ts
+  - src/mcp-server/tools/dashboardsAddTile.ts
   - src/mcp-server/tools/dashboardsCreate.ts
   - src/mcp-server/tools/dashboardsDelete.ts
   - src/mcp-server/tools/dashboardsGet.ts
@@ -207,6 +199,7 @@ generatedFiles:
   - src/mcp-server/tools/organizationsJoin.ts
   - src/mcp-server/tools/organizationsList.ts
   - src/mcp-server/tools/productsGetByOrganization.ts
+  - src/mcp-server/tools/productsSearchByName.ts
   - src/mcp-server/tools/tilesCreate.ts
   - src/mcp-server/tools/tilesDelete.ts
   - src/mcp-server/tools/tilesGet.ts
@@ -238,6 +231,7 @@ generatedFiles:
   - src/models/metrictype.ts
   - src/models/metricupdate.ts
   - src/models/movingaverageparams.ts
+  - src/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpost.ts
   - src/models/operations/deletedashboardapiv1dashboardsdashboardiddelete.ts
   - src/models/operations/deletemetricapiv1metricsmetriciddelete.ts
   - src/models/operations/deletetileapiv1tilestileiddelete.ts
@@ -257,15 +251,17 @@ generatedFiles:
   - src/models/operations/listtilesapiv1tilesget.ts
   - src/models/operations/searchmetricsbynameapiv1metricssearchnameget.ts
   - src/models/operations/searchmetricsbytypeapiv1metricssearchtypeget.ts
+  - src/models/operations/searchproductsbynameapiv1productssearchget.ts
   - src/models/operations/updatedashboardapiv1dashboardsdashboardidput.ts
   - src/models/operations/updatemetricapiv1metricsmetricidput.ts
   - src/models/operations/updatetileapiv1tilestileidput.ts
   - src/models/organization.ts
   - src/models/organizationcreate.ts
   - src/models/paginatedresponseorganization.ts
-  - src/models/paginatedresponseproduct.ts
   - src/models/paginationinfo.ts
   - src/models/predictionparams.ts
+  - src/models/product.ts
+  - src/models/productpaginatedresponse.ts
   - src/models/security.ts
   - src/models/targetparams.ts
   - src/models/tilecreate.ts
@@ -1166,10 +1162,10 @@ examples:
   create_tile_api_v1_tiles__post:
     speakeasy-default-create-tile-api-v1-tiles-post:
       requestBody:
-        application/json: {"name": "<value>", "product_name": "<value>", "organization_id": 601533, "owner_id": 872996}
+        application/json: {"name": "<value>", "description": "whoa across bend outdo cook relative above wiggly impressionable", "product_name": "<value>", "organization_id": 601533, "owner_id": 872996}
       responses:
         "200":
-          application/json: {"id": 8950, "name": "<value>", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 386633, "owner_id": 322438}
+          application/json: {"id": 8950, "name": "<value>", "description": "amid sans solace costume", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 386633, "owner_id": 322438}
         "422":
           application/json: {}
   list_tiles_api_v1_tiles__get:
@@ -1191,7 +1187,7 @@ examples:
           tile_id: 939616
       responses:
         "200":
-          application/json: {"id": 521561, "name": "<value>", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>", "<value 2>", "<value 3>"], "organization_id": 30664, "owner_id": 339892}
+          application/json: {"id": 521561, "name": "<value>", "description": "gah measly crossly bah writhing gestate gazebo", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>", "<value 2>", "<value 3>"], "organization_id": 30664, "owner_id": 339892}
         "422":
           application/json: {}
   update_tile_api_v1_tiles__tile_id__put:
@@ -1200,10 +1196,10 @@ examples:
         path:
           tile_id: 285174
       requestBody:
-        application/json: {}
+        application/json: {"name": "<value>", "description": null, "config": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "product_name": null, "tile_metadata": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "tags": ["<value 1>", "<value 2>"]}
       responses:
         "200":
-          application/json: {"id": 57430, "name": "<value>", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>"], "organization_id": 901031, "owner_id": 52351}
+          application/json: {"id": 57430, "name": "<value>", "description": "wherever yahoo upbeat yowza negotiation until", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>"], "organization_id": 901031, "owner_id": 52351}
         "422":
           application/json: {}
   delete_tile_api_v1_tiles__tile_id__delete:
@@ -1224,7 +1220,7 @@ examples:
           owner_id: 470845
       responses:
         "200":
-          application/json: [{"id": 366366, "name": "<value>", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 950437, "owner_id": 185831}]
+          application/json: [{"id": 366366, "name": "<value>", "description": "whoa huzzah masculinize where teriyaki obedience", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 950437, "owner_id": 185831}]
         "422":
           application/json: {}
   get_tiles_by_dashboard_api_v1_tiles_dashboard__dashboard_id__get:
@@ -1234,7 +1230,7 @@ examples:
           dashboard_id: 381200
       responses:
         "200":
-          application/json: [{"id": 107201, "name": "<value>", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 569263, "owner_id": 20128}]
+          application/json: [{"id": 107201, "name": "<value>", "description": "when scarper aside", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 569263, "owner_id": 20128}]
         "422":
           application/json: {}
   get_products_by_organization_api_v1_products_organization__organization_id__get:
@@ -1247,7 +1243,30 @@ examples:
           page_size: 10
       responses:
         "200":
-          application/json: {"data": ["<value 1>"], "pagination": {"page": 488308, "page_size": 929759, "total_pages": 606495, "total_count": 182246, "has_next": false, "has_previous": true, "start_index": 457875, "end_index": 758818}}
+          application/json: {"data": [{"id": 553773, "organization_id": 302231, "urn": "<value>", "label": "<value>", "description": "round even popularize around dishonor what"}], "pagination": {"page": 488308, "page_size": 929759, "total_pages": 606495, "total_count": 182246, "has_next": false, "has_previous": true, "start_index": 457875, "end_index": 758818}}
+        "422":
+          application/json: {}
+  add_tile_to_dashboard_api_v1_dashboards__dashboard_id__tiles__tile_id__post:
+    speakeasy-default-add-tile-to-dashboard-api-v1-dashboards-dashboard-id-tiles-tile-id-post:
+      parameters:
+        path:
+          dashboard_id: 84815
+          tile_id: 850289
+      responses:
+        "200":
+          application/json: {"key": "<value>", "key1": "<value>"}
+        "422":
+          application/json: {}
+  search_products_by_name_api_v1_products_search_get:
+    speakeasy-default-search-products-by-name-api-v1-products-search-get:
+      parameters:
+        query:
+          name: "<value>"
+          page: 1
+          page_size: 10
+      responses:
+        "200":
+          application/json: {"data": [{"id": 495123, "organization_id": 414276, "urn": "<value>", "label": "<value>", "description": "boohoo provided squid wolf ah following metal duh cricket"}], "pagination": {"page": 414276, "page_size": 845473, "total_pages": 378675, "total_count": 316128, "has_next": true, "has_previous": true, "start_index": 871196, "end_index": 64574}}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

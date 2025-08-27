@@ -13,6 +13,7 @@ import {
 } from "./resources.js";
 import { MCPScope } from "./scopes.js";
 import { createRegisterTool } from "./tools.js";
+import { tool$dashboardsAddTile } from "./tools/dashboardsAddTile.js";
 import { tool$dashboardsCreate } from "./tools/dashboardsCreate.js";
 import { tool$dashboardsDelete } from "./tools/dashboardsDelete.js";
 import { tool$dashboardsGet } from "./tools/dashboardsGet.js";
@@ -35,6 +36,7 @@ import { tool$organizationsCreate } from "./tools/organizationsCreate.js";
 import { tool$organizationsJoin } from "./tools/organizationsJoin.js";
 import { tool$organizationsList } from "./tools/organizationsList.js";
 import { tool$productsGetByOrganization } from "./tools/productsGetByOrganization.js";
+import { tool$productsSearchByName } from "./tools/productsSearchByName.js";
 import { tool$tilesCreate } from "./tools/tilesCreate.js";
 import { tool$tilesDelete } from "./tools/tilesDelete.js";
 import { tool$tilesGet } from "./tools/tilesGet.js";
@@ -53,7 +55,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.8.32",
+    version: "0.8.37",
   });
 
   const client = new DaiCore({
@@ -96,6 +98,7 @@ export function createMCPServer(deps: {
   tool(tool$dashboardsUpdate);
   tool(tool$dashboardsDelete);
   tool(tool$dashboardsGet);
+  tool(tool$dashboardsAddTile);
   tool(tool$metricsCreate);
   tool(tool$metricsList);
   tool(tool$metricsGet);
@@ -104,6 +107,7 @@ export function createMCPServer(deps: {
   tool(tool$metricsSearchByName);
   tool(tool$metricsSearchByType);
   tool(tool$productsGetByOrganization);
+  tool(tool$productsSearchByName);
   tool(tool$tilesCreate);
   tool(tool$tilesList);
   tool(tool$tilesGet);

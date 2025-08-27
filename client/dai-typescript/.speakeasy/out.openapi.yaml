@@ -166,6 +166,7 @@ paths:
             "application/json":
               schema:
                 type: "object"
+                additionalProperties: true
                 title: "Response Join Organization Api V1 Organizations  Organization Id  Join Post"
         "422":
           description: "Validation Error"
@@ -457,6 +458,56 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "get"
+  "/api/v1/dashboards/{dashboard_id}/tiles/{tile_id}":
+    post:
+      tags:
+        - "dashboards"
+      summary: "Add Tile To Dashboard"
+      description: |-
+        Add a tile to a dashboard.
+
+        Args:
+            dashboard_id: The ID of the dashboard to add the tile to
+            tile_id: The ID of the tile to add
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Dictionary with success message and details
+
+        Raises:
+            HTTPException: 404 if dashboard or tile not found, 403 if access denied
+      operationId: "add_tile_to_dashboard_api_v1_dashboards__dashboard_id__tiles__tile_id__post"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Dashboard Id"
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+                title: "Response Add Tile To Dashboard Api V1 Dashboards  Dashboard Id  Tiles  Tile Id  Post"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "addTile"
   "/api/v1/metrics/":
     post:
       tags:
@@ -668,6 +719,7 @@ paths:
             "application/json":
               schema:
                 type: "object"
+                additionalProperties: true
                 title: "Response Delete Metric Api V1 Metrics  Metric Id  Delete"
         "422":
           description: "Validation Error"
@@ -809,13 +861,74 @@ paths:
           description: "Successful Response"
           content:
             "application/json":
-              schema: {"$ref": "#/components/schemas/PaginatedResponse_Product_"}
+              schema: {"$ref": "#/components/schemas/ProductPaginatedResponse"}
         "422":
           description: "Validation Error"
           content:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "getByOrganization"
+  "/api/v1/products/search":
+    get:
+      tags:
+        - "products"
+      summary: "Search Products By Name"
+      description: |-
+        Search products by name within an organization.
+        The user must have permission to access the organization.
+      operationId: "search_products_by_name_api_v1_products_search_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "name"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            description: "Product name to search for"
+            title: "Name"
+          description: "Product name to search for"
+        - name: "organization_id"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            description: "Optional: Filter by organization ID"
+            title: "Organization Id"
+          description: "Optional: Filter by organization ID"
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            description: "Page number (1-based)"
+            default: 1
+            title: "Page"
+          description: "Page number (1-based)"
+        - name: "page_size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            maximum: 100
+            minimum: 1
+            description: "Items per page"
+            default: 10
+            title: "Page Size"
+          description: "Items per page"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/ProductPaginatedResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "searchByName"
   "/api/v1/tiles/":
     post:
       tags:
@@ -1048,6 +1161,7 @@ paths:
             "application/json":
               schema:
                 type: "object"
+                additionalProperties: true
                 title: "Response Delete Tile Api V1 Tiles  Tile Id  Delete"
         "422":
           description: "Validation Error"
@@ -1229,7 +1343,8 @@ components:
           title: "Tags"
         "meta":
           anyOf:
-            - type: "object"
+            - additionalProperties: true
+              type: "object"
             - type: "null"
           title: "Meta"
         "id":
@@ -1296,7 +1411,8 @@ components:
           title: "Tags"
         "meta":
           anyOf:
-            - type: "object"
+            - additionalProperties: true
+              type: "object"
             - type: "null"
           title: "Meta"
         "owner_id":
@@ -1401,7 +1517,8 @@ components:
           title: "Tags"
         "meta":
           anyOf:
-            - type: "object"
+            - additionalProperties: true
+              type: "object"
             - type: "null"
           title: "Meta"
         "id":
@@ -1484,6 +1601,7 @@ components:
           title: "Height"
           default: 1
         "config":
+          additionalProperties: true
           type: "object"
           title: "Config"
         "dashboard_id":
@@ -1551,7 +1669,8 @@ components:
           title: "Tags"
         "meta":
           anyOf:
-            - type: "object"
+            - additionalProperties: true
+              type: "object"
             - type: "null"
           title: "Meta"
       type: "object"
@@ -1998,19 +2117,6 @@ components:
         - "data"
         - "pagination"
       title: "PaginatedResponse[Organization]"
-    "PaginatedResponse_Product_":
-      properties:
-        "data":
-          items: {}
-          type: "array"
-          title: "Data"
-          description: "List of items for the current page"
-        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
-      type: "object"
-      required:
-        - "data"
-        - "pagination"
-      title: "PaginatedResponse[Product]"
     "PaginationInfo":
       properties:
         "page":
@@ -2108,6 +2214,45 @@ components:
         `prediction_date_column` (str), `prediction_value_column` (str),
         and optionally `days_ahead` (int, default 1).
         Optionally `metadata_table` (str) can be provided to fetch model.
+    "Product":
+      properties:
+        "id":
+          type: "integer"
+          title: "Id"
+        "organization_id":
+          type: "integer"
+          title: "Organization Id"
+        "urn":
+          type: "string"
+          title: "Urn"
+        "label":
+          type: "string"
+          title: "Label"
+        "description":
+          type: "string"
+          title: "Description"
+      type: "object"
+      required:
+        - "id"
+        - "organization_id"
+        - "urn"
+        - "label"
+        - "description"
+      title: "Product"
+    "ProductPaginatedResponse":
+      properties:
+        "data":
+          items: {"$ref": "#/components/schemas/Product"}
+          type: "array"
+          title: "Data"
+          description: "List of products for the current page"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
+      type: "object"
+      required:
+        - "data"
+        - "pagination"
+      title: "ProductPaginatedResponse"
+      description: "Paginated response for products"
     "TargetParams":
       properties:
         "value":
@@ -2129,12 +2274,14 @@ components:
             - type: "null"
           title: "Description"
         "config":
+          additionalProperties: true
           type: "object"
           title: "Config"
         "product_name":
           type: "string"
           title: "Product Name"
         "tile_metadata":
+          additionalProperties: true
           type: "object"
           title: "Tile Metadata"
         "tags":
@@ -2151,6 +2298,7 @@ components:
       type: "object"
       required:
         - "name"
+        - "description"
         - "product_name"
         - "organization_id"
         - "owner_id"
@@ -2183,12 +2331,14 @@ components:
             - type: "null"
           title: "Description"
         "config":
+          additionalProperties: true
           type: "object"
           title: "Config"
         "product_name":
           type: "string"
           title: "Product Name"
         "tile_metadata":
+          additionalProperties: true
           type: "object"
           title: "Tile Metadata"
         "tags":
@@ -2202,20 +2352,11 @@ components:
         "owner_id":
           type: "integer"
           title: "Owner Id"
-        "created_at":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Created At"
-        "updated_at":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Updated At"
       type: "object"
       required:
         - "id"
         - "name"
+        - "description"
         - "config"
         - "product_name"
         - "tile_metadata"
@@ -2240,7 +2381,8 @@ components:
           title: "Description"
         "config":
           anyOf:
-            - type: "object"
+            - additionalProperties: true
+              type: "object"
             - type: "null"
           title: "Config"
         "product_name":
@@ -2250,7 +2392,8 @@ components:
           title: "Product Name"
         "tile_metadata":
           anyOf:
-            - type: "object"
+            - additionalProperties: true
+              type: "object"
             - type: "null"
           title: "Tile Metadata"
         "tags":
@@ -2261,6 +2404,13 @@ components:
             - type: "null"
           title: "Tags"
       type: "object"
+      required:
+        - "name"
+        - "description"
+        - "config"
+        - "product_name"
+        - "tile_metadata"
+        - "tags"
       title: "TileUpdate"
       description: "Model for updating a tile - all fields optional"
     "User":

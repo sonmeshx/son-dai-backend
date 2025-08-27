@@ -60,7 +60,8 @@ async def create_tile(
     try:
         tile_service = TileService(session)
         tile = await tile_service.create(tile_data)
-        return tile
+        res = TileResponse.model_validate(tile)
+        return res
     except Exception as e:
         logger.error(f"Failed to create tile: {e}")
         raise HTTPException(status_code=500, detail="Failed to create tile")

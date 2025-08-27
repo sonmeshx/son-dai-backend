@@ -8,8 +8,6 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type DashboardUpdateMeta = {};
-
 /**
  * Model for updating dashboard information - all fields optional
  */
@@ -25,56 +23,8 @@ export type DashboardUpdate = {
   thumbnailUrl?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardUpdateMeta | null | undefined;
+  meta?: { [k: string]: any } | null | undefined;
 };
-
-/** @internal */
-export const DashboardUpdateMeta$inboundSchema: z.ZodType<
-  DashboardUpdateMeta,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type DashboardUpdateMeta$Outbound = {};
-
-/** @internal */
-export const DashboardUpdateMeta$outboundSchema: z.ZodType<
-  DashboardUpdateMeta$Outbound,
-  z.ZodTypeDef,
-  DashboardUpdateMeta
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace DashboardUpdateMeta$ {
-  /** @deprecated use `DashboardUpdateMeta$inboundSchema` instead. */
-  export const inboundSchema = DashboardUpdateMeta$inboundSchema;
-  /** @deprecated use `DashboardUpdateMeta$outboundSchema` instead. */
-  export const outboundSchema = DashboardUpdateMeta$outboundSchema;
-  /** @deprecated use `DashboardUpdateMeta$Outbound` instead. */
-  export type Outbound = DashboardUpdateMeta$Outbound;
-}
-
-export function dashboardUpdateMetaToJSON(
-  dashboardUpdateMeta: DashboardUpdateMeta,
-): string {
-  return JSON.stringify(
-    DashboardUpdateMeta$outboundSchema.parse(dashboardUpdateMeta),
-  );
-}
-
-export function dashboardUpdateMetaFromJSON(
-  jsonString: string,
-): SafeParseResult<DashboardUpdateMeta, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => DashboardUpdateMeta$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'DashboardUpdateMeta' from JSON`,
-  );
-}
 
 /** @internal */
 export const DashboardUpdate$inboundSchema: z.ZodType<
@@ -90,7 +40,7 @@ export const DashboardUpdate$inboundSchema: z.ZodType<
   thumbnail_url: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardUpdateMeta$inboundSchema)).optional(),
+  meta: z.nullable(z.record(z.any())).optional(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
@@ -110,7 +60,7 @@ export type DashboardUpdate$Outbound = {
   thumbnail_url?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
-  meta?: DashboardUpdateMeta$Outbound | null | undefined;
+  meta?: { [k: string]: any } | null | undefined;
 };
 
 /** @internal */
@@ -127,7 +77,7 @@ export const DashboardUpdate$outboundSchema: z.ZodType<
   thumbnailUrl: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
-  meta: z.nullable(z.lazy(() => DashboardUpdateMeta$outboundSchema)).optional(),
+  meta: z.nullable(z.record(z.any())).optional(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",

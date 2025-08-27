@@ -8,8 +8,6 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type DashboardTileConfig = {};
-
 /**
  * Dashboard tile model for database operations
  */
@@ -22,58 +20,10 @@ export type DashboardTile = {
   positionY: number;
   width?: number | undefined;
   height?: number | undefined;
-  config?: DashboardTileConfig | undefined;
+  config?: { [k: string]: any } | undefined;
   dashboardId: number;
   tileId: number;
 };
-
-/** @internal */
-export const DashboardTileConfig$inboundSchema: z.ZodType<
-  DashboardTileConfig,
-  z.ZodTypeDef,
-  unknown
-> = z.object({});
-
-/** @internal */
-export type DashboardTileConfig$Outbound = {};
-
-/** @internal */
-export const DashboardTileConfig$outboundSchema: z.ZodType<
-  DashboardTileConfig$Outbound,
-  z.ZodTypeDef,
-  DashboardTileConfig
-> = z.object({});
-
-/**
- * @internal
- * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
- */
-export namespace DashboardTileConfig$ {
-  /** @deprecated use `DashboardTileConfig$inboundSchema` instead. */
-  export const inboundSchema = DashboardTileConfig$inboundSchema;
-  /** @deprecated use `DashboardTileConfig$outboundSchema` instead. */
-  export const outboundSchema = DashboardTileConfig$outboundSchema;
-  /** @deprecated use `DashboardTileConfig$Outbound` instead. */
-  export type Outbound = DashboardTileConfig$Outbound;
-}
-
-export function dashboardTileConfigToJSON(
-  dashboardTileConfig: DashboardTileConfig,
-): string {
-  return JSON.stringify(
-    DashboardTileConfig$outboundSchema.parse(dashboardTileConfig),
-  );
-}
-
-export function dashboardTileConfigFromJSON(
-  jsonString: string,
-): SafeParseResult<DashboardTileConfig, SDKValidationError> {
-  return safeParse(
-    jsonString,
-    (x) => DashboardTileConfig$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'DashboardTileConfig' from JSON`,
-  );
-}
 
 /** @internal */
 export const DashboardTile$inboundSchema: z.ZodType<
@@ -89,7 +39,7 @@ export const DashboardTile$inboundSchema: z.ZodType<
   position_y: z.number().int(),
   width: z.number().int().default(1),
   height: z.number().int().default(1),
-  config: z.lazy(() => DashboardTileConfig$inboundSchema).optional(),
+  config: z.record(z.any()).optional(),
   dashboard_id: z.number().int(),
   tile_id: z.number().int(),
 }).transform((v) => {
@@ -114,7 +64,7 @@ export type DashboardTile$Outbound = {
   position_y: number;
   width: number;
   height: number;
-  config?: DashboardTileConfig$Outbound | undefined;
+  config?: { [k: string]: any } | undefined;
   dashboard_id: number;
   tile_id: number;
 };
@@ -133,7 +83,7 @@ export const DashboardTile$outboundSchema: z.ZodType<
   positionY: z.number().int(),
   width: z.number().int().default(1),
   height: z.number().int().default(1),
-  config: z.lazy(() => DashboardTileConfig$outboundSchema).optional(),
+  config: z.record(z.any()).optional(),
   dashboardId: z.number().int(),
   tileId: z.number().int(),
 }).transform((v) => {
