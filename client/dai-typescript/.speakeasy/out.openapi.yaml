@@ -765,6 +765,57 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "searchByType"
+  "/api/v1/products/organization/{organization_id}":
+    get:
+      tags:
+        - "products"
+      summary: "Get Products By Organization"
+      description: |-
+        Get all products in a specific organization.
+        The user must have permission to access the organization.
+      operationId: "get_products_by_organization_api_v1_products_organization__organization_id__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Organization Id"
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            description: "Page number (1-based)"
+            default: 1
+            title: "Page"
+          description: "Page number (1-based)"
+        - name: "page_size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            maximum: 100
+            minimum: 1
+            description: "Items per page"
+            default: 10
+            title: "Page Size"
+          description: "Items per page"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/PaginatedResponse_Product_"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getByOrganization"
   "/api/v1/tiles/":
     post:
       tags:
@@ -1267,14 +1318,15 @@ components:
       description: "Model for creating a new dashboard (API input)"
     "DashboardList":
       properties:
-        "dashboards":
+        "data":
           items: {"$ref": "#/components/schemas/DashboardResponse"}
           type: "array"
-          title: "Dashboards"
-        "pagination": {"$ref": "#/components/schemas/PaginationInfo"}
+          title: "Data"
+          description: "List of dashboards for the current page"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
       type: "object"
       required:
-        - "dashboards"
+        - "data"
         - "pagination"
       title: "DashboardList"
       description: "Model for listing dashboards with pagination"
@@ -1375,6 +1427,12 @@ components:
               type: "array"
             - type: "null"
           title: "Tiles"
+        "owner": {"$ref": "#/components/schemas/DashboardOwnerInfo"}
+        "tile_count":
+          type: "integer"
+          title: "Tile Count"
+          description: "Computed field for the number of tiles in this dashboard"
+          readOnly: true
       type: "object"
       required:
         - "name"
@@ -1383,6 +1441,8 @@ components:
         - "owner_id"
         - "organization_id"
         - "created_at"
+        - "owner"
+        - "tile_count"
       title: "DashboardResponse"
       description: "Model for dashboard API responses"
     "DashboardSortOption":
@@ -1880,6 +1940,12 @@ components:
       description: "For MOVING_AVERAGE, params must contain `window_size` (int)."
     "Organization":
       properties:
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
         "name":
           type: "string"
           title: "Name"
@@ -1888,12 +1954,6 @@ components:
             - type: "string"
             - type: "null"
           title: "Logo Url"
-        "created_at":
-          type: "string"
-          title: "Created At"
-        "updated_at":
-          type: "string"
-          title: "Updated At"
         "id":
           type: "integer"
           title: "Id"
@@ -1905,6 +1965,14 @@ components:
       description: "Organization model for database operations"
     "OrganizationCreate":
       properties:
+        "created_at":
+          type: "string"
+          format: "date-time"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          format: "date-time"
+          title: "Updated At"
         "name":
           type: "string"
           title: "Name"
@@ -1913,16 +1981,6 @@ components:
             - type: "string"
             - type: "null"
           title: "Logo Url"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
-        "updated_at":
-          anyOf:
-            - type: "string"
-              format: "date-time"
-            - type: "null"
-          title: "Updated At"
       type: "object"
       required:
         - "name"
@@ -1940,6 +1998,19 @@ components:
         - "data"
         - "pagination"
       title: "PaginatedResponse[Organization]"
+    "PaginatedResponse_Product_":
+      properties:
+        "data":
+          items: {}
+          type: "array"
+          title: "Data"
+          description: "List of items for the current page"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
+      type: "object"
+      required:
+        - "data"
+        - "pagination"
+      title: "PaginatedResponse[Product]"
     "PaginationInfo":
       properties:
         "page":
@@ -1985,6 +2056,14 @@ components:
             - type: "null"
           title: "Previous Page"
           description: "Previous page number if available"
+        "start_index":
+          type: "integer"
+          title: "Start Index"
+          description: "Index of the first item on the current page (0-based)"
+        "end_index":
+          type: "integer"
+          title: "End Index"
+          description: "Index of the last item on the current page (0-based)"
       type: "object"
       required:
         - "page"
@@ -1993,6 +2072,8 @@ components:
         - "total_count"
         - "has_next"
         - "has_previous"
+        - "start_index"
+        - "end_index"
       title: "PaginationInfo"
       description: "Standard pagination information for API responses"
     "PredictionParams":
@@ -2144,7 +2225,7 @@ components:
       title: "TileResponse"
       description: |-
         Model for tile responses - includes all fields from Tile but as a
-        response model
+        response model.
     "TileUpdate":
       properties:
         "name":
@@ -2184,6 +2265,12 @@ components:
       description: "Model for updating a tile - all fields optional"
     "User":
       properties:
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
         "username":
           type: "string"
           title: "Username"
@@ -2210,12 +2297,6 @@ components:
             - type: "string"
             - type: "null"
           title: "Picture"
-        "created_at":
-          type: "string"
-          title: "Created At"
-        "updated_at":
-          type: "string"
-          title: "Updated At"
         "id":
           type: "integer"
           title: "Id"

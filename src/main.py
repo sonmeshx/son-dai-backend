@@ -11,6 +11,7 @@ from routes.dashboards import router as dashboard_router
 from routes.me import router as me_router
 from routes.metrics import router as metrics_router
 from routes.organizations import router as organization_router
+from routes.products import router as products_router
 from routes.tiles import router as tiles_router
 from utils.auth import public_endpoint
 
@@ -75,6 +76,7 @@ app.include_router(me_router)
 app.include_router(organization_router)
 app.include_router(dashboard_router)
 app.include_router(metrics_router)
+app.include_router(products_router)
 app.include_router(tiles_router)
 # Semantic search functionality can be added here when needed
 # semantic_router = APIRouter()

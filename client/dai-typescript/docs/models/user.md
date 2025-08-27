@@ -19,6 +19,8 @@ let value: User = {
 
 | Field              | Type               | Required           | Description        |
 | ------------------ | ------------------ | ------------------ | ------------------ |
+| `createdAt`        | *string*           | :heavy_minus_sign: | N/A                |
+| `updatedAt`        | *string*           | :heavy_minus_sign: | N/A                |
 | `username`         | *string*           | :heavy_check_mark: | N/A                |
 | `email`            | *string*           | :heavy_check_mark: | N/A                |
 | `name`             | *string*           | :heavy_check_mark: | N/A                |
@@ -26,6 +28,4 @@ let value: User = {
 | `language`         | *string*           | :heavy_minus_sign: | N/A                |
 | `timezone`         | *string*           | :heavy_minus_sign: | N/A                |
 | `picture`          | *string*           | :heavy_minus_sign: | N/A                |
-| `createdAt`        | *string*           | :heavy_minus_sign: | N/A                |
-| `updatedAt`        | *string*           | :heavy_minus_sign: | N/A                |
 | `id`               | *number*           | :heavy_check_mark: | N/A                |

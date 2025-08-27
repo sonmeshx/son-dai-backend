@@ -17,8 +17,8 @@ let value: Organization = {
 
 | Field              | Type               | Required           | Description        |
 | ------------------ | ------------------ | ------------------ | ------------------ |
-| `name`             | *string*           | :heavy_check_mark: | N/A                |
-| `logoUrl`          | *string*           | :heavy_minus_sign: | N/A                |
 | `createdAt`        | *string*           | :heavy_minus_sign: | N/A                |
 | `updatedAt`        | *string*           | :heavy_minus_sign: | N/A                |
+| `name`             | *string*           | :heavy_check_mark: | N/A                |
+| `logoUrl`          | *string*           | :heavy_minus_sign: | N/A                |
 | `id`               | *number*           | :heavy_check_mark: | N/A                |

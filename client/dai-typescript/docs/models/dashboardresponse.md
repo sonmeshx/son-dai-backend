@@ -14,6 +14,13 @@ let value: DashboardResponse = {
   ownerId: 487560,
   organizationId: 548524,
   createdAt: "1721482678984",
+  owner: {
+    id: 750162,
+    name: "<value>",
+    email: "Aidan99@gmail.com",
+    username: "Brant_Ryan",
+  },
+  tileCount: 516789,
 };
 ```
 
@@ -36,3 +43,5 @@ let value: DashboardResponse = {
 | `createdAt`                                                        | *string*                                                           | :heavy_check_mark:                                                 | N/A                                                                |
 | `updatedAt`                                                        | *string*                                                           | :heavy_minus_sign:                                                 | N/A                                                                |
 | `tiles`                                                            | [models.DashboardTile](../models/dashboardtile.md)[]               | :heavy_minus_sign:                                                 | N/A                                                                |
+| `owner`                                                            | [models.DashboardOwnerInfo](../models/dashboardownerinfo.md)       | :heavy_check_mark:                                                 | Owner information for dashboard response                           |
+| `tileCount`                                                        | *number*                                                           | :heavy_check_mark:                                                 | Computed field for the number of tiles in this dashboard           |

@@ -23,7 +23,10 @@ import {
  * Model for listing dashboards with pagination
  */
 export type DashboardList = {
-  dashboards: Array<DashboardResponse>;
+  /**
+   * List of dashboards for the current page
+   */
+  data: Array<DashboardResponse>;
   /**
    * Standard pagination information for API responses
    */
@@ -36,13 +39,13 @@ export const DashboardList$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  dashboards: z.array(DashboardResponse$inboundSchema),
+  data: z.array(DashboardResponse$inboundSchema),
   pagination: PaginationInfo$inboundSchema,
 });
 
 /** @internal */
 export type DashboardList$Outbound = {
-  dashboards: Array<DashboardResponse$Outbound>;
+  data: Array<DashboardResponse$Outbound>;
   pagination: PaginationInfo$Outbound;
 };
 
@@ -52,7 +55,7 @@ export const DashboardList$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardList
 > = z.object({
-  dashboards: z.array(DashboardResponse$outboundSchema),
+  data: z.array(DashboardResponse$outboundSchema),
   pagination: PaginationInfo$outboundSchema,
 });
 

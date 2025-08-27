@@ -21,6 +21,7 @@ export * from "./movingaverageparams.js";
 export * from "./organization.js";
 export * from "./organizationcreate.js";
 export * from "./paginatedresponseorganization.js";
+export * from "./paginatedresponseproduct.js";
 export * from "./paginationinfo.js";
 export * from "./predictionparams.js";
 export * from "./security.js";

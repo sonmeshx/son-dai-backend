@@ -9,10 +9,10 @@ import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
 export type OrganizationCreate = {
+  createdAt?: Date | undefined;
+  updatedAt?: Date | undefined;
   name: string;
   logoUrl?: string | null | undefined;
-  createdAt?: Date | undefined;
-  updatedAt?: Date | null | undefined;
 };
 
 /** @internal */
@@ -21,27 +21,26 @@ export const OrganizationCreate$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  name: z.string(),
-  logo_url: z.nullable(z.string()).optional(),
   created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
     .optional(),
-  updated_at: z.nullable(
-    z.string().datetime({ offset: true }).transform(v => new Date(v)),
-  ).optional(),
+  updated_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
+    .optional(),
+  name: z.string(),
+  logo_url: z.nullable(z.string()).optional(),
 }).transform((v) => {
   return remap$(v, {
-    "logo_url": "logoUrl",
     "created_at": "createdAt",
     "updated_at": "updatedAt",
+    "logo_url": "logoUrl",
   });
 });
 
 /** @internal */
 export type OrganizationCreate$Outbound = {
+  created_at?: string | undefined;
+  updated_at?: string | undefined;
   name: string;
   logo_url?: string | null | undefined;
-  created_at?: string | undefined;
-  updated_at?: string | null | undefined;
 };
 
 /** @internal */
@@ -50,15 +49,15 @@ export const OrganizationCreate$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   OrganizationCreate
 > = z.object({
+  createdAt: z.date().transform(v => v.toISOString()).optional(),
+  updatedAt: z.date().transform(v => v.toISOString()).optional(),
   name: z.string(),
   logoUrl: z.nullable(z.string()).optional(),
-  createdAt: z.date().transform(v => v.toISOString()).optional(),
-  updatedAt: z.nullable(z.date().transform(v => v.toISOString())).optional(),
 }).transform((v) => {
   return remap$(v, {
-    logoUrl: "logo_url",
     createdAt: "created_at",
     updatedAt: "updated_at",
+    logoUrl: "logo_url",
   });
 });
 

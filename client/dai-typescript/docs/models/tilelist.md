@@ -27,6 +27,8 @@ let value: TileList = {
     totalCount: 933844,
     hasNext: true,
     hasPrevious: true,
+    startIndex: 721247,
+    endIndex: 787287,
   },
 };
 ```

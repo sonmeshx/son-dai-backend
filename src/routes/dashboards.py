@@ -20,6 +20,7 @@ from models.sql_dashboards import (
 from models.sql_users import User
 from services.service_user import UserService
 from utils.auth import CurrentUser
+from utils.utils import serialize_datetime
 
 router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 
@@ -429,6 +430,11 @@ async def list_dashboards(
                 color=dashboard.color,
                 tags=dashboard.tags,
                 meta=dashboard.meta,
+                owner_id=dashboard.owner_id,
+                organization_id=dashboard.organization_id,
+                tiles=dashboard.tiles,
+                created_at=serialize_datetime(dashboard.created_at),
+                updated_at=serialize_datetime(dashboard.updated_at),
                 owner=DashboardOwnerInfo(
                     id=dashboard.owner.id,
                     name=dashboard.owner.name,
@@ -436,9 +442,6 @@ async def list_dashboards(
                     username=dashboard.owner.username,
                     picture=dashboard.owner.picture,
                 ),
-                tiles=dashboard.tiles,
-                created_at=dashboard.created_at,
-                updated_at=dashboard.updated_at,
             )
             data.append(dashboard_response)
         else:

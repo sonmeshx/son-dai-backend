@@ -16,7 +16,7 @@ export type TileResponseTileMetadata = {};
  * Model for tile responses - includes all fields from Tile but as a
  *
  * @remarks
- * response model
+ * response model.
  */
 export type TileResponse = {
   id: number;

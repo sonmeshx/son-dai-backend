@@ -8,6 +8,7 @@ export * from "./deletetileapiv1tilestileiddelete.js";
 export * from "./getdashboardapiv1dashboardsdashboardidget.js";
 export * from "./getmetricapiv1metricsmetricidget.js";
 export * from "./getownersapiv1dashboardsownersget.js";
+export * from "./getproductsbyorganizationapiv1productsorganizationorganizationidget.js";
 export * from "./gettagsapiv1dashboardstagsget.js";
 export * from "./gettileapiv1tilestileidget.js";
 export * from "./gettilesbydashboardapiv1tilesdashboarddashboardidget.js";

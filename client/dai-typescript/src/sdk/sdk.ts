@@ -8,6 +8,7 @@ import { Health } from "./health.js";
 import { Me } from "./me.js";
 import { Metrics } from "./metrics.js";
 import { Organizations } from "./organizations.js";
+import { Products } from "./products.js";
 import { Tiles } from "./tiles.js";
 
 export class Dai extends ClientSDK {
@@ -29,6 +30,11 @@ export class Dai extends ClientSDK {
   private _metrics?: Metrics;
   get metrics(): Metrics {
     return (this._metrics ??= new Metrics(this._options));
+  }
+
+  private _products?: Products;
+  get products(): Products {
+    return (this._products ??= new Products(this._options));
   }
 
   private _tiles?: Tiles;

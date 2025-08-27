@@ -1,7 +1,7 @@
 # TileResponse
 
 Model for tile responses - includes all fields from Tile but as a
-response model
+response model.
 
 ## Example Usage
 

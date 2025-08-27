@@ -8,7 +8,7 @@ Model for listing dashboards with pagination
 import { DashboardList } from "@meshxdata/dai/models";
 
 let value: DashboardList = {
-  dashboards: [
+  data: [
     {
       name: "<value>",
       description: "that psst connect legislature pleasing",
@@ -16,6 +16,13 @@ let value: DashboardList = {
       ownerId: 482031,
       organizationId: 156572,
       createdAt: "1732434210246",
+      owner: {
+        id: 750162,
+        name: "<value>",
+        email: "Aidan99@gmail.com",
+        username: "Brant_Ryan",
+      },
+      tileCount: 756348,
     },
   ],
   pagination: {
@@ -25,6 +32,8 @@ let value: DashboardList = {
     totalCount: 933844,
     hasNext: true,
     hasPrevious: true,
+    startIndex: 721247,
+    endIndex: 787287,
   },
 };
 ```
@@ -33,5 +42,5 @@ let value: DashboardList = {
 
 | Field                                                        | Type                                                         | Required                                                     | Description                                                  |
 | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| `dashboards`                                                 | [models.DashboardResponse](../models/dashboardresponse.md)[] | :heavy_check_mark:                                           | N/A                                                          |
+| `data`                                                       | [models.DashboardResponse](../models/dashboardresponse.md)[] | :heavy_check_mark:                                           | List of dashboards for the current page                      |
 | `pagination`                                                 | [models.PaginationInfo](../models/paginationinfo.md)         | :heavy_check_mark:                                           | Standard pagination information for API responses            |

@@ -12,6 +12,8 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
  * User model for database operations
  */
 export type User = {
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
   username: string;
   email: string;
   name: string;
@@ -19,14 +21,14 @@ export type User = {
   language?: string | undefined;
   timezone?: string | undefined;
   picture?: string | null | undefined;
-  createdAt?: string | undefined;
-  updatedAt?: string | undefined;
   id: number;
 };
 
 /** @internal */
 export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
   .object({
+    created_at: z.string().optional(),
+    updated_at: z.string().optional(),
     username: z.string(),
     email: z.string(),
     name: z.string(),
@@ -34,8 +36,6 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
-    created_at: z.string().optional(),
-    updated_at: z.string().optional(),
     id: z.number().int(),
   }).transform((v) => {
     return remap$(v, {
@@ -46,6 +46,8 @@ export const User$inboundSchema: z.ZodType<User, z.ZodTypeDef, unknown> = z
 
 /** @internal */
 export type User$Outbound = {
+  created_at?: string | undefined;
+  updated_at?: string | undefined;
   username: string;
   email: string;
   name: string;
@@ -53,14 +55,14 @@ export type User$Outbound = {
   language: string;
   timezone: string;
   picture?: string | null | undefined;
-  created_at?: string | undefined;
-  updated_at?: string | undefined;
   id: number;
 };
 
 /** @internal */
 export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
   z.object({
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
     username: z.string(),
     email: z.string(),
     name: z.string(),
@@ -68,8 +70,6 @@ export const User$outboundSchema: z.ZodType<User$Outbound, z.ZodTypeDef, User> =
     language: z.string().default("en"),
     timezone: z.string().default("UTC"),
     picture: z.nullable(z.string()).optional(),
-    createdAt: z.string().optional(),
-    updatedAt: z.string().optional(),
     id: z.number().int(),
   }).transform((v) => {
     return remap$(v, {

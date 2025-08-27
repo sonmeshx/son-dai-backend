@@ -44,6 +44,14 @@ export type PaginationInfo = {
    * Previous page number if available
    */
   previousPage?: number | null | undefined;
+  /**
+   * Index of the first item on the current page (0-based)
+   */
+  startIndex: number;
+  /**
+   * Index of the last item on the current page (0-based)
+   */
+  endIndex: number;
 };
 
 /** @internal */
@@ -60,6 +68,8 @@ export const PaginationInfo$inboundSchema: z.ZodType<
   has_previous: z.boolean(),
   next_page: z.nullable(z.number().int()).optional(),
   previous_page: z.nullable(z.number().int()).optional(),
+  start_index: z.number().int(),
+  end_index: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "page_size": "pageSize",
@@ -69,6 +79,8 @@ export const PaginationInfo$inboundSchema: z.ZodType<
     "has_previous": "hasPrevious",
     "next_page": "nextPage",
     "previous_page": "previousPage",
+    "start_index": "startIndex",
+    "end_index": "endIndex",
   });
 });
 
@@ -82,6 +94,8 @@ export type PaginationInfo$Outbound = {
   has_previous: boolean;
   next_page?: number | null | undefined;
   previous_page?: number | null | undefined;
+  start_index: number;
+  end_index: number;
 };
 
 /** @internal */
@@ -98,6 +112,8 @@ export const PaginationInfo$outboundSchema: z.ZodType<
   hasPrevious: z.boolean(),
   nextPage: z.nullable(z.number().int()).optional(),
   previousPage: z.nullable(z.number().int()).optional(),
+  startIndex: z.number().int(),
+  endIndex: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     pageSize: "page_size",
@@ -107,6 +123,8 @@ export const PaginationInfo$outboundSchema: z.ZodType<
     hasPrevious: "has_previous",
     nextPage: "next_page",
     previousPage: "previous_page",
+    startIndex: "start_index",
+    endIndex: "end_index",
   });
 });
 

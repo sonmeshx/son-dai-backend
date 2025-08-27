@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 20987bb7bd55130881deab4071c256d0
+  docChecksum: 0f55d398c37af003ddf9481b4067a3d8
   docVersion: "2.0"
-  speakeasyVersion: 1.606.5
-  generationVersion: 2.687.1
-  releaseVersion: 0.8.28
-  configChecksum: 43bd8f6282cca8d812dfe9c89fd414ea
+  speakeasyVersion: 1.606.6
+  generationVersion: 2.687.11
+  releaseVersion: 0.8.32
+  configChecksum: 2aa67f7e2594aacda46b954b11bf164f
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -68,6 +68,7 @@ generatedFiles:
   - docs/models/operations/getdashboardapiv1dashboardsdashboardidgetrequest.md
   - docs/models/operations/getmetricapiv1metricsmetricidgetrequest.md
   - docs/models/operations/getownersapiv1dashboardsownersgetrequest.md
+  - docs/models/operations/getproductsbyorganizationapiv1productsorganizationorganizationidgetrequest.md
   - docs/models/operations/gettagsapiv1dashboardstagsgetrequest.md
   - docs/models/operations/gettileapiv1tilestileidgetrequest.md
   - docs/models/operations/gettilesbydashboardapiv1tilesdashboarddashboardidgetrequest.md
@@ -88,6 +89,7 @@ generatedFiles:
   - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/paginatedresponseorganization.md
+  - docs/models/paginatedresponseproduct.md
   - docs/models/paginationinfo.md
   - docs/models/predictionparams.md
   - docs/models/security.md
@@ -111,6 +113,7 @@ generatedFiles:
   - docs/sdks/me/README.md
   - docs/sdks/metrics/README.md
   - docs/sdks/organizations/README.md
+  - docs/sdks/products/README.md
   - docs/sdks/tiles/README.md
   - eslint.config.mjs
   - examples/.env.template
@@ -141,6 +144,7 @@ generatedFiles:
   - src/funcs/organizationsCreate.ts
   - src/funcs/organizationsJoin.ts
   - src/funcs/organizationsList.ts
+  - src/funcs/productsGetByOrganization.ts
   - src/funcs/tilesCreate.ts
   - src/funcs/tilesDelete.ts
   - src/funcs/tilesGet.ts
@@ -202,6 +206,7 @@ generatedFiles:
   - src/mcp-server/tools/organizationsCreate.ts
   - src/mcp-server/tools/organizationsJoin.ts
   - src/mcp-server/tools/organizationsList.ts
+  - src/mcp-server/tools/productsGetByOrganization.ts
   - src/mcp-server/tools/tilesCreate.ts
   - src/mcp-server/tools/tilesDelete.ts
   - src/mcp-server/tools/tilesGet.ts
@@ -239,6 +244,7 @@ generatedFiles:
   - src/models/operations/getdashboardapiv1dashboardsdashboardidget.ts
   - src/models/operations/getmetricapiv1metricsmetricidget.ts
   - src/models/operations/getownersapiv1dashboardsownersget.ts
+  - src/models/operations/getproductsbyorganizationapiv1productsorganizationorganizationidget.ts
   - src/models/operations/gettagsapiv1dashboardstagsget.ts
   - src/models/operations/gettileapiv1tilestileidget.ts
   - src/models/operations/gettilesbydashboardapiv1tilesdashboarddashboardidget.ts
@@ -257,6 +263,7 @@ generatedFiles:
   - src/models/organization.ts
   - src/models/organizationcreate.ts
   - src/models/paginatedresponseorganization.ts
+  - src/models/paginatedresponseproduct.ts
   - src/models/paginationinfo.ts
   - src/models/predictionparams.ts
   - src/models/security.ts
@@ -274,6 +281,7 @@ generatedFiles:
   - src/sdk/me.ts
   - src/sdk/metrics.ts
   - src/sdk/organizations.ts
+  - src/sdk/products.ts
   - src/sdk/sdk.ts
   - src/sdk/tiles.ts
   - src/types/async.ts
@@ -936,7 +944,7 @@ examples:
           page_size: 10
       responses:
         "200":
-          application/json: {"data": ["<value 1>"], "pagination": {"page": 244353, "page_size": 715557, "total_pages": 97551, "total_count": 609734, "has_next": true, "has_previous": false}}
+          application/json: {"data": ["<value 1>"], "pagination": {"page": 244353, "page_size": 715557, "total_pages": 97551, "total_count": 609734, "has_next": true, "has_previous": false, "start_index": 495293, "end_index": 244353}}
         "422":
           application/json: {}
   update_current_user_api_v1_users_me_put:
@@ -1004,7 +1012,7 @@ examples:
           include_metadata: true
       responses:
         "200":
-          application/json: {"dashboards": [{"name": "<value>", "description": "throughout swathe brr beret gosh boohoo hornet annually sans feminize", "is_draft": false, "is_public": false, "id": 101139, "owner_id": 344874, "organization_id": 609184, "created_at": "1710681089019"}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false}}
+          application/json: {"data": [{"name": "<value>", "description": "throughout swathe brr beret gosh boohoo hornet annually sans feminize", "is_draft": false, "is_public": false, "id": 101139, "owner_id": 344874, "organization_id": 609184, "created_at": "1710681089019", "owner": {"id": 893256, "name": "<value>", "email": "Elmo41@hotmail.com", "username": "Retha_Mante77"}, "tile_count": 893256}], "pagination": {"page": 774853, "page_size": 772382, "total_pages": 260143, "total_count": 889173, "has_next": false, "has_previous": false, "start_index": 407366, "end_index": 446383}}
         "422":
           application/json: {}
   join_organization_api_v1_organizations__organization_id__join_post:
@@ -1100,7 +1108,7 @@ examples:
           limit: 100
       responses:
         "200":
-          application/json: {"data": [], "pagination": {"page": 963001, "page_size": 109027, "total_pages": 175453, "total_count": 760341, "has_next": false, "has_previous": true}}
+          application/json: {"data": [], "pagination": {"page": 963001, "page_size": 109027, "total_pages": 175453, "total_count": 760341, "has_next": false, "has_previous": true, "start_index": 437176, "end_index": 963001}}
         "422":
           application/json: {}
   get_metric_api_v1_metrics__metric_id__get:
@@ -1173,7 +1181,7 @@ examples:
           size: 100
       responses:
         "200":
-          application/json: {"tiles": [], "pagination": {"page": 123320, "page_size": 290373, "total_pages": 645498, "total_count": 529669, "has_next": false, "has_previous": true}}
+          application/json: {"tiles": [], "pagination": {"page": 123320, "page_size": 290373, "total_pages": 645498, "total_count": 529669, "has_next": false, "has_previous": true, "start_index": 266477, "end_index": 197768}}
         "422":
           application/json: {}
   get_tile_api_v1_tiles__tile_id__get:
@@ -1227,6 +1235,19 @@ examples:
       responses:
         "200":
           application/json: [{"id": 107201, "name": "<value>", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 569263, "owner_id": 20128}]
+        "422":
+          application/json: {}
+  get_products_by_organization_api_v1_products_organization__organization_id__get:
+    speakeasy-default-get-products-by-organization-api-v1-products-organization-organization-id-get:
+      parameters:
+        path:
+          organization_id: 553773
+        query:
+          page: 1
+          page_size: 10
+      responses:
+        "200":
+          application/json: {"data": ["<value 1>"], "pagination": {"page": 488308, "page_size": 929759, "total_pages": 606495, "total_count": 182246, "has_next": false, "has_previous": true, "start_index": 457875, "end_index": 758818}}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

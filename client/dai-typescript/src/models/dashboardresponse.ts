@@ -7,6 +7,12 @@ import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import {
+  DashboardOwnerInfo,
+  DashboardOwnerInfo$inboundSchema,
+  DashboardOwnerInfo$Outbound,
+  DashboardOwnerInfo$outboundSchema,
+} from "./dashboardownerinfo.js";
+import {
   DashboardTile,
   DashboardTile$inboundSchema,
   DashboardTile$Outbound,
@@ -41,6 +47,14 @@ export type DashboardResponse = {
   createdAt: string;
   updatedAt?: string | null | undefined;
   tiles?: Array<DashboardTile> | null | undefined;
+  /**
+   * Owner information for dashboard response
+   */
+  owner: DashboardOwnerInfo;
+  /**
+   * Computed field for the number of tiles in this dashboard
+   */
+  tileCount: number;
 };
 
 /** @internal */
@@ -113,6 +127,8 @@ export const DashboardResponse$inboundSchema: z.ZodType<
   created_at: z.string(),
   updated_at: z.nullable(z.string()).optional(),
   tiles: z.nullable(z.array(DashboardTile$inboundSchema)).optional(),
+  owner: DashboardOwnerInfo$inboundSchema,
+  tile_count: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
@@ -123,6 +139,7 @@ export const DashboardResponse$inboundSchema: z.ZodType<
     "organization_id": "organizationId",
     "created_at": "createdAt",
     "updated_at": "updatedAt",
+    "tile_count": "tileCount",
   });
 });
 
@@ -143,6 +160,8 @@ export type DashboardResponse$Outbound = {
   created_at: string;
   updated_at?: string | null | undefined;
   tiles?: Array<DashboardTile$Outbound> | null | undefined;
+  owner: DashboardOwnerInfo$Outbound;
+  tile_count: number;
 };
 
 /** @internal */
@@ -167,6 +186,8 @@ export const DashboardResponse$outboundSchema: z.ZodType<
   createdAt: z.string(),
   updatedAt: z.nullable(z.string()).optional(),
   tiles: z.nullable(z.array(DashboardTile$outboundSchema)).optional(),
+  owner: DashboardOwnerInfo$outboundSchema,
+  tileCount: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
@@ -177,6 +198,7 @@ export const DashboardResponse$outboundSchema: z.ZodType<
     organizationId: "organization_id",
     createdAt: "created_at",
     updatedAt: "updated_at",
+    tileCount: "tile_count",
   });
 });
 

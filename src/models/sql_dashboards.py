@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 from sqlalchemy import JSON, String
 from sqlalchemy.dialects import postgresql
 from sqlmodel import Column, Field, Relationship, SQLModel
@@ -12,6 +12,16 @@ from models.sql_users import User
 
 if TYPE_CHECKING:
     from models.sql_organisations import Organization
+
+
+class DashboardOwnerInfo(BaseModel):
+    """Owner information for dashboard response"""
+
+    id: int
+    name: str
+    email: str
+    username: str
+    picture: Optional[str] = None
 
 
 class DashboardSortOption(str, Enum):
@@ -101,6 +111,13 @@ class DashboardResponse(DashboardBase):
     created_at: str
     updated_at: Optional[str] = None
     tiles: Optional[List["DashboardTile"]] = None
+    owner: DashboardOwnerInfo
+
+    @computed_field
+    @property
+    def tile_count(self) -> int:
+        """Computed field for the number of tiles in this dashboard"""
+        return len(self.tiles) if self.tiles else 0
 
     # @computed_field
     # @property
@@ -115,16 +132,6 @@ class DashboardResponse(DashboardBase):
     #     back_populates="dashboard"
     # )
     # conversations: List["Conversation"] = Relationship(back_populates="dashboard")
-
-
-class DashboardOwnerInfo(BaseModel):
-    """Owner information for dashboard response"""
-
-    id: int
-    name: str
-    email: str
-    username: str
-    picture: Optional[str] = None
 
 
 class DashboardList(SQLModel):

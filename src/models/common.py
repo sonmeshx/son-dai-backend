@@ -66,15 +66,12 @@ class PaginationInfo(SQLModel):
         None, ge=1, description="Previous page number if available"
     )
 
-    @property
-    def start_index(self) -> int:
-        """Index of the first item on the current page (0-based)"""
-        return (self.page - 1) * self.page_size
-
-    @property
-    def end_index(self) -> int:
-        """Index of the last item on the current page (0-based)"""
-        return min(self.start_index + self.page_size, self.total_count)
+    start_index: int = Field(
+        description="Index of the first item on the current page (0-based)"
+    )
+    end_index: int = Field(
+        description="Index of the last item on the current page (0-based)"
+    )
 
     @classmethod
     def create(
@@ -92,6 +89,9 @@ class PaginationInfo(SQLModel):
         next_page = page + 1 if has_next else None
         previous_page = page - 1 if has_previous else None
 
+        start_index = (page - 1) * page_size
+        end_index = min(start_index + page_size, total_count)
+
         return cls(
             page=page,
             page_size=page_size,
@@ -101,6 +101,8 @@ class PaginationInfo(SQLModel):
             has_previous=has_previous,
             next_page=next_page,
             previous_page=previous_page,
+            start_index=start_index,
+            end_index=end_index,
         )
 
 
