@@ -4,7 +4,7 @@ from typing import Generic, List, Optional, TypeVar
 from pydantic import Field, field_serializer
 from sqlmodel import SQLModel
 
-from utils.utils import serialize_datetime
+from ..utils.utils import serialize_datetime
 
 T = TypeVar("T")
 

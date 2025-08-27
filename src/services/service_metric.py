@@ -5,7 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from models.sql_metrics import Metric, MetricCreate, MetricUpdate
+from ..models.sql_metrics import Metric, MetricCreate, MetricUpdate
 
 logger = logging.getLogger(__name__)
 

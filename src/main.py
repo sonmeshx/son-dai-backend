@@ -5,15 +5,15 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from config import config
-from db.database import create_db_and_tables_async
-from routes.dashboards import router as dashboard_router
-from routes.me import router as me_router
-from routes.metrics import router as metrics_router
-from routes.organizations import router as organization_router
-from routes.products import router as products_router
-from routes.tiles import router as tiles_router
-from utils.auth import public_endpoint
+from .config import config
+from .db.database import create_db_and_tables_async
+from .routes.dashboards import router as dashboard_router
+from .routes.me import router as me_router
+from .routes.metrics import router as metrics_router
+from .routes.organizations import router as organization_router
+from .routes.products import router as products_router
+from .routes.tiles import router as tiles_router
+from .utils.auth import public_endpoint
 
 load_dotenv()
 

@@ -2,13 +2,13 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
-from models.common import PaginationInfo, TimestampMixin
+from ..models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
-    from models.sql_dashboards_tiles import DashboardTile
-    from models.sql_metrics import MetricTile
-    from models.sql_organisations import Organization
-    from models.sql_users import User
+    from ..models.sql_dashboards_tiles import DashboardTile
+    from ..models.sql_metrics import MetricTile
+    from ..models.sql_organisations import Organization
+    from ..models.sql_users import User
 
 
 class TileBase(SQLModel):

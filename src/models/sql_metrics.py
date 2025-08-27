@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING, Dict, List, Optional
 from pydantic import BaseModel
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
-from models.common import PaginationInfo, TimestampMixin
+from ..models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
-    from models.sql_tiles import Tile
-    from models.sql_users import User
+    from ..models.sql_tiles import Tile
+    from ..models.sql_users import User
 
 
 class MetricType(str, Enum):

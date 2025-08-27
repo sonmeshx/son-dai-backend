@@ -2,8 +2,8 @@ from typing import List
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from db.database import BaseRepository
-from models.sql_product import Product
+from ..db.database import BaseRepository
+from ..models.sql_product import Product
 
 
 class ProductService(BaseRepository):

@@ -5,7 +5,7 @@ import jwt
 from fastapi import HTTPException, status
 from pydantic import BaseModel
 
-from config import config
+from ..config import config
 
 
 class UserToken(BaseModel):

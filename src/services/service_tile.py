@@ -5,7 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from models.sql_tiles import Tile, TileCreate, TileUpdate
+from ..models.sql_tiles import Tile, TileCreate, TileUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -176,7 +176,7 @@ class TileService:
     async def get_by_dashboard_id(self, dashboard_id: int) -> List[Tile]:
         """Get all tiles used in a specific dashboard"""
         try:
-            from models.sql_dashboards_tiles import DashboardTile
+            from ..models.sql_dashboards_tiles import DashboardTile
 
             statement = (
                 select(Tile)

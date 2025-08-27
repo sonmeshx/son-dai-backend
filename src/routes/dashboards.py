@@ -6,9 +6,9 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
-from db.database import DbSessionDep
-from models.common import PaginationInfo
-from models.sql_dashboards import (
+from ..db.database import DbSessionDep
+from ..models.common import PaginationInfo
+from ..models.sql_dashboards import (
     Dashboard,
     DashboardCreate,
     DashboardList,
@@ -17,10 +17,10 @@ from models.sql_dashboards import (
     DashboardSortOption,
     DashboardUpdate,
 )
-from models.sql_users import User
-from services.service_user import UserService
-from utils.auth import CurrentUser
-from utils.utils import serialize_datetime
+from ..models.sql_users import User
+from ..services.service_user import UserService
+from ..utils.auth import CurrentUser
+from ..utils.utils import serialize_datetime
 
 router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 

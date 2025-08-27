@@ -1,13 +1,12 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from db.database import DbSessionDep
-from models.sql_organisations import Organization
-from models.sql_users import User
-from models.sql_users_organizations import OrganizationRole
-from services.service_organisation import OrganizationService
-from services.service_user import UserService
-
+from ..db.database import DbSessionDep
+from ..models.sql_organisations import Organization
+from ..models.sql_users import User
+from ..models.sql_users_organizations import OrganizationRole
+from ..services.service_organisation import OrganizationService
+from ..services.service_user import UserService
 from .auth0 import Auth0Service
 
 # Security scheme for JWT tokens

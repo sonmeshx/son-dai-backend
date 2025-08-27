@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from db.database import BaseRepository
-from models.sql_organisations import Organization, OrganizationCreate
+from ..db.database import BaseRepository
+from ..models.sql_organisations import Organization, OrganizationCreate
 
 
 class OrganizationService(BaseRepository):

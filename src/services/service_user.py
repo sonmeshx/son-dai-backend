@@ -4,10 +4,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from db.database import BaseRepository
-from models.sql_organisations import Organization
-from models.sql_users import User, UserUpdate
-from models.sql_users_organizations import OrganizationRole, UsersOrganizations
+from ..db.database import BaseRepository
+from ..models.sql_organisations import Organization
+from ..models.sql_users import User, UserUpdate
+from ..models.sql_users_organizations import OrganizationRole, UsersOrganizations
 
 
 class UserService(BaseRepository):

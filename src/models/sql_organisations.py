@@ -2,12 +2,12 @@ from typing import TYPE_CHECKING, List, Optional
 
 from sqlmodel import Field, Relationship, SQLModel
 
-from models.common import TimestampMixin
+from ..models.common import TimestampMixin
 
 if TYPE_CHECKING:
-    from models.sql_dashboards import Dashboard
-    from models.sql_tiles import Tile
-    from models.sql_users_organizations import UsersOrganizations
+    from ..models.sql_dashboards import Dashboard
+    from ..models.sql_tiles import Tile
+    from ..models.sql_users_organizations import UsersOrganizations
 
 
 class OrganizationBase(SQLModel, TimestampMixin):

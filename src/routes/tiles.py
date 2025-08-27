@@ -3,13 +3,13 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
-from db.database import DbSessionDep
-from models.common import PaginationInfo
-from models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
-from models.sql_users import User
-from services.service_tile import TileService
-from services.service_user import UserService
-from utils.auth import CurrentUser
+from ..db.database import DbSessionDep
+from ..models.common import PaginationInfo
+from ..models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
+from ..models.sql_users import User
+from ..services.service_tile import TileService
+from ..services.service_user import UserService
+from ..utils.auth import CurrentUser
 
 router = APIRouter(prefix="/api/v1/tiles", tags=["tiles"])
 
@@ -387,9 +387,6 @@ async def get_tiles_by_dashboard(
 
     try:
         # First check if the dashboard exists and get its organization
-        from models.sql_dashboards import Dashboard
-        from services.service_dashboard import DashboardService
-
         dashboard_service = DashboardService(session)
         dashboard = await dashboard_service.get_by_id(dashboard_id)
 

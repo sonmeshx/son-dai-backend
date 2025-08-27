@@ -2,11 +2,11 @@ from typing import List
 
 from fastapi import APIRouter
 
-from db.database import DbSessionDep
-from models.sql_organisations import Organization
-from models.sql_users import User, UserUpdate
-from services.service_user import UserService
-from utils.auth import CurrentUser
+from ..db.database import DbSessionDep
+from ..models.sql_organisations import Organization
+from ..models.sql_users import User, UserUpdate
+from ..services.service_user import UserService
+from ..utils.auth import CurrentUser
 
 router = APIRouter(prefix="/api/v1/me", tags=["me"])
 

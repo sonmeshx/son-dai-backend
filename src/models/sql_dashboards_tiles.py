@@ -2,11 +2,11 @@ from typing import TYPE_CHECKING, Any, Dict
 
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
-from models.common import TimestampMixin
+from ..models.common import TimestampMixin
 
 if TYPE_CHECKING:
-    from models.sql_dashboards import Dashboard
-    from models.sql_tiles import Tile
+    from ..models.sql_dashboards import Dashboard
+    from ..models.sql_tiles import Tile
 
 
 class DashboardTileBase(SQLModel):

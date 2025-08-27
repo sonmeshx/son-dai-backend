@@ -13,10 +13,12 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from text2sql.text2sql import get_text2sql_converter
 
-from models.dashboard_models import Dashboard
-from services.dashboard_service import DashboardService
-from services.data_product_service import DataProductService
-from services.llm_query_service import LLMQueryService
+from ..models.sql_dashboards import Dashboard
+from ..services.dashboard_service import DashboardService
+from ..services.data_product_service import DataProductService
+from ..services.llm_query_service import LLMQueryService
+from .services.dashboard_service import DashboardService
+from .services.data_product_service import DataProductService
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -517,8 +519,6 @@ def get_mcp(api_key: Optional[str] = None) -> MCP:
     Returns:
         MCP instance
     """
-    from services.dashboard_service import DashboardService
-    from services.data_product_service import DataProductService
 
     dashboard_service = DashboardService()
     data_product_service = DataProductService()
