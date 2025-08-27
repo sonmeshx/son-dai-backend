@@ -251,11 +251,31 @@ run();
 * [update](docs/sdks/me/README.md#update) - Update User
 * [getOrganizations](docs/sdks/me/README.md#getorganizations) - Get User Organizations
 
+### [metrics](docs/sdks/metrics/README.md)
+
+* [create](docs/sdks/metrics/README.md#create) - Create Metric
+* [list](docs/sdks/metrics/README.md#list) - List Metrics
+* [get](docs/sdks/metrics/README.md#get) - Get Metric
+* [update](docs/sdks/metrics/README.md#update) - Update Metric
+* [delete](docs/sdks/metrics/README.md#delete) - Delete Metric
+* [searchByName](docs/sdks/metrics/README.md#searchbyname) - Search Metrics By Name
+* [searchByType](docs/sdks/metrics/README.md#searchbytype) - Search Metrics By Type
+
 ### [organizations](docs/sdks/organizations/README.md)
 
 * [create](docs/sdks/organizations/README.md#create) - Create Organization
 * [list](docs/sdks/organizations/README.md#list) - List Organizations
 * [join](docs/sdks/organizations/README.md#join) - Join Organization
+
+### [tiles](docs/sdks/tiles/README.md)
+
+* [create](docs/sdks/tiles/README.md#create) - Create Tile
+* [list](docs/sdks/tiles/README.md#list) - List Tiles
+* [get](docs/sdks/tiles/README.md#get) - Get Tile
+* [update](docs/sdks/tiles/README.md#update) - Update Tile
+* [delete](docs/sdks/tiles/README.md#delete) - Delete Tile
+* [getByOwner](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
+* [getByDashboard](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -285,10 +305,24 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
 - [`meGet`](docs/sdks/me/README.md#get) - Get User Info
 - [`meGetOrganizations`](docs/sdks/me/README.md#getorganizations) - Get User Organizations
+- [`metricsCreate`](docs/sdks/metrics/README.md#create) - Create Metric
+- [`metricsDelete`](docs/sdks/metrics/README.md#delete) - Delete Metric
+- [`metricsGet`](docs/sdks/metrics/README.md#get) - Get Metric
+- [`metricsList`](docs/sdks/metrics/README.md#list) - List Metrics
+- [`metricsSearchByName`](docs/sdks/metrics/README.md#searchbyname) - Search Metrics By Name
+- [`metricsSearchByType`](docs/sdks/metrics/README.md#searchbytype) - Search Metrics By Type
+- [`metricsUpdate`](docs/sdks/metrics/README.md#update) - Update Metric
 - [`meUpdate`](docs/sdks/me/README.md#update) - Update User
 - [`organizationsCreate`](docs/sdks/organizations/README.md#create) - Create Organization
 - [`organizationsJoin`](docs/sdks/organizations/README.md#join) - Join Organization
 - [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
+- [`tilesCreate`](docs/sdks/tiles/README.md#create) - Create Tile
+- [`tilesDelete`](docs/sdks/tiles/README.md#delete) - Delete Tile
+- [`tilesGet`](docs/sdks/tiles/README.md#get) - Get Tile
+- [`tilesGetByDashboard`](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
+- [`tilesGetByOwner`](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
+- [`tilesList`](docs/sdks/tiles/README.md#list) - List Tiles
+- [`tilesUpdate`](docs/sdks/tiles/README.md#update) - Update Tile
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->
@@ -405,10 +439,11 @@ run();
 ```
 
 ### Error Classes
-**Primary error:**
+**Primary errors:**
 * [`DaiError`](./src/models/errors/daierror.ts): The base class for HTTP error responses.
+  * [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. *
 
-<details><summary>Less common errors (7)</summary>
+<details><summary>Less common errors (6)</summary>
 
 <br />
 
@@ -421,7 +456,6 @@ run();
 
 
 **Inherit from [`DaiError`](./src/models/errors/daierror.ts)**:
-* [`HTTPValidationError`](./src/models/errors/httpvalidationerror.ts): Validation Error. Status code `422`. Applicable to 11 of 14 methods.*
 * [`ResponseValidationError`](./src/models/errors/responsevalidationerror.ts): Type mismatch between the data returned from the server and the structure expected by the SDK. See `error.rawValue` for the raw value and `error.pretty()` for a nicely formatted multi-line string.
 
 </details>

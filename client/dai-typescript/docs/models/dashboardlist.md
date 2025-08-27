@@ -1,6 +1,6 @@
 # DashboardList
 
-Response for enhanced dashboard list endpoint
+Model for listing dashboards with pagination
 
 ## Example Usage
 
@@ -8,19 +8,14 @@ Response for enhanced dashboard list endpoint
 import { DashboardList } from "@meshxdata/dai/models";
 
 let value: DashboardList = {
-  data: [
+  dashboards: [
     {
-      id: 340881,
       name: "<value>",
-      description:
-        "hefty kinase viciously though digital partially save scout oh",
-      owner: {
-        id: 791088,
-        name: "<value>",
-        email: "Horace.Pfannerstill@yahoo.com",
-        username: "Jody.Kerluke",
-      },
-      tileCount: 470088,
+      description: "that psst connect legislature pleasing",
+      id: 192472,
+      ownerId: 482031,
+      organizationId: 156572,
+      createdAt: "1732434210246",
     },
   ],
   pagination: {
@@ -30,8 +25,6 @@ let value: DashboardList = {
     totalCount: 933844,
     hasNext: true,
     hasPrevious: true,
-    startIndex: 721247,
-    endIndex: 787287,
   },
 };
 ```
@@ -40,5 +33,5 @@ let value: DashboardList = {
 
 | Field                                                        | Type                                                         | Required                                                     | Description                                                  |
 | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| `data`                                                       | [models.DashboardResponse](../models/dashboardresponse.md)[] | :heavy_check_mark:                                           | List of dashboards                                           |
+| `dashboards`                                                 | [models.DashboardResponse](../models/dashboardresponse.md)[] | :heavy_check_mark:                                           | N/A                                                          |
 | `pagination`                                                 | [models.PaginationInfo](../models/paginationinfo.md)         | :heavy_check_mark:                                           | Standard pagination information for API responses            |

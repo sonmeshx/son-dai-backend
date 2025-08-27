@@ -122,14 +122,15 @@
 #     prediction: List[TileChartDataPoint] = Field(default_factory=list)
 
 
-# # # TODO: finish splitting this into a different section out of the dashboard model - DashboardUserPreferences?
-# # class EnhancedDashboard(SQLModel):
-# #     """Enhanced dashboard with additional display information"""
+# # # TODO: finish splitting this into a different section out of the
+# # # dashboard model - DashboardUserPreferences?
+# class EnhancedDashboard(SQLModel):
+#     """Enhanced dashboard with additional display information"""
 
-# #     is_pinned: bool = False
-# #     is_shared: bool = False
-# #     share_status: Optional[DashboardShareStatus] = None
-# #     display_order: Optional[int] = None
+#     is_pinned: bool = False
+#     is_shared: bool = False
+#     share_status: Optional[DashboardShareStatus] = None
+#     display_order: Optional[int] = None
 
 
 # # ============================================================================

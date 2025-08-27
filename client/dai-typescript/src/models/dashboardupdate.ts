@@ -11,30 +11,21 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 export type DashboardUpdateMeta = {};
 
 /**
- * Model for updating dashboard information
+ * Model for updating dashboard information - all fields optional
  */
 export type DashboardUpdate = {
   /**
-   * Dashboard ID
+   * Dashboard name
    */
-  id: number;
-  /**
-   * Dashboard name is required
-   */
-  name: string;
-  /**
-   * Dashboard description
-   */
-  description: string;
-  isDraft?: boolean | undefined;
-  isPublic?: boolean | undefined;
+  name?: string | null | undefined;
+  description?: string | null | undefined;
+  isDraft?: boolean | null | undefined;
+  isPublic?: boolean | null | undefined;
   imageUrl?: string | null | undefined;
   thumbnailUrl?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardUpdateMeta | null | undefined;
-  createdAt?: Date | undefined;
-  updatedAt?: Date | null | undefined;
 };
 
 /** @internal */
@@ -91,46 +82,35 @@ export const DashboardUpdate$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  id: z.number().int(),
-  name: z.string(),
-  description: z.string(),
-  is_draft: z.boolean().default(false),
-  is_public: z.boolean().default(false),
+  name: z.nullable(z.string()).optional(),
+  description: z.nullable(z.string()).optional(),
+  is_draft: z.nullable(z.boolean()).optional(),
+  is_public: z.nullable(z.boolean()).optional(),
   image_url: z.nullable(z.string()).optional(),
   thumbnail_url: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardUpdateMeta$inboundSchema)).optional(),
-  created_at: z.string().datetime({ offset: true }).transform(v => new Date(v))
-    .optional(),
-  updated_at: z.nullable(
-    z.string().datetime({ offset: true }).transform(v => new Date(v)),
-  ).optional(),
 }).transform((v) => {
   return remap$(v, {
     "is_draft": "isDraft",
     "is_public": "isPublic",
     "image_url": "imageUrl",
     "thumbnail_url": "thumbnailUrl",
-    "created_at": "createdAt",
-    "updated_at": "updatedAt",
   });
 });
 
 /** @internal */
 export type DashboardUpdate$Outbound = {
-  id: number;
-  name: string;
-  description: string;
-  is_draft: boolean;
-  is_public: boolean;
+  name?: string | null | undefined;
+  description?: string | null | undefined;
+  is_draft?: boolean | null | undefined;
+  is_public?: boolean | null | undefined;
   image_url?: string | null | undefined;
   thumbnail_url?: string | null | undefined;
   color?: string | null | undefined;
   tags?: Array<string> | null | undefined;
   meta?: DashboardUpdateMeta$Outbound | null | undefined;
-  created_at?: string | undefined;
-  updated_at?: string | null | undefined;
 };
 
 /** @internal */
@@ -139,26 +119,21 @@ export const DashboardUpdate$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardUpdate
 > = z.object({
-  id: z.number().int(),
-  name: z.string(),
-  description: z.string(),
-  isDraft: z.boolean().default(false),
-  isPublic: z.boolean().default(false),
+  name: z.nullable(z.string()).optional(),
+  description: z.nullable(z.string()).optional(),
+  isDraft: z.nullable(z.boolean()).optional(),
+  isPublic: z.nullable(z.boolean()).optional(),
   imageUrl: z.nullable(z.string()).optional(),
   thumbnailUrl: z.nullable(z.string()).optional(),
   color: z.nullable(z.string()).optional(),
   tags: z.nullable(z.array(z.string())).optional(),
   meta: z.nullable(z.lazy(() => DashboardUpdateMeta$outboundSchema)).optional(),
-  createdAt: z.date().transform(v => v.toISOString()).optional(),
-  updatedAt: z.nullable(z.date().transform(v => v.toISOString())).optional(),
 }).transform((v) => {
   return remap$(v, {
     isDraft: "is_draft",
     isPublic: "is_public",
     imageUrl: "image_url",
     thumbnailUrl: "thumbnail_url",
-    createdAt: "created_at",
-    updatedAt: "updated_at",
   });
 });
 

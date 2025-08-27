@@ -3,10 +3,22 @@
  */
 
 export * from "./deletedashboardapiv1dashboardsdashboardiddelete.js";
+export * from "./deletemetricapiv1metricsmetriciddelete.js";
+export * from "./deletetileapiv1tilestileiddelete.js";
 export * from "./getdashboardapiv1dashboardsdashboardidget.js";
+export * from "./getmetricapiv1metricsmetricidget.js";
 export * from "./getownersapiv1dashboardsownersget.js";
 export * from "./gettagsapiv1dashboardstagsget.js";
+export * from "./gettileapiv1tilestileidget.js";
+export * from "./gettilesbydashboardapiv1tilesdashboarddashboardidget.js";
+export * from "./gettilesbyownerapiv1tilesorganizationorganizationidownerowneridget.js";
 export * from "./joinorganizationapiv1organizationsorganizationidjoinpost.js";
 export * from "./listdashboardsapiv1dashboardsget.js";
+export * from "./listmetricsapiv1metricsget.js";
 export * from "./listorganizationsapiv1organizationsget.js";
+export * from "./listtilesapiv1tilesget.js";
+export * from "./searchmetricsbynameapiv1metricssearchnameget.js";
+export * from "./searchmetricsbytypeapiv1metricssearchtypeget.js";
 export * from "./updatedashboardapiv1dashboardsdashboardidput.js";
+export * from "./updatemetricapiv1metricsmetricidput.js";
+export * from "./updatetileapiv1tilestileidput.js";

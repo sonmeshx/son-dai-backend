@@ -87,7 +87,8 @@ async def get_owners(
             logger.info(f"No dashboard owners found for organization {organization_id}")
             return []
 
-        # Convert to DashboardOwnerInfo format using list comprehension for better performance
+        # Convert to DashboardOwnerInfo format using list comprehension for
+        # better performance
         owner_info_list = [
             DashboardOwnerInfo(
                 id=owner.id,
@@ -100,7 +101,8 @@ async def get_owners(
         ]
 
         logger.info(
-            f"Found {len(owner_info_list)} unique dashboard owners for organization {organization_id}"
+            f"Found {len(owner_info_list)} unique dashboard owners for "
+            f"organization {organization_id}"
         )
         return owner_info_list
 
@@ -363,7 +365,8 @@ async def list_dashboards(
                 detail="Invalid owners parameter format. Use comma-separated integers.",
             )
 
-    # # TODO: this can be better done - the UI requests a list of pinned dashboards and the requests a list
+    # # #  # TODO: this can be better done - the UI requests a list of pinned dashboards and
+    # the
     # if pinned is not None:
     #     # Join with user preferences to check pinned status
     #     base_query = base_query.join(
@@ -466,103 +469,105 @@ async def list_dashboards(
     #     logger.info(f"Getting share statuses for {len(all_dashboards)} dashboards")
     #     share_statuses = {}
     #     for dashboard in all_dashboards:
-    #         share = await user_preference_service.get_dashboard_share(str(dashboard.id))
-    #         if share:
-    #             base_url = config.app_base_url or "https://app.domain.com"
-    #             share_statuses[str(dashboard.id)] = DashboardShareStatus(
-    #                 is_shared=True,
-    #                 share_url=f"{base_url}/shared/dashboards/{share.share_token}",
-    #                 expires_at=share.expires_at,
-    #             )
-    #     logger.info(f"Found {len(share_statuses)} shared dashboards")
 
-    # TODO: this can be improved by querying with the owner id
-    #     # Helper function to enhance dashboard with metadata
-    #     async def enhance_dashboard(dashboard: Dashboard) -> EnhancedDashboard:
-    #         logger.debug(f"Enhancing dashboard {dashboard.id}: {dashboard.name}")
-    #         # Get owner info
-    #         owner_info = DashboardOwner(
-    #             id=dashboard.created_by or "unknown",
-    #             name="Unknown",
-    #             email="",
-    #             initials="?",
-    #         )
-    # TODO: this can be improved by querying with the owner id
-    #         # Get user preference for this dashboard
-    #         pref = user_preferences.get(str(dashboard.id))
-    #         is_pinned = pref.is_pinned if pref else False
-    #         pinned_at = pref.pinned_at if pref else None
-    #         user_color = pref.color if pref else None
-    #         display_order = pref.display_order if pref else None
 
-    #     # Enhance all dashboards
-    #     logger.info(f"Starting enhancement of {len(all_dashboards)} dashboards")
-    #     enhanced_dashboards = []
-    #     for i, dashboard in enumerate(all_dashboards):
-    #         logger.debug(
-    #             f"Enhancing dashboard {i + 1}/{len(all_dashboards)}: {dashboard.id}"
-    #         )
-    #         try:
-    #             enhanced = await enhance_dashboard(dashboard)
-    #             enhanced_dashboards.append(enhanced)
-    #             logger.debug(f"Successfully enhanced dashboard {dashboard.id}")
-    #         except Exception as e:
-    #             logger.error(
-    #                 f"Failed to enhance dashboard {dashboard.id}: {e}", exc_info=True
-    #             )
-    #     logger.info(f"Enhanced {len(enhanced_dashboards)} dashboards successfully")
+#   #  share = await user_preference_service.get_dashboard_share(str(dashboard.id))
+#         if share:
+#             base_url = config.app_base_url or "https://app.domain.com"
+#             share_statuses[str(dashboard.id)] = DashboardShareStatus(
+#                 is_shared=True,
+#                 share_url=f"{base_url}/shared/dashboards/{share.share_token}",
+#                 expires_at=share.expires_at,
+#             )
+#     logger.info(f"Found {len(share_statuses)} shared dashboards")
 
-    #     # Sort dashboards
-    #     logger.info(f"Sorting {len(enhanced_dashboards)} dashboards by: {sort_by}")
-    #     if sort_by == DashboardSortOption.MANUAL:
-    #         enhanced_dashboards.sort(
-    #             key=lambda d: (d.display_order or float("inf"), d.created_at),
-    #             reverse=True,
-    #         )
-    #     elif sort_by == DashboardSortOption.CREATED_DATE:
-    #         enhanced_dashboards.sort(key=lambda d: d.created_at, reverse=True)
-    #     elif sort_by == DashboardSortOption.UPDATED_DATE:
-    #         enhanced_dashboards.sort(key=lambda d: d.updated_at, reverse=True)
-    #     elif sort_by == DashboardSortOption.NAME:
-    #         enhanced_dashboards.sort(key=lambda d: d.name.lower())
-    #     elif sort_by == DashboardSortOption.OWNER:
-    #         enhanced_dashboards.sort(key=lambda d: d.owner.name.lower())
+# TODO: this can be improved by querying with the owner id
+#     # Helper function to enhance dashboard with metadata
+#     async def enhance_dashboard(dashboard: Dashboard) -> EnhancedDashboard:
+#         logger.debug(f"Enhancing dashboard {dashboard.id}: {dashboard.name}")
+#         # Get owner info
+#         owner_info = DashboardOwner(
+#             id=dashboard.created_by or "unknown",
+#             name="Unknown",
+#             email="",
+#             initials="?",
+#         )
+# TODO: this can be improved by querying with the owner id
+#         # Get user preference for this dashboard
+#         pref = user_preferences.get(str(dashboard.id))
+#         is_pinned = pref.is_pinned if pref else False
+#         pinned_at = pref.pinned_at if pref else None
+#         user_color = pref.color if pref else None
+#         display_order = pref.display_order if pref else None
 
-    #     # Build sections
-    #     logger.info(f"Building dashboard sections for user {user_id}")
-    #     pinned = [d for d in enhanced_dashboards if d.is_pinned]
-    #     created_by_me = [d for d in enhanced_dashboards if d.owner.id == user_id]
-    #     all_dashboards_list = enhanced_dashboards
-    #     logger.info(
-    #         f"Sections - Pinned: {len(pinned)}, Created by me: {len(created_by_me)}, All: {len(all_dashboards_list)}"
-    #     )
+#     # Enhance all dashboards
+#     logger.info(f"Starting enhancement of {len(all_dashboards)} dashboards")
+#     enhanced_dashboards = []
+#     for i, dashboard in enumerate(all_dashboards):
+#         logger.debug(
+#             f"Enhancing dashboard {i + 1}/{len(all_dashboards)}: {dashboard.id}"
+#         )
+#         try:
+#             enhanced = await enhance_dashboard(dashboard)
+#             enhanced_dashboards.append(enhanced)
+#             logger.debug(f"Successfully enhanced dashboard {dashboard.id}")
+#         except Exception as e:
+#             logger.error(
+#                 f"Failed to enhance dashboard {dashboard.id}: {e}", exc_info=True
+#             )
+#     logger.info(f"Enhanced {len(enhanced_dashboards)} dashboards successfully")
 
-    #     # Apply filter if specified
-    #     if filter == "pinned":
-    #         all_dashboards_list = pinned
-    #         logger.info(
-    #             f"Applied 'pinned' filter, showing {len(all_dashboards_list)} dashboards"
-    #         )
-    #     elif filter == "created_by_me":
-    #         all_dashboards_list = created_by_me
-    #         logger.info(
-    #             f"Applied 'created_by_me' filter, showing {len(all_dashboards_list)} dashboards"
-    #         )
+#     # Sort dashboards
+#     logger.info(f"Sorting {len(enhanced_dashboards)} dashboards by: {sort_by}")
+#     if sort_by == DashboardSortOption.MANUAL:
+#         enhanced_dashboards.sort(
+#             key=lambda d: (d.display_order or float("inf"), d.created_at),
+#             reverse=True,
+#         )
+#     elif sort_by == DashboardSortOption.CREATED_DATE:
+#         enhanced_dashboards.sort(key=lambda d: d.created_at, reverse=True)
+#     elif sort_by == DashboardSortOption.UPDATED_DATE:
+#         enhanced_dashboards.sort(key=lambda d: d.updated_at, reverse=True)
+#     elif sort_by == DashboardSortOption.NAME:
+#         enhanced_dashboards.sort(key=lambda d: d.name.lower())
+#     elif sort_by == DashboardSortOption.OWNER:
+#         enhanced_dashboards.sort(key=lambda d: d.owner.name.lower())
 
-    #     response = DashboardListResponse(
-    #         sections={
-    #             "pinned": pinned,
-    #             "created_by_me": created_by_me,
-    #             "all": all_dashboards_list,
-    #         },
-    #         total_count=len(enhanced_dashboards),
-    #         metadata={"sort_by": sort_by, "filter": filter},
-    #     )
-    #     logger.info(f"Returning response with {response.total_count} total dashboards")
-    #     return response
-    # except Exception as e:
-    #     logger.error(f"Error listing dashboards: {str(e)}")
-    #     raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+#     # Build sections
+#     logger.info(f"Building dashboard sections for user {user_id}")
+#     pinned = [d for d in enhanced_dashboards if d.is_pinned]
+#     created_by_me = [d for d in enhanced_dashboards if d.owner.id == user_id]
+#     all_dashboards_list = enhanced_dashboards
+#     logger.info(
+#         f"Sections - Pinned: {len(pinned)}, Created by me: {len(created_by_me)}, All: {len(all_dashboards_list)}"
+#     )
+
+#     # Apply filter if specified
+#     if filter == "pinned":
+#         all_dashboards_list = pinned
+#         logger.info(
+#             f"Applied 'pinned' filter, showing {len(all_dashboards_list)} dashboards"
+#         )
+#     elif filter == "created_by_me":
+#         all_dashboards_list = created_by_me
+#         logger.info(
+#             f"Applied 'created_by_me' filter, showing {len(all_dashboards_list)} dashboards"
+#         )
+
+#     response = DashboardListResponse(
+#         sections={
+#             "pinned": pinned,
+#             "created_by_me": created_by_me,
+#             "all": all_dashboards_list,
+#         },
+#         total_count=len(enhanced_dashboards),
+#         metadata={"sort_by": sort_by, "filter": filter},
+#     )
+#     logger.info(f"Returning response with {response.total_count} total dashboards")
+#     return response
+# except Exception as e:
+#     logger.error(f"Error listing dashboards: {str(e)}")
+#     raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
 @router.put("/{dashboard_id}")
@@ -668,7 +673,8 @@ async def delete_dashboard(
         )
         if not is_user_in_organization:
             logger.warning(
-                f"User {user.id} denied access to delete dashboard {dashboard_id} in organization {existing_dashboard.organization_id}"
+                f"User {user.id} denied access to delete dashboard {dashboard_id}"
+                f" in organization {existing_dashboard.organization_id}"
             )
             raise HTTPException(
                 status_code=403,

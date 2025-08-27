@@ -11,12 +11,12 @@ from typing import Any, Dict, List, Optional
 
 from bson import ObjectId
 from bson.errors import InvalidId
-from services.dashboard_service import DashboardService
-from services.data_product_service import DataProductService
-from services.llm_query_service import LLMQueryService
 from text2sql.text2sql import get_text2sql_converter
 
 from models.dashboard_models import Dashboard
+from services.dashboard_service import DashboardService
+from services.data_product_service import DataProductService
+from services.llm_query_service import LLMQueryService
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -389,13 +389,11 @@ class MCP:
                         schema_fields = [
                             field.model_dump() for field in product.data_schema
                         ]
-                        table_schemas.append(
-                            {
-                                "table_name": table_name,
-                                "product_name": product.name,
-                                "schema": schema_fields,
-                            }
-                        )
+                        table_schemas.append({
+                            "table_name": table_name,
+                            "product_name": product.name,
+                            "schema": schema_fields,
+                        })
 
             # If table_names provided, get their schemas
             elif table_names:
@@ -408,13 +406,11 @@ class MCP:
                         schema_fields = [
                             field.model_dump() for field in product.data_schema
                         ]
-                        table_schemas.append(
-                            {
-                                "table_name": table_name,
-                                "product_name": product.name,
-                                "schema": schema_fields,
-                            }
-                        )
+                        table_schemas.append({
+                            "table_name": table_name,
+                            "product_name": product.name,
+                            "schema": schema_fields,
+                        })
 
             # If product_names provided, get all tables for those products
             elif product_names:
@@ -425,13 +421,11 @@ class MCP:
                         schema_fields = [
                             field.model_dump() for field in product.data_schema
                         ]
-                        table_schemas.append(
-                            {
-                                "table_name": product.table_name,
-                                "product_name": product.name,
-                                "schema": schema_fields,
-                            }
-                        )
+                        table_schemas.append({
+                            "table_name": product.table_name,
+                            "product_name": product.name,
+                            "schema": schema_fields,
+                        })
 
             schemas["tables"] = table_schemas
             return schemas
@@ -447,7 +441,8 @@ class MCP:
         Get all data products (summarized)
 
         Args:
-            organization_ids: Optional list of organization IDs to filter by (not used yet)
+            organization_ids: Optional list of organization IDs to filter by
+            (not used yet)
 
         Returns:
             List of data product summaries

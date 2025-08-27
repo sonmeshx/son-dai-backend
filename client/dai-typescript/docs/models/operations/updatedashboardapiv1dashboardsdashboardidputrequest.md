@@ -7,11 +7,7 @@ import { UpdateDashboardApiV1DashboardsDashboardIdPutRequest } from "@meshxdata/
 
 let value: UpdateDashboardApiV1DashboardsDashboardIdPutRequest = {
   dashboardId: 572631,
-  dashboardUpdate: {
-    id: 746506,
-    name: "<value>",
-    description: "thick deserted decouple buttery lowball",
-  },
+  dashboardUpdate: {},
 };
 ```
 

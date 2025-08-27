@@ -101,23 +101,28 @@ app.include_router(tiles_router)
 #             elif entity_type.lower() == "product":
 #                 results["products"] = await llm_service.search_data_products(query)
 #             else:
-#                 raise HTTPException(status_code=400, detail=f"Invalid entity_type: {entity_type}")
+#                 raise HTTPException(
+#                     status_code=400, detail=f"Invalid entity_type: {entity_type}"
+#                 )
 #         else:
 #             # Search all entity types
-#             results["dashboards"] = await llm_service.search_dashboards(query)
-#             results["tiles"] = await llm_service.search_tiles(query)
-#             results["products"] = await llm_service.search_data_products(query)
-
-#         return {
-#             "query": query,
-#             "results": results
-#         }
+#             results = {}
+#             if query:
+#                 results["dashboards"] = await llm_service.search_dashboards(query)
+#                 results["tiles"] = await llm_service.search_tiles(query)
+#                 results["products"] = await llm_service.search_data_products(query)
+#         return results
 #     except Exception as e:
 #         logger.error(f"Error performing unified search: {e}")
 #         raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
 
-# Include the semantic router with JWT authentication
-# app.include_router(semantic_router, prefix="/api/v1/semantic", tags=["semantic-search"], dependencies=[Depends(get_current_user)])
+# # Include the semantic router with JWT authentication
+# app.include_router(
+#     semantic_router,
+#     prefix="/api/v1/semantic",
+#     tags=["semantic-search"],
+#     dependencies=[Depends(get_current_user)]
+# )
 
 
 @app.websocket("/ws")

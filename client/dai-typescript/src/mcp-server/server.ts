@@ -23,10 +23,24 @@ import { tool$dashboardsUpdate } from "./tools/dashboardsUpdate.js";
 import { tool$healthCheck } from "./tools/healthCheck.js";
 import { tool$meGet } from "./tools/meGet.js";
 import { tool$meGetOrganizations } from "./tools/meGetOrganizations.js";
+import { tool$metricsCreate } from "./tools/metricsCreate.js";
+import { tool$metricsDelete } from "./tools/metricsDelete.js";
+import { tool$metricsGet } from "./tools/metricsGet.js";
+import { tool$metricsList } from "./tools/metricsList.js";
+import { tool$metricsSearchByName } from "./tools/metricsSearchByName.js";
+import { tool$metricsSearchByType } from "./tools/metricsSearchByType.js";
+import { tool$metricsUpdate } from "./tools/metricsUpdate.js";
 import { tool$meUpdate } from "./tools/meUpdate.js";
 import { tool$organizationsCreate } from "./tools/organizationsCreate.js";
 import { tool$organizationsJoin } from "./tools/organizationsJoin.js";
 import { tool$organizationsList } from "./tools/organizationsList.js";
+import { tool$tilesCreate } from "./tools/tilesCreate.js";
+import { tool$tilesDelete } from "./tools/tilesDelete.js";
+import { tool$tilesGet } from "./tools/tilesGet.js";
+import { tool$tilesGetByDashboard } from "./tools/tilesGetByDashboard.js";
+import { tool$tilesGetByOwner } from "./tools/tilesGetByOwner.js";
+import { tool$tilesList } from "./tools/tilesList.js";
+import { tool$tilesUpdate } from "./tools/tilesUpdate.js";
 
 export function createMCPServer(deps: {
   logger: ConsoleLogger;
@@ -38,7 +52,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.8.25",
+    version: "0.8.28",
   });
 
   const client = new DaiCore({
@@ -81,6 +95,20 @@ export function createMCPServer(deps: {
   tool(tool$dashboardsUpdate);
   tool(tool$dashboardsDelete);
   tool(tool$dashboardsGet);
+  tool(tool$metricsCreate);
+  tool(tool$metricsList);
+  tool(tool$metricsGet);
+  tool(tool$metricsUpdate);
+  tool(tool$metricsDelete);
+  tool(tool$metricsSearchByName);
+  tool(tool$metricsSearchByType);
+  tool(tool$tilesCreate);
+  tool(tool$tilesList);
+  tool(tool$tilesGet);
+  tool(tool$tilesUpdate);
+  tool(tool$tilesDelete);
+  tool(tool$tilesGetByOwner);
+  tool(tool$tilesGetByDashboard);
   tool(tool$healthCheck);
 
   return server;

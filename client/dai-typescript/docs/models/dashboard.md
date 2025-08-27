@@ -8,12 +8,11 @@ Dashboard model for database operations
 import { Dashboard } from "@meshxdata/dai/models";
 
 let value: Dashboard = {
-  id: 520292,
   name: "<value>",
-  description:
-    "misappropriate hepatitis phooey given unwilling apud instead nectarine",
-  ownerId: 621935,
-  organizationId: 370491,
+  description: "able repossess enfold oof nectarine fatally likewise",
+  id: 390012,
+  ownerId: 192761,
+  organizationId: 363309,
 };
 ```
 
@@ -21,7 +20,8 @@ let value: Dashboard = {
 
 | Field                                              | Type                                               | Required                                           | Description                                        |
 | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- |
-| `id`                                               | *number*                                           | :heavy_check_mark:                                 | Dashboard ID                                       |
+| `createdAt`                                        | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
+| `updatedAt`                                        | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
 | `name`                                             | *string*                                           | :heavy_check_mark:                                 | Dashboard name is required                         |
 | `description`                                      | *string*                                           | :heavy_check_mark:                                 | Dashboard description                              |
 | `isDraft`                                          | *boolean*                                          | :heavy_minus_sign:                                 | N/A                                                |
@@ -31,7 +31,6 @@ let value: Dashboard = {
 | `color`                                            | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
 | `tags`                                             | *string*[]                                         | :heavy_minus_sign:                                 | N/A                                                |
 | `meta`                                             | [models.DashboardMeta](../models/dashboardmeta.md) | :heavy_minus_sign:                                 | N/A                                                |
-| `createdAt`                                        | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
-| `updatedAt`                                        | *string*                                           | :heavy_minus_sign:                                 | N/A                                                |
+| `id`                                               | *number*                                           | :heavy_check_mark:                                 | Dashboard ID                                       |
 | `ownerId`                                          | *number*                                           | :heavy_check_mark:                                 | N/A                                                |
 | `organizationId`                                   | *number*                                           | :heavy_check_mark:                                 | N/A                                                |

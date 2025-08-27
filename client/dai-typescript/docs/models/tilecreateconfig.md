@@ -1,11 +1,11 @@
-# Config
+# TileCreateConfig
 
 ## Example Usage
 
 ```typescript
-import { Config } from "@meshxdata/dai/models";
+import { TileCreateConfig } from "@meshxdata/dai/models";
 
-let value: Config = {};
+let value: TileCreateConfig = {};
 ```
 
 ## Fields

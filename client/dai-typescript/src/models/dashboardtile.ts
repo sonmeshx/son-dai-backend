@@ -8,62 +8,70 @@ import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
-export type Config = {};
+export type DashboardTileConfig = {};
 
 /**
  * Dashboard tile model for database operations
  */
 export type DashboardTile = {
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
   title: string;
   tileType: string;
   positionX: number;
   positionY: number;
   width?: number | undefined;
   height?: number | undefined;
-  config?: Config | undefined;
-  createdAt?: string | undefined;
+  config?: DashboardTileConfig | undefined;
   dashboardId: number;
   tileId: number;
 };
 
 /** @internal */
-export const Config$inboundSchema: z.ZodType<Config, z.ZodTypeDef, unknown> = z
-  .object({});
-
-/** @internal */
-export type Config$Outbound = {};
-
-/** @internal */
-export const Config$outboundSchema: z.ZodType<
-  Config$Outbound,
+export const DashboardTileConfig$inboundSchema: z.ZodType<
+  DashboardTileConfig,
   z.ZodTypeDef,
-  Config
+  unknown
+> = z.object({});
+
+/** @internal */
+export type DashboardTileConfig$Outbound = {};
+
+/** @internal */
+export const DashboardTileConfig$outboundSchema: z.ZodType<
+  DashboardTileConfig$Outbound,
+  z.ZodTypeDef,
+  DashboardTileConfig
 > = z.object({});
 
 /**
  * @internal
  * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
  */
-export namespace Config$ {
-  /** @deprecated use `Config$inboundSchema` instead. */
-  export const inboundSchema = Config$inboundSchema;
-  /** @deprecated use `Config$outboundSchema` instead. */
-  export const outboundSchema = Config$outboundSchema;
-  /** @deprecated use `Config$Outbound` instead. */
-  export type Outbound = Config$Outbound;
+export namespace DashboardTileConfig$ {
+  /** @deprecated use `DashboardTileConfig$inboundSchema` instead. */
+  export const inboundSchema = DashboardTileConfig$inboundSchema;
+  /** @deprecated use `DashboardTileConfig$outboundSchema` instead. */
+  export const outboundSchema = DashboardTileConfig$outboundSchema;
+  /** @deprecated use `DashboardTileConfig$Outbound` instead. */
+  export type Outbound = DashboardTileConfig$Outbound;
 }
 
-export function configToJSON(config: Config): string {
-  return JSON.stringify(Config$outboundSchema.parse(config));
+export function dashboardTileConfigToJSON(
+  dashboardTileConfig: DashboardTileConfig,
+): string {
+  return JSON.stringify(
+    DashboardTileConfig$outboundSchema.parse(dashboardTileConfig),
+  );
 }
 
-export function configFromJSON(
+export function dashboardTileConfigFromJSON(
   jsonString: string,
-): SafeParseResult<Config, SDKValidationError> {
+): SafeParseResult<DashboardTileConfig, SDKValidationError> {
   return safeParse(
     jsonString,
-    (x) => Config$inboundSchema.parse(JSON.parse(x)),
-    `Failed to parse 'Config' from JSON`,
+    (x) => DashboardTileConfig$inboundSchema.parse(JSON.parse(x)),
+    `Failed to parse 'DashboardTileConfig' from JSON`,
   );
 }
 
@@ -73,22 +81,24 @@ export const DashboardTile$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
   title: z.string(),
   tile_type: z.string(),
   position_x: z.number().int(),
   position_y: z.number().int(),
   width: z.number().int().default(1),
   height: z.number().int().default(1),
-  config: z.lazy(() => Config$inboundSchema).optional(),
-  created_at: z.string().optional(),
+  config: z.lazy(() => DashboardTileConfig$inboundSchema).optional(),
   dashboard_id: z.number().int(),
   tile_id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
     "tile_type": "tileType",
     "position_x": "positionX",
     "position_y": "positionY",
-    "created_at": "createdAt",
     "dashboard_id": "dashboardId",
     "tile_id": "tileId",
   });
@@ -96,14 +106,15 @@ export const DashboardTile$inboundSchema: z.ZodType<
 
 /** @internal */
 export type DashboardTile$Outbound = {
+  created_at?: string | undefined;
+  updated_at?: string | undefined;
   title: string;
   tile_type: string;
   position_x: number;
   position_y: number;
   width: number;
   height: number;
-  config?: Config$Outbound | undefined;
-  created_at?: string | undefined;
+  config?: DashboardTileConfig$Outbound | undefined;
   dashboard_id: number;
   tile_id: number;
 };
@@ -114,22 +125,24 @@ export const DashboardTile$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardTile
 > = z.object({
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
   title: z.string(),
   tileType: z.string(),
   positionX: z.number().int(),
   positionY: z.number().int(),
   width: z.number().int().default(1),
   height: z.number().int().default(1),
-  config: z.lazy(() => Config$outboundSchema).optional(),
-  createdAt: z.string().optional(),
+  config: z.lazy(() => DashboardTileConfig$outboundSchema).optional(),
   dashboardId: z.number().int(),
   tileId: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
+    createdAt: "created_at",
+    updatedAt: "updated_at",
     tileType: "tile_type",
     positionX: "position_x",
     positionY: "position_y",
-    createdAt: "created_at",
     dashboardId: "dashboard_id",
     tileId: "tile_id",
   });

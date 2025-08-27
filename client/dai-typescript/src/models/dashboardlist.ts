@@ -20,13 +20,10 @@ import {
 } from "./paginationinfo.js";
 
 /**
- * Response for enhanced dashboard list endpoint
+ * Model for listing dashboards with pagination
  */
 export type DashboardList = {
-  /**
-   * List of dashboards
-   */
-  data: Array<DashboardResponse>;
+  dashboards: Array<DashboardResponse>;
   /**
    * Standard pagination information for API responses
    */
@@ -39,13 +36,13 @@ export const DashboardList$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  data: z.array(DashboardResponse$inboundSchema),
+  dashboards: z.array(DashboardResponse$inboundSchema),
   pagination: PaginationInfo$inboundSchema,
 });
 
 /** @internal */
 export type DashboardList$Outbound = {
-  data: Array<DashboardResponse$Outbound>;
+  dashboards: Array<DashboardResponse$Outbound>;
   pagination: PaginationInfo$Outbound;
 };
 
@@ -55,7 +52,7 @@ export const DashboardList$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   DashboardList
 > = z.object({
-  data: z.array(DashboardResponse$outboundSchema),
+  dashboards: z.array(DashboardResponse$outboundSchema),
   pagination: PaginationInfo$outboundSchema,
 });
 

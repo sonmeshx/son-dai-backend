@@ -139,7 +139,9 @@ async def get_current_user(
     """
     FastAPI dependency that provides the current authenticated user.
 
-    This function can be used as a dependency in any endpoint that requires authentication.
+    This function can be used as a dependency in any endpoint that requires
+    authentication.
+
     It automatically verifies the JWT token and returns the current User object.
 
     Usage:

@@ -144,7 +144,8 @@ class TileService:
             return result.scalars().all()
         except Exception as e:
             logger.error(
-                f"Failed to get tiles for owner {owner_id} in organization {organization_id}: {e}"
+                f"Failed to get tiles for owner {owner_id} in "
+                f"organization {organization_id}: {e}"
             )
             raise
 

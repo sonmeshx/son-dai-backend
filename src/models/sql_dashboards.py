@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel
 from sqlalchemy import JSON, String
 from sqlalchemy.dialects import postgresql
 from sqlmodel import Column, Field, Relationship, SQLModel
@@ -38,8 +38,8 @@ class DashboardBase(SQLModel):
     description: str = Field(description="Dashboard description")
     is_draft: bool = False
     is_public: bool = False
-    image_url: Optional[str] = None  # URL to a background image for the dashboard
-    thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
+    image_url: Optional[str] = None  # URL to background image
+    thumbnail_url: Optional[str] = None  # Thumbnail image URL
     color: Optional[str] = None  # Hex color code for dashboard card
     tags: Optional[Set[str]] = Field(
         default=None, sa_column=Column(postgresql.ARRAY(String()))
@@ -111,7 +111,9 @@ class DashboardResponse(DashboardBase):
     # user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
     #     back_populates="dashboard"
     # )
-    # dashboard_shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
+    # dashboard_shares: List["DashboardShare"] = Relationship(
+    #     back_populates="dashboard"
+    # )
     # conversations: List["Conversation"] = Relationship(back_populates="dashboard")
 
 
@@ -128,5 +130,7 @@ class DashboardOwnerInfo(BaseModel):
 class DashboardList(SQLModel):
     """Model for listing dashboards with pagination"""
 
-    dashboards: List[DashboardResponse]
-    pagination: PaginationInfo
+    data: List[DashboardResponse] = Field(
+        description="List of dashboards for the current page"
+    )
+    pagination: PaginationInfo = Field(description="Pagination information")

@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.25
+  version: 0.0.27
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -143,4 +143,130 @@ actions:
       before: sdk.dashboards.get_tags_api_v1_dashboards_tags_get()
       created_at: 1756202513447
       reviewed_at: 1756202538505
+      type: method-name
+  - target: $["paths"]["/api/v1/metrics/search/type"]["get"]
+    update:
+      x-speakeasy-name-override: searchByType
+    x-speakeasy-metadata:
+      after: sdk.metrics.searchByType()
+      before: sdk.metrics.search_metrics_by_type_api_v1_metrics_search_type_get()
+      created_at: 1756289142779
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/metrics/"]["post"]
+    update:
+      x-speakeasy-name-override: create
+    x-speakeasy-metadata:
+      after: sdk.metrics.create()
+      before: sdk.metrics.create_metric_api_v1_metrics__post()
+      created_at: 1756289142779
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/metrics/{metric_id}"]["get"]
+    update:
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.metrics.get()
+      before: sdk.metrics.get_metric_api_v1_metrics__metric_id__get()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/"]["get"]
+    update:
+      x-speakeasy-name-override: list
+    x-speakeasy-metadata:
+      after: sdk.tiles.list()
+      before: sdk.tiles.list_tiles_api_v1_tiles__get()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/metrics/search/name"]["get"]
+    update:
+      x-speakeasy-name-override: searchByName
+    x-speakeasy-metadata:
+      after: sdk.metrics.searchByName()
+      before: sdk.metrics.search_metrics_by_name_api_v1_metrics_search_name_get()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/{tile_id}"]["get"]
+    update:
+      x-speakeasy-name-override: get
+    x-speakeasy-metadata:
+      after: sdk.tiles.get()
+      before: sdk.tiles.get_tile_api_v1_tiles__tile_id__get()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/organization/{organization_id}/owner/{owner_id}"]["get"]
+    update:
+      x-speakeasy-name-override: getByOwner
+    x-speakeasy-metadata:
+      after: sdk.tiles.getByOwner()
+      before: sdk.tiles.get_tiles_by_owner_api_v1_tiles_organization__organization_id__owner__owner_id__get()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/{tile_id}"]["delete"]
+    update:
+      x-speakeasy-name-override: delete
+    x-speakeasy-metadata:
+      after: sdk.tiles.delete()
+      before: sdk.tiles.delete_tile_api_v1_tiles__tile_id__delete()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/metrics/{metric_id}"]["put"]
+    update:
+      x-speakeasy-name-override: update
+    x-speakeasy-metadata:
+      after: sdk.metrics.update()
+      before: sdk.metrics.update_metric_api_v1_metrics__metric_id__put()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/metrics/{metric_id}"]["delete"]
+    update:
+      x-speakeasy-name-override: delete
+    x-speakeasy-metadata:
+      after: sdk.metrics.delete()
+      before: sdk.metrics.delete_metric_api_v1_metrics__metric_id__delete()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/{tile_id}"]["put"]
+    update:
+      x-speakeasy-name-override: update
+    x-speakeasy-metadata:
+      after: sdk.tiles.update()
+      before: sdk.tiles.update_tile_api_v1_tiles__tile_id__put()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/metrics/"]["get"]
+    update:
+      x-speakeasy-name-override: list
+    x-speakeasy-metadata:
+      after: sdk.metrics.list()
+      before: sdk.metrics.list_metrics_api_v1_metrics__get()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/"]["post"]
+    update:
+      x-speakeasy-name-override: create
+    x-speakeasy-metadata:
+      after: sdk.tiles.create()
+      before: sdk.tiles.create_tile_api_v1_tiles__post()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/dashboard/{dashboard_id}"]["get"]
+    update:
+      x-speakeasy-name-override: getByDashboard
+    x-speakeasy-metadata:
+      after: sdk.tiles.getByDashboard()
+      before: sdk.tiles.get_tiles_by_dashboard_api_v1_tiles_dashboard__dashboard_id__get()
+      created_at: 1756289142780
+      reviewed_at: 1756289968009
       type: method-name

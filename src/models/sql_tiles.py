@@ -6,6 +6,7 @@ from models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
     from models.sql_dashboards_tiles import DashboardTile
+    from models.sql_metrics import MetricTile
     from models.sql_organisations import Organization
     from models.sql_users import User
 
@@ -31,6 +32,7 @@ class Tile(TileBase, TimestampMixin, table=True):
     organization: "Organization" = Relationship(back_populates="tiles")
     dashboards: List["DashboardTile"] = Relationship(back_populates="tile")
     owner: "User" = Relationship(back_populates="tiles")
+    metrics: List["MetricTile"] = Relationship(back_populates="tile")
 
 
 class TileCreate(TileBase):
@@ -53,7 +55,7 @@ class TileUpdate(TileBase):
 
 class TileResponse(SQLModel):
     """Model for tile responses - includes all fields from Tile but as a
-    response model"""
+    response model."""
 
     id: int
     name: str

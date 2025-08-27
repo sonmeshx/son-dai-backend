@@ -457,6 +457,646 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "get"
+  "/api/v1/metrics/":
+    post:
+      tags:
+        - "metrics"
+      summary: "Create Metric"
+      description: |-
+        Create a new metric.
+
+        Args:
+            metric_data: Metric creation data
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Created metric response
+
+        Raises:
+            HTTPException: 400 if validation fails, 403 if access denied
+      operationId: "create_metric_api_v1_metrics__post"
+      security:
+        - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/MetricCreate"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MetricResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "create"
+    get:
+      tags:
+        - "metrics"
+      summary: "List Metrics"
+      description: |-
+        List metrics owned by the current user with pagination.
+
+        Args:
+            skip: Number of items to skip for pagination
+            limit: Maximum number of items to return
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Paginated list of metrics
+
+        Raises:
+            HTTPException: 500 if database operation fails
+      operationId: "list_metrics_api_v1_metrics__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "skip"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 0
+            description: "Number of items to skip"
+            default: 0
+            title: "Skip"
+          description: "Number of items to skip"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            maximum: 1000
+            minimum: 1
+            description: "Maximum number of items to return"
+            default: 100
+            title: "Limit"
+          description: "Maximum number of items to return"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MetricList"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "list"
+  "/api/v1/metrics/{metric_id}":
+    get:
+      tags:
+        - "metrics"
+      summary: "Get Metric"
+      description: |-
+        Get a metric by ID.
+
+        Args:
+            metric_id: ID of the metric to retrieve
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Metric response
+
+        Raises:
+            HTTPException: 404 if metric not found, 403 if access denied
+      operationId: "get_metric_api_v1_metrics__metric_id__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "metric_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Metric Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MetricResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "get"
+    put:
+      tags:
+        - "metrics"
+      summary: "Update Metric"
+      description: |-
+        Update a metric.
+
+        Args:
+            metric_id: ID of the metric to update
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Updated metric response
+
+        Raises:
+            HTTPException: 404 if metric not found, 403 if access denied
+      operationId: "update_metric_api_v1_metrics__metric_id__put"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "metric_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Metric Id"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/MetricUpdate"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MetricResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "update"
+    delete:
+      tags:
+        - "metrics"
+      summary: "Delete Metric"
+      description: |-
+        Delete a metric.
+
+        Args:
+            metric_id: ID of the metric to delete
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Success message
+
+        Raises:
+            HTTPException: 404 if metric not found, 403 if access denied
+      operationId: "delete_metric_api_v1_metrics__metric_id__delete"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "metric_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Metric Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                title: "Response Delete Metric Api V1 Metrics  Metric Id  Delete"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "delete"
+  "/api/v1/metrics/search/name":
+    get:
+      tags:
+        - "metrics"
+      summary: "Search Metrics By Name"
+      description: |-
+        Search metrics by name for the current user.
+
+        Args:
+            name: Metric name to search for
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of matching metrics
+
+        Raises:
+            HTTPException: 500 if database operation fails
+      operationId: "search_metrics_by_name_api_v1_metrics_search_name_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "name"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            description: "Metric name to search for"
+            title: "Name"
+          description: "Metric name to search for"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/MetricResponse"}
+                title: "Response Search Metrics By Name Api V1 Metrics Search Name Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "searchByName"
+  "/api/v1/metrics/search/type":
+    get:
+      tags:
+        - "metrics"
+      summary: "Search Metrics By Type"
+      description: |-
+        Search metrics by type for the current user.
+
+        Args:
+            metric_type: Metric type to search for
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of matching metrics
+
+        Raises:
+            HTTPException: 500 if database operation fails
+      operationId: "search_metrics_by_type_api_v1_metrics_search_type_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "metric_type"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            description: "Metric type to search for"
+            title: "Metric Type"
+          description: "Metric type to search for"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/MetricResponse"}
+                title: "Response Search Metrics By Type Api V1 Metrics Search Type Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "searchByType"
+  "/api/v1/tiles/":
+    post:
+      tags:
+        - "tiles"
+      summary: "Create Tile"
+      description: |-
+        Create a new tile.
+
+        Args:
+            tile_data: Tile creation data
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Created tile response
+
+        Raises:
+            HTTPException: 400 if invalid data, 403 if access denied
+      operationId: "create_tile_api_v1_tiles__post"
+      security:
+        - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/TileCreate"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/TileResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "create"
+    get:
+      tags:
+        - "tiles"
+      summary: "List Tiles"
+      description: |-
+        List tiles in an organization with pagination and optional search.
+
+        Args:
+            organization_id: Organization ID to filter tiles
+            page: Page number (1-based)
+            size: Page size (1-1000)
+            search: Optional search term for tile names
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Paginated list of tiles
+
+        Raises:
+            HTTPException: 400 if invalid parameters, 403 if access denied
+      operationId: "list_tiles_api_v1_tiles__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            description: "Organization ID"
+            title: "Organization Id"
+          description: "Organization ID"
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            description: "Page number"
+            default: 1
+            title: "Page"
+          description: "Page number"
+        - name: "size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            maximum: 1000
+            minimum: 1
+            description: "Page size"
+            default: 100
+            title: "Size"
+          description: "Page size"
+        - name: "search"
+          in: "query"
+          required: false
+          schema:
+            anyOf:
+              - type: "string"
+              - type: "null"
+            description: "Search by tile name"
+            title: "Search"
+          description: "Search by tile name"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/TileList"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "list"
+  "/api/v1/tiles/{tile_id}":
+    get:
+      tags:
+        - "tiles"
+      summary: "Get Tile"
+      description: |-
+        Get a tile by ID.
+
+        Args:
+            tile_id: ID of the tile to retrieve
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Tile response
+
+        Raises:
+            HTTPException: 404 if tile not found, 403 if access denied
+      operationId: "get_tile_api_v1_tiles__tile_id__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/TileResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "get"
+    put:
+      tags:
+        - "tiles"
+      summary: "Update Tile"
+      description: |-
+        Update a tile.
+
+        Args:
+            tile_id: ID of the tile to update
+            tile_data: Tile update data
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Updated tile response
+
+        Raises:
+            HTTPException: 404 if tile not found, 403 if access denied
+      operationId: "update_tile_api_v1_tiles__tile_id__put"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/TileUpdate"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/TileResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "update"
+    delete:
+      tags:
+        - "tiles"
+      summary: "Delete Tile"
+      description: |-
+        Delete a tile.
+
+        Args:
+            tile_id: ID of the tile to delete
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Success message
+
+        Raises:
+            HTTPException: 404 if tile not found, 403 if access denied
+      operationId: "delete_tile_api_v1_tiles__tile_id__delete"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                title: "Response Delete Tile Api V1 Tiles  Tile Id  Delete"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "delete"
+  "/api/v1/tiles/organization/{organization_id}/owner/{owner_id}":
+    get:
+      tags:
+        - "tiles"
+      summary: "Get Tiles By Owner"
+      description: |-
+        Get tiles by owner in a specific organization.
+
+        Args:
+            organization_id: Organization ID
+            owner_id: Owner ID to filter tiles
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of tiles owned by the specified user
+
+        Raises:
+            HTTPException: 400 if invalid parameters, 403 if access denied
+      operationId: "get_tiles_by_owner_api_v1_tiles_organization__organization_id__owner__owner_id__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "organization_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Organization Id"
+        - name: "owner_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Owner Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/TileResponse"}
+                title: "Response Get Tiles By Owner Api V1 Tiles Organization  Organization Id  Owner  Owner Id  Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getByOwner"
+  "/api/v1/tiles/dashboard/{dashboard_id}":
+    get:
+      tags:
+        - "tiles"
+      summary: "Get Tiles By Dashboard"
+      description: |-
+        Get all tiles used in a specific dashboard.
+
+        Args:
+            dashboard_id: Dashboard ID to get tiles for
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            List of tiles used in the dashboard
+
+        Raises:
+            HTTPException: 404 if dashboard not found, 403 if access denied
+      operationId: "get_tiles_by_dashboard_api_v1_tiles_dashboard__dashboard_id__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "dashboard_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Dashboard Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {"$ref": "#/components/schemas/TileResponse"}
+                title: "Response Get Tiles By Dashboard Api V1 Tiles Dashboard  Dashboard Id  Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getByDashboard"
   "/health":
     get:
       summary: "Health Check"
@@ -472,12 +1112,30 @@ paths:
       x-speakeasy-name-override: "check"
 components:
   schemas:
+    "ChangeDirection":
+      type: "string"
+      enum:
+        - "INCREASE"
+        - "DECREASE"
+      title: "ChangeDirection"
+    "CustomParams":
+      properties:
+        "query":
+          type: "string"
+          title: "Query"
+      type: "object"
+      required:
+        - "query"
+      title: "CustomParams"
+      description: "For CUSTOM, params must contain `query` (str)."
     "Dashboard":
       properties:
-        "id":
-          type: "integer"
-          title: "Id"
-          description: "Dashboard ID"
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
         "name":
           type: "string"
           minLength: 1
@@ -523,12 +1181,10 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
-        "created_at":
-          type: "string"
-          title: "Created At"
-        "updated_at":
-          type: "string"
-          title: "Updated At"
+        "id":
+          type: "integer"
+          title: "Id"
+          description: "Dashboard ID"
         "owner_id":
           type: "integer"
           title: "Owner Id"
@@ -537,9 +1193,9 @@ components:
           title: "Organization Id"
       type: "object"
       required:
-        - "id"
         - "name"
         - "description"
+        - "id"
         - "owner_id"
         - "organization_id"
       title: "Dashboard"
@@ -611,18 +1267,17 @@ components:
       description: "Model for creating a new dashboard (API input)"
     "DashboardList":
       properties:
-        "data":
+        "dashboards":
           items: {"$ref": "#/components/schemas/DashboardResponse"}
           type: "array"
-          title: "Data"
-          description: "List of dashboards"
-        "pagination": {"$ref": "#/components/schemas/PaginationInfo", "description": "Pagination information"}
+          title: "Dashboards"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo"}
       type: "object"
       required:
-        - "data"
+        - "dashboards"
         - "pagination"
       title: "DashboardList"
-      description: "Response for enhanced dashboard list endpoint"
+      description: "Model for listing dashboards with pagination"
     "DashboardOwnerInfo":
       properties:
         "id":
@@ -652,10 +1307,6 @@ components:
       description: "Owner information for dashboard response"
     "DashboardResponse":
       properties:
-        "id":
-          type: "integer"
-          title: "Id"
-          description: "Dashboard ID"
         "name":
           type: "string"
           minLength: 1
@@ -701,31 +1352,39 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
+        "id":
+          type: "integer"
+          title: "Id"
+        "owner_id":
+          type: "integer"
+          title: "Owner Id"
+        "organization_id":
+          type: "integer"
+          title: "Organization Id"
         "created_at":
           type: "string"
           title: "Created At"
         "updated_at":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Updated At"
-        "owner": {"$ref": "#/components/schemas/DashboardOwnerInfo"}
         "tiles":
-          items: {"$ref": "#/components/schemas/DashboardTile"}
-          type: "array"
+          anyOf:
+            - items: {"$ref": "#/components/schemas/DashboardTile"}
+              type: "array"
+            - type: "null"
           title: "Tiles"
-          description: "List of tiles in this dashboard"
-        "tile_count":
-          type: "integer"
-          title: "Tile Count"
-          description: "Computed field for the number of tiles in this dashboard"
-          readOnly: true
       type: "object"
       required:
-        - "id"
         - "name"
         - "description"
-        - "owner"
-        - "tile_count"
+        - "id"
+        - "owner_id"
+        - "organization_id"
+        - "created_at"
       title: "DashboardResponse"
+      description: "Model for dashboard API responses"
     "DashboardSortOption":
       type: "string"
       enum:
@@ -738,6 +1397,12 @@ components:
       description: "Options for sorting dashboards"
     "DashboardTile":
       properties:
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
         "title":
           type: "string"
           title: "Title"
@@ -761,9 +1426,6 @@ components:
         "config":
           type: "object"
           title: "Config"
-        "created_at":
-          type: "string"
-          title: "Created At"
         "dashboard_id":
           type: "integer"
           title: "Dashboard Id"
@@ -782,27 +1444,28 @@ components:
       description: "Dashboard tile model for database operations"
     "DashboardUpdate":
       properties:
-        "id":
-          type: "integer"
-          title: "Id"
-          description: "Dashboard ID"
         "name":
-          type: "string"
-          minLength: 1
+          anyOf:
+            - type: "string"
+              minLength: 1
+            - type: "null"
           title: "Name"
-          description: "Dashboard name is required"
+          description: "Dashboard name"
         "description":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Description"
-          description: "Dashboard description"
         "is_draft":
-          type: "boolean"
+          anyOf:
+            - type: "boolean"
+            - type: "null"
           title: "Is Draft"
-          default: false
         "is_public":
-          type: "boolean"
+          anyOf:
+            - type: "boolean"
+            - type: "null"
           title: "Is Public"
-          default: false
         "image_url":
           anyOf:
             - type: "string"
@@ -831,23 +1494,9 @@ components:
             - type: "object"
             - type: "null"
           title: "Meta"
-        "created_at":
-          type: "string"
-          format: "date-time"
-          title: "Created At"
-        "updated_at":
-          anyOf:
-            - type: "string"
-              format: "date-time"
-            - type: "null"
-          title: "Updated At"
       type: "object"
-      required:
-        - "id"
-        - "name"
-        - "description"
       title: "DashboardUpdate"
-      description: "Model for updating dashboard information"
+      description: "Model for updating dashboard information - all fields optional"
     "HTTPValidationError":
       properties:
         "detail":
@@ -856,6 +1505,379 @@ components:
           title: "Detail"
       type: "object"
       title: "HTTPValidationError"
+    "MetricCreate":
+      properties:
+        "name":
+          type: "string"
+          title: "Name"
+        "type": {"$ref": "#/components/schemas/MetricType"}
+        "change_direction":
+          anyOf:
+            - {"$ref": "#/components/schemas/ChangeDirection"}
+            - type: "null"
+        "target_value":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Target Value"
+        "refresh_interval":
+          type: "integer"
+          title: "Refresh Interval"
+        "params_prediction":
+          anyOf:
+            - {"$ref": "#/components/schemas/PredictionParams"}
+            - type: "null"
+        "params_target":
+          anyOf:
+            - {"$ref": "#/components/schemas/TargetParams"}
+            - type: "null"
+        "params_moving_average":
+          anyOf:
+            - {"$ref": "#/components/schemas/MovingAverageParams"}
+            - type: "null"
+        "params_custom":
+          anyOf:
+            - {"$ref": "#/components/schemas/CustomParams"}
+            - type: "null"
+        "aggregation":
+          type: "string"
+          title: "Aggregation"
+        "date_column":
+          type: "string"
+          title: "Date Column"
+        "filters":
+          additionalProperties:
+            type: "string"
+          type: "object"
+          title: "Filters"
+        "table_name":
+          type: "string"
+          title: "Table Name"
+        "time_resolution":
+          type: "string"
+          title: "Time Resolution"
+        "unit":
+          type: "string"
+          title: "Unit"
+        "catalog":
+          type: "string"
+          title: "Catalog"
+        "db_schema":
+          type: "string"
+          title: "Db Schema"
+        "value_column":
+          type: "string"
+          title: "Value Column"
+        "quality_table_suffix":
+          type: "string"
+          title: "Quality Table Suffix"
+        "secondary_dimension":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Secondary Dimension"
+        "derived_values":
+          anyOf:
+            - items:
+                type: "string"
+              type: "array"
+            - type: "null"
+          title: "Derived Values"
+        "format":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Format"
+        "owner_id":
+          type: "integer"
+          exclusiveMinimum: 0
+          title: "Owner Id"
+          description: "Owner ID must be a positive integer"
+      type: "object"
+      required:
+        - "name"
+        - "type"
+        - "refresh_interval"
+        - "aggregation"
+        - "date_column"
+        - "filters"
+        - "table_name"
+        - "time_resolution"
+        - "unit"
+        - "catalog"
+        - "db_schema"
+        - "value_column"
+        - "quality_table_suffix"
+        - "owner_id"
+      title: "MetricCreate"
+      description: "Model for creating a new metric"
+    "MetricList":
+      properties:
+        "data":
+          items: {"$ref": "#/components/schemas/MetricResponse"}
+          type: "array"
+          title: "Data"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo"}
+      type: "object"
+      required:
+        - "data"
+        - "pagination"
+      title: "MetricList"
+      description: "Model for listing metrics with pagination"
+    "MetricResponse":
+      properties:
+        "name":
+          type: "string"
+          title: "Name"
+        "type": {"$ref": "#/components/schemas/MetricType"}
+        "change_direction":
+          anyOf:
+            - {"$ref": "#/components/schemas/ChangeDirection"}
+            - type: "null"
+        "target_value":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Target Value"
+        "refresh_interval":
+          type: "integer"
+          title: "Refresh Interval"
+        "params_prediction":
+          anyOf:
+            - {"$ref": "#/components/schemas/PredictionParams"}
+            - type: "null"
+        "params_target":
+          anyOf:
+            - {"$ref": "#/components/schemas/TargetParams"}
+            - type: "null"
+        "params_moving_average":
+          anyOf:
+            - {"$ref": "#/components/schemas/MovingAverageParams"}
+            - type: "null"
+        "params_custom":
+          anyOf:
+            - {"$ref": "#/components/schemas/CustomParams"}
+            - type: "null"
+        "aggregation":
+          type: "string"
+          title: "Aggregation"
+        "date_column":
+          type: "string"
+          title: "Date Column"
+        "filters":
+          additionalProperties:
+            type: "string"
+          type: "object"
+          title: "Filters"
+        "table_name":
+          type: "string"
+          title: "Table Name"
+        "time_resolution":
+          type: "string"
+          title: "Time Resolution"
+        "unit":
+          type: "string"
+          title: "Unit"
+        "catalog":
+          type: "string"
+          title: "Catalog"
+        "db_schema":
+          type: "string"
+          title: "Db Schema"
+        "value_column":
+          type: "string"
+          title: "Value Column"
+        "quality_table_suffix":
+          type: "string"
+          title: "Quality Table Suffix"
+        "secondary_dimension":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Secondary Dimension"
+        "derived_values":
+          anyOf:
+            - items:
+                type: "string"
+              type: "array"
+            - type: "null"
+          title: "Derived Values"
+        "format":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Format"
+        "id":
+          type: "integer"
+          title: "Id"
+        "owner_id":
+          type: "integer"
+          title: "Owner Id"
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
+      type: "object"
+      required:
+        - "name"
+        - "type"
+        - "refresh_interval"
+        - "aggregation"
+        - "date_column"
+        - "filters"
+        - "table_name"
+        - "time_resolution"
+        - "unit"
+        - "catalog"
+        - "db_schema"
+        - "value_column"
+        - "quality_table_suffix"
+        - "id"
+        - "owner_id"
+        - "created_at"
+        - "updated_at"
+      title: "MetricResponse"
+      description: "Model for metric response with relationships"
+    "MetricType":
+      type: "string"
+      enum:
+        - "PREVIOUS_DAY"
+        - "PREVIOUS_WEEK"
+        - "PREVIOUS_MONTH"
+        - "MOVING_AVERAGE"
+        - "TARGET"
+        - "PREDICTION"
+        - "CUSTOM"
+      title: "MetricType"
+    "MetricUpdate":
+      properties:
+        "name":
+          anyOf:
+            - type: "string"
+              minLength: 1
+            - type: "null"
+          title: "Name"
+          description: "Metric name"
+        "type":
+          anyOf:
+            - {"$ref": "#/components/schemas/MetricType"}
+            - type: "null"
+        "change_direction":
+          anyOf:
+            - {"$ref": "#/components/schemas/ChangeDirection"}
+            - type: "null"
+        "target_value":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Target Value"
+        "refresh_interval":
+          anyOf:
+            - type: "integer"
+              exclusiveMinimum: 0
+            - type: "null"
+          title: "Refresh Interval"
+          description: "Refresh interval must be positive"
+        "params_prediction":
+          anyOf:
+            - {"$ref": "#/components/schemas/PredictionParams"}
+            - type: "null"
+        "params_target":
+          anyOf:
+            - {"$ref": "#/components/schemas/TargetParams"}
+            - type: "null"
+        "params_moving_average":
+          anyOf:
+            - {"$ref": "#/components/schemas/MovingAverageParams"}
+            - type: "null"
+        "params_custom":
+          anyOf:
+            - {"$ref": "#/components/schemas/CustomParams"}
+            - type: "null"
+        "aggregation":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Aggregation"
+        "date_column":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Date Column"
+        "filters":
+          anyOf:
+            - additionalProperties:
+                type: "string"
+              type: "object"
+            - type: "null"
+          title: "Filters"
+        "table_name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Table Name"
+        "time_resolution":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Time Resolution"
+        "unit":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Unit"
+        "catalog":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Catalog"
+        "db_schema":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Db Schema"
+        "value_column":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Value Column"
+        "quality_table_suffix":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Quality Table Suffix"
+        "secondary_dimension":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Secondary Dimension"
+        "derived_values":
+          anyOf:
+            - items:
+                type: "string"
+              type: "array"
+            - type: "null"
+          title: "Derived Values"
+        "format":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Format"
+      type: "object"
+      title: "MetricUpdate"
+      description: "Model for updating a metric - all fields optional"
+    "MovingAverageParams":
+      properties:
+        "window_size":
+          type: "integer"
+          title: "Window Size"
+      type: "object"
+      required:
+        - "window_size"
+      title: "MovingAverageParams"
+      description: "For MOVING_AVERAGE, params must contain `window_size` (int)."
     "Organization":
       properties:
         "name":
@@ -963,16 +1985,6 @@ components:
             - type: "null"
           title: "Previous Page"
           description: "Previous page number if available"
-        "start_index":
-          type: "integer"
-          title: "Start Index"
-          description: "Index of the first item on the current page (0-based)"
-          readOnly: true
-        "end_index":
-          type: "integer"
-          title: "End Index"
-          description: "Index of the last item on the current page (0-based)"
-          readOnly: true
       type: "object"
       required:
         - "page"
@@ -981,10 +1993,195 @@ components:
         - "total_count"
         - "has_next"
         - "has_previous"
-        - "start_index"
-        - "end_index"
       title: "PaginationInfo"
       description: "Standard pagination information for API responses"
+    "PredictionParams":
+      properties:
+        "prediction_table_name":
+          type: "string"
+          title: "Prediction Table Name"
+        "prediction_date_column":
+          type: "string"
+          title: "Prediction Date Column"
+        "prediction_value_column":
+          type: "string"
+          title: "Prediction Value Column"
+        "days_ahead":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Days Ahead"
+        "metadata_table":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Metadata Table"
+      type: "object"
+      required:
+        - "prediction_table_name"
+        - "prediction_date_column"
+        - "prediction_value_column"
+      title: "PredictionParams"
+      description: |-
+        For PREDICTION, params must contain `prediction_table_name` (str),
+        `prediction_date_column` (str), `prediction_value_column` (str),
+        and optionally `days_ahead` (int, default 1).
+        Optionally `metadata_table` (str) can be provided to fetch model.
+    "TargetParams":
+      properties:
+        "value":
+          type: "number"
+          title: "Value"
+      type: "object"
+      required:
+        - "value"
+      title: "TargetParams"
+      description: "For TARGET, params must contain `value` (float)."
+    "TileCreate":
+      properties:
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "config":
+          type: "object"
+          title: "Config"
+        "product_name":
+          type: "string"
+          title: "Product Name"
+        "tile_metadata":
+          type: "object"
+          title: "Tile Metadata"
+        "tags":
+          items:
+            type: "string"
+          type: "array"
+          title: "Tags"
+        "organization_id":
+          type: "integer"
+          title: "Organization Id"
+        "owner_id":
+          type: "integer"
+          title: "Owner Id"
+      type: "object"
+      required:
+        - "name"
+        - "product_name"
+        - "organization_id"
+        - "owner_id"
+      title: "TileCreate"
+      description: "Model for creating a new tile"
+    "TileList":
+      properties:
+        "tiles":
+          items: {"$ref": "#/components/schemas/TileResponse"}
+          type: "array"
+          title: "Tiles"
+        "pagination": {"$ref": "#/components/schemas/PaginationInfo"}
+      type: "object"
+      required:
+        - "tiles"
+        - "pagination"
+      title: "TileList"
+      description: "Model for listing tiles with pagination"
+    "TileResponse":
+      properties:
+        "id":
+          type: "integer"
+          title: "Id"
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "config":
+          type: "object"
+          title: "Config"
+        "product_name":
+          type: "string"
+          title: "Product Name"
+        "tile_metadata":
+          type: "object"
+          title: "Tile Metadata"
+        "tags":
+          items:
+            type: "string"
+          type: "array"
+          title: "Tags"
+        "organization_id":
+          type: "integer"
+          title: "Organization Id"
+        "owner_id":
+          type: "integer"
+          title: "Owner Id"
+        "created_at":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Created At"
+        "updated_at":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Updated At"
+      type: "object"
+      required:
+        - "id"
+        - "name"
+        - "config"
+        - "product_name"
+        - "tile_metadata"
+        - "tags"
+        - "organization_id"
+        - "owner_id"
+      title: "TileResponse"
+      description: |-
+        Model for tile responses - includes all fields from Tile but as a
+        response model
+    "TileUpdate":
+      properties:
+        "name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "config":
+          anyOf:
+            - type: "object"
+            - type: "null"
+          title: "Config"
+        "product_name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Product Name"
+        "tile_metadata":
+          anyOf:
+            - type: "object"
+            - type: "null"
+          title: "Tile Metadata"
+        "tags":
+          anyOf:
+            - items:
+                type: "string"
+              type: "array"
+            - type: "null"
+          title: "Tags"
+      type: "object"
+      title: "TileUpdate"
+      description: "Model for updating a tile - all fields optional"
     "User":
       properties:
         "username":

@@ -348,11 +348,7 @@ const dai = new Dai({
 async function run() {
   const result = await dai.dashboards.update({
     dashboardId: 390892,
-    dashboardUpdate: {
-      id: 390892,
-      name: "<value>",
-      description: "till whenever wholly brr slipper other",
-    },
+    dashboardUpdate: {},
   });
 
   console.log(result);
@@ -378,11 +374,7 @@ const dai = new DaiCore({
 async function run() {
   const res = await dashboardsUpdate(dai, {
     dashboardId: 390892,
-    dashboardUpdate: {
-      id: 390892,
-      name: "<value>",
-      description: "till whenever wholly brr slipper other",
-    },
+    dashboardUpdate: {},
   });
   if (res.ok) {
     const { value: result } = res;

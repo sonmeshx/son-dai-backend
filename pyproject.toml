@@ -51,3 +51,9 @@ quote-style = "double"
 indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "auto"
+docstring-code-format = true
+preview = true
+
+[tool.flake8]
+max-line-length = 88
+extend-ignore = ["E203", "W503"]

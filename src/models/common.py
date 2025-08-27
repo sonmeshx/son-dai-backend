@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Generic, List, Optional, TypeVar
 
-from pydantic import Field, computed_field, field_serializer
+from pydantic import Field, field_serializer
 from sqlmodel import SQLModel
 
 from utils.utils import serialize_datetime
@@ -14,13 +14,13 @@ def get_current_datetime() -> datetime:
     return datetime.now()
 
 
-class TimestampMixin(SQLModel):
+class TimestampMixin:
     """Mixin for timestamp fields with serialization"""
 
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: Optional[datetime] = Field(
+    created_at: datetime = Field(default_factory=get_current_datetime)
+    updated_at: datetime = Field(
         default_factory=get_current_datetime,
-        sa_column_kwargs={"onupdate": get_current_datetime},
+        # sa_column_kwargs={"onupdate": get_current_datetime},
     )
 
     @field_serializer("created_at")
@@ -32,19 +32,19 @@ class TimestampMixin(SQLModel):
         return serialize_datetime(value)
 
 
-class OrganizationMixin(SQLModel):
+class OrganizationMixin:
     """Mixin for organization-related fields"""
 
     organization_id: int = Field(foreign_key="organization.id")
 
 
-class OwnerMixin(SQLModel):
+class OwnerMixin:
     """Mixin for owner-related fields"""
 
     owner_id: int = Field(foreign_key="user.id")
 
 
-class IDMixin(SQLModel):
+class IDMixin:
     """Mixin for ID fields"""
 
     id: int = Field(primary_key=True)
@@ -66,13 +66,11 @@ class PaginationInfo(SQLModel):
         None, ge=1, description="Previous page number if available"
     )
 
-    @computed_field
     @property
     def start_index(self) -> int:
         """Index of the first item on the current page (0-based)"""
         return (self.page - 1) * self.page_size
 
-    @computed_field
     @property
     def end_index(self) -> int:
         """Index of the last item on the current page (0-based)"""

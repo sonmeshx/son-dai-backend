@@ -4,8 +4,8 @@ from typing import List
 from fastapi import APIRouter, HTTPException, Query
 
 from db.database import DbSessionDep
+from models.common import PaginationInfo
 from models.sql_metrics import MetricCreate, MetricList, MetricResponse, MetricUpdate
-from models.sql_pagination import PaginationInfo
 from models.sql_users import User
 from services.service_metric import MetricService
 from utils.auth import CurrentUser

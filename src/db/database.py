@@ -13,12 +13,14 @@ from config import config
 # Database configuration
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    f"postgresql://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}",
+    f"postgresql://{config.postgres_user}:{config.postgres_password}"
+    f"@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}",
 )
 
 ASYNC_DATABASE_URL = os.getenv(
     "ASYNC_DATABASE_URL",
-    f"postgresql+asyncpg://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}",
+    f"postgresql+asyncpg://{config.postgres_user}:{config.postgres_password}"
+    f"@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}",
 )
 
 # Create synchronous engine for direct operations

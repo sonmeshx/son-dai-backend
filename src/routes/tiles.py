@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from db.database import DbSessionDep
-from models.sql_pagination import PaginationInfo
+from models.common import PaginationInfo
 from models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
 from models.sql_users import User
 from services.service_tile import TileService
@@ -60,9 +60,6 @@ async def create_tile(
     try:
         tile_service = TileService(session)
         tile = await tile_service.create(tile_data)
-
-        # Since TileResponse inherits from Tile, we can return the tile directly
-        # The field_serializer in TimestampMixin will handle datetime conversion
         return tile
     except Exception as e:
         logger.error(f"Failed to create tile: {e}")
@@ -338,7 +335,8 @@ async def get_tiles_by_owner(
         HTTPException: 400 if invalid parameters, 403 if access denied
     """
     logger.info(
-        f"User {user.id} requesting tiles for owner {owner_id} in organization {organization_id}"
+        f"User {user.id} requesting tiles for owner {owner_id} in "
+        f"organization {organization_id}"
     )
 
     # Check if user belongs to the specified organization
