@@ -1,24 +1,3 @@
-# import uuid
-# from datetime import date, datetime
-# from enum import Enum
-# from typing import Any, Dict, Generic, List, Optional, Set, TypeVar
-
-# from pydantic import computed_field
-# from sqlalchemy import JSON, select
-# from sqlalchemy.ext.asyncio import AsyncSession
-# from sqlalchemy.orm import selectinload
-# from sqlmodel import Field, Relationship, SQLModel
-
-# from db.database import BaseRepository
-
-# # Type variable for generic models
-# T = TypeVar("T")
-
-# # ============================================================================
-# # ENUMS
-# # ============================================================================
-
-
 # class MessageRole(str, Enum):
 #     """Role of a message in a conversation"""
 
@@ -111,63 +90,11 @@
 # # ============================================================================
 
 
-# class ReferenceValue(SQLModel):
-#     """An actual reference value with comparison data"""
-
-#     name: str  # Name of the reference metric (e.g., "Yesterday", "Target 90%")
-#     type: Optional[ReferenceMetricType] = None  # Type of the reference metric
-#     value: Optional[float] = None  # The reference value
-
-
 # class Filter(SQLModel):
 #     """Filter configuration for a tile metric"""
 
 #     operator: FilterOperator = FilterOperator.EQUALS
 #     value: Any
-
-
-# class TileConfig(SQLModel):
-#     """
-#     Configuration for a tile metric, directly embedded in the Tile model.
-#     Combines both table configuration and metric display configuration.
-#     """
-
-#     # Table configuration properties
-#     table_name: str
-#     product_name: Optional[str] = (
-#         None  # Associated product name for reference and filtering
-#     )
-#     catalog: str = "iceberg"  # Trino catalog name
-#     db_schema: str = "foundation"  # Schema name in the catalog
-#     date_column: str
-#     value_column: str
-#     quality_table_suffix: str = (
-#         "_validations"  # Suffix for quality table (e.g. _global_weather_validations)
-#     )
-#     aggregation: AggregationType
-#     glow_metric: Optional[ReferenceMetricType] = (
-#         None  # Reference metric type to use for tile background color
-#     )
-#     filters: Dict[str, Any] = Field(
-#         default_factory=dict, sa_type=JSON
-#     )  # Additional filters for the query
-
-#     # Field for derived tiles functionality
-#     secondary_dimension: Optional[str] = (
-#         None  # Secondary dimension to group by (for derived tiles)
-#     )
-#     derived_values: List[str] = Field(
-#         default_factory=list
-#     )  # Values of secondary dimension to create derived tiles for
-
-#     # Metric configuration properties
-#     time_resolution: TimeResolution = TimeResolution.DAY
-#     format: str = "number"
-#     unit: str = ""
-#     change_direction: ChangeDirection = (
-#         ChangeDirection.POSITIVE
-#     )  # Whether higher values are better or worse
-#     options: Optional[Dict[str, Any]] = Field(default=None, sa_type=JSON)
 
 
 # class SchemaField(SQLModel):
@@ -203,20 +130,6 @@
 # #     is_shared: bool = False
 # #     share_status: Optional[DashboardShareStatus] = None
 # #     display_order: Optional[int] = None
-
-
-# class DashboardUpdate(SQLModel):
-#     """Model for updating dashboard information"""
-
-#     name: Optional[str] = None
-#     description: Optional[str] = None
-#     is_draft: Optional[bool] = None
-#     is_public: Optional[bool] = None
-#     image_url: Optional[str] = None
-#     thumbnail_url: Optional[str] = None
-#     color: Optional[str] = None
-#     tags: Optional[Set[str]] = None
-#     meta: Optional[Dict[str, Any]] = None
 
 
 # # ============================================================================
@@ -661,157 +574,3 @@
 #     message: Optional[str] = None
 #     errors: Optional[List[str]] = None
 
-
-# class OrganizationRole(SQLModel):
-#     """Model for organization with role information"""
-
-#     organization: OrganizationResponse
-#     role: str
-
-
-# class OrganizationUpdate(SQLModel):
-#     """Model for updating an organization (API input)"""
-
-#     name: Optional[str] = None
-#     logo_url: Optional[str] = None
-
-
-# class UserOrganizationCreate(SQLModel):
-#     """Model for adding a user to an organization (API input)"""
-
-#     user_id: int
-#     organization_id: int
-#     role: str = "member"
-
-
-# class UserOrganizationUpdate(SQLModel):
-#     """Model for updating user organization membership (API input)"""
-
-#     role: Optional[str] = None
-
-
-# class UserOrganizationResponse(SQLModel):
-#     """Model for user organization API responses"""
-
-#     id: int
-#     user_id: int
-#     organization_id: int
-#     role: str
-#     joined_at: datetime
-
-
-# class UserOrganizationWithDetails(SQLModel):
-#     """Model for user organization with organization details"""
-
-#     id: int
-#     organization: OrganizationResponse
-#     role: str
-#     joined_at: datetime
-
-
-# class UserRole(SQLModel):
-#     """Model for user with role information in an organization"""
-
-#     user: "User"
-#     role: str
-#     joined_at: datetime
-
-
-# class OrganizationRepository(BaseRepository):
-#     """Repository for Organization-specific database operations"""
-
-#     def __init__(self, session: AsyncSession):
-#         super().__init__(session)
-
-#     async def get_by_name(self, name: str) -> Organization | None:
-#         """Get an organization by its name"""
-#         organizations = await self.find_by(Organization, name=name)
-#         return organizations[0] if organizations else None
-
-#     async def get_organization_users(self, organization_id: int) -> List["User"]:
-#         """Get all users in an organization"""
-#         statement = (
-#             select(UserOrganization)
-#             .where(UserOrganization.organization_id == organization_id)
-#             .options(selectinload(UserOrganization.user))
-#         )
-#         result = await self.session.execute(statement)
-#         user_orgs = result.scalars().all()
-
-#         return [user_org.user for user_org in user_orgs if user_org.user]
-
-#     async def get_organization_users_with_roles(
-#         self, organization_id: int
-#     ) -> List[dict]:
-#         """Get all users in an organization with their roles"""
-#         statement = (
-#             select(UserOrganization)
-#             .where(UserOrganization.organization_id == organization_id)
-#             .options(selectinload(UserOrganization.user))
-#         )
-#         result = await self.session.execute(statement)
-#         user_orgs = result.scalars().all()
-
-#         return [
-#             {
-#                 "user": user_org.user,
-#                 "role": user_org.role,
-#                 "joined_at": user_org.joined_at,
-#             }
-#             for user_org in user_orgs
-#             if user_org.user
-#         ]
-
-#     async def get_organization_users_by_role(
-#         self, organization_id: int, role: str
-#     ) -> List["User"]:
-#         """Get all users in an organization with a specific role"""
-#         statement = (
-#             select(UserOrganization)
-#             .where(
-#                 UserOrganization.organization_id == organization_id,
-#                 UserOrganization.role == role,
-#             )
-#             .options(selectinload(UserOrganization.user))
-#         )
-#         result = await self.session.execute(statement)
-#         user_orgs = result.scalars().all()
-
-#         return [user_org.user for user_org in user_orgs if user_org.user]
-
-#     async def get_organization_users_with_roles_structured(
-#         self, organization_id: int
-#     ) -> List[UserRole]:
-#         """Get all users in an organization with their roles using UserRole model"""
-#         statement = (
-#             select(UserOrganization)
-#             .where(UserOrganization.organization_id == organization_id)
-#             .options(selectinload(UserOrganization.user))
-#         )
-#         result = await self.session.execute(statement)
-#         user_orgs = result.scalars().all()
-
-#         return [
-#             UserRole(
-#                 user=user_org.user,
-#                 role=user_org.role,
-#                 joined_at=user_org.joined_at,
-#             )
-#             for user_org in user_orgs
-#             if user_org.user
-#         ]
-
-#     async def user_has_role_in_organization(
-#         self, user_id: int, organization_id: int, role: str
-#     ) -> bool:
-#         """Check if a user has a specific role in an organization"""
-#         statement = select(UserOrganization).where(
-#             UserOrganization.user_id == user_id,
-#             UserOrganization.organization_id == organization_id,
-#             UserOrganization.role == role,
-#         )
-#         result = await self.session.execute(statement)
-#         return result.scalar_one_or_none() is not None
-
-
-# # TODO review

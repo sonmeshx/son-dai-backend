@@ -12,13 +12,18 @@ if TYPE_CHECKING:
     from models.sql_users_organizations import UsersOrganizations
 
 
+def get_current_datetime() -> datetime:
+    """Get current datetime for default values"""
+    return datetime.now()
+
+
 class OrganizationBase(SQLModel):
     name: str
     logo_url: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now(),
-        sa_column_kwargs={"onupdate": lambda: datetime.now},
+        default_factory=get_current_datetime,
+        sa_column_kwargs={"onupdate": get_current_datetime},
     )
 
     @field_serializer("created_at")

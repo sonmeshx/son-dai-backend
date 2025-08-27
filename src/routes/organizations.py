@@ -1,11 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from db.database import DbSessionDep
-from models.sql_organisations import (
-    Organization,
-    OrganizationCreate,
-)
-from models.sql_pagination import PaginatedResponse
+from models.common import PaginatedResponse
+from models.sql_organisations import Organization, OrganizationCreate
 from models.sql_users import User
 from services.service_organisation import OrganizationService
 from services.service_user import UserService

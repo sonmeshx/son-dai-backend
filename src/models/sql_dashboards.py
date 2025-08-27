@@ -1,19 +1,16 @@
-from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
-from pydantic import BaseModel, computed_field, field_serializer
+from pydantic import BaseModel, computed_field
 from sqlalchemy import JSON, String
 from sqlalchemy.dialects import postgresql
 from sqlmodel import Column, Field, Relationship, SQLModel
 
+from models.common import PaginationInfo, TimestampMixin
 from models.sql_dashboards_tiles import DashboardTile
-from models.sql_pagination import PaginationInfo
 from models.sql_users import User
-from utils.utils import serialize_datetime
 
 if TYPE_CHECKING:
-    from models.sql_dashboards_tiles import DashboardTile
     from models.sql_organisations import Organization
 
 
@@ -35,9 +32,7 @@ class DashboardViewMode(str, Enum):
 
 
 class DashboardBase(SQLModel):
-    """Base dashboard model"""
-
-    id: int = Field(primary_key=True, description="Dashboard ID")
+    """Base dashboard model with common fields"""
 
     name: str = Field(..., min_length=1, description="Dashboard name is required")
     description: str = Field(description="Dashboard description")
@@ -47,27 +42,20 @@ class DashboardBase(SQLModel):
     thumbnail_url: Optional[str] = None  # Thumbnail image URL for dashboard card
     color: Optional[str] = None  # Hex color code for dashboard card
     tags: Optional[Set[str]] = Field(
-        default=None, 
-        sa_column=Column(postgresql.ARRAY(String()))
+        default=None, sa_column=Column(postgresql.ARRAY(String()))
     )
-    meta: Optional[Dict[str, Any]] = Field(
-        default=None, 
-        sa_column=Column(JSON)
-    )
-    
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now(),
-        sa_column_kwargs={"onupdate": lambda: datetime.now},
-    )
+    meta: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
 
-    @field_serializer("created_at")
-    def serialize_created_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
 
-    @field_serializer("updated_at")
-    def serialize_updated_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
+class Dashboard(DashboardBase, TimestampMixin, table=True):
+    """Dashboard model for database operations"""
+
+    id: int = Field(primary_key=True, description="Dashboard ID")
+    owner_id: int = Field(foreign_key="user.id")
+    owner: "User" = Relationship(back_populates="dashboards")
+    organization_id: int = Field(foreign_key="organization.id")
+    organization: "Organization" = Relationship(back_populates="dashboards")
+    tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
 
 
 class DashboardCreate(SQLModel):
@@ -82,11 +70,7 @@ class DashboardCreate(SQLModel):
     color: Optional[str] = None
     tags: Optional[Set[str]] = None
     meta: Optional[Dict[str, Any]] = None
-    owner_id: int = Field(
-        ..., 
-        gt=0, 
-        description="Owner ID must be a positive integer"
-    )
+    owner_id: int = Field(..., gt=0, description="Owner ID must be a positive integer")
     organization_id: int = Field(
         ...,
         gt=0,
@@ -94,26 +78,35 @@ class DashboardCreate(SQLModel):
     )
 
 
-class DashboardUpdate(DashboardBase):
-    """Model for updating dashboard information"""
+class DashboardUpdate(SQLModel):
+    """Model for updating dashboard information - all fields optional"""
 
-    pass
+    name: Optional[str] = Field(None, min_length=1, description="Dashboard name")
+    description: Optional[str] = None
+    is_draft: Optional[bool] = None
+    is_public: Optional[bool] = None
+    image_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    color: Optional[str] = None
+    tags: Optional[Set[str]] = None
+    meta: Optional[Dict[str, Any]] = None
 
 
-class Dashboard(DashboardBase, table=True):
-    """Dashboard model for database operations"""
+class DashboardResponse(DashboardBase):
+    """Model for dashboard API responses"""
 
-    owner_id: int = Field(foreign_key="user.id")
-    owner: User = Relationship(back_populates="dashboards")
+    id: int
+    owner_id: int
+    organization_id: int
+    created_at: str
+    updated_at: Optional[str] = None
+    tiles: Optional[List["DashboardTile"]] = None
 
-    organization_id: int = Field(foreign_key="organization.id")
-    organization: "Organization" = Relationship(back_populates="dashboards")
-
-    # Relationships
-    tiles: List["DashboardTile"] = Relationship(
-        back_populates="dashboard",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
-    )
+    # @computed_field
+    # @property
+    # def tile_count(self) -> int:
+    #     """Computed field for the number of tiles in this dashboard"""
+    #     return len(self.tiles) if self.tiles else 0
 
     # user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
     #     back_populates="dashboard"
@@ -132,19 +125,8 @@ class DashboardOwnerInfo(BaseModel):
     picture: Optional[str] = None
 
 
-class DashboardResponse(DashboardBase):
-    owner: DashboardOwnerInfo
-    tiles: List["DashboardTile"] = Field(default_factory=list, description="List of tiles in this dashboard")
+class DashboardList(SQLModel):
+    """Model for listing dashboards with pagination"""
 
-    @computed_field
-    @property
-    def tile_count(self) -> int:
-        """Computed field for the number of tiles in this dashboard"""
-        return len(self.tiles) if self.tiles else 0
-
-
-class DashboardList(BaseModel):
-    """Response for enhanced dashboard list endpoint"""
-
-    data: List[DashboardResponse] = Field(description="List of dashboards")
-    pagination: PaginationInfo = Field(description="Pagination information")
+    dashboards: List[DashboardResponse]
+    pagination: PaginationInfo

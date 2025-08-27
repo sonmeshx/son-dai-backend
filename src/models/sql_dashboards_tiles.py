@@ -1,10 +1,8 @@
-from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict
 
-from pydantic import field_serializer
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
-from utils.utils import serialize_datetime
+from models.common import TimestampMixin
 
 if TYPE_CHECKING:
     from models.sql_dashboards import Dashboard
@@ -21,14 +19,9 @@ class DashboardTileBase(SQLModel):
     width: int = 1
     height: int = 1
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    created_at: datetime = Field(default_factory=lambda: datetime.now())
-
-    @field_serializer("created_at")
-    def serialize_created_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
 
 
-class DashboardTile(DashboardTileBase, table=True):
+class DashboardTile(DashboardTileBase, TimestampMixin, table=True):
     """Dashboard tile model for database operations"""
 
     dashboard_id: int = Field(foreign_key="dashboard.id", primary_key=True)
@@ -36,31 +29,3 @@ class DashboardTile(DashboardTileBase, table=True):
 
     tile_id: int = Field(foreign_key="tile.id", primary_key=True)
     tile: "Tile" = Relationship(back_populates="dashboards")
-
-
-# class DashboardTileCreate(DashboardTileBase):
-#     """Model for creating a new dashboard tile (API input)"""
-
-#     dashboard_id: int
-#     tile_id: int
-
-
-# class DashboardTileUpdate(SQLModel):
-#     """Model for updating dashboard tile (API input)"""
-
-#     title: Optional[str] = None
-#     tile_type: Optional[str] = None
-#     position_x: Optional[int] = None
-#     position_y: Optional[int] = None
-#     width: Optional[int] = None
-#     height: Optional[int] = None
-#     config: Optional[Dict[str, Any]] = Field(default=None, sa_type=JSON)
-
-
-# class DashboardTileResponse(DashboardTileBase):
-#     """Model for dashboard tile API responses"""
-
-#     id: int
-#     dashboard_id: int
-#     tile_id: int
-#     created_at: datetime

@@ -1,0 +1,422 @@
+import logging
+from typing import List, Optional
+
+from fastapi import APIRouter, HTTPException, Query
+
+from db.database import DbSessionDep
+from models.sql_pagination import PaginationInfo
+from models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
+from models.sql_users import User
+from services.service_tile import TileService
+from services.service_user import UserService
+from utils.auth import CurrentUser
+
+router = APIRouter(prefix="/api/v1/tiles", tags=["tiles"])
+
+logger = logging.getLogger(__name__)
+
+
+@router.post("/", response_model=TileResponse)
+async def create_tile(
+    tile_data: TileCreate,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> TileResponse:
+    """
+    Create a new tile.
+
+    Args:
+        tile_data: Tile creation data
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Created tile response
+
+    Raises:
+        HTTPException: 400 if invalid data, 403 if access denied
+    """
+    logger.info(
+        f"User {user.id} creating tile in organization {tile_data.organization_id}"
+    )
+
+    # Check if user belongs to the specified organization
+    user_service = UserService(session)
+    is_user_in_organization = await user_service.is_user_in_organization(
+        user.id, tile_data.organization_id
+    )
+    if not is_user_in_organization:
+        logger.warning(
+            f"User {user.id} denied access to organization {tile_data.organization_id}"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't belong to the specified organization.",
+        )
+
+    # Set the owner to the current user
+    tile_data.owner_id = user.id
+
+    try:
+        tile_service = TileService(session)
+        tile = await tile_service.create(tile_data)
+
+        # Since TileResponse inherits from Tile, we can return the tile directly
+        # The field_serializer in TimestampMixin will handle datetime conversion
+        return tile
+    except Exception as e:
+        logger.error(f"Failed to create tile: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create tile")
+
+
+@router.get("/{tile_id}", response_model=TileResponse)
+async def get_tile(
+    tile_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> TileResponse:
+    """
+    Get a tile by ID.
+
+    Args:
+        tile_id: ID of the tile to retrieve
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Tile response
+
+    Raises:
+        HTTPException: 404 if tile not found, 403 if access denied
+    """
+    logger.info(f"User {user.id} requesting tile {tile_id}")
+
+    try:
+        tile_service = TileService(session)
+        tile = await tile_service.get_by_id(tile_id)
+
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check if user has access to the tile's organization
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, tile.organization_id
+        )
+        if not is_user_in_organization:
+            logger.warning(f"User {user.id} denied access to tile {tile_id}")
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't have access to this tile.",
+            )
+
+        return tile
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get tile {tile_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to retrieve tile")
+
+
+@router.get("/", response_model=TileList)
+async def list_tiles(
+    session: DbSessionDep,
+    user: User = CurrentUser,
+    organization_id: int = Query(..., description="Organization ID"),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(100, ge=1, le=1000, description="Page size"),
+    search: Optional[str] = Query(None, description="Search by tile name"),
+) -> TileList:
+    """
+    List tiles in an organization with pagination and optional search.
+
+    Args:
+        organization_id: Organization ID to filter tiles
+        page: Page number (1-based)
+        size: Page size (1-1000)
+        search: Optional search term for tile names
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Paginated list of tiles
+
+    Raises:
+        HTTPException: 400 if invalid parameters, 403 if access denied
+    """
+    logger.info(f"User {user.id} listing tiles for organization {organization_id}")
+
+    # Check if user belongs to the specified organization
+    user_service = UserService(session)
+    is_user_in_organization = await user_service.is_user_in_organization(
+        user.id, organization_id
+    )
+    if not is_user_in_organization:
+        logger.warning(
+            f"User {user.id} denied access to organization {organization_id}"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't belong to the specified organization.",
+        )
+
+    try:
+        tile_service = TileService(session)
+        skip = (page - 1) * size
+
+        if search:
+            tiles = await tile_service.search_by_name(
+                search, organization_id, skip, size
+            )
+        else:
+            tiles = await tile_service.get_by_organization(organization_id, skip, size)
+
+        total = await tile_service.count_by_organization(organization_id)
+
+        pagination = PaginationInfo.create(page, size, total)
+        return TileList(tiles=tiles, pagination=pagination)
+    except Exception as e:
+        logger.error(f"Failed to list tiles: {e}")
+        raise HTTPException(status_code=500, detail="Failed to list tiles")
+
+
+@router.put("/{tile_id}", response_model=TileResponse)
+async def update_tile(
+    tile_id: int,
+    tile_data: TileUpdate,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> TileResponse:
+    """
+    Update a tile.
+
+    Args:
+        tile_id: ID of the tile to update
+        tile_data: Tile update data
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Updated tile response
+
+    Raises:
+        HTTPException: 404 if tile not found, 403 if access denied
+    """
+    logger.info(f"User {user.id} updating tile {tile_id}")
+
+    try:
+        tile_service = TileService(session)
+
+        # First get the tile to check permissions
+        existing_tile = await tile_service.get_by_id(tile_id)
+        if not existing_tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check if user has access to the tile's organization
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, existing_tile.organization_id
+        )
+        if not is_user_in_organization:
+            logger.warning(f"User {user.id} denied access to tile {tile_id}")
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't have access to this tile.",
+            )
+
+        # Check if user is the owner of the tile
+        if existing_tile.owner_id != user.id:
+            logger.warning(
+                f"User {user.id} denied update of tile {tile_id} - not the owner"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. Only the tile owner can update this tile.",
+            )
+
+        # Update the tile
+        updated_tile = await tile_service.update(tile_id, tile_data)
+        if not updated_tile:
+            raise HTTPException(status_code=404, detail="Tile not found after update")
+
+        return updated_tile
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to update tile {tile_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to update tile")
+
+
+@router.delete("/{tile_id}")
+async def delete_tile(
+    tile_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> dict:
+    """
+    Delete a tile.
+
+    Args:
+        tile_id: ID of the tile to delete
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Success message
+
+    Raises:
+        HTTPException: 404 if tile not found, 403 if access denied
+    """
+    logger.info(f"User {user.id} deleting tile {tile_id}")
+
+    try:
+        tile_service = TileService(session)
+
+        # First get the tile to check permissions
+        existing_tile = await tile_service.get_by_id(tile_id)
+        if not existing_tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check if user has access to the tile's organization
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, existing_tile.organization_id
+        )
+        if not is_user_in_organization:
+            logger.warning(f"User {user.id} denied access to tile {tile_id}")
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't have access to this tile.",
+            )
+
+        # Check if user is the owner of the tile
+        if existing_tile.owner_id != user.id:
+            logger.warning(
+                f"User {user.id} denied deletion of tile {tile_id} - not the owner"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. Only the tile owner can delete this tile.",
+            )
+
+        # Delete the tile
+        deleted = await tile_service.delete(tile_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Tile not found for deletion")
+
+        return {"message": "Tile deleted successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to delete tile {tile_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to delete tile")
+
+
+@router.get(
+    "/organization/{organization_id}/owner/{owner_id}",
+    response_model=List[TileResponse],
+)
+async def get_tiles_by_owner(
+    organization_id: int,
+    owner_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> List[TileResponse]:
+    """
+    Get tiles by owner in a specific organization.
+
+    Args:
+        organization_id: Organization ID
+        owner_id: Owner ID to filter tiles
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        List of tiles owned by the specified user
+
+    Raises:
+        HTTPException: 400 if invalid parameters, 403 if access denied
+    """
+    logger.info(
+        f"User {user.id} requesting tiles for owner {owner_id} in organization {organization_id}"
+    )
+
+    # Check if user belongs to the specified organization
+    user_service = UserService(session)
+    is_user_in_organization = await user_service.is_user_in_organization(
+        user.id, organization_id
+    )
+    if not is_user_in_organization:
+        logger.warning(
+            f"User {user.id} denied access to organization {organization_id}"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You don't belong to the specified organization.",
+        )
+
+    try:
+        tile_service = TileService(session)
+        tiles = await tile_service.get_by_owner(owner_id, organization_id)
+
+        return tiles
+    except Exception as e:
+        logger.error(f"Failed to get tiles by owner: {e}")
+        raise HTTPException(status_code=500, detail="Failed to retrieve tiles")
+
+
+@router.get("/dashboard/{dashboard_id}", response_model=List[TileResponse])
+async def get_tiles_by_dashboard(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: User = CurrentUser,
+) -> List[TileResponse]:
+    """
+    Get all tiles used in a specific dashboard.
+
+    Args:
+        dashboard_id: Dashboard ID to get tiles for
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        List of tiles used in the dashboard
+
+    Raises:
+        HTTPException: 404 if dashboard not found, 403 if access denied
+    """
+    logger.info(f"User {user.id} requesting tiles for dashboard {dashboard_id}")
+
+    try:
+        # First check if the dashboard exists and get its organization
+        from models.sql_dashboards import Dashboard
+        from services.service_dashboard import DashboardService
+
+        dashboard_service = DashboardService(session)
+        dashboard = await dashboard_service.get_by_id(dashboard_id)
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to the dashboard's organization
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            logger.warning(f"User {user.id} denied access to dashboard {dashboard_id}")
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't have access to this dashboard.",
+            )
+
+        # Get tiles for the dashboard
+        tile_service = TileService(session)
+        tiles = await tile_service.get_by_dashboard_id(dashboard_id)
+
+        return tiles
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get tiles for dashboard {dashboard_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to retrieve tiles")

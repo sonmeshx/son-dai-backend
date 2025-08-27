@@ -7,6 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
 from db.database import DbSessionDep
+from models.common import PaginationInfo
 from models.sql_dashboards import (
     Dashboard,
     DashboardCreate,
@@ -16,7 +17,6 @@ from models.sql_dashboards import (
     DashboardSortOption,
     DashboardUpdate,
 )
-from models.sql_pagination import PaginationInfo
 from models.sql_users import User
 from services.service_user import UserService
 from utils.auth import CurrentUser
@@ -34,40 +34,43 @@ async def get_owners(
 ) -> List[DashboardOwnerInfo]:
     """
     Get all unique owners of dashboards in a specific organization.
-    
+
     Args:
         organization_id: The ID of the organization to query
         session: Database session dependency
         user: Current authenticated user
-        
+
     Returns:
         List of unique dashboard owners in the organization
-        
+
     Raises:
         HTTPException: 400 if organization_id is invalid, 403 if access denied
     """
     # Input validation
     if organization_id <= 0:
         raise HTTPException(
-            status_code=400,
-            detail="Organization ID must be a positive integer"
+            status_code=400, detail="Organization ID must be a positive integer"
         )
-    
-    logger.info(f"User {user.id} requesting dashboard owners for organization {organization_id}")
-    
+
+    logger.info(
+        f"User {user.id} requesting dashboard owners for organization {organization_id}"
+    )
+
     user_repo = UserService(session)
-    
+
     # Check if user belongs to the specified organization
     is_user_in_organization = await user_repo.is_user_in_organization(
         user.id, organization_id
     )
     if not is_user_in_organization:
-        logger.warning(f"User {user.id} denied access to organization {organization_id}")
+        logger.warning(
+            f"User {user.id} denied access to organization {organization_id}"
+        )
         raise HTTPException(
             status_code=403,
-            detail="Access denied. You don't belong to the specified organization."
+            detail="Access denied. You don't belong to the specified organization.",
         )
-    
+
     try:
         statement = (
             select(User.id, User.name, User.email, User.username, User.picture)
@@ -79,11 +82,11 @@ async def get_owners(
         result = await session.execute(statement)
         owners_data = result.all()
         print(f"Owners data: {owners_data}")
-        
+
         if not owners_data:
             logger.info(f"No dashboard owners found for organization {organization_id}")
             return []
-        
+
         # Convert to DashboardOwnerInfo format using list comprehension for better performance
         owner_info_list = [
             DashboardOwnerInfo(
@@ -91,19 +94,23 @@ async def get_owners(
                 name=owner.name,
                 email=owner.email,
                 username=owner.username,
-                picture=owner.picture
+                picture=owner.picture,
             )
             for owner in owners_data
         ]
-        
-        logger.info(f"Found {len(owner_info_list)} unique dashboard owners for organization {organization_id}")
+
+        logger.info(
+            f"Found {len(owner_info_list)} unique dashboard owners for organization {organization_id}"
+        )
         return owner_info_list
-        
+
     except Exception as e:
-        logger.error(f"Error fetching dashboard owners for organization {organization_id}: {str(e)}")
+        logger.error(
+            f"Error fetching dashboard owners for organization {organization_id}: {str(e)}"
+        )
         raise HTTPException(
             status_code=500,
-            detail="Internal server error while fetching dashboard owners"
+            detail="Internal server error while fetching dashboard owners",
         )
 
 
@@ -115,40 +122,43 @@ async def get_tags(
 ) -> List[str]:
     """
     Get all unique tags from dashboards in a specific organization.
-    
+
     Args:
         organization_id: The ID of the organization to query
         session: Database session dependency
         user: Current authenticated user
-        
+
     Returns:
         List of unique, sorted tags from dashboards in the organization
-        
+
     Raises:
         HTTPException: 400 if organization_id is invalid, 403 if access denied
     """
     # Input validation
     if organization_id <= 0:
         raise HTTPException(
-            status_code=400,
-            detail="Organization ID must be a positive integer"
+            status_code=400, detail="Organization ID must be a positive integer"
         )
-    
-    logger.info(f"User {user.id} requesting dashboard tags for organization {organization_id}")
-    
+
+    logger.info(
+        f"User {user.id} requesting dashboard tags for organization {organization_id}"
+    )
+
     user_repo = UserService(session)
-    
+
     # Check if user belongs to the specified organization
     is_user_in_organization = await user_repo.is_user_in_organization(
         user.id, organization_id
     )
     if not is_user_in_organization:
-        logger.warning(f"User {user.id} denied access to organization {organization_id}")
+        logger.warning(
+            f"User {user.id} denied access to organization {organization_id}"
+        )
         raise HTTPException(
             status_code=403,
-            detail="Access denied. You don't belong to the specified organization."
+            detail="Access denied. You don't belong to the specified organization.",
         )
-    
+
     try:
         # Query for all tags from dashboards in this organization
         statement = (
@@ -156,32 +166,37 @@ async def get_tags(
             .where(Dashboard.organization_id == organization_id)
             .where(Dashboard.tags.isnot(None))
         )
-        
+
         result = await session.execute(statement)
         tags_results = result.scalars().all()
-        
+
         if not tags_results:
             logger.info(f"No tags found for organization {organization_id}")
             return []
-        
+
         # Flatten and deduplicate tags using set operations for better performance
         all_tags = set()
         for tags in tags_results:
             if tags:  # Check if tags is not None and not empty
                 all_tags.update(tags)
-        
+
         # Convert to sorted list
         sorted_tags = sorted(list(all_tags))
-        
-        logger.info(f"Found {len(sorted_tags)} unique tags for organization {organization_id}")
+
+        logger.info(
+            f"Found {len(sorted_tags)} unique tags for organization {organization_id}"
+        )
         return sorted_tags
-        
+
     except Exception as e:
-        logger.error(f"Error fetching dashboard tags for organization {organization_id}: {str(e)}")
+        logger.error(
+            f"Error fetching dashboard tags for organization {organization_id}: {str(e)}"
+        )
         raise HTTPException(
             status_code=500,
-            detail="Internal server error while fetching dashboard tags"
+            detail="Internal server error while fetching dashboard tags",
         )
+
 
 # Dashboard endpoints
 @router.post("/")
@@ -237,9 +252,7 @@ async def create_dashboard(
 async def list_dashboards(
     session: DbSessionDep,
     sort_by: DashboardSortOption = DashboardSortOption.CREATED_DATE,
-    organizations: Optional[
-        str
-    ] = None,  # comma-separated values
+    organizations: Optional[str] = None,  # comma-separated values
     owners: Optional[str] = None,  # comma-separated values
     # pinned: Optional[bool] = False,
     name: Optional[str] = None,
@@ -397,7 +410,7 @@ async def list_dashboards(
     print(f"Dashboards: {dashboards}")
 
     data: List[DashboardResponse] = []
-    
+
     for dashboard in dashboards:
         if dashboard.owner:
             print(f"Owner: {dashboard.owner.name} ({dashboard.owner.email})")
@@ -418,7 +431,7 @@ async def list_dashboards(
                     name=dashboard.owner.name,
                     email=dashboard.owner.email,
                     username=dashboard.owner.username,
-                    picture=dashboard.owner.picture
+                    picture=dashboard.owner.picture,
                 ),
                 tiles=dashboard.tiles,
                 created_at=dashboard.created_at,
@@ -598,7 +611,7 @@ async def update_dashboard(
     session.add(existing_dashboard)
     await session.commit()
     await session.refresh(existing_dashboard)
-    
+
     # Reload the dashboard with tiles and owner to return complete data
     updated_dashboard = await session.execute(
         select(Dashboard)
@@ -617,13 +630,13 @@ async def delete_dashboard(
 ):
     """
     Delete an existing dashboard
-    
+
     This endpoint removes the dashboard and its tile associations while preserving
     the actual tile objects and other associated entities. Only the dashboard
     owner can delete their dashboards.
     """
     logger.info(f"User {user.id} attempting to delete dashboard {dashboard_id}")
-    
+
     # Get the existing dashboard with tiles loaded to log what will be affected
     existing_dashboard = await session.execute(
         select(Dashboard)
@@ -631,7 +644,7 @@ async def delete_dashboard(
         .options(selectinload(Dashboard.tiles))
     )
     existing_dashboard = existing_dashboard.scalar_one_or_none()
-    
+
     if not existing_dashboard:
         logger.warning(f"Dashboard {dashboard_id} not found for deletion")
         raise HTTPException(status_code=404, detail="Dashboard not found")
@@ -641,7 +654,9 @@ async def delete_dashboard(
 
     # Only the owner can delete the dashboard
     if existing_dashboard.owner_id != user.id:
-        logger.warning(f"User {user.id} attempted to delete dashboard {dashboard_id} owned by {existing_dashboard.owner_id}")
+        logger.warning(
+            f"User {user.id} attempted to delete dashboard {dashboard_id} owned by {existing_dashboard.owner_id}"
+        )
         raise HTTPException(
             status_code=403, detail="Only the dashboard owner can delete the dashboard"
         )
@@ -652,7 +667,9 @@ async def delete_dashboard(
             user.id, existing_dashboard.organization_id
         )
         if not is_user_in_organization:
-            logger.warning(f"User {user.id} denied access to delete dashboard {dashboard_id} in organization {existing_dashboard.organization_id}")
+            logger.warning(
+                f"User {user.id} denied access to delete dashboard {dashboard_id} in organization {existing_dashboard.organization_id}"
+            )
             raise HTTPException(
                 status_code=403,
                 detail="Access denied. You don't belong to the organization this dashboard belongs to.",
@@ -660,34 +677,41 @@ async def delete_dashboard(
 
     # Log what will be affected
     tile_count = len(existing_dashboard.tiles) if existing_dashboard.tiles else 0
-    logger.info(f"Deleting dashboard {dashboard_id} '{existing_dashboard.name}' with {tile_count} tile associations")
-    
+    logger.info(
+        f"Deleting dashboard {dashboard_id} '{existing_dashboard.name}' with {tile_count} tile associations"
+    )
+
     if tile_count > 0:
-        logger.info(f"Tile associations will be removed but tiles themselves will be preserved")
+        logger.info(
+            f"Tile associations will be removed but tiles themselves will be preserved"
+        )
         for tile_assoc in existing_dashboard.tiles:
-            logger.debug(f"Will remove tile association: dashboard_id={tile_assoc.dashboard_id}, tile_id={tile_assoc.tile_id}")
+            logger.debug(
+                f"Will remove tile association: dashboard_id={tile_assoc.dashboard_id}, tile_id={tile_assoc.tile_id}"
+            )
 
     try:
         # Delete the dashboard (this will cascade to remove DashboardTile associations)
         # The actual Tile objects remain intact
         await session.delete(existing_dashboard)
         await session.commit()
-        
-        logger.info(f"Successfully deleted dashboard {dashboard_id} and {tile_count} tile associations")
-        
+
+        logger.info(
+            f"Successfully deleted dashboard {dashboard_id} and {tile_count} tile associations"
+        )
+
         return {
             "message": "Dashboard deleted successfully",
             "dashboard_id": dashboard_id,
             "tile_associations_removed": tile_count,
-            "note": "Tiles and other associated entities have been preserved"
+            "note": "Tiles and other associated entities have been preserved",
         }
-        
+
     except Exception as e:
         logger.error(f"Error deleting dashboard {dashboard_id}: {str(e)}")
         await session.rollback()
         raise HTTPException(
-            status_code=500,
-            detail=f"Failed to delete dashboard: {str(e)}"
+            status_code=500, detail=f"Failed to delete dashboard: {str(e)}"
         )
 
 
@@ -751,4 +775,3 @@ def get_dashboard_color(id: int) -> str:
         "#9633FF",
     ]
     return colors[id % len(colors)]
-

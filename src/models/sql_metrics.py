@@ -2,10 +2,10 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Dict, List, Optional
 
-from pydantic import BaseModel, field_serializer
+from pydantic import BaseModel
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
-from utils.utils import serialize_datetime
+from models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
     from models.sql_tiles import Tile
@@ -29,6 +29,11 @@ class MetricType(str, Enum):
 
     # Custom type
     CUSTOM = "CUSTOM"  # Custom query
+
+
+class ChangeDirection(str, Enum):
+    INCREASE = "INCREASE"
+    DECREASE = "DECREASE"
 
 
 class MovingAverageParams(BaseModel):
@@ -62,13 +67,8 @@ class PredictionParams(BaseModel):
     metadata_table: Optional[str] = None
 
 
-class ChangeDirection(str, Enum):
-    INCREASE = "INCREASE"
-    DECREASE = "DECREASE"
-
-
 class MetricBase(SQLModel):
-    """A metric to compare the main tile value against"""
+    """Base metric model with common fields"""
 
     name: str  # Display name for the metric
     type: MetricType
@@ -76,23 +76,15 @@ class MetricBase(SQLModel):
     target_value: Optional[float] = None
     refresh_interval: int
 
-    # TODO: the type could be infered from here
+    # Type-specific parameters
     params_prediction: Optional[PredictionParams] = Field(
-        default=None,
-        sa_column=Column(JSON),
+        default=None, sa_column=Column(JSON)
     )
-    params_target: Optional[TargetParams] = Field(
-        default=None,
-        sa_column=Column(JSON),
-    )
+    params_target: Optional[TargetParams] = Field(default=None, sa_column=Column(JSON))
     params_moving_average: Optional[MovingAverageParams] = Field(
-        default=None,
-        sa_column=Column(JSON),
+        default=None, sa_column=Column(JSON)
     )
-    params_custom: Optional[CustomParams] = Field(
-        default=None,
-        sa_column=Column(JSON),
-    )
+    params_custom: Optional[CustomParams] = Field(default=None, sa_column=Column(JSON))
 
     aggregation: str
     date_column: str
@@ -108,31 +100,14 @@ class MetricBase(SQLModel):
     secondary_dimension: Optional[str] = None
     derived_values: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
     format: Optional[float] = None
-    # options: Optional[Any] = None
-
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(),
-        sa_column_kwargs={"onupdate": lambda: datetime.now},
-    )
-
-    @field_serializer("created_at")
-    def serialize_created_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
-
-    @field_serializer("updated_at")
-    def serialize_updated_at(self, value: datetime) -> str:
-        return serialize_datetime(value)
 
 
-class Metric(MetricBase, table=True):
+class Metric(MetricBase, TimestampMixin, table=True):
     """A metric to compare the main tile value against"""
 
     id: int = Field(primary_key=True)
-
     owner_id: int = Field(foreign_key="user.id")
     owner: "User" = Relationship(back_populates="metrics")
-
     tiles: List["MetricTile"] = Relationship(back_populates="metric")
 
 
@@ -162,7 +137,6 @@ class Hyperparameters(BaseModel):
     seed: int
 
 
-# TODO: where is this connected to?
 class PredictionMetadataTable(BaseModel):
     run_id: Optional[str] = None
     model_name: str
@@ -189,3 +163,69 @@ class MetricTile(SQLModel, table=True):
 
     metric: "Metric" = Relationship(back_populates="tiles")
     tile: "Tile" = Relationship(back_populates="metrics")
+
+
+# Pydantic models for API operations
+class MetricCreate(MetricBase):
+    """Model for creating a new metric"""
+
+    owner_id: int = Field(..., gt=0, description="Owner ID must be a positive integer")
+
+
+class MetricUpdate(MetricBase):
+    """Model for updating a metric - all fields optional"""
+
+    # Override all fields to be optional
+    name: Optional[str] = Field(None, min_length=1, description="Metric name")
+    type: Optional[MetricType] = None
+    change_direction: Optional[ChangeDirection] = None
+    target_value: Optional[float] = None
+    refresh_interval: Optional[int] = Field(
+        None, gt=0, description="Refresh interval must be positive"
+    )
+
+    # Type-specific parameters
+    params_prediction: Optional[PredictionParams] = None
+    params_target: Optional[TargetParams] = None
+    params_moving_average: Optional[MovingAverageParams] = None
+    params_custom: Optional[CustomParams] = None
+
+    aggregation: Optional[str] = None
+    date_column: Optional[str] = None
+    filters: Optional[Dict[str, str]] = None
+    table_name: Optional[str] = None
+    time_resolution: Optional[str] = None
+    unit: Optional[str] = None
+
+    catalog: Optional[str] = None
+    db_schema: Optional[str] = None
+    value_column: Optional[str] = None
+    quality_table_suffix: Optional[str] = None
+    secondary_dimension: Optional[str] = None
+    derived_values: Optional[List[str]] = None
+    format: Optional[float] = None
+
+
+class MetricResponse(MetricBase):
+    """Model for metric response with relationships"""
+
+    id: int
+    owner_id: int
+    created_at: str
+    updated_at: str
+
+
+class MetricList(SQLModel):
+    """Model for listing metrics with pagination"""
+
+    data: List[MetricResponse]
+    pagination: PaginationInfo
+
+
+class MetricValue(SQLModel):
+    metric_name: str = Field(
+        ...,
+        description='Name of the reference metric (e.g., "Yesterday", "Target 90%")',
+    )
+    metric_id: Optional[int] = Field(None, description="ID of the reference metric")
+    value: Optional[float] = Field(None, description="The reference value")

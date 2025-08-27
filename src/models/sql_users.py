@@ -6,6 +6,12 @@ from sqlmodel import Field, Relationship, SQLModel
 
 from utils.utils import serialize_datetime
 
+
+def get_current_datetime() -> datetime:
+    """Get current datetime for default values"""
+    return datetime.now()
+
+
 if TYPE_CHECKING:
     from models.sql_dashboards import Dashboard
     from models.sql_metrics import Metric
@@ -25,8 +31,8 @@ class UserBase(SQLModel):
     picture: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now(),
-        sa_column_kwargs={"onupdate": lambda: datetime.now()},
+        default_factory=get_current_datetime,
+        sa_column_kwargs={"onupdate": get_current_datetime},
     )
 
     @field_serializer("created_at")
@@ -49,8 +55,8 @@ class User(UserBase, table=True):
     # preferences: List["UserPreference"] = Relationship(back_populates="user")
     # feedback: List["UserFeedback"] = Relationship(back_populates="user")
     # products: List["Product"] = Relationship(back_populates="owner")
-    # user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
-    #     back_populates="user"
+    # user_dashboard_preferences: List["UserDashboardPreference"] = (
+    #     Relationship(back_populates="user")
     # )
     # user_preferences: List["UserPreferences"] = Relationship(back_populates="user")
     # dashboard_shares: List["DashboardShare"] = Relationship(
