@@ -3,6 +3,7 @@
  */
 
 import * as z from "zod";
+import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
@@ -10,24 +11,44 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 /**
  * Model for updating a single dashboard tile
  */
-export type DashboardTileUpdate = {};
+export type DashboardTileUpdate = {
+  tileId: number;
+  order: number;
+};
 
 /** @internal */
 export const DashboardTileUpdate$inboundSchema: z.ZodType<
   DashboardTileUpdate,
   z.ZodTypeDef,
   unknown
-> = z.object({});
+> = z.object({
+  tile_id: z.number().int(),
+  order: z.number().int(),
+}).transform((v) => {
+  return remap$(v, {
+    "tile_id": "tileId",
+  });
+});
 
 /** @internal */
-export type DashboardTileUpdate$Outbound = {};
+export type DashboardTileUpdate$Outbound = {
+  tile_id: number;
+  order: number;
+};
 
 /** @internal */
 export const DashboardTileUpdate$outboundSchema: z.ZodType<
   DashboardTileUpdate$Outbound,
   z.ZodTypeDef,
   DashboardTileUpdate
-> = z.object({});
+> = z.object({
+  tileId: z.number().int(),
+  order: z.number().int(),
+}).transform((v) => {
+  return remap$(v, {
+    tileId: "tile_id",
+  });
+});
 
 /**
  * @internal

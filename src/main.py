@@ -137,8 +137,8 @@ async def websocket_endpoint(websocket: WebSocket):
             data = await websocket.receive_text()
             logger.info(f"Received message: {data}")
 
-            # Echo the message back to the client
-            await websocket.send_text(f"Message received: {data}")
+            # # Echo the message back to the client
+            # await websocket.send_text(f"Message received: {data}")
 
     except WebSocketDisconnect:
         logger.info("WebSocket client disconnected")

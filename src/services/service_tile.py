@@ -190,3 +190,22 @@ class TileService:
         except Exception as e:
             logger.error(f"Failed to get tiles for dashboard {dashboard_id}: {e}")
             raise
+
+    async def get_by_id_with_metrics(self, tile_id: int) -> Optional[Tile]:
+        """Get a tile by ID with metrics loaded"""
+        try:
+            statement = (
+                select(Tile)
+                .options(
+                    selectinload(Tile.organization),
+                    selectinload(Tile.owner),
+                    selectinload(Tile.dashboards),
+                    selectinload(Tile.metrics).selectinload(Tile.metrics.metric),
+                )
+                .where(Tile.id == tile_id)
+            )
+            result = await self.session.execute(statement)
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(f"Failed to get tile {tile_id} with metrics: {e}")
+            raise

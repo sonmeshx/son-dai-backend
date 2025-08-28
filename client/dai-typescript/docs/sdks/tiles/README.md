@@ -10,6 +10,7 @@
 * [get](#get) - Get Tile
 * [update](#update) - Update Tile
 * [delete](#delete) - Delete Tile
+* [getTileWithMetricsApiV1TilesTileIdWithMetricsGet](#gettilewithmetricsapiv1tilestileidwithmetricsget) - Get Tile With Metrics
 * [getByOwner](#getbyowner) - Get Tiles By Owner
 * [getByDashboard](#getbydashboard) - Get Tiles By Dashboard
 
@@ -480,6 +481,91 @@ run();
 ### Response
 
 **Promise\<[{ [k: string]: any }](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## getTileWithMetricsApiV1TilesTileIdWithMetricsGet
+
+Get a tile by ID with all associated metrics details.
+
+Args:
+    tile_id: ID of the tile to retrieve
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    Tile response with metrics details
+
+Raises:
+    HTTPException: 404 if tile not found, 403 if access denied
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="get_tile_with_metrics_api_v1_tiles__tile_id__with_metrics_get" method="get" path="/api/v1/tiles/{tile_id}/with-metrics" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.tiles.getTileWithMetricsApiV1TilesTileIdWithMetricsGet({
+    tileId: 386809,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet } from "@meshxdata/dai/funcs/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet(dai, {
+    tileId: 386809,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest](../../models/operations/gettilewithmetricsapiv1tilestileidwithmetricsgetrequest.md)                       | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[models.TileWithMetricsResponse](../../models/tilewithmetricsresponse.md)\>**
 
 ### Errors
 

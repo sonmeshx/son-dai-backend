@@ -33,6 +33,7 @@ export * from "./tilecreate.js";
 export * from "./tilelist.js";
 export * from "./tileresponse.js";
 export * from "./tileupdate.js";
+export * from "./tilewithmetricsresponse.js";
 export * from "./user.js";
 export * from "./userupdate.js";
 export * from "./validationerror.js";

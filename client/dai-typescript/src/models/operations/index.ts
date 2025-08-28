@@ -14,6 +14,7 @@ export * from "./gettagsapiv1dashboardstagsget.js";
 export * from "./gettileapiv1tilestileidget.js";
 export * from "./gettilesbydashboardapiv1tilesdashboarddashboardidget.js";
 export * from "./gettilesbyownerapiv1tilesorganizationorganizationidownerowneridget.js";
+export * from "./gettilewithmetricsapiv1tilestileidwithmetricsget.js";
 export * from "./joinorganizationapiv1organizationsorganizationidjoinpost.js";
 export * from "./listdashboardsapiv1dashboardsget.js";
 export * from "./listmetricsapiv1metricsget.js";

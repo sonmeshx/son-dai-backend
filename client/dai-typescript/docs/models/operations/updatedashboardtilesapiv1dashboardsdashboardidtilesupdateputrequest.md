@@ -10,7 +10,10 @@ let value: UpdateDashboardTilesApiV1DashboardsDashboardIdTilesUpdatePutRequest =
     dashboardId: 467532,
     dashboardTilesUpdateRequest: {
       tiles: [
-        {},
+        {
+          tileId: 366646,
+          order: 545575,
+        },
       ],
     },
   };

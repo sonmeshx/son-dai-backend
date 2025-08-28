@@ -12,6 +12,7 @@ export const MetricType = {
   MovingAverage: "MOVING_AVERAGE",
   Target: "TARGET",
   Prediction: "PREDICTION",
+  Value: "VALUE",
   Custom: "CUSTOM",
 } as const;
 export type MetricType = ClosedEnum<typeof MetricType>;

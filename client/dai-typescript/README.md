@@ -281,6 +281,7 @@ run();
 * [get](docs/sdks/tiles/README.md#get) - Get Tile
 * [update](docs/sdks/tiles/README.md#update) - Update Tile
 * [delete](docs/sdks/tiles/README.md#delete) - Delete Tile
+* [getTileWithMetricsApiV1TilesTileIdWithMetricsGet](docs/sdks/tiles/README.md#gettilewithmetricsapiv1tilestileidwithmetricsget) - Get Tile With Metrics
 * [getByOwner](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
 * [getByDashboard](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
 
@@ -332,6 +333,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`tilesGet`](docs/sdks/tiles/README.md#get) - Get Tile
 - [`tilesGetByDashboard`](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
 - [`tilesGetByOwner`](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
+- [`tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet`](docs/sdks/tiles/README.md#gettilewithmetricsapiv1tilestileidwithmetricsget) - Get Tile With Metrics
 - [`tilesList`](docs/sdks/tiles/README.md#list) - List Tiles
 - [`tilesUpdate`](docs/sdks/tiles/README.md#update) - Update Tile
 

@@ -8,7 +8,7 @@ from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 from ..models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
-    from ..models.sql_tiles import Tile
+    from ..models.sql_metrics_tile import MetricTile
     from ..models.sql_users import User
 
 
@@ -26,6 +26,9 @@ class MetricType(str, Enum):
 
     # Prediction type
     PREDICTION = "PREDICTION"  # Value from prediction table
+
+    # Value type
+    VALUE = "VALUE"  # current value of the data product
 
     # Custom type
     CUSTOM = "CUSTOM"  # Custom query
@@ -154,17 +157,6 @@ class PredictionMetadataTable(BaseModel):
     metadata_path: str
 
 
-class MetricTile(SQLModel, table=True):
-    """A tile can have multiple metrics.
-    A metric can be used in multiple tiles."""
-
-    metric_id: int = Field(foreign_key="metric.id", primary_key=True)
-    tile_id: int = Field(foreign_key="tile.id", primary_key=True)
-
-    metric: "Metric" = Relationship(back_populates="tiles")
-    tile: "Tile" = Relationship(back_populates="metrics")
-
-
 # Pydantic models for API operations
 class MetricCreate(MetricBase):
     """Model for creating a new metric"""
@@ -220,12 +212,3 @@ class MetricList(SQLModel):
 
     data: List[MetricResponse]
     pagination: PaginationInfo
-
-
-class MetricValue(SQLModel):
-    metric_name: str = Field(
-        ...,
-        description='Name of the reference metric (e.g., "Yesterday", "Target 90%")',
-    )
-    metric_id: Optional[int] = Field(None, description="ID of the reference metric")
-    value: Optional[float] = Field(None, description="The reference value")

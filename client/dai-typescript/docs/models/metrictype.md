@@ -5,11 +5,11 @@
 ```typescript
 import { MetricType } from "@meshxdata/dai/models";
 
-let value: MetricType = "TARGET";
+let value: MetricType = "PREDICTION";
 ```
 
 ## Values
 
 ```typescript
-"PREVIOUS_DAY" | "PREVIOUS_WEEK" | "PREVIOUS_MONTH" | "MOVING_AVERAGE" | "TARGET" | "PREDICTION" | "CUSTOM"
+"PREVIOUS_DAY" | "PREVIOUS_WEEK" | "PREVIOUS_MONTH" | "MOVING_AVERAGE" | "TARGET" | "PREDICTION" | "VALUE" | "CUSTOM"
 ```

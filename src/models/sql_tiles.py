@@ -6,7 +6,7 @@ from ..models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
     from ..models.sql_dashboards_tiles import DashboardTile
-    from ..models.sql_metrics import MetricTile
+    from ..models.sql_metrics_tile import MetricTile
     from ..models.sql_organisations import Organization
     from ..models.sql_users import User
 
@@ -54,6 +54,7 @@ class TileUpdate(SQLModel):
     tags: Optional[List[str]]
 
 
+# TODO consider send tile instead
 class TileResponse(SQLModel):
     """Model for tile responses - includes all fields from Tile but as a
     response model."""

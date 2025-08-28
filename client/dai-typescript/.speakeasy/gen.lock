@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 4bd68b4091514881b33315ac859a2d07
+  docChecksum: b81c550dd0f362b62e1c9a5886134b68
   docVersion: "2.0"
   speakeasyVersion: 1.606.8
   generationVersion: 2.687.13
-  releaseVersion: 0.10.1
-  configChecksum: 1487979e05d85b5895a9e1bbbe2cde28
+  releaseVersion: 0.10.2
+  configChecksum: 5d992f4f691d80f053ec8c567d8d5cbd
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -71,6 +71,7 @@ generatedFiles:
   - docs/models/operations/gettileapiv1tilestileidgetrequest.md
   - docs/models/operations/gettilesbydashboardapiv1tilesdashboarddashboardidgetrequest.md
   - docs/models/operations/gettilesbyownerapiv1tilesorganizationorganizationidownerowneridgetrequest.md
+  - docs/models/operations/gettilewithmetricsapiv1tilestileidwithmetricsgetrequest.md
   - docs/models/operations/joinorganizationapiv1organizationsorganizationidjoinpostrequest.md
   - docs/models/operations/listdashboardsapiv1dashboardsgetrequest.md
   - docs/models/operations/listmetricsapiv1metricsgetrequest.md
@@ -96,6 +97,7 @@ generatedFiles:
   - docs/models/tilelist.md
   - docs/models/tileresponse.md
   - docs/models/tileupdate.md
+  - docs/models/tilewithmetricsresponse.md
   - docs/models/user.md
   - docs/models/userupdate.md
   - docs/models/validationerror.md
@@ -145,6 +147,7 @@ generatedFiles:
   - src/funcs/tilesGet.ts
   - src/funcs/tilesGetByDashboard.ts
   - src/funcs/tilesGetByOwner.ts
+  - src/funcs/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.ts
   - src/funcs/tilesList.ts
   - src/funcs/tilesUpdate.ts
   - src/hooks/hooks.ts
@@ -210,6 +213,7 @@ generatedFiles:
   - src/mcp-server/tools/tilesGet.ts
   - src/mcp-server/tools/tilesGetByDashboard.ts
   - src/mcp-server/tools/tilesGetByOwner.ts
+  - src/mcp-server/tools/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.ts
   - src/mcp-server/tools/tilesList.ts
   - src/mcp-server/tools/tilesUpdate.ts
   - src/models/changedirection.ts
@@ -250,6 +254,7 @@ generatedFiles:
   - src/models/operations/gettileapiv1tilestileidget.ts
   - src/models/operations/gettilesbydashboardapiv1tilesdashboarddashboardidget.ts
   - src/models/operations/gettilesbyownerapiv1tilesorganizationorganizationidownerowneridget.ts
+  - src/models/operations/gettilewithmetricsapiv1tilestileidwithmetricsget.ts
   - src/models/operations/index.ts
   - src/models/operations/joinorganizationapiv1organizationsorganizationidjoinpost.ts
   - src/models/operations/listdashboardsapiv1dashboardsget.ts
@@ -276,6 +281,7 @@ generatedFiles:
   - src/models/tilelist.ts
   - src/models/tileresponse.ts
   - src/models/tileupdate.ts
+  - src/models/tilewithmetricsresponse.ts
   - src/models/user.ts
   - src/models/userupdate.ts
   - src/models/validationerror.ts
@@ -1283,10 +1289,20 @@ examples:
         path:
           dashboard_id: 1296
       requestBody:
-        application/json: {"tiles": [{}]}
+        application/json: {"tiles": [{"tile_id": 657407, "order": 223678}]}
       responses:
         "200":
           application/json: "<value>"
+        "422":
+          application/json: {}
+  get_tile_with_metrics_api_v1_tiles__tile_id__with_metrics_get:
+    speakeasy-default-get-tile-with-metrics-api-v1-tiles-tile-id-with-metrics-get:
+      parameters:
+        path:
+          tile_id: 386809
+      responses:
+        "200":
+          application/json: {"id": 991659, "name": "<value>", "description": "rue so behind valiantly tomb about", "config": {"key": "<value>", "key1": "<value>"}, "product_name": "<value>", "tile_metadata": {"key": "<value>", "key1": "<value>"}, "tags": ["<value 1>"], "organization_id": 126477, "owner_id": 837858, "metrics": []}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

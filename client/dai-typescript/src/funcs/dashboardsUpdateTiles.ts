@@ -32,8 +32,8 @@ import { Result } from "../types/fp.js";
  * @remarks
  * Update tiles associated with a dashboard.
  *
- * This endpoint allows updating the order, position, and other properties
- * of multiple tiles within a dashboard in a single request.
+ * This endpoint allows updating the order of multiple tiles
+ * within a dashboard in a single request.
  *
  * Args:
  *     dashboard_id: ID of the dashboard to update tiles for

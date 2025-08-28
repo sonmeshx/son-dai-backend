@@ -7,10 +7,15 @@ Model for updating a single dashboard tile
 ```typescript
 import { DashboardTileUpdate } from "@meshxdata/dai/models";
 
-let value: DashboardTileUpdate = {};
+let value: DashboardTileUpdate = {
+  tileId: 321628,
+  order: 362066,
+};
 ```
 
 ## Fields
 
-| Field       | Type        | Required    | Description |
-| ----------- | ----------- | ----------- | ----------- |
+| Field              | Type               | Required           | Description        |
+| ------------------ | ------------------ | ------------------ | ------------------ |
+| `tileId`           | *number*           | :heavy_check_mark: | N/A                |
+| `order`            | *number*           | :heavy_check_mark: | N/A                |

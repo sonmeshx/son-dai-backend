@@ -7,6 +7,7 @@ import { tilesDelete } from "../funcs/tilesDelete.js";
 import { tilesGet } from "../funcs/tilesGet.js";
 import { tilesGetByDashboard } from "../funcs/tilesGetByDashboard.js";
 import { tilesGetByOwner } from "../funcs/tilesGetByOwner.js";
+import { tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet } from "../funcs/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.js";
 import { tilesList } from "../funcs/tilesList.js";
 import { tilesUpdate } from "../funcs/tilesUpdate.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
@@ -153,6 +154,34 @@ export class Tiles extends ClientSDK {
     options?: RequestOptions,
   ): Promise<{ [k: string]: any }> {
     return unwrapAsync(tilesDelete(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Tile With Metrics
+   *
+   * @remarks
+   * Get a tile by ID with all associated metrics details.
+   *
+   * Args:
+   *     tile_id: ID of the tile to retrieve
+   *     session: Database session dependency
+   *     user: Current authenticated user
+   *
+   * Returns:
+   *     Tile response with metrics details
+   *
+   * Raises:
+   *     HTTPException: 404 if tile not found, 403 if access denied
+   */
+  async getTileWithMetricsApiV1TilesTileIdWithMetricsGet(
+    request: operations.GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest,
+    options?: RequestOptions,
+  ): Promise<models.TileWithMetricsResponse> {
+    return unwrapAsync(tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet(
       this,
       request,
       options,

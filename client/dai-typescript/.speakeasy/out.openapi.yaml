@@ -516,8 +516,8 @@ paths:
       description: |-
         Update tiles associated with a dashboard.
 
-        This endpoint allows updating the order, position, and other properties
-        of multiple tiles within a dashboard in a single request.
+        This endpoint allows updating the order of multiple tiles
+        within a dashboard in a single request.
 
         Args:
             dashboard_id: ID of the dashboard to update tiles for
@@ -1218,6 +1218,45 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "delete"
+  "/api/v1/tiles/{tile_id}/with-metrics":
+    get:
+      tags:
+        - "tiles"
+      summary: "Get Tile With Metrics"
+      description: |-
+        Get a tile by ID with all associated metrics details.
+
+        Args:
+            tile_id: ID of the tile to retrieve
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Tile response with metrics details
+
+        Raises:
+            HTTPException: 404 if tile not found, 403 if access denied
+      operationId: "get_tile_with_metrics_api_v1_tiles__tile_id__with_metrics_get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/TileWithMetricsResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
   "/api/v1/tiles/organization/{organization_id}/owner/{owner_id}":
     get:
       tags:
@@ -1646,7 +1685,17 @@ components:
       title: "DashboardTile"
       description: "Dashboard tile model for database operations"
     "DashboardTileUpdate":
+      properties:
+        "tile_id":
+          type: "integer"
+          title: "Tile Id"
+        "order":
+          type: "integer"
+          title: "Order"
       type: "object"
+      required:
+        - "tile_id"
+        - "order"
       title: "DashboardTileUpdate"
       description: "Model for updating a single dashboard tile"
     "DashboardTilesUpdateRequest":
@@ -1968,6 +2017,7 @@ components:
         - "MOVING_AVERAGE"
         - "TARGET"
         - "PREDICTION"
+        - "VALUE"
         - "CUSTOM"
       title: "MetricType"
     "MetricUpdate":
@@ -2453,6 +2503,59 @@ components:
         - "tags"
       title: "TileUpdate"
       description: "Model for updating a tile - all fields optional"
+    "TileWithMetricsResponse":
+      properties:
+        "id":
+          type: "integer"
+          title: "Id"
+        "name":
+          type: "string"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "config":
+          additionalProperties: true
+          type: "object"
+          title: "Config"
+        "product_name":
+          type: "string"
+          title: "Product Name"
+        "tile_metadata":
+          additionalProperties: true
+          type: "object"
+          title: "Tile Metadata"
+        "tags":
+          items:
+            type: "string"
+          type: "array"
+          title: "Tags"
+        "organization_id":
+          type: "integer"
+          title: "Organization Id"
+        "owner_id":
+          type: "integer"
+          title: "Owner Id"
+        "metrics":
+          items: {"$ref": "#/components/schemas/MetricResponse"}
+          type: "array"
+          title: "Metrics"
+      type: "object"
+      required:
+        - "id"
+        - "name"
+        - "description"
+        - "config"
+        - "product_name"
+        - "tile_metadata"
+        - "tags"
+        - "organization_id"
+        - "owner_id"
+        - "metrics"
+      title: "TileWithMetricsResponse"
+      description: "Model for tile response with associated metrics details"
     "User":
       properties:
         "created_at":
