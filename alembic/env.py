@@ -3,15 +3,18 @@ import sys
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
+from sqlmodel import SQLModel
 
 from alembic import context
 
 # Add the src directory to the Python path
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", "src"))
 
-# Import the SQLModel metadata
+# Import the SQLModel metadata from our models package
 from config import config
-from models.sql_models import SQLModel
+
+# Import all models to register them with SQLModel metadata
+from models import __all__  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -40,12 +43,14 @@ def run_migrations_offline() -> None:
     here as well.  By skipping the Engine creation
     we don't even need a DBAPI to be available.
 
-    Calls to context.execute() here emit the given string to the
-    script output.
+    Calls to context.execute() here emit the given string to the script output.
 
     """
     # Use the database URL from config
-    url = f"postgresql://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}"
+    url = (
+        f"postgresql://{config.postgres_user}:{config.postgres_password}"
+        f"@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}"
+    )
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -65,7 +70,10 @@ def run_migrations_online() -> None:
 
     """
     # Use the database URL from config
-    url = f"postgresql://{config.postgres_user}:{config.postgres_password}@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}"
+    url = (
+        f"postgresql://{config.postgres_user}:{config.postgres_password}"
+        f"@{config.postgres_host}:{config.postgres_port}/{config.postgres_database}"
+    )
 
     # Override the URL in the config
     config_alembic.set_main_option("sqlalchemy.url", url)

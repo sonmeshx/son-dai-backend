@@ -9,6 +9,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 
 # Import models to ensure they are registered with SQLModel metadata
 from ..config import config
+from ..models import __all__  # noqa: F401
 
 # Database configuration
 DATABASE_URL = os.getenv(
