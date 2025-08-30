@@ -6,37 +6,80 @@ import * as z from "zod";
 import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
+import {
+  BackendDataSchemaCommonEntityState,
+  BackendDataSchemaCommonEntityState$inboundSchema,
+  BackendDataSchemaCommonEntityState$Outbound,
+  BackendDataSchemaCommonEntityState$outboundSchema,
+} from "./backenddataschemacommonentitystate.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
+import {
+  OptionalNullableStr,
+  OptionalNullableStr$inboundSchema,
+  OptionalNullableStr$Outbound,
+  OptionalNullableStr$outboundSchema,
+} from "./optionalnullablestr.js";
+import {
+  OptionalNullableTable,
+  OptionalNullableTable$inboundSchema,
+  OptionalNullableTable$Outbound,
+  OptionalNullableTable$outboundSchema,
+} from "./optionalnullabletable.js";
 
 export type Product = {
-  id: number;
-  organizationId: number;
+  identifier: string;
   urn: string;
-  label: string;
+  name: string;
   description: string;
+  label: string;
+  createdAt: Date;
+  /**
+   * Entity state.
+   */
+  state: BackendDataSchemaCommonEntityState;
+  hostMeshIdentifier: string;
+  isSystem?: boolean | null | undefined;
+  owner?: OptionalNullableStr | null | undefined;
+  table?: OptionalNullableTable | null | undefined;
 };
 
 /** @internal */
 export const Product$inboundSchema: z.ZodType<Product, z.ZodTypeDef, unknown> =
   z.object({
-    id: z.number().int(),
-    organization_id: z.number().int(),
+    identifier: z.string(),
     urn: z.string(),
-    label: z.string(),
+    name: z.string(),
     description: z.string(),
+    label: z.string(),
+    created_at: z.string().datetime({ offset: true }).transform(v =>
+      new Date(v)
+    ),
+    state: BackendDataSchemaCommonEntityState$inboundSchema,
+    host_mesh_identifier: z.string(),
+    is_system: z.nullable(z.boolean()).optional(),
+    owner: z.nullable(OptionalNullableStr$inboundSchema).optional(),
+    table: z.nullable(OptionalNullableTable$inboundSchema).optional(),
   }).transform((v) => {
     return remap$(v, {
-      "organization_id": "organizationId",
+      "created_at": "createdAt",
+      "host_mesh_identifier": "hostMeshIdentifier",
+      "is_system": "isSystem",
     });
   });
 
 /** @internal */
 export type Product$Outbound = {
-  id: number;
-  organization_id: number;
+  identifier: string;
   urn: string;
-  label: string;
+  name: string;
   description: string;
+  label: string;
+  created_at: string;
+  state: BackendDataSchemaCommonEntityState$Outbound;
+  host_mesh_identifier: string;
+  is_system?: boolean | null | undefined;
+  owner?: OptionalNullableStr$Outbound | null | undefined;
+  table?: OptionalNullableTable$Outbound | null | undefined;
 };
 
 /** @internal */
@@ -45,14 +88,22 @@ export const Product$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   Product
 > = z.object({
-  id: z.number().int(),
-  organizationId: z.number().int(),
+  identifier: z.string(),
   urn: z.string(),
-  label: z.string(),
+  name: z.string(),
   description: z.string(),
+  label: z.string(),
+  createdAt: z.date().transform(v => v.toISOString()),
+  state: BackendDataSchemaCommonEntityState$outboundSchema,
+  hostMeshIdentifier: z.string(),
+  isSystem: z.nullable(z.boolean()).optional(),
+  owner: z.nullable(OptionalNullableStr$outboundSchema).optional(),
+  table: z.nullable(OptionalNullableTable$outboundSchema).optional(),
 }).transform((v) => {
   return remap$(v, {
-    organizationId: "organization_id",
+    createdAt: "created_at",
+    hostMeshIdentifier: "host_mesh_identifier",
+    isSystem: "is_system",
   });
 });
 

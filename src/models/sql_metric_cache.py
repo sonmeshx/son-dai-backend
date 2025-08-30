@@ -1,13 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
+
+from .common import TimestampMixin
 
 if TYPE_CHECKING:
     from .sql_metrics import Metric
 
 
-class MetricCache(SQLModel, table=True):
+class MetricCache(SQLModel, TimestampMixin, table=True):
     """Cache for metric query results"""
 
     __tablename__ = "metric_cache"
@@ -25,12 +27,9 @@ class MetricCache(SQLModel, table=True):
     result_data: Dict[str, Any] = Field(
         sa_column=Column(JSON), description="Cached result data"
     )
-    created_at: datetime = Field(
-        default_factory=datetime.utcnow, description="When the cache entry was created"
-    )
     expires_at: datetime = Field(index=True, description="When the cache entry expires")
     last_accessed: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=lambda: datetime.now(timezone.utc),
         description="When the cache entry was last accessed",
     )
     access_count: int = Field(
@@ -38,10 +37,7 @@ class MetricCache(SQLModel, table=True):
     )
 
     # Relationships
-    metric: Optional["Metric"] = Relationship(
-        back_populates="cache_entries",
-        sa_relationship_kwargs={"foreign_keys": [metric_id]},
-    )
+    metric: Optional["Metric"] = Relationship(back_populates="cache_entries")
 
 
 class MetricCacheCreate(SQLModel):

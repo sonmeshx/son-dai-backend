@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from ..db.database import DbSessionDep
 from ..models.common import PaginationInfo
 from ..models.sql_metrics import MetricCreate, MetricList, MetricResponse, MetricUpdate
-from ..models.sql_users import User
+from ..models.sql_users import AuthenticatedUser
 from ..services.service_metric import MetricService
 from ..utils.auth import CurrentUser
 
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 async def create_metric(
     metric_data: MetricCreate,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> MetricResponse:
     """
     Create a new metric.
@@ -60,7 +60,7 @@ async def create_metric(
 async def get_metric(
     metric_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> MetricResponse:
     """
     Get a metric by ID.
@@ -103,7 +103,7 @@ async def get_metric(
 @router.get("/", response_model=MetricList)
 async def list_metrics(
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
     skip: int = Query(0, ge=0, description="Number of items to skip"),
     limit: int = Query(
         100, ge=1, le=1000, description="Maximum number of items to return"
@@ -149,7 +149,7 @@ async def update_metric(
     metric_id: int,
     metric_data: MetricUpdate,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> MetricResponse:
     """
     Update a metric.
@@ -200,7 +200,7 @@ async def update_metric(
 async def delete_metric(
     metric_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> dict:
     """
     Delete a metric.
@@ -250,7 +250,7 @@ async def delete_metric(
 @router.get("/search/name", response_model=List[MetricResponse])
 async def search_metrics_by_name(
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
     name: str = Query(..., description="Metric name to search for"),
 ) -> List[MetricResponse]:
     """
@@ -283,7 +283,7 @@ async def search_metrics_by_name(
 @router.get("/search/type", response_model=List[MetricResponse])
 async def search_metrics_by_type(
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
     metric_type: str = Query(..., description="Metric type to search for"),
 ) -> List[MetricResponse]:
     """

@@ -10,11 +10,18 @@ import { ProductPaginatedResponse } from "@meshxdata/dai/models";
 let value: ProductPaginatedResponse = {
   data: [
     {
-      id: 577514,
-      organizationId: 921646,
+      identifier: "<value>",
       urn: "<value>",
+      name: "<value>",
+      description: "phooey untidy unless eyebrow empty scrabble fruitful",
       label: "<value>",
-      description: "when crooked gallivant",
+      createdAt: new Date("2024-04-14T23:12:58.057Z"),
+      state: {
+        code: "<value>",
+        reason: "<value>",
+        healthy: true,
+      },
+      hostMeshIdentifier: "<value>",
     },
   ],
   pagination: {

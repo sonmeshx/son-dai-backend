@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from sqlalchemy import select
@@ -129,7 +129,7 @@ class DataQueryService:
 
             # Update task status and completion time
             update_data = TaskRegistryUpdate(
-                status=TaskStatus.COMPLETED, completed_at=datetime.utcnow()
+                status=TaskStatus.COMPLETED, completed_at=datetime.now(timezone.utc)
             )
 
             for field, value in update_data.model_dump(exclude_unset=True).items():
@@ -193,7 +193,7 @@ class DataQueryService:
             cache_key = f"metric_{metric_id}_{hash(str(params.model_dump()))}"
 
             # Set expiration time (1 hour from now)
-            expires_at = datetime.utcnow() + timedelta(hours=1)
+            expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
 
             task_data = TaskRegistryCreate(
                 metric_id=metric_id,
@@ -224,7 +224,7 @@ class DataQueryService:
         try:
             # Update task status to running
             task.status = TaskStatus.RUNNING
-            task.updated_at = datetime.utcnow()
+            task.updated_at = datetime.now(timezone.utc)
             await self.session.commit()
 
             # Execute query asynchronously via Foundation service
@@ -242,7 +242,7 @@ class DataQueryService:
             # Update task status to failed
             task.status = TaskStatus.FAILED
             task.error_message = str(e)
-            task.updated_at = datetime.utcnow()
+            task.updated_at = datetime.now(timezone.utc)
             await self.session.commit()
 
             logger.error(

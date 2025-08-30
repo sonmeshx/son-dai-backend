@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from ..db.database import DbSessionDep
 from ..models.common import PaginatedResponse
 from ..models.sql_organisations import Organization, OrganizationCreate
-from ..models.sql_users import User
+from ..models.sql_users import AuthenticatedUser
 from ..services.service_organisation import OrganizationService
 from ..services.service_user import UserService
 from ..utils.auth import get_current_user
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/v1/organizations", tags=["organizations"])
 async def create_organization(
     organization_data: OrganizationCreate,
     session: DbSessionDep,
-    user: User = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> Organization:
     """
     Create a new organization.
@@ -57,7 +57,7 @@ async def create_organization(
 @router.get("/")
 async def list_organizations(
     session: DbSessionDep,
-    user: User = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(10, ge=1, le=100, description="Items per page"),
 ) -> PaginatedResponse[Organization]:
@@ -92,7 +92,7 @@ async def list_organizations(
 async def join_organization(
     organization_id: int,
     session: DbSessionDep,
-    user: User = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> dict:
     """
     Join an organization.
@@ -119,7 +119,9 @@ async def join_organization(
     try:
         # Add user to organization with default "member" role
         user_org = await user_service.add_user_to_organization(
-            user_id=user.id, organization_id=organization_id, role="member"
+            user_id=user.id,
+            organization_id=organization_id,
+            role=OrganizationRole.MEMBER,
         )
 
         return {

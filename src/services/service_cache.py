@@ -1,7 +1,7 @@
 import hashlib
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from sqlalchemy import delete, func, select, update
@@ -38,7 +38,7 @@ class CacheService:
         try:
             cache_key = self._generate_cache_key(metric_id, params)
             query_hash = self._generate_query_hash(metric_id, params)
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
 
             # Check if cache entry exists and is not expired
             statement = select(MetricCache).where(
@@ -77,7 +77,7 @@ class CacheService:
 
             cache_key = self._generate_cache_key(metric_id, params)
             query_hash = self._generate_query_hash(metric_id, params)
-            expires_at = datetime.utcnow() + timedelta(seconds=ttl)
+            expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl)
 
             cache_data = MetricCacheCreate(
                 cache_key=cache_key,
@@ -102,7 +102,7 @@ class CacheService:
     async def _update_cache_access(self, cache_id: int) -> None:
         """Update cache access statistics"""
         try:
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             statement = (
                 update(MetricCache)
                 .where(MetricCache.id == cache_id)
@@ -138,7 +138,7 @@ class CacheService:
     async def cleanup_expired_cache(self) -> int:
         """Clean up expired cache entries"""
         try:
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             statement = delete(MetricCache).where(
                 MetricCache.expires_at <= current_time
             )
@@ -157,7 +157,7 @@ class CacheService:
     async def get_cache_stats(self) -> Dict[str, Any]:
         """Get cache statistics"""
         try:
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
 
             # Count total entries
             total_statement = select(MetricCache)

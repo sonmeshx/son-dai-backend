@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +13,7 @@ from ..models.data_query import (
     TaskResponse,
     UpdateResponse,
 )
-from ..models.sql_users import User
+from ..models.sql_users import AuthenticatedUser
 from ..services.service_cache import CacheService
 from ..services.service_data_query import DataQueryService
 from ..sources.foundation import FoundationClient, FoundationService
@@ -22,17 +22,24 @@ from ..utils.auth import get_current_user
 router = APIRouter(prefix="/data", tags=["data"])
 
 
-def get_foundation_service() -> FoundationService:
+def get_foundation_service(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> FoundationService:
     """Dependency to get Foundation service instance"""
-    # TODO: Replace with actual Foundation client configuration
+    access_token = current_user.access_token
+    if not access_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access token is required",
+        )
     foundation_client = FoundationClient()
-    return FoundationService(foundation_client)
+    return FoundationService(foundation_client.get_client(access_token))
 
 
 @router.post("/query", response_model=TaskResponse)
 async def query_metric_data(
     request: MetricQueryRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     foundation_service: FoundationService = Depends(get_foundation_service),
 ) -> TaskResponse:
@@ -50,7 +57,7 @@ async def query_metric_data(
         return TaskResponse(
             task_id=task_id,
             status="PENDING",
-            estimated_completion=datetime.utcnow(),
+            estimated_completion=datetime.now(timezone.utc),
             message="Task created successfully",
         )
 
@@ -66,7 +73,7 @@ async def query_metric_data(
 @router.get("/task/{task_id}", response_model=MetricValueResponse)
 async def get_task_result(
     task_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     foundation_service: FoundationService = Depends(get_foundation_service),
 ) -> MetricValueResponse:
@@ -99,7 +106,7 @@ async def get_task_result(
 async def update_task_result(
     task_id: str,
     result: MetricValueUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     foundation_service: FoundationService = Depends(get_foundation_service),
 ) -> UpdateResponse:
@@ -135,7 +142,7 @@ async def update_task_result(
 
 @router.get("/cache/stats", response_model=CacheStats)
 async def get_cache_stats(
-    current_user: User = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> CacheStats:
     """Get cache statistics (admin endpoint)"""
@@ -156,7 +163,7 @@ async def get_cache_stats(
 
 @router.post("/cache/cleanup", response_model=CacheCleanupResponse)
 async def cleanup_expired_cache(
-    current_user: User = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> CacheCleanupResponse:
     """Clean up expired cache entries (admin endpoint)"""

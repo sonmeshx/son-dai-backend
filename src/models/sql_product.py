@@ -1,19 +1,16 @@
-from sqlmodel import Field, SQLModel
+from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
+from pydantic import BaseModel
+from sqlmodel import Field
 
 from ..models.common import PaginationInfo
 
 
-# TODO: replace with API call to dai-backend
-class Product(SQLModel, table=True):
-    id: int = Field(primary_key=True)
-    organization_id: int
-    urn: str
-    label: str
-    description: str
+class Product(DataProductEntityWithOwner):
+    pass
 
 
 # Specific paginated response model for OpenAPI generation
-class ProductPaginatedResponse(SQLModel):
+class ProductPaginatedResponse(BaseModel):
     """Paginated response for products"""
 
     data: list["Product"] = Field(description="List of products for the current page")

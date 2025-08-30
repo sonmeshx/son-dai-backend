@@ -52,6 +52,20 @@ class User(UserBase, table=True):
     tasks: List["TaskRegistry"] = Relationship(back_populates="user")
 
 
+class AuthenticatedUser(SQLModel):
+    """Authenticated user model for API responses with access token"""
+
+    id: int
+    username: str
+    email: str
+    name: str
+    theme: str
+    language: str
+    timezone: str
+    picture: Optional[str] = None
+    access_token: Optional[str] = None
+
+
 class UserUpdate(SQLModel):
     """Model for updating user information"""
 

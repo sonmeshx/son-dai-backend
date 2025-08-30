@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: b81c550dd0f362b62e1c9a5886134b68
+  docChecksum: e14f80f62e942866770bf0404db8454b
   docVersion: "2.0"
-  speakeasyVersion: 1.606.8
+  speakeasyVersion: 1.606.9
   generationVersion: 2.687.13
-  releaseVersion: 0.10.2
-  configChecksum: 5d992f4f691d80f053ec8c567d8d5cbd
+  releaseVersion: 0.10.3
+  configChecksum: f4171668e0111edc6d477b1f440854bf
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -39,6 +39,8 @@ generatedFiles:
   - RUNTIMES.md
   - USAGE.md
   - docs/lib/utils/retryconfig.md
+  - docs/models/authenticateduser.md
+  - docs/models/backenddataschemacommonentitystate.md
   - docs/models/changedirection.md
   - docs/models/customparams.md
   - docs/models/dashboard.md
@@ -84,6 +86,8 @@ generatedFiles:
   - docs/models/operations/updatedashboardtilesapiv1dashboardsdashboardidtilesupdateputrequest.md
   - docs/models/operations/updatemetricapiv1metricsmetricidputrequest.md
   - docs/models/operations/updatetileapiv1tilestileidputrequest.md
+  - docs/models/optionalnullablestr.md
+  - docs/models/optionalnullabletable.md
   - docs/models/organization.md
   - docs/models/organizationcreate.md
   - docs/models/paginatedresponseorganization.md
@@ -92,12 +96,14 @@ generatedFiles:
   - docs/models/product.md
   - docs/models/productpaginatedresponse.md
   - docs/models/security.md
+  - docs/models/table.md
   - docs/models/targetparams.md
   - docs/models/tilecreate.md
   - docs/models/tilelist.md
   - docs/models/tileresponse.md
   - docs/models/tileupdate.md
   - docs/models/tilewithmetricsresponse.md
+  - docs/models/unset.md
   - docs/models/user.md
   - docs/models/userupdate.md
   - docs/models/validationerror.md
@@ -216,6 +222,8 @@ generatedFiles:
   - src/mcp-server/tools/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.ts
   - src/mcp-server/tools/tilesList.ts
   - src/mcp-server/tools/tilesUpdate.ts
+  - src/models/authenticateduser.ts
+  - src/models/backenddataschemacommonentitystate.ts
   - src/models/changedirection.ts
   - src/models/customparams.ts
   - src/models/dashboard.ts
@@ -268,6 +276,8 @@ generatedFiles:
   - src/models/operations/updatedashboardtilesapiv1dashboardsdashboardidtilesupdateput.ts
   - src/models/operations/updatemetricapiv1metricsmetricidput.ts
   - src/models/operations/updatetileapiv1tilestileidput.ts
+  - src/models/optionalnullablestr.ts
+  - src/models/optionalnullabletable.ts
   - src/models/organization.ts
   - src/models/organizationcreate.ts
   - src/models/paginatedresponseorganization.ts
@@ -276,12 +286,14 @@ generatedFiles:
   - src/models/product.ts
   - src/models/productpaginatedresponse.ts
   - src/models/security.ts
+  - src/models/table.ts
   - src/models/targetparams.ts
   - src/models/tilecreate.ts
   - src/models/tilelist.ts
   - src/models/tileresponse.ts
   - src/models/tileupdate.ts
   - src/models/tilewithmetricsresponse.ts
+  - src/models/unset.ts
   - src/models/user.ts
   - src/models/userupdate.ts
   - src/models/validationerror.ts
@@ -989,7 +1001,7 @@ examples:
     speakeasy-default-get-user-info-api-v1-me-get:
       responses:
         "200":
-          application/json: {"username": "Leon.Quigley", "email": "Matilde.Wisozk@gmail.com", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC", "id": 524717}
+          application/json: {"id": 524717, "username": "Leon.Quigley", "email": "Matilde.Wisozk@gmail.com", "name": "<value>", "theme": "system", "language": "en", "timezone": "UTC"}
   update_user_api_v1_me__put:
     speakeasy-default-update-user-api-v1-me-put:
       requestBody:
@@ -1257,7 +1269,7 @@ examples:
           page_size: 10
       responses:
         "200":
-          application/json: {"data": [{"id": 553773, "organization_id": 302231, "urn": "<value>", "label": "<value>", "description": "round even popularize around dishonor what"}], "pagination": {"page": 488308, "page_size": 929759, "total_pages": 606495, "total_count": 182246, "has_next": false, "has_previous": true, "start_index": 457875, "end_index": 758818}}
+          application/json: {"data": [{"identifier": "<value>", "urn": "<value>", "name": "<value>", "description": "round even popularize around dishonor what", "label": "<value>", "created_at": "2024-08-29T22:26:25.521Z", "state": {"code": "<value>", "reason": "<value>", "healthy": true}, "host_mesh_identifier": "<value>"}], "pagination": {"page": 488308, "page_size": 929759, "total_pages": 606495, "total_count": 182246, "has_next": false, "has_previous": true, "start_index": 457875, "end_index": 758818}}
         "422":
           application/json: {}
   add_tile_to_dashboard_api_v1_dashboards__dashboard_id__tiles__tile_id__post:
@@ -1280,7 +1292,7 @@ examples:
           page_size: 10
       responses:
         "200":
-          application/json: {"data": [{"id": 495123, "organization_id": 414276, "urn": "<value>", "label": "<value>", "description": "boohoo provided squid wolf ah following metal duh cricket"}], "pagination": {"page": 414276, "page_size": 845473, "total_pages": 378675, "total_count": 316128, "has_next": true, "has_previous": true, "start_index": 871196, "end_index": 64574}}
+          application/json: {"data": [{"identifier": "<value>", "urn": "<value>", "name": "<value>", "description": "boohoo provided squid wolf ah following metal duh cricket", "label": "<value>", "created_at": "2024-06-26T15:43:15.236Z", "state": {"code": "<value>", "reason": "<value>", "healthy": true}, "host_mesh_identifier": "<value>"}], "pagination": {"page": 414276, "page_size": 845473, "total_pages": 378675, "total_count": 316128, "has_next": true, "has_previous": true, "start_index": 871196, "end_index": 64574}}
         "422":
           application/json: {}
   update_dashboard_tiles_api_v1_dashboards__dashboard_id__tiles_update_put:

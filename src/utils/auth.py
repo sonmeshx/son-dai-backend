@@ -3,7 +3,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from ..db.database import DbSessionDep
 from ..models.sql_organisations import Organization
-from ..models.sql_users import User
+from ..models.sql_users import AuthenticatedUser, User
 from ..models.sql_users_organizations import OrganizationRole
 from ..services.service_organisation import OrganizationService
 from ..services.service_user import UserService
@@ -26,9 +26,10 @@ class UserAuthentication:
         self,
         session: DbSessionDep,
         token: HTTPAuthorizationCredentials,
-    ) -> User:
+    ) -> AuthenticatedUser:
         """
-        Dependency that verifies the JWT token and returns the current User object.
+        Dependency that verifies the JWT token and returns the current
+        AuthenticatedUser object.
         Automatically creates a new user if one doesn't exist.
 
         This dependency can be used in any endpoint that requires authentication
@@ -36,7 +37,7 @@ class UserAuthentication:
         """
         print("Verifying user")
         user_token = await self.auth0_service.verify(token.credentials)
-        print(f"User token: {user_token}")
+        access_token = token.credentials
         # Extract user ID from token
         username = user_token.sub
         if not username:
@@ -100,8 +101,11 @@ class UserAuthentication:
                     # User might have been created by another request
                     existing_user = await user_service.get_by_username(username)
                     if existing_user:
-                        return existing_user
-                raise add_error
+                        user = existing_user
+                    else:
+                        raise add_error
+                else:
+                    raise add_error
 
         # TODO this is temporary
         # Add user to organisation velora by default
@@ -124,7 +128,19 @@ class UserAuthentication:
                 user.id, organization.id, OrganizationRole.MEMBER
             )
 
-        return user
+        # Create AuthenticatedUser with access token
+        authenticated_user = AuthenticatedUser(
+            id=user.id,
+            username=user.username,
+            email=user.email,
+            name=user.name,
+            theme=user.theme,
+            language=user.language,
+            timezone=user.timezone,
+            picture=user.picture,
+            access_token=access_token,
+        )
+        return authenticated_user
 
 
 # Global instance for easy access
@@ -134,22 +150,25 @@ auth = UserAuthentication()
 async def get_current_user(
     session: DbSessionDep,
     credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> User:
+) -> AuthenticatedUser:
     """
     FastAPI dependency that provides the current authenticated user.
 
     This function can be used as a dependency in any endpoint that requires
     authentication.
 
-    It automatically verifies the JWT token and returns the current User object.
+    It automatically verifies the JWT token and returns the current
+    AuthenticatedUser object.
 
     Usage:
         @router.get("/protected")
-        async def protected_endpoint(user: User = Depends(get_current_user)):
+        async def protected_endpoint(
+            user: AuthenticatedUser = Depends(get_current_user)
+        ):
             return {"message": f"Hello {user.name}!"}
 
     Returns:
-        User: The current authenticated user
+        AuthenticatedUser: The current authenticated user with access token
 
     Raises:
         HTTPException: If authentication fails or user is not found

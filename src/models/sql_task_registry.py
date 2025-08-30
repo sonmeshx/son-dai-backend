@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING, Optional
 
 from sqlmodel import Field, Relationship, SQLModel
 
+from .common import TimestampMixin
+
 if TYPE_CHECKING:
     from .sql_metrics import Metric
     from .sql_users import User
@@ -19,7 +21,7 @@ class TaskStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
-class TaskRegistry(SQLModel, table=True):
+class TaskRegistry(SQLModel, TimestampMixin, table=True):
     """Registry for tracking async data query tasks"""
 
     __tablename__ = "task_registry"
@@ -37,12 +39,6 @@ class TaskRegistry(SQLModel, table=True):
     status: TaskStatus = Field(
         default=TaskStatus.PENDING, description="Current status of the task"
     )
-    created_at: datetime = Field(
-        default_factory=datetime.utcnow, description="When the task was created"
-    )
-    updated_at: datetime = Field(
-        default_factory=datetime.utcnow, description="When the task was last updated"
-    )
     completed_at: Optional[datetime] = Field(
         default=None, description="When the task was completed"
     )
@@ -57,12 +53,8 @@ class TaskRegistry(SQLModel, table=True):
     expires_at: datetime = Field(description="Cache expiration time")
 
     # Relationships - using string references for forward declarations
-    metric: Optional["Metric"] = Relationship(
-        back_populates="tasks", sa_relationship_kwargs={"foreign_keys": [metric_id]}
-    )
-    user: Optional["User"] = Relationship(
-        back_populates="tasks", sa_relationship_kwargs={"foreign_keys": [user_id]}
-    )
+    metric: Optional["Metric"] = Relationship(back_populates="tasks")
+    user: Optional["User"] = Relationship(back_populates="tasks")
 
 
 class TaskRegistryCreate(SQLModel):

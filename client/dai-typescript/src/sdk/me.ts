@@ -19,7 +19,7 @@ export class Me extends ClientSDK {
    */
   async getInfo(
     options?: RequestOptions,
-  ): Promise<models.User> {
+  ): Promise<models.AuthenticatedUser> {
     return unwrapAsync(meGetInfo(
       this,
       options,

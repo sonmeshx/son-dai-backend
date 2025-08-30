@@ -19,7 +19,7 @@ paths:
           description: "Successful Response"
           content:
             "application/json":
-              schema: {"$ref": "#/components/schemas/User"}
+              schema: {"$ref": "#/components/schemas/AuthenticatedUser"}
       security:
         - HTTPBearer: []
       x-speakeasy-name-override: "getInfo"
@@ -1365,6 +1365,68 @@ paths:
       x-speakeasy-name-override: "check"
 components:
   schemas:
+    "AuthenticatedUser":
+      properties:
+        "id":
+          type: "integer"
+          title: "Id"
+        "username":
+          type: "string"
+          title: "Username"
+        "email":
+          type: "string"
+          title: "Email"
+        "name":
+          type: "string"
+          title: "Name"
+        "theme":
+          type: "string"
+          title: "Theme"
+        "language":
+          type: "string"
+          title: "Language"
+        "timezone":
+          type: "string"
+          title: "Timezone"
+        "picture":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Picture"
+        "access_token":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Access Token"
+      type: "object"
+      required:
+        - "id"
+        - "username"
+        - "email"
+        - "name"
+        - "theme"
+        - "language"
+        - "timezone"
+      title: "AuthenticatedUser"
+      description: "Authenticated user model for API responses with access token"
+    "BackendDataSchemaCommonEntityState":
+      properties:
+        "code":
+          type: "string"
+          title: "Code"
+        "reason":
+          type: "string"
+          title: "Reason"
+        "healthy":
+          type: "boolean"
+          title: "Healthy"
+      type: "object"
+      required:
+        - "code"
+        - "reason"
+        - "healthy"
+      title: "BackendDataSchemaCommonEntityState"
+      description: "Entity state."
     "ChangeDirection":
       type: "string"
       enum:
@@ -2147,6 +2209,24 @@ components:
         - "window_size"
       title: "MovingAverageParams"
       description: "For MOVING_AVERAGE, params must contain `window_size` (int)."
+    "Nullable_Table_":
+      anyOf:
+        - {"$ref": "#/components/schemas/Table"}
+        - type: "null"
+    "Nullable_str_":
+      anyOf:
+        - type: "string"
+        - type: "null"
+    "OptionalNullable_Table_":
+      anyOf:
+        - {"$ref": "#/components/schemas/Nullable_Table_"}
+        - {"$ref": "#/components/schemas/Unset"}
+        - type: "null"
+    "OptionalNullable_str_":
+      anyOf:
+        - {"$ref": "#/components/schemas/Nullable_str_"}
+        - {"$ref": "#/components/schemas/Unset"}
+        - type: "null"
     "Organization":
       properties:
         "created_at":
@@ -2306,28 +2386,47 @@ components:
         Optionally `metadata_table` (str) can be provided to fetch model.
     "Product":
       properties:
-        "id":
-          type: "integer"
-          title: "Id"
-        "organization_id":
-          type: "integer"
-          title: "Organization Id"
+        "identifier":
+          type: "string"
+          title: "Identifier"
         "urn":
           type: "string"
           title: "Urn"
-        "label":
+        "name":
           type: "string"
-          title: "Label"
+          title: "Name"
         "description":
           type: "string"
           title: "Description"
+        "label":
+          type: "string"
+          title: "Label"
+        "created_at":
+          type: "string"
+          format: "date-time"
+          title: "Created At"
+        "state": {"$ref": "#/components/schemas/BackendDataSchemaCommonEntityState"}
+        "host_mesh_identifier":
+          type: "string"
+          title: "Host Mesh Identifier"
+        "is_system":
+          anyOf:
+            - type: "boolean"
+            - type: "null"
+          title: "Is System"
+          default: false
+        "owner": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "table": {"$ref": "#/components/schemas/OptionalNullable_Table_", "default": "~?~unset~?~sentinel~?~"}
       type: "object"
       required:
-        - "id"
-        - "organization_id"
+        - "identifier"
         - "urn"
-        - "label"
+        - "name"
         - "description"
+        - "label"
+        - "created_at"
+        - "state"
+        - "host_mesh_identifier"
       title: "Product"
     "ProductPaginatedResponse":
       properties:
@@ -2343,6 +2442,20 @@ components:
         - "pagination"
       title: "ProductPaginatedResponse"
       description: "Paginated response for products"
+    "Table":
+      properties:
+        "engine":
+          type: "string"
+          title: "Engine"
+        "table_name":
+          type: "string"
+          title: "Table Name"
+      type: "object"
+      required:
+        - "engine"
+        - "table_name"
+      title: "Table"
+      description: "Table."
     "TargetParams":
       properties:
         "value":
@@ -2556,6 +2669,9 @@ components:
         - "metrics"
       title: "TileWithMetricsResponse"
       description: "Model for tile response with associated metrics details"
+    "Unset":
+      type: "object"
+      title: "Unset"
     "User":
       properties:
         "created_at":

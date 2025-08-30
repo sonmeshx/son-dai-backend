@@ -8,7 +8,7 @@ from ..models.common import PaginationInfo
 from ..models.sql_dashboards import Dashboard
 from ..models.sql_metrics_tile import TileWithMetricsResponse
 from ..models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
-from ..models.sql_users import User
+from ..models.sql_users import AuthenticatedUser
 from ..services.service_tile import TileService
 from ..services.service_user import UserService
 from ..utils.auth import CurrentUser
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 async def create_tile(
     tile_data: TileCreate,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> TileResponse:
     """
     Create a new tile.
@@ -73,7 +73,7 @@ async def create_tile(
 async def get_tile(
     tile_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> TileResponse:
     """
     Get a tile by ID.
@@ -122,7 +122,7 @@ async def get_tile(
 async def get_tile_with_metrics(
     tile_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> "TileWithMetricsResponse":
     """
     Get a tile by ID with all associated metrics details.
@@ -197,7 +197,7 @@ async def get_tile_with_metrics(
 @router.get("/", response_model=TileList)
 async def list_tiles(
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
     organization_id: int = Query(..., description="Organization ID"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(100, ge=1, le=1000, description="Page size"),
@@ -261,7 +261,7 @@ async def update_tile(
     tile_id: int,
     tile_data: TileUpdate,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> TileResponse:
     """
     Update a tile.
@@ -327,7 +327,7 @@ async def update_tile(
 async def delete_tile(
     tile_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> dict:
     """
     Delete a tile.
@@ -396,7 +396,7 @@ async def get_tiles_by_owner(
     organization_id: int,
     owner_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> List[TileResponse]:
     """
     Get tiles by owner in a specific organization.
@@ -446,7 +446,7 @@ async def get_tiles_by_owner(
 async def get_tiles_by_dashboard(
     dashboard_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> List[TileResponse]:
     """
     Get all tiles used in a specific dashboard.

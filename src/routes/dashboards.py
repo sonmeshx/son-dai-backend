@@ -19,7 +19,7 @@ from ..models.sql_dashboards import (
 )
 from ..models.sql_dashboards_tiles import DashboardTile, DashboardTilesUpdateRequest
 from ..models.sql_tiles import Tile
-from ..models.sql_users import User
+from ..models.sql_users import AuthenticatedUser
 from ..services.service_user import UserService
 from ..utils.auth import CurrentUser
 from ..utils.utils import serialize_datetime
@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 async def get_owners(
     organization_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> List[DashboardOwnerInfo]:
     """
     Get all unique owners of dashboards in a specific organization.
@@ -76,9 +76,15 @@ async def get_owners(
 
     try:
         statement = (
-            select(User.id, User.name, User.email, User.username, User.picture)
+            select(
+                AuthenticatedUser.id,
+                AuthenticatedUser.name,
+                AuthenticatedUser.email,
+                AuthenticatedUser.username,
+                AuthenticatedUser.picture,
+            )
             .select_from(Dashboard)
-            .join(User, Dashboard.owner_id == User.id)
+            .join(AuthenticatedUser, Dashboard.owner_id == AuthenticatedUser.id)
             .where(Dashboard.organization_id == organization_id)
             .distinct()
         )
@@ -123,7 +129,7 @@ async def get_owners(
 async def get_tags(
     organization_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> List[str]:
     """
     Get all unique tags from dashboards in a specific organization.
@@ -208,7 +214,7 @@ async def get_tags(
 async def create_dashboard(
     dashboard: DashboardCreate,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> Dashboard:
     """
     Create a new dashboard
@@ -265,7 +271,7 @@ async def list_dashboards(
     tags: Optional[str] = None,  # comma-separated values
     page: int = 1,
     page_size: int = 10,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> DashboardList:
     """
     Enhanced dashboard list with metadata
@@ -580,7 +586,7 @@ async def update_dashboard(
     dashboard_id: int,
     dashboard_update: DashboardUpdate,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> Dashboard:
     """
     Update an existing dashboard
@@ -636,7 +642,7 @@ async def update_dashboard(
 async def delete_dashboard(
     dashboard_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ):
     """
     Delete an existing dashboard
@@ -730,7 +736,7 @@ async def delete_dashboard(
 async def get_dashboard(
     dashboard_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> Dashboard:
     """
     Get a specific dashboard by ID
@@ -779,7 +785,7 @@ async def add_tile_to_dashboard(
     dashboard_id: int,
     tile_id: int,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ) -> dict:
     """
     Add a tile to a dashboard.
@@ -935,7 +941,7 @@ async def update_dashboard_tiles(
     dashboard_id: int,
     request: DashboardTilesUpdateRequest,
     session: DbSessionDep,
-    user: User = CurrentUser,
+    user: AuthenticatedUser = CurrentUser,
 ):
     """
     Update tiles associated with a dashboard.

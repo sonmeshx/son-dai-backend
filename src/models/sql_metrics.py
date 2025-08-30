@@ -8,6 +8,7 @@ from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 from ..models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
+    from ..models.sql_metric_cache import MetricCache
     from ..models.sql_metrics_tile import MetricTile
     from ..models.sql_task_registry import TaskRegistry
     from ..models.sql_users import User
@@ -114,6 +115,7 @@ class Metric(MetricBase, TimestampMixin, table=True):
     owner: "User" = Relationship(back_populates="metrics")
     tiles: List["MetricTile"] = Relationship(back_populates="metric")
     tasks: List["TaskRegistry"] = Relationship(back_populates="metric")
+    cache_entries: List["MetricCache"] = Relationship(back_populates="metric")
 
 
 class MetricValue(BaseModel):

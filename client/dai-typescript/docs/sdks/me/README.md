@@ -70,7 +70,7 @@ run();
 
 ### Response
 
-**Promise\<[models.User](../../models/user.md)\>**
+**Promise\<[models.AuthenticatedUser](../../models/authenticateduser.md)\>**
 
 ### Errors
 

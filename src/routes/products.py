@@ -1,135 +1,43 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ..db.database import DbSessionDep
-from ..models.sql_product import Product, ProductPaginatedResponse
-from ..models.sql_users import User
+from ..models.sql_product import ProductPaginatedResponse
+from ..models.sql_users import AuthenticatedUser
+from ..services.service_product import ProductService
 from ..services.service_user import UserService
+from ..sources.foundation import FoundationClient, FoundationService
 from ..utils.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/products", tags=["products"])
 
 
-def get_mock_products():
-    """Get mock products data - created at runtime to avoid import issues"""
-    return [
-        Product(
-            id=1,
-            organization_id=1,
-            urn="urn:product:airliner:flight-performance",
-            label="Flight Performance Analytics",
-            description=(
-                "Comprehensive dataset tracking flight efficiency, fuel consumption, "
-                "on-time performance, and route optimization metrics across all "
-                "aircraft types and routes."
-            ),
-        ),
-        Product(
-            id=2,
-            organization_id=1,
-            urn="urn:product:airliner:passenger-behavior",
-            label="Passenger Behavior Intelligence",
-            description=(
-                "Detailed insights into passenger booking patterns, seat preferences, "
-                "meal choices, and in-flight service utilization to enhance "
-                "customer experience."
-            ),
-        ),
-        Product(
-            id=3,
-            organization_id=1,
-            urn="urn:product:airliner:maintenance-predictive",
-            label="Predictive Maintenance Analytics",
-            description=(
-                "Real-time monitoring and predictive analysis of aircraft systems, "
-                "engine performance, and component wear to optimize maintenance "
-                "schedules and reduce downtime."
-            ),
-        ),
-        Product(
-            id=4,
-            organization_id=1,
-            urn="urn:product:airliner:revenue-optimization",
-            label="Revenue Management Intelligence",
-            description=(
-                "Dynamic pricing models, demand forecasting, and yield management "
-                "analytics to maximize revenue across different routes and "
-                "booking periods."
-            ),
-        ),
-        Product(
-            id=5,
-            organization_id=1,
-            urn="urn:product:airliner:crew-scheduling",
-            label="Crew Scheduling Optimization",
-            description=(
-                "Advanced algorithms for optimal crew assignment, duty time "
-                "compliance, training scheduling, and workforce planning to "
-                "ensure operational efficiency."
-            ),
-        ),
-        Product(
-            id=6,
-            organization_id=1,
-            urn="urn:product:airliner:baggage-tracking",
-            label="Baggage Handling Analytics",
-            description=(
-                "End-to-end tracking of baggage movement, handling efficiency "
-                "metrics, and predictive models to reduce lost luggage incidents "
-                "and improve customer satisfaction."
-            ),
-        ),
-        Product(
-            id=7,
-            organization_id=1,
-            urn="urn:product:airliner:weather-impact",
-            label="Weather Impact Assessment",
-            description=(
-                "Integration of meteorological data with flight operations to "
-                "analyze weather-related delays, route diversions, and their "
-                "impact on operational costs and passenger experience."
-            ),
-        ),
-        Product(
-            id=8,
-            organization_id=1,
-            urn="urn:product:airliner:fuel-efficiency",
-            label="Fuel Efficiency Monitoring",
-            description=(
-                "Real-time fuel consumption tracking, efficiency benchmarking "
-                "across aircraft types, and optimization recommendations to "
-                "reduce operational costs and environmental impact."
-            ),
-        ),
-        Product(
-            id=9,
-            organization_id=1,
-            urn="urn:product:airliner:customer-satisfaction",
-            label="Customer Satisfaction Analytics",
-            description=(
-                "Comprehensive analysis of customer feedback, service quality "
-                "metrics, and sentiment analysis to identify improvement "
-                "opportunities and enhance brand reputation."
-            ),
-        ),
-        Product(
-            id=10,
-            organization_id=1,
-            urn="urn:product:airliner:operational-intelligence",
-            label="Operational Intelligence Dashboard",
-            description=(
-                "Real-time operational metrics, KPI tracking, and executive "
-                "dashboards providing comprehensive visibility into airline "
-                "performance across all business functions."
-            ),
-        ),
-    ]
+def get_foundation_service(
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> FoundationService:
+    """Dependency to get Foundation service instance"""
+    access_token = user.access_token
+    if not access_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access token is required",
+        )
+    foundation_client = FoundationClient()
+    return FoundationService(foundation_client.get_client(access_token))
+
+
+def get_product_service(
+    foundation_service: FoundationService = Depends(get_foundation_service),
+) -> ProductService:
+    """Dependency to get ProductService instance"""
+    return ProductService(foundation_service)
 
 
 @router.get("/organization/{organization_id}")
 async def get_products_by_organization(
     organization_id: int,
     session: DbSessionDep,
-    user: User = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
+    product_service: ProductService = Depends(get_product_service),
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(10, ge=1, le=100, description="Items per page"),
 ) -> ProductPaginatedResponse:
@@ -150,11 +58,11 @@ async def get_products_by_organization(
             detail=("You don't have permission to access this organization"),
         )
 
+    # TODO: fix this to use organization_id
+    organization = "root"
     try:
-        # Get products for the organization using ProductService
-        # products = await product_service.get_products_by_organization(organization_id)
-
-        products = get_mock_products()
+        # Get products for the organization using ProductService with Foundation
+        products = await product_service.get_products_by_organization(organization)
 
         total_count = len(products)
         # Apply pagination
@@ -179,7 +87,8 @@ async def get_products_by_organization(
 @router.get("/search")
 async def search_products_by_name(
     session: DbSessionDep,
-    user: User = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
+    product_service: ProductService = Depends(get_product_service),
     name: str = Query(..., description="Product name to search for"),
     organization_id: int = Query(
         None, description="Optional: Filter by organization ID"
@@ -205,34 +114,18 @@ async def search_products_by_name(
                 detail=("You don't have permission to access this organization"),
             )
 
+    # TODO: fix this to use organization_id
+    organization = "root"
     try:
-        # Get all products (in a real implementation,
-        # this would be filtered by organization)
-        all_products = get_mock_products()
+        # Search products by name using ProductService with Foundation
+        products = await product_service.search_products_by_name(name, organization)
 
-        # Filter products by name (case-insensitive search)
-        filtered_products = [
-            product
-            for product in all_products
-            if (organization_id is None or product.organization_id == organization_id)
-        ]
-
-        # Search by name (case-insensitive)
-        search_results = [
-            product
-            for product in filtered_products
-            if (
-                name.lower() in product.label.lower()
-                or name.lower() in product.description.lower()
-            )
-        ]
-
-        total_count = len(search_results)
+        total_count = len(products)
 
         # Apply pagination
         start_idx = (page - 1) * page_size
         end_idx = start_idx + page_size
-        paginated_results = search_results[start_idx:end_idx]
+        paginated_results = products[start_idx:end_idx]
 
         return ProductPaginatedResponse.create(
             data=paginated_results,

@@ -34,7 +34,7 @@ export function meGetInfo(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.User,
+    models.AuthenticatedUser,
     | DaiError
     | ResponseValidationError
     | ConnectionError
@@ -57,7 +57,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      models.User,
+      models.AuthenticatedUser,
       | DaiError
       | ResponseValidationError
       | ConnectionError
@@ -121,7 +121,7 @@ async function $do(
   const response = doResult.value;
 
   const [result] = await M.match<
-    models.User,
+    models.AuthenticatedUser,
     | DaiError
     | ResponseValidationError
     | ConnectionError
@@ -131,7 +131,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.User$inboundSchema),
+    M.json(200, models.AuthenticatedUser$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),
   )(response, req);
