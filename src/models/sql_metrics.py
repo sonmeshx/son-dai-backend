@@ -14,6 +14,24 @@ if TYPE_CHECKING:
     from ..models.sql_users import User
 
 
+class Aggregation(str, Enum):
+    """Type of aggregation to perform"""
+
+    SUM = "SUM"
+    AVG = "AVG"
+    MIN = "MIN"
+    MAX = "MAX"
+    COUNT = "COUNT"
+
+
+class TimeResolution(str, Enum):
+    """Time resolution for metrics"""
+
+    DAY = "DAY"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
+
+
 class MetricType(str, Enum):
     # Past observation types
     PREVIOUS_DAY = "PREVIOUS_DAY"  # Yesterday
@@ -44,7 +62,11 @@ class ChangeDirection(str, Enum):
 class MovingAverageParams(BaseModel):
     """For MOVING_AVERAGE, params must contain `window_size` (int)."""
 
-    window_size: int
+    window_size: int = Field(
+        default=7,
+        gt=0,
+        description="Window size in DAYS for moving average. Must be greater than 0",
+    )
 
 
 class TargetParams(BaseModel):
@@ -68,8 +90,8 @@ class PredictionParams(BaseModel):
     prediction_table_name: str
     prediction_date_column: str
     prediction_value_column: str
-    days_ahead: Optional[int] = None
-    metadata_table: Optional[str] = None
+    # days_ahead: Optional[int] = None
+    metadata_table: str
 
 
 class MetricBase(SQLModel):
@@ -91,11 +113,11 @@ class MetricBase(SQLModel):
     )
     params_custom: Optional[CustomParams] = Field(default=None, sa_column=Column(JSON))
 
-    aggregation: str
+    aggregation: Aggregation
     date_column: str
     filters: Dict[str, str] = Field(sa_column=Column(JSON))
     table_name: str
-    time_resolution: str
+    time_resolution: TimeResolution
     unit: str
 
     catalog: str
@@ -118,7 +140,14 @@ class Metric(MetricBase, TimestampMixin, table=True):
     cache_entries: List["MetricCache"] = Relationship(back_populates="metric")
 
 
+class MetricPredictionMetadata(BaseModel):
+    metadata: Dict[str, Any]
+    created_at: datetime
+
+
 class MetricValue(BaseModel):
+    name: str
+    type: MetricType
     value: float
     date: Optional[datetime] = None
 

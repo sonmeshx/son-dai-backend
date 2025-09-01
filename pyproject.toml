@@ -36,6 +36,7 @@ dependencies = [
     "alembic>=1.16.4",
     "pip>=25.2",
     "foundation",
+    "sqlglot[rs]>=27.10.0",
 ]
 
 [dependency-groups]

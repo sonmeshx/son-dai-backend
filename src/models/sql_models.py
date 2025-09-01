@@ -14,24 +14,6 @@
 #     NEGATIVE = "NEGATIVE"
 
 
-# class AggregationType(str, Enum):
-#     """Type of aggregation to perform"""
-
-#     SUM = "SUM"
-#     AVG = "AVG"
-#     MIN = "MIN"
-#     MAX = "MAX"
-#     COUNT = "COUNT"
-
-
-# class TimeResolution(str, Enum):
-#     """Time resolution for metrics"""
-
-#     DAY = "DAY"
-#     WEEK = "WEEK"
-#     MONTH = "MONTH"
-
-
 # class ChangeDirection(str, Enum):
 #     """Direction of change for metrics"""
 
