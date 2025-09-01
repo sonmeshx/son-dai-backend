@@ -7,7 +7,7 @@ import { tilesDelete } from "../funcs/tilesDelete.js";
 import { tilesGet } from "../funcs/tilesGet.js";
 import { tilesGetByDashboard } from "../funcs/tilesGetByDashboard.js";
 import { tilesGetByOwner } from "../funcs/tilesGetByOwner.js";
-import { tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet } from "../funcs/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.js";
+import { tilesGetWithMetrics } from "../funcs/tilesGetWithMetrics.js";
 import { tilesList } from "../funcs/tilesList.js";
 import { tilesUpdate } from "../funcs/tilesUpdate.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
@@ -177,11 +177,11 @@ export class Tiles extends ClientSDK {
    * Raises:
    *     HTTPException: 404 if tile not found, 403 if access denied
    */
-  async getTileWithMetricsApiV1TilesTileIdWithMetricsGet(
+  async getWithMetrics(
     request: operations.GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest,
     options?: RequestOptions,
   ): Promise<models.TileWithMetricsResponse> {
-    return unwrapAsync(tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet(
+    return unwrapAsync(tilesGetWithMetrics(
       this,
       request,
       options,

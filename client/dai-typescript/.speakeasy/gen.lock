@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: e14f80f62e942866770bf0404db8454b
+  docChecksum: dbeed5446a16482c096b501712f80d91
   docVersion: "2.0"
   speakeasyVersion: 1.606.9
   generationVersion: 2.687.13
-  releaseVersion: 0.10.3
-  configChecksum: f4171668e0111edc6d477b1f440854bf
+  releaseVersion: 0.10.4
+  configChecksum: 1375c09bf91836a2d9cc12a9ee9e22ea
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -153,7 +153,7 @@ generatedFiles:
   - src/funcs/tilesGet.ts
   - src/funcs/tilesGetByDashboard.ts
   - src/funcs/tilesGetByOwner.ts
-  - src/funcs/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.ts
+  - src/funcs/tilesGetWithMetrics.ts
   - src/funcs/tilesList.ts
   - src/funcs/tilesUpdate.ts
   - src/hooks/hooks.ts
@@ -219,7 +219,7 @@ generatedFiles:
   - src/mcp-server/tools/tilesGet.ts
   - src/mcp-server/tools/tilesGetByDashboard.ts
   - src/mcp-server/tools/tilesGetByOwner.ts
-  - src/mcp-server/tools/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.ts
+  - src/mcp-server/tools/tilesGetWithMetrics.ts
   - src/mcp-server/tools/tilesList.ts
   - src/mcp-server/tools/tilesUpdate.ts
   - src/models/authenticateduser.ts

@@ -10,7 +10,7 @@
 * [get](#get) - Get Tile
 * [update](#update) - Update Tile
 * [delete](#delete) - Delete Tile
-* [getTileWithMetricsApiV1TilesTileIdWithMetricsGet](#gettilewithmetricsapiv1tilestileidwithmetricsget) - Get Tile With Metrics
+* [getWithMetrics](#getwithmetrics) - Get Tile With Metrics
 * [getByOwner](#getbyowner) - Get Tiles By Owner
 * [getByDashboard](#getbydashboard) - Get Tiles By Dashboard
 
@@ -489,7 +489,7 @@ run();
 | errors.HTTPValidationError | 422                        | application/json           |
 | errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
 
-## getTileWithMetricsApiV1TilesTileIdWithMetricsGet
+## getWithMetrics
 
 Get a tile by ID with all associated metrics details.
 
@@ -515,7 +515,7 @@ const dai = new Dai({
 });
 
 async function run() {
-  const result = await dai.tiles.getTileWithMetricsApiV1TilesTileIdWithMetricsGet({
+  const result = await dai.tiles.getWithMetrics({
     tileId: 386809,
   });
 
@@ -531,7 +531,7 @@ The standalone function version of this method:
 
 ```typescript
 import { DaiCore } from "@meshxdata/dai/core.js";
-import { tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet } from "@meshxdata/dai/funcs/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.js";
+import { tilesGetWithMetrics } from "@meshxdata/dai/funcs/tilesGetWithMetrics.js";
 
 // Use `DaiCore` for best tree-shaking performance.
 // You can create one instance of it to use across an application.
@@ -540,14 +540,14 @@ const dai = new DaiCore({
 });
 
 async function run() {
-  const res = await tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet(dai, {
+  const res = await tilesGetWithMetrics(dai, {
     tileId: 386809,
   });
   if (res.ok) {
     const { value: result } = res;
     console.log(result);
   } else {
-    console.log("tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet failed:", res.error);
+    console.log("tilesGetWithMetrics failed:", res.error);
   }
 }
 

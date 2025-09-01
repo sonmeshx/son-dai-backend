@@ -43,7 +43,7 @@ import { Result } from "../types/fp.js";
  * Raises:
  *     HTTPException: 404 if tile not found, 403 if access denied
  */
-export function tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet(
+export function tilesGetWithMetrics(
   client: DaiCore,
   request: operations.GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest,
   options?: RequestOptions,

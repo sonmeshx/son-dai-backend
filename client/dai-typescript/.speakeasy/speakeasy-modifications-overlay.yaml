@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.35
+  version: 0.0.37
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -296,4 +296,13 @@ actions:
       before: sdk.dashboards.update_dashboard_api_v1_dashboards__dashboard_id__put()
       created_at: 1756312781851
       reviewed_at: 1756312784603
+      type: method-name
+  - target: $["paths"]["/api/v1/tiles/{tile_id}/with-metrics"]["get"]
+    update:
+      x-speakeasy-name-override: getWithMetrics
+    x-speakeasy-metadata:
+      after: sdk.tiles.getWithMetrics()
+      before: sdk.tiles.get_tile_with_metrics_api_v1_tiles__tile_id__with_metrics_get()
+      created_at: 1756578074103
+      reviewed_at: 1756578087841
       type: method-name

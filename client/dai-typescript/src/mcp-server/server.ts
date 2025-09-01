@@ -43,7 +43,7 @@ import { tool$tilesDelete } from "./tools/tilesDelete.js";
 import { tool$tilesGet } from "./tools/tilesGet.js";
 import { tool$tilesGetByDashboard } from "./tools/tilesGetByDashboard.js";
 import { tool$tilesGetByOwner } from "./tools/tilesGetByOwner.js";
-import { tool$tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet } from "./tools/tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet.js";
+import { tool$tilesGetWithMetrics } from "./tools/tilesGetWithMetrics.js";
 import { tool$tilesList } from "./tools/tilesList.js";
 import { tool$tilesUpdate } from "./tools/tilesUpdate.js";
 
@@ -57,7 +57,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.10.3",
+    version: "0.10.4",
   });
 
   const client = new DaiCore({
@@ -116,7 +116,7 @@ export function createMCPServer(deps: {
   tool(tool$tilesGet);
   tool(tool$tilesUpdate);
   tool(tool$tilesDelete);
-  tool(tool$tilesGetTileWithMetricsApiV1TilesTileIdWithMetricsGet);
+  tool(tool$tilesGetWithMetrics);
   tool(tool$tilesGetByOwner);
   tool(tool$tilesGetByDashboard);
   tool(tool$healthCheck);
