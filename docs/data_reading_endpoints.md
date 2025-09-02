@@ -19,7 +19,7 @@ The data reading endpoints provide a way to query metric data asynchronously wit
 - Stores task status, SQL queries, and Foundation service task IDs
 - Manages cache keys and expiration times
 
-#### MetricCache
+#### DataCache
 - Stores cached metric query results
 - Implements TTL-based caching with automatic expiration
 - Tracks access patterns and usage statistics

@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from ..db.database import DbSessionDep
 from ..models.sql_organisations import Organization
@@ -31,7 +31,13 @@ async def update_user(
     Allows updating: name, theme, language, timezone, and picture.
     """
     user_service = UserService(session)
-    return await user_service.update_user(user, user_update)
+    # Fetch the actual User object from the database
+    db_user = await user_service.get(User, user.id)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    # Type assertion since we know it's a User object
+    assert isinstance(db_user, User)
+    return await user_service.update_user(db_user, user_update)
 
 
 @router.get("/organizations")

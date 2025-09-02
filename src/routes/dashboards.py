@@ -19,7 +19,7 @@ from ..models.sql_dashboards import (
 )
 from ..models.sql_dashboards_tiles import DashboardTile, DashboardTilesUpdateRequest
 from ..models.sql_tiles import Tile
-from ..models.sql_users import AuthenticatedUser
+from ..models.sql_users import AuthenticatedUser, User
 from ..services.service_user import UserService
 from ..utils.auth import CurrentUser
 from ..utils.utils import serialize_datetime
@@ -77,14 +77,14 @@ async def get_owners(
     try:
         statement = (
             select(
-                AuthenticatedUser.id,
-                AuthenticatedUser.name,
-                AuthenticatedUser.email,
-                AuthenticatedUser.username,
-                AuthenticatedUser.picture,
+                User.id,
+                User.name,
+                User.email,
+                User.username,
+                User.picture,
             )
             .select_from(Dashboard)
-            .join(AuthenticatedUser, Dashboard.owner_id == AuthenticatedUser.id)
+            .join(User, Dashboard.owner_id == User.id)
             .where(Dashboard.organization_id == organization_id)
             .distinct()
         )

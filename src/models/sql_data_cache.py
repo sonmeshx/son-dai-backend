@@ -6,7 +6,7 @@ from sqlmodel import JSON, Column, Field, SQLModel
 from .common import TimestampMixin
 
 
-class MetricCache(SQLModel, TimestampMixin, table=True):
+class DataCache(SQLModel, TimestampMixin, table=True):
     """Cache for generic data with user isolation"""
 
     __tablename__ = "metric_cache"
@@ -32,7 +32,7 @@ class MetricCache(SQLModel, TimestampMixin, table=True):
     )
 
 
-class MetricCacheCreate(SQLModel):
+class DataCacheCreate(SQLModel):
     """Model for creating a new cache entry"""
 
     cache_key: str
@@ -42,14 +42,14 @@ class MetricCacheCreate(SQLModel):
     expires_at: datetime
 
 
-class MetricCacheUpdate(SQLModel):
+class DataCacheUpdate(SQLModel):
     """Model for updating a cache entry"""
 
     last_accessed: Optional[datetime] = None
     access_count: Optional[int] = None
 
 
-class MetricCacheResponse(SQLModel):
+class DataCacheResponse(SQLModel):
     """Model for cache entry API responses"""
 
     id: int

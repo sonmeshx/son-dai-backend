@@ -24,11 +24,11 @@ from .sql_dashboards_tiles import (
     DashboardTilesUpdateRequest,
     DashboardTileUpdate,
 )
-from .sql_metric_cache import (
-    MetricCache,
-    MetricCacheCreate,
-    MetricCacheResponse,
-    MetricCacheUpdate,
+from .sql_data_cache import (
+    DataCache,
+    DataCacheCreate,
+    DataCacheResponse,
+    DataCacheUpdate,
 )
 from .sql_metric_value import MetricValue
 from .sql_metrics import Metric, MetricCreate, MetricList, MetricResponse, MetricUpdate
@@ -83,10 +83,10 @@ __all__ = [
     "TaskRegistryCreate",
     "TaskRegistryUpdate",
     "TaskRegistryResponse",
-    "MetricCache",
-    "MetricCacheCreate",
-    "MetricCacheUpdate",
-    "MetricCacheResponse",
+    "DataCache",
+    "DataCacheCreate",
+    "DataCacheUpdate",
+    "DataCacheResponse",
     "DateRange",
     "MetricQueryParams",
     "MetricQueryRequest",
