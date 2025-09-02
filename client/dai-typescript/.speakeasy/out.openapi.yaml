@@ -1351,6 +1351,95 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "getByDashboard"
+  "/data/value":
+    post:
+      tags:
+        - "data"
+      summary: "Get Metric Value"
+      operationId: "get_metric_value_data_value_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/MetricQueryRequest"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                anyOf:
+                  - {"$ref": "#/components/schemas/TaskResponse"}
+                  - {"$ref": "#/components/schemas/MetricValue"}
+                title: "Response Get Metric Value Data Value Post"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+      x-speakeasy-name-override: "getMetricValue"
+  "/data/task/{task_id}":
+    get:
+      tags:
+        - "data"
+      summary: "Get Task Result"
+      operationId: "get_task_result_data_task__task_id__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "task_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Task Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MetricValue"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getTaskResult"
+  "/data/task/{task_id}/result":
+    put:
+      tags:
+        - "data"
+      summary: "Update Task Result"
+      description: "Endpoint 3: Update task with results"
+      operationId: "update_task_result_data_task__task_id__result_put"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "task_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Task Id"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/MetricValueUpdate"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/UpdateResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "updateTaskResult"
   "/health":
     get:
       summary: "Health Check"
@@ -1961,6 +2050,49 @@ components:
         - "pagination"
       title: "MetricList"
       description: "Model for listing metrics with pagination"
+    "MetricQueryParams":
+      properties:
+        "cached":
+          type: "boolean"
+          title: "Cached"
+          description: "Whether to use cached results"
+          default: true
+        "end_date":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "End Date"
+          description: "End date for the query"
+        "filters":
+          anyOf:
+            - additionalProperties: true
+              type: "object"
+            - type: "null"
+          title: "Filters"
+          description: "Additional filters for the query"
+        "aggregation":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Aggregation"
+          description: "Aggregation method to apply"
+      type: "object"
+      title: "MetricQueryParams"
+      description: "Parameters for metric data queries"
+    "MetricQueryRequest":
+      properties:
+        "metric_id":
+          type: "integer"
+          title: "Metric Id"
+          description: "ID of the metric to query"
+        "params": {"$ref": "#/components/schemas/MetricQueryParams", "description": "Query parameters"}
+      type: "object"
+      required:
+        - "metric_id"
+        - "params"
+      title: "MetricQueryRequest"
+      description: "Request for querying metric data"
     "MetricResponse":
       properties:
         "name":
@@ -2202,6 +2334,48 @@ components:
       type: "object"
       title: "MetricUpdate"
       description: "Model for updating a metric - all fields optional"
+    "MetricValue":
+      properties:
+        "metric_name":
+          type: "string"
+          title: "Metric Name"
+          description: "Name of the reference metric (e.g., \"Yesterday\", \"Target 90%\")"
+        "metric_id":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Metric Id"
+          description: "ID of the reference metric"
+        "value":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Value"
+          description: "The reference value"
+      type: "object"
+      required:
+        - "metric_name"
+      title: "MetricValue"
+    "MetricValueUpdate":
+      properties:
+        "metric_value":
+          additionalProperties: true
+          type: "object"
+          title: "Metric Value"
+          description: "The metric value data"
+        "status": {"$ref": "#/components/schemas/TaskStatus", "description": "Updated task status"}
+        "error_message":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Error Message"
+          description: "Error message if task failed"
+      type: "object"
+      required:
+        - "metric_value"
+        - "status"
+      title: "MetricValueUpdate"
+      description: "Model for updating task with metric values"
     "MovingAverageParams":
       properties:
         "window_size":
@@ -2464,6 +2638,42 @@ components:
         - "value"
       title: "TargetParams"
       description: "For TARGET, params must contain `value` (float)."
+    "TaskResponse":
+      properties:
+        "task_id":
+          type: "string"
+          title: "Task Id"
+          description: "Unique task identifier"
+        "status": {"$ref": "#/components/schemas/TaskStatus", "description": "Current task status"}
+        "estimated_completion":
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+          title: "Estimated Completion"
+          description: "Estimated completion time"
+        "message":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Message"
+          description: "Additional information about the task"
+      type: "object"
+      required:
+        - "task_id"
+        - "status"
+      title: "TaskResponse"
+      description: "Response containing task ID"
+    "TaskStatus":
+      type: "string"
+      enum:
+        - "PENDING"
+        - "RUNNING"
+        - "COMPLETED"
+        - "FAILED"
+        - "CANCELLED"
+      title: "TaskStatus"
+      description: "Status of a data query task"
     "TileCreate":
       properties:
         "name":
@@ -2678,6 +2888,27 @@ components:
     "Unset":
       type: "object"
       title: "Unset"
+    "UpdateResponse":
+      properties:
+        "success":
+          type: "boolean"
+          title: "Success"
+          description: "Whether the update was successful"
+        "message":
+          type: "string"
+          title: "Message"
+          description: "Update result message"
+        "task_id":
+          type: "string"
+          title: "Task Id"
+          description: "Task identifier"
+      type: "object"
+      required:
+        - "success"
+        - "message"
+        - "task_id"
+      title: "UpdateResponse"
+      description: "Response for update operations"
     "User":
       properties:
         "created_at":

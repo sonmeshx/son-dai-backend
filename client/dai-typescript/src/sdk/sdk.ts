@@ -4,6 +4,7 @@
 
 import { ClientSDK } from "../lib/sdks.js";
 import { Dashboards } from "./dashboards.js";
+import { Data } from "./data.js";
 import { Health } from "./health.js";
 import { Me } from "./me.js";
 import { Metrics } from "./metrics.js";
@@ -40,6 +41,11 @@ export class Dai extends ClientSDK {
   private _tiles?: Tiles;
   get tiles(): Tiles {
     return (this._tiles ??= new Tiles(this._options));
+  }
+
+  private _data?: Data;
+  get data(): Data {
+    return (this._data ??= new Data(this._options));
   }
 
   private _health?: Health;

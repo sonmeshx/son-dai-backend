@@ -11,11 +11,11 @@ from src.services.service_metric import MetricService
 from ..db.database import get_async_session
 from ..models.data_query import (
     MetricQueryRequest,
-    MetricValue,
     MetricValueUpdate,
     TaskResponse,
     UpdateResponse,
 )
+from ..models.sql_metric_value import MetricValue
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_cache import CacheService
 from ..services.service_data import DataQueryService

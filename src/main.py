@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import config
 from .db.database import create_db_and_tables_async
 from .routes.dashboards import router as dashboard_router
+from .routes.data import router as data_router
 from .routes.me import router as me_router
 from .routes.metrics import router as metrics_router
 from .routes.organizations import router as organization_router
@@ -78,6 +79,7 @@ app.include_router(dashboard_router)
 app.include_router(metrics_router)
 app.include_router(products_router)
 app.include_router(tiles_router)
+app.include_router(data_router)
 # Semantic search functionality can be added here when needed
 # semantic_router = APIRouter()
 

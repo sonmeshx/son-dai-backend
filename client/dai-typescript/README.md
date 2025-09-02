@@ -243,6 +243,12 @@ run();
 * [addTile](docs/sdks/dashboards/README.md#addtile) - Add Tile To Dashboard
 * [updateTiles](docs/sdks/dashboards/README.md#updatetiles) - Update Dashboard Tiles
 
+### [data](docs/sdks/data/README.md)
+
+* [getMetricValue](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
+* [getTaskResult](docs/sdks/data/README.md#gettaskresult) - Get Task Result
+* [updateTaskResult](docs/sdks/data/README.md#updatetaskresult) - Update Task Result
+
 ### [health](docs/sdks/health/README.md)
 
 * [check](docs/sdks/health/README.md#check) - Health Check
@@ -312,6 +318,9 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`dashboardsList`](docs/sdks/dashboards/README.md#list) - List Dashboards
 - [`dashboardsUpdate`](docs/sdks/dashboards/README.md#update) - Update Dashboard
 - [`dashboardsUpdateTiles`](docs/sdks/dashboards/README.md#updatetiles) - Update Dashboard Tiles
+- [`dataGetMetricValue`](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
+- [`dataGetTaskResult`](docs/sdks/data/README.md#gettaskresult) - Get Task Result
+- [`dataUpdateTaskResult`](docs/sdks/data/README.md#updatetaskresult) - Update Task Result
 - [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
 - [`meGetInfo`](docs/sdks/me/README.md#getinfo) - Get User Info
 - [`meGetOrganizations`](docs/sdks/me/README.md#getorganizations) - Get User Organizations

@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.37
+  version: 0.0.39
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -305,4 +305,31 @@ actions:
       before: sdk.tiles.get_tile_with_metrics_api_v1_tiles__tile_id__with_metrics_get()
       created_at: 1756578074103
       reviewed_at: 1756578087841
+      type: method-name
+  - target: $["paths"]["/data/value"]["post"]
+    update:
+      x-speakeasy-name-override: getMetricValue
+    x-speakeasy-metadata:
+      after: sdk.data.getMetricValue()
+      before: sdk.data.get_metric_value_data_value_post()
+      created_at: 1756834483280
+      reviewed_at: 1756834489607
+      type: method-name
+  - target: $["paths"]["/data/task/{task_id}"]["get"]
+    update:
+      x-speakeasy-name-override: getTaskResult
+    x-speakeasy-metadata:
+      after: sdk.data.getTaskResult()
+      before: sdk.data.get_task_result_data_task__task_id__get()
+      created_at: 1756834483280
+      reviewed_at: 1756834489607
+      type: method-name
+  - target: $["paths"]["/data/task/{task_id}/result"]["put"]
+    update:
+      x-speakeasy-name-override: updateTaskResult
+    x-speakeasy-metadata:
+      after: sdk.data.updateTaskResult()
+      before: sdk.data.update_task_result_data_task__task_id__result_put()
+      created_at: 1756834483280
+      reviewed_at: 1756834489607
       type: method-name

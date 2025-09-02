@@ -22,6 +22,9 @@ import { tool$dashboardsGetTags } from "./tools/dashboardsGetTags.js";
 import { tool$dashboardsList } from "./tools/dashboardsList.js";
 import { tool$dashboardsUpdate } from "./tools/dashboardsUpdate.js";
 import { tool$dashboardsUpdateTiles } from "./tools/dashboardsUpdateTiles.js";
+import { tool$dataGetMetricValue } from "./tools/dataGetMetricValue.js";
+import { tool$dataGetTaskResult } from "./tools/dataGetTaskResult.js";
+import { tool$dataUpdateTaskResult } from "./tools/dataUpdateTaskResult.js";
 import { tool$healthCheck } from "./tools/healthCheck.js";
 import { tool$meGetInfo } from "./tools/meGetInfo.js";
 import { tool$meGetOrganizations } from "./tools/meGetOrganizations.js";
@@ -57,7 +60,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.10.5",
+    version: "0.10.7",
   });
 
   const client = new DaiCore({
@@ -119,6 +122,9 @@ export function createMCPServer(deps: {
   tool(tool$tilesGetWithMetrics);
   tool(tool$tilesGetByOwner);
   tool(tool$tilesGetByDashboard);
+  tool(tool$dataGetMetricValue);
+  tool(tool$dataGetTaskResult);
+  tool(tool$dataUpdateTaskResult);
   tool(tool$healthCheck);
 
   return server;

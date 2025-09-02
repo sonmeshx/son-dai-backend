@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from pydantic import BaseModel
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
@@ -8,7 +8,6 @@ from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 from ..models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
-    from ..models.sql_data_cache import DataCache
     from ..models.sql_metrics_tile import MetricTile
     from ..models.sql_task_registry import TaskRegistry
     from ..models.sql_users import User
