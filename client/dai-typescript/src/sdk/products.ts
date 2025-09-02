@@ -3,6 +3,7 @@
  */
 
 import { productsGetByOrganization } from "../funcs/productsGetByOrganization.js";
+import { productsGetMetadata } from "../funcs/productsGetMetadata.js";
 import { productsSearchByName } from "../funcs/productsSearchByName.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
@@ -23,6 +24,24 @@ export class Products extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.ProductPaginatedResponse> {
     return unwrapAsync(productsGetByOrganization(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Product Metadata
+   *
+   * @remarks
+   * Get product metadata by product UUID.
+   */
+  async getMetadata(
+    request:
+      operations.GetProductMetadataApiV1ProductsMetadataProductUuidGetRequest,
+    options?: RequestOptions,
+  ): Promise<models.DPMetadataViewData> {
+    return unwrapAsync(productsGetMetadata(
       this,
       request,
       options,

@@ -6,8 +6,34 @@ from typing import Any, Dict, List, Optional
 
 from foundation import Foundation
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
+from foundation.models.dpmetadataviewdata import DPMetadataViewData
+from pydantic import BaseModel, Field
 
 from src.models.sql_users import AuthenticatedUser
+
+
+class SchemaFieldMetadata(BaseModel):
+    """Schema field metadata for data product fields"""
+
+    description: Optional[str] = None
+    primary: Optional[bool] = None
+    optional: Optional[bool] = None
+    classification_name: Optional[str] = None
+    sensitivity_names: Optional[List[str]] = None
+    tags: Optional[List[str]] = None
+
+
+class DataProductMetadataResponse(BaseModel):
+    """Data product metadata response model"""
+
+    tags: List[str]
+    classification_name: Optional[str] = Field(None, alias="classificationName")
+    sensitivity_names: Optional[List[str]] = Field(None, alias="sensitivityNames")
+    fields: Optional[Dict[str, SchemaFieldMetadata]] = None
+
+    class Config:
+        populate_by_name = True  # Allow both field name and alias
+
 
 # Set up logger
 logger = logging.getLogger(__name__)
@@ -51,7 +77,7 @@ class FoundationService:
 
             # Use Foundation's data query endpoint
             # Note: This is a placeholder - adjust based on actual Foundation API
-            response = await client.data_product.query_data_products_data_api_data_data_product_query_post_async(
+            response = await client.data_product.query_data_products_data_api_data_data_product_query_post_async(  # noqa: E501
                 x_org=organization_id,
                 query=sql_query,
             )
@@ -153,4 +179,21 @@ class FoundationService:
 
         except Exception as e:
             logger.error(f"Error searching products by name '{name}': {e}")
+            raise
+
+    async def get_product_metadata(
+        self, user: AuthenticatedUser, organization_id: str, product_uuid: str
+    ) -> DPMetadataViewData:
+        """Get product details using Foundation API"""
+        try:
+            client = self._ensure_connected()
+            logger.info(f"Getting product details for {product_uuid}")
+
+            res = await client.data_product.get_entity_metadata_api_data_data_product_metadata_get_async(  # noqa: E501
+                identifier=product_uuid,
+                x_org=organization_id,
+            )
+            return res
+        except Exception as e:
+            logger.error(f"Error getting product metadata for {product_uuid}: {e}")
             raise

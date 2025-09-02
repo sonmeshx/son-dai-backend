@@ -917,6 +917,34 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "getByOrganization"
+  "/api/v1/products/metadata/{product_uuid}":
+    get:
+      tags:
+        - "products"
+      summary: "Get Product Metadata"
+      description: "Get product metadata by product UUID."
+      operationId: "get_product_metadata_api_v1_products_metadata__product_uuid__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "product_uuid"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Product Uuid"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/DPMetadataViewData"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getMetadata"
   "/api/v1/products/search":
     get:
       tags:
@@ -1369,7 +1397,7 @@ paths:
             "application/json":
               schema:
                 anyOf:
-                  - {"$ref": "#/components/schemas/TaskResponse"}
+                  - {"$ref": "#/components/schemas/TaskRegistry"}
                   - {"$ref": "#/components/schemas/MetricValue"}
                 title: "Response Get Metric Value Data Value Post"
         "422":
@@ -1543,6 +1571,59 @@ components:
         - "query"
       title: "CustomParams"
       description: "For CUSTOM, params must contain `query` (str)."
+    "DPMetadataViewData":
+      properties:
+        "identifier":
+          type: "string"
+          title: "Identifier"
+        "sanitized_name":
+          type: "string"
+          title: "Sanitized Name"
+        "created":
+          type: "string"
+          format: "date-time"
+          title: "Created"
+        "last_updated":
+          type: "string"
+          format: "date-time"
+          title: "Last Updated"
+        "is_active":
+          type: "boolean"
+          title: "Is Active"
+        "tags":
+          items: {}
+          type: "array"
+          title: "Tags"
+        "name": {"$ref": "#/components/schemas/Nullable_str_"}
+        "description": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "owner": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "update_frequency": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "quality": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "schema": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
+        "relates_to": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
+        "lineage": {"$ref": "#/components/schemas/OptionalNullable_Dict_str__Any__", "default": "~?~unset~?~sentinel~?~"}
+        "rows": {"$ref": "#/components/schemas/OptionalNullable_int_", "default": "~?~unset~?~sentinel~?~"}
+        "columns": {"$ref": "#/components/schemas/OptionalNullable_int_", "default": "~?~unset~?~sentinel~?~"}
+        "urn": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "data_profiling": {"$ref": "#/components/schemas/OptionalNullable_Dict_str__Any__", "default": "~?~unset~?~sentinel~?~"}
+        "data_quality": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
+        "data_quality_score": {"$ref": "#/components/schemas/OptionalNullable_float_", "default": "~?~unset~?~sentinel~?~"}
+        "data_quality_scores_by_dimension": {"$ref": "#/components/schemas/OptionalNullable_Dict_str__Any__", "default": "~?~unset~?~sentinel~?~"}
+        "consumers": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
+        "label": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "state": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
+        "host_mesh_id": {"$ref": "#/components/schemas/OptionalNullable_int_", "default": "~?~unset~?~sentinel~?~"}
+      type: "object"
+      required:
+        - "identifier"
+        - "sanitized_name"
+        - "created"
+        - "last_updated"
+        - "is_active"
+        - "tags"
+        - "name"
+      title: "DPMetadataViewData"
+      description: "DP metadata view data."
     "Dashboard":
       properties:
         "created_at":
@@ -2387,17 +2468,55 @@ components:
       type: "object"
       title: "MovingAverageParams"
       description: "For MOVING_AVERAGE, params must contain `window_size` (int)."
+    "Nullable_Dict_str__Any__":
+      anyOf:
+        - additionalProperties: true
+          type: "object"
+        - type: "null"
+    "Nullable_List_Any__":
+      anyOf:
+        - items: {}
+          type: "array"
+        - type: "null"
     "Nullable_Table_":
       anyOf:
         - {"$ref": "#/components/schemas/Table"}
+        - type: "null"
+    "Nullable_float_":
+      anyOf:
+        - type: "number"
+        - type: "null"
+    "Nullable_int_":
+      anyOf:
+        - type: "integer"
         - type: "null"
     "Nullable_str_":
       anyOf:
         - type: "string"
         - type: "null"
+    "OptionalNullable_Dict_str__Any__":
+      anyOf:
+        - {"$ref": "#/components/schemas/Nullable_Dict_str__Any__"}
+        - {"$ref": "#/components/schemas/Unset"}
+        - type: "null"
+    "OptionalNullable_List_Any__":
+      anyOf:
+        - {"$ref": "#/components/schemas/Nullable_List_Any__"}
+        - {"$ref": "#/components/schemas/Unset"}
+        - type: "null"
     "OptionalNullable_Table_":
       anyOf:
         - {"$ref": "#/components/schemas/Nullable_Table_"}
+        - {"$ref": "#/components/schemas/Unset"}
+        - type: "null"
+    "OptionalNullable_float_":
+      anyOf:
+        - {"$ref": "#/components/schemas/Nullable_float_"}
+        - {"$ref": "#/components/schemas/Unset"}
+        - type: "null"
+    "OptionalNullable_int_":
+      anyOf:
+        - {"$ref": "#/components/schemas/Nullable_int_"}
         - {"$ref": "#/components/schemas/Unset"}
         - type: "null"
     "OptionalNullable_str_":
@@ -2638,32 +2757,68 @@ components:
         - "value"
       title: "TargetParams"
       description: "For TARGET, params must contain `value` (float)."
-    "TaskResponse":
+    "TaskRegistry":
       properties:
+        "created_at":
+          type: "string"
+          title: "Created At"
+        "updated_at":
+          type: "string"
+          title: "Updated At"
+        "id":
+          type: "integer"
+          title: "Id"
         "task_id":
           type: "string"
           title: "Task Id"
-          description: "Unique task identifier"
-        "status": {"$ref": "#/components/schemas/TaskStatus", "description": "Current task status"}
-        "estimated_completion":
+          description: "UUID for task identification"
+        "user_id":
+          type: "integer"
+          title: "User Id"
+          description: "ID of the user who initiated the query"
+        "status": {"$ref": "#/components/schemas/TaskStatus", "description": "Current status of the task", "default": "PENDING"}
+        "completed_at":
           anyOf:
             - type: "string"
               format: "date-time"
             - type: "null"
-          title: "Estimated Completion"
-          description: "Estimated completion time"
-        "message":
+          title: "Completed At"
+          description: "When the task was completed"
+        "error_message":
           anyOf:
             - type: "string"
             - type: "null"
-          title: "Message"
-          description: "Additional information about the task"
+          title: "Error Message"
+          description: "Error message if task failed"
+        "sql_query":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Sql Query"
+          description: "The generated SQL query"
+        "foundation_task_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Foundation Task Id"
+          description: "Foundation service task ID"
+        "cache_key":
+          type: "string"
+          title: "Cache Key"
+          description: "Cache key for invalidation"
+        "expires_at":
+          type: "string"
+          format: "date-time"
+          title: "Expires At"
+          description: "Cache expiration time"
       type: "object"
       required:
         - "task_id"
-        - "status"
-      title: "TaskResponse"
-      description: "Response containing task ID"
+        - "user_id"
+        - "cache_key"
+        - "expires_at"
+      title: "TaskRegistry"
+      description: "Registry for tracking async data query tasks"
     "TaskStatus":
       type: "string"
       enum:

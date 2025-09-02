@@ -10,6 +10,7 @@ export * from "./getdashboardapiv1dashboardsdashboardidget.js";
 export * from "./getmetricapiv1metricsmetricidget.js";
 export * from "./getmetricvaluedatavaluepost.js";
 export * from "./getownersapiv1dashboardsownersget.js";
+export * from "./getproductmetadataapiv1productsmetadataproductuuidget.js";
 export * from "./getproductsbyorganizationapiv1productsorganizationorganizationidget.js";
 export * from "./gettagsapiv1dashboardstagsget.js";
 export * from "./gettaskresultdatatasktaskidget.js";

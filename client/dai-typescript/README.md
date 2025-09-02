@@ -278,6 +278,7 @@ run();
 ### [products](docs/sdks/products/README.md)
 
 * [getByOrganization](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
+* [getMetadata](docs/sdks/products/README.md#getmetadata) - Get Product Metadata
 * [searchByName](docs/sdks/products/README.md#searchbyname) - Search Products By Name
 
 ### [tiles](docs/sdks/tiles/README.md)
@@ -336,6 +337,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`organizationsJoin`](docs/sdks/organizations/README.md#join) - Join Organization
 - [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
 - [`productsGetByOrganization`](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
+- [`productsGetMetadata`](docs/sdks/products/README.md#getmetadata) - Get Product Metadata
 - [`productsSearchByName`](docs/sdks/products/README.md#searchbyname) - Search Products By Name
 - [`tilesCreate`](docs/sdks/tiles/README.md#create) - Create Tile
 - [`tilesDelete`](docs/sdks/tiles/README.md#delete) - Delete Tile

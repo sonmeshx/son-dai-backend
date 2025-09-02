@@ -1,5 +1,7 @@
 import logging
-from typing import List, Optional
+from typing import List
+
+from foundation.models.dpmetadataviewdata import DPMetadataViewData
 
 from ..models.sql_product import Product
 from ..models.sql_users import AuthenticatedUser
@@ -31,31 +33,19 @@ class ProductService:
             )
             raise
 
-    async def get_product_by_id(self, product_id: int) -> Optional[Product]:
-        """Get a product by its ID using Foundation API"""
-        try:
-            # Since Foundation API doesn't have a direct get by ID endpoint,
-            # we'll need to search for it or implement a different approach
-            # For now, we'll return None as this method needs to be implemented
-            # based on available Foundation API endpoints
-            logger.warning("get_product_by_id not yet implemented for Foundation API")
-            return None
-
-        except Exception as e:
-            logger.error(f"Error getting product {product_id}: {e}")
-            raise
-
     async def search_products_by_name(
-        self, name: str, organization_id: str
+        self, user: AuthenticatedUser, name: str, organization_id: str
     ) -> List[Product]:
         """Search products by name using Foundation API"""
-        try:
-            products = await self.foundation_service.search_products_by_name(
-                name, organization_id
-            )
-            return [
-                Product.model_validate(product.model_dump()) for product in products
-            ]
-        except Exception as e:
-            logger.error(f"Error searching products by name '{name}': {e}")
-            raise
+        products = await self.foundation_service.search_products_by_name(
+            user, name, organization_id
+        )
+        return [Product.model_validate(product.model_dump()) for product in products]
+
+    async def get_product_metadata(
+        self, user: AuthenticatedUser, organization_id: str, product_uuid: str
+    ) -> DPMetadataViewData:
+        """Get product metadata using Foundation API"""
+        return await self.foundation_service.get_product_metadata(
+            user, organization_id, product_uuid
+        )

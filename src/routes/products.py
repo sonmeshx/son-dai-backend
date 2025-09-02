@@ -1,4 +1,7 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from foundation.models.dpmetadataviewdata import DPMetadataViewData
 
 from ..db.database import DbSessionDep
 from ..models.sql_product import ProductPaginatedResponse
@@ -7,6 +10,8 @@ from ..services.service_product import ProductService
 from ..services.service_user import UserService
 from ..sources.foundation import FoundationClient, FoundationService
 from ..utils.auth import get_current_user
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/products", tags=["products"])
 
@@ -86,6 +91,43 @@ async def get_products_by_organization(
         )
 
 
+@router.get("/metadata/{product_uuid}", response_model=DPMetadataViewData)
+async def get_product_metadata(
+    product_uuid: str,
+    session: DbSessionDep,
+    user: AuthenticatedUser = Depends(get_current_user),
+    product_service: ProductService = Depends(get_product_service),
+) -> DPMetadataViewData:
+    """
+    Get product metadata by product UUID.
+    """
+    try:
+        # TODO: change to use organization_id
+        res = await product_service.get_product_metadata(user, "root", product_uuid)
+
+        # Validate the response using Pydantic model validation
+        try:
+            validated_res = DPMetadataViewData.model_validate(res)
+            logger.info(f"Product metadata validated successfully: {validated_res}")
+            return validated_res
+        except Exception as validation_error:
+            logger.error(f"Validation error for product metadata: {validation_error}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Invalid response format: {str(validation_error)}",
+            )
+
+    except HTTPException:
+        # Re-raise HTTP exceptions
+        raise
+    except Exception as e:
+        logger.error(f"Error getting product metadata for {product_uuid}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve product metadata: {str(e)}",
+        )
+
+
 @router.get("/search")
 async def search_products_by_name(
     session: DbSessionDep,
@@ -120,7 +162,9 @@ async def search_products_by_name(
     organization = "root"
     try:
         # Search products by name using ProductService with Foundation
-        products = await product_service.search_products_by_name(name, organization)
+        products = await product_service.search_products_by_name(
+            user, name, organization
+        )
 
         total_count = len(products)
 
