@@ -14,6 +14,7 @@ let value: PredictionParams = {
   predictionTableName: "<value>",
   predictionDateColumn: "<value>",
   predictionValueColumn: "<value>",
+  metadataTable: "<value>",
 };
 ```
 
@@ -24,5 +25,4 @@ let value: PredictionParams = {
 | `predictionTableName`   | *string*                | :heavy_check_mark:      | N/A                     |
 | `predictionDateColumn`  | *string*                | :heavy_check_mark:      | N/A                     |
 | `predictionValueColumn` | *string*                | :heavy_check_mark:      | N/A                     |
-| `daysAhead`             | *number*                | :heavy_minus_sign:      | N/A                     |
-| `metadataTable`         | *string*                | :heavy_minus_sign:      | N/A                     |
+| `metadataTable`         | *string*                | :heavy_check_mark:      | N/A                     |

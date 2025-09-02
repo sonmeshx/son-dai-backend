@@ -12,7 +12,10 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
  * For MOVING_AVERAGE, params must contain `window_size` (int).
  */
 export type MovingAverageParams = {
-  windowSize: number;
+  /**
+   * Window size in DAYS for moving average. Must be greater than 0
+   */
+  windowSize?: number | undefined;
 };
 
 /** @internal */
@@ -21,7 +24,7 @@ export const MovingAverageParams$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  window_size: z.number().int(),
+  window_size: z.number().int().default(7),
 }).transform((v) => {
   return remap$(v, {
     "window_size": "windowSize",
@@ -39,7 +42,7 @@ export const MovingAverageParams$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   MovingAverageParams
 > = z.object({
-  windowSize: z.number().int(),
+  windowSize: z.number().int().default(7),
 }).transform((v) => {
   return remap$(v, {
     windowSize: "window_size",

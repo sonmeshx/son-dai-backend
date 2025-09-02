@@ -11,20 +11,19 @@ let value: MetricCreate = {
   name: "<value>",
   type: "PREVIOUS_MONTH",
   refreshInterval: 418456,
-  aggregation: "<value>",
+  aggregation: "MAX",
   dateColumn: "<value>",
   filters: {
     "key": "<value>",
-    "key1": "<value>",
   },
   tableName: "<value>",
-  timeResolution: "<value>",
-  unit: "watt",
+  timeResolution: "WEEK",
+  unit: "mole",
   catalog: "<value>",
   dbSchema: "<value>",
   valueColumn: "<value>",
   qualityTableSuffix: "<value>",
-  ownerId: 504227,
+  ownerId: 643518,
 };
 ```
 
@@ -41,11 +40,11 @@ let value: MetricCreate = {
 | `paramsTarget`                                                 | [models.TargetParams](../models/targetparams.md)               | :heavy_minus_sign:                                             | N/A                                                            |
 | `paramsMovingAverage`                                          | [models.MovingAverageParams](../models/movingaverageparams.md) | :heavy_minus_sign:                                             | N/A                                                            |
 | `paramsCustom`                                                 | [models.CustomParams](../models/customparams.md)               | :heavy_minus_sign:                                             | N/A                                                            |
-| `aggregation`                                                  | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
+| `aggregation`                                                  | [models.Aggregation](../models/aggregation.md)                 | :heavy_check_mark:                                             | Type of aggregation to perform                                 |
 | `dateColumn`                                                   | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `filters`                                                      | Record<string, *string*>                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `tableName`                                                    | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `timeResolution`                                               | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
+| `timeResolution`                                               | [models.TimeResolution](../models/timeresolution.md)           | :heavy_check_mark:                                             | Time resolution for metrics                                    |
 | `unit`                                                         | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `catalog`                                                      | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `dbSchema`                                                     | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |

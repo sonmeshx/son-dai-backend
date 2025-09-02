@@ -20,8 +20,7 @@ export type PredictionParams = {
   predictionTableName: string;
   predictionDateColumn: string;
   predictionValueColumn: string;
-  daysAhead?: number | null | undefined;
-  metadataTable?: string | null | undefined;
+  metadataTable: string;
 };
 
 /** @internal */
@@ -33,14 +32,12 @@ export const PredictionParams$inboundSchema: z.ZodType<
   prediction_table_name: z.string(),
   prediction_date_column: z.string(),
   prediction_value_column: z.string(),
-  days_ahead: z.nullable(z.number().int()).optional(),
-  metadata_table: z.nullable(z.string()).optional(),
+  metadata_table: z.string(),
 }).transform((v) => {
   return remap$(v, {
     "prediction_table_name": "predictionTableName",
     "prediction_date_column": "predictionDateColumn",
     "prediction_value_column": "predictionValueColumn",
-    "days_ahead": "daysAhead",
     "metadata_table": "metadataTable",
   });
 });
@@ -50,8 +47,7 @@ export type PredictionParams$Outbound = {
   prediction_table_name: string;
   prediction_date_column: string;
   prediction_value_column: string;
-  days_ahead?: number | null | undefined;
-  metadata_table?: string | null | undefined;
+  metadata_table: string;
 };
 
 /** @internal */
@@ -63,14 +59,12 @@ export const PredictionParams$outboundSchema: z.ZodType<
   predictionTableName: z.string(),
   predictionDateColumn: z.string(),
   predictionValueColumn: z.string(),
-  daysAhead: z.nullable(z.number().int()).optional(),
-  metadataTable: z.nullable(z.string()).optional(),
+  metadataTable: z.string(),
 }).transform((v) => {
   return remap$(v, {
     predictionTableName: "prediction_table_name",
     predictionDateColumn: "prediction_date_column",
     predictionValueColumn: "prediction_value_column",
-    daysAhead: "days_ahead",
     metadataTable: "metadata_table",
   });
 });

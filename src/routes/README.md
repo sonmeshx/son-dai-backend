@@ -2,7 +2,7 @@
 The route checks if there is a result in cache for user and params. If yes, return it.
     - check cache -> cache service
 
-If not, fetch the data. Creating a tasks to get the result.
+If not, fetch the data. Creating a tasks to wait on the result.
 
 On return, the task needs to write in the cache and task 
 
@@ -13,6 +13,3 @@ On return, the task writes
 
 -------
 
-
-| API| 
-| Cache | Task Servie|

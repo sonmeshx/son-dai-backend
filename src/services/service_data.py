@@ -5,7 +5,6 @@ from typing import Any, Dict, List, Union
 
 from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel
-from pydantic.type_adapter import R
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.sql_metric_value import MetricValue

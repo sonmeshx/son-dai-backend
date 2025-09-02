@@ -7,6 +7,11 @@ import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import {
+  Aggregation,
+  Aggregation$inboundSchema,
+  Aggregation$outboundSchema,
+} from "./aggregation.js";
+import {
   ChangeDirection,
   ChangeDirection$inboundSchema,
   ChangeDirection$outboundSchema,
@@ -41,6 +46,11 @@ import {
   TargetParams$Outbound,
   TargetParams$outboundSchema,
 } from "./targetparams.js";
+import {
+  TimeResolution,
+  TimeResolution$inboundSchema,
+  TimeResolution$outboundSchema,
+} from "./timeresolution.js";
 
 /**
  * Model for creating a new metric
@@ -55,11 +65,17 @@ export type MetricCreate = {
   paramsTarget?: TargetParams | null | undefined;
   paramsMovingAverage?: MovingAverageParams | null | undefined;
   paramsCustom?: CustomParams | null | undefined;
-  aggregation: string;
+  /**
+   * Type of aggregation to perform
+   */
+  aggregation: Aggregation;
   dateColumn: string;
   filters: { [k: string]: string };
   tableName: string;
-  timeResolution: string;
+  /**
+   * Time resolution for metrics
+   */
+  timeResolution: TimeResolution;
   unit: string;
   catalog: string;
   dbSchema: string;
@@ -90,11 +106,11 @@ export const MetricCreate$inboundSchema: z.ZodType<
   params_moving_average: z.nullable(MovingAverageParams$inboundSchema)
     .optional(),
   params_custom: z.nullable(CustomParams$inboundSchema).optional(),
-  aggregation: z.string(),
+  aggregation: Aggregation$inboundSchema,
   date_column: z.string(),
   filters: z.record(z.string()),
   table_name: z.string(),
-  time_resolution: z.string(),
+  time_resolution: TimeResolution$inboundSchema,
   unit: z.string(),
   catalog: z.string(),
   db_schema: z.string(),
@@ -168,11 +184,11 @@ export const MetricCreate$outboundSchema: z.ZodType<
   paramsMovingAverage: z.nullable(MovingAverageParams$outboundSchema)
     .optional(),
   paramsCustom: z.nullable(CustomParams$outboundSchema).optional(),
-  aggregation: z.string(),
+  aggregation: Aggregation$outboundSchema,
   dateColumn: z.string(),
   filters: z.record(z.string()),
   tableName: z.string(),
-  timeResolution: z.string(),
+  timeResolution: TimeResolution$outboundSchema,
   unit: z.string(),
   catalog: z.string(),
   dbSchema: z.string(),

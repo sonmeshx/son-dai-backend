@@ -11,23 +11,22 @@ let value: MetricResponse = {
   name: "<value>",
   type: "PREVIOUS_DAY",
   refreshInterval: 657037,
-  aggregation: "<value>",
+  aggregation: "MIN",
   dateColumn: "<value>",
   filters: {
     "key": "<value>",
-    "key1": "<value>",
   },
   tableName: "<value>",
-  timeResolution: "<value>",
-  unit: "pascal",
+  timeResolution: "MONTH",
+  unit: "candela",
   catalog: "<value>",
   dbSchema: "<value>",
   valueColumn: "<value>",
   qualityTableSuffix: "<value>",
-  id: 766777,
-  ownerId: 177313,
-  createdAt: "1714209073423",
-  updatedAt: "1735673207652",
+  id: 318857,
+  ownerId: 810283,
+  createdAt: "1732026635398",
+  updatedAt: "1735671006977",
 };
 ```
 
@@ -44,11 +43,11 @@ let value: MetricResponse = {
 | `paramsTarget`                                                 | [models.TargetParams](../models/targetparams.md)               | :heavy_minus_sign:                                             | N/A                                                            |
 | `paramsMovingAverage`                                          | [models.MovingAverageParams](../models/movingaverageparams.md) | :heavy_minus_sign:                                             | N/A                                                            |
 | `paramsCustom`                                                 | [models.CustomParams](../models/customparams.md)               | :heavy_minus_sign:                                             | N/A                                                            |
-| `aggregation`                                                  | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
+| `aggregation`                                                  | [models.Aggregation](../models/aggregation.md)                 | :heavy_check_mark:                                             | Type of aggregation to perform                                 |
 | `dateColumn`                                                   | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `filters`                                                      | Record<string, *string*>                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `tableName`                                                    | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `timeResolution`                                               | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
+| `timeResolution`                                               | [models.TimeResolution](../models/timeresolution.md)           | :heavy_check_mark:                                             | Time resolution for metrics                                    |
 | `unit`                                                         | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `catalog`                                                      | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `dbSchema`                                                     | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |

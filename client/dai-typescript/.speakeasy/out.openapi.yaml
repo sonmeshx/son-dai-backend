@@ -1366,6 +1366,16 @@ paths:
       x-speakeasy-name-override: "check"
 components:
   schemas:
+    "Aggregation":
+      type: "string"
+      enum:
+        - "SUM"
+        - "AVG"
+        - "MIN"
+        - "MAX"
+        - "COUNT"
+      title: "Aggregation"
+      description: "Type of aggregation to perform"
     "AuthenticatedUser":
       properties:
         "id":
@@ -1870,9 +1880,7 @@ components:
           anyOf:
             - {"$ref": "#/components/schemas/CustomParams"}
             - type: "null"
-        "aggregation":
-          type: "string"
-          title: "Aggregation"
+        "aggregation": {"$ref": "#/components/schemas/Aggregation"}
         "date_column":
           type: "string"
           title: "Date Column"
@@ -1884,9 +1892,7 @@ components:
         "table_name":
           type: "string"
           title: "Table Name"
-        "time_resolution":
-          type: "string"
-          title: "Time Resolution"
+        "time_resolution": {"$ref": "#/components/schemas/TimeResolution"}
         "unit":
           type: "string"
           title: "Unit"
@@ -1989,9 +1995,7 @@ components:
           anyOf:
             - {"$ref": "#/components/schemas/CustomParams"}
             - type: "null"
-        "aggregation":
-          type: "string"
-          title: "Aggregation"
+        "aggregation": {"$ref": "#/components/schemas/Aggregation"}
         "date_column":
           type: "string"
           title: "Date Column"
@@ -2003,9 +2007,7 @@ components:
         "table_name":
           type: "string"
           title: "Table Name"
-        "time_resolution":
-          type: "string"
-          title: "Time Resolution"
+        "time_resolution": {"$ref": "#/components/schemas/TimeResolution"}
         "unit":
           type: "string"
           title: "Unit"
@@ -2204,10 +2206,11 @@ components:
       properties:
         "window_size":
           type: "integer"
+          exclusiveMinimum: 0
           title: "Window Size"
+          description: "Window size in DAYS for moving average. Must be greater than 0"
+          default: 7
       type: "object"
-      required:
-        - "window_size"
       title: "MovingAverageParams"
       description: "For MOVING_AVERAGE, params must contain `window_size` (int)."
     "Nullable_Table_":
@@ -2364,21 +2367,15 @@ components:
         "prediction_value_column":
           type: "string"
           title: "Prediction Value Column"
-        "days_ahead":
-          anyOf:
-            - type: "integer"
-            - type: "null"
-          title: "Days Ahead"
         "metadata_table":
-          anyOf:
-            - type: "string"
-            - type: "null"
+          type: "string"
           title: "Metadata Table"
       type: "object"
       required:
         - "prediction_table_name"
         - "prediction_date_column"
         - "prediction_value_column"
+        - "metadata_table"
       title: "PredictionParams"
       description: |-
         For PREDICTION, params must contain `prediction_table_name` (str),
@@ -2670,6 +2667,14 @@ components:
         - "metrics"
       title: "TileWithMetricsResponse"
       description: "Model for tile response with associated metrics details"
+    "TimeResolution":
+      type: "string"
+      enum:
+        - "DAY"
+        - "WEEK"
+        - "MONTH"
+      title: "TimeResolution"
+      description: "Time resolution for metrics"
     "Unset":
       type: "object"
       title: "Unset"

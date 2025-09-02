@@ -1,17 +1,17 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: dbeed5446a16482c096b501712f80d91
+  docChecksum: a0995f2cb17f98a225fbc75272799c56
   docVersion: "2.0"
-  speakeasyVersion: 1.606.9
-  generationVersion: 2.687.13
-  releaseVersion: 0.10.4
-  configChecksum: 1375c09bf91836a2d9cc12a9ee9e22ea
+  speakeasyVersion: 1.607.0
+  generationVersion: 2.690.1
+  releaseVersion: 0.10.5
+  configChecksum: 75183cf89e4a757c963d42622cec2eea
 features:
   typescript:
     additionalDependencies: 0.1.0
     constsAndDefaults: 0.1.12
-    core: 3.21.20
+    core: 3.21.21
     defaultEnabledRetries: 0.1.0
     devContainers: 2.90.0
     enumUnions: 0.1.0
@@ -39,6 +39,7 @@ generatedFiles:
   - RUNTIMES.md
   - USAGE.md
   - docs/lib/utils/retryconfig.md
+  - docs/models/aggregation.md
   - docs/models/authenticateduser.md
   - docs/models/backenddataschemacommonentitystate.md
   - docs/models/changedirection.md
@@ -103,6 +104,7 @@ generatedFiles:
   - docs/models/tileresponse.md
   - docs/models/tileupdate.md
   - docs/models/tilewithmetricsresponse.md
+  - docs/models/timeresolution.md
   - docs/models/unset.md
   - docs/models/user.md
   - docs/models/userupdate.md
@@ -222,6 +224,7 @@ generatedFiles:
   - src/mcp-server/tools/tilesGetWithMetrics.ts
   - src/mcp-server/tools/tilesList.ts
   - src/mcp-server/tools/tilesUpdate.ts
+  - src/models/aggregation.ts
   - src/models/authenticateduser.ts
   - src/models/backenddataschemacommonentitystate.ts
   - src/models/changedirection.ts
@@ -293,6 +296,7 @@ generatedFiles:
   - src/models/tileresponse.ts
   - src/models/tileupdate.ts
   - src/models/tilewithmetricsresponse.ts
+  - src/models/timeresolution.ts
   - src/models/unset.ts
   - src/models/user.ts
   - src/models/userupdate.ts
@@ -1116,10 +1120,10 @@ examples:
   create_metric_api_v1_metrics__post:
     speakeasy-default-create-metric-api-v1-metrics-post:
       requestBody:
-        application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 729288, "aggregation": "<value>", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>"}, "table_name": "<value>", "time_resolution": "<value>", "unit": "pascal", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "owner_id": 236153}
+        application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 729288, "aggregation": "MAX", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>"}, "table_name": "<value>", "time_resolution": "MONTH", "unit": "pascal", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "owner_id": 236153}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 252898, "aggregation": "<value>", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "<value>", "unit": "coulomb", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 924485, "owner_id": 717209, "created_at": "1712709840784", "updated_at": "1735677228160"}
+          application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 252898, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "coulomb", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 924485, "owner_id": 717209, "created_at": "1712709840784", "updated_at": "1735677228160"}
         "422":
           application/json: {}
   list_metrics_api_v1_metrics__get:
@@ -1140,7 +1144,7 @@ examples:
           metric_id: 474824
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 985812, "aggregation": "<value>", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "<value>", "unit": "lux", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 547359, "owner_id": 486859, "created_at": "1712939243472", "updated_at": "1735648917857"}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 985812, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "lux", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 547359, "owner_id": 486859, "created_at": "1712939243472", "updated_at": "1735648917857"}
         "422":
           application/json: {}
   update_metric_api_v1_metrics__metric_id__put:
@@ -1152,7 +1156,7 @@ examples:
         application/json: {}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 409610, "aggregation": "<value>", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "<value>", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 319325, "owner_id": 419799, "created_at": "1724260982270", "updated_at": "1735610073045"}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 409610, "aggregation": "COUNT", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 319325, "owner_id": 419799, "created_at": "1724260982270", "updated_at": "1735610073045"}
         "422":
           application/json: {}
   delete_metric_api_v1_metrics__metric_id__delete:
@@ -1172,7 +1176,7 @@ examples:
           name: "<value>"
       responses:
         "200":
-          application/json: [{"name": "<value>", "type": "PREDICTION", "refresh_interval": 442082, "aggregation": "<value>", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "<value>", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 488692, "owner_id": 957511, "created_at": "1718139242133", "updated_at": "1735663087007"}]
+          application/json: [{"name": "<value>", "type": "PREDICTION", "refresh_interval": 442082, "aggregation": "MAX", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 488692, "owner_id": 957511, "created_at": "1718139242133", "updated_at": "1735663087007"}]
         "422":
           application/json: {}
   search_metrics_by_type_api_v1_metrics_search_type_get:
@@ -1182,7 +1186,7 @@ examples:
           metric_type: "<value>"
       responses:
         "200":
-          application/json: [{"name": "<value>", "type": "TARGET", "refresh_interval": 22717, "aggregation": "<value>", "date_column": "<value>", "filters": {}, "table_name": "<value>", "time_resolution": "<value>", "unit": "farad", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 342403, "owner_id": 831020, "created_at": "1715603288808", "updated_at": "1735662759061"}]
+          application/json: [{"name": "<value>", "type": "TARGET", "refresh_interval": 22717, "aggregation": "MAX", "date_column": "<value>", "filters": {}, "table_name": "<value>", "time_resolution": "DAY", "unit": "farad", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 342403, "owner_id": 831020, "created_at": "1715603288808", "updated_at": "1735662759061"}]
         "422":
           application/json: {}
   create_tile_api_v1_tiles__post:
