@@ -177,7 +177,7 @@ class DataQueryService:
         table_name: str,
         value_column: str,
         date_column: str,
-    ) -> float:
+    ) -> TaskId:
         """
         Calculate a moving average for a table
         """
@@ -213,17 +213,18 @@ class DataQueryService:
             GROUP BY CAST(\"{date_column}\" AS DATE)
         ) daily_aggregates
         """
-        results = await self._execute_query(user, query)
-
-        if (
-            results
-            and len(results) > 0
-            and results[0].get("moving_average") is not None
-        ):
-            return float(results[0].get("moving_average"))
-        raise ValueError(
-            f"Moving average query returned no results: {results} for query {query}"
-        )
+        # TODO: execute task async
+        return await self._execute_query(user, query)
+        # TODO: execute task
+        # if (
+        #     results
+        #     and len(results) > 0
+        #     and results[0].get("moving_average") is not None
+        # ):
+        #     return float(results[0].get("moving_average"))
+        # raise ValueError(
+        #     f"Moving average query returned no results: {results} for query {query}"
+        # )
 
     async def get_metric_value(
         self,
@@ -276,6 +277,7 @@ class DataQueryService:
                 date=end_date,
             )
 
+        # TODO: return directly?
         if metric_type == MetricType.TARGET:
             # Target value of the metric - static value
             if metric.params_target is None:

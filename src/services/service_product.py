@@ -2,6 +2,7 @@ import logging
 from typing import List, Optional
 
 from ..models.sql_product import Product
+from ..models.sql_users import AuthenticatedUser
 from ..sources.foundation import FoundationService
 
 logger = logging.getLogger(__name__)
@@ -13,11 +14,13 @@ class ProductService:
     def __init__(self, foundation_service: FoundationService):
         self.foundation_service = foundation_service
 
-    async def get_products_by_organization(self, organization_id: str) -> List[Product]:
+    async def get_products_by_organization(
+        self, user: AuthenticatedUser, organization_id: str
+    ) -> List[Product]:
         """Get all products for a specific organization using Foundation API"""
         try:
             products = await self.foundation_service.get_products_by_organization(
-                organization_id
+                user, organization_id
             )
             return [
                 Product.model_validate(product.model_dump()) for product in products

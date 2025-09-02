@@ -7,7 +7,6 @@ from sqlmodel import Field, Relationship, SQLModel
 from .common import TimestampMixin
 
 if TYPE_CHECKING:
-    from .sql_metrics import Metric
     from .sql_users import User
 
 # Type aliases
@@ -29,14 +28,9 @@ class TaskRegistry(SQLModel, TimestampMixin, table=True):
 
     __tablename__ = "task_registry"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
-    task_id: str = Field(
+    id: int = Field(default=None, primary_key=True)
+    task_id: TaskId = Field(
         unique=True, index=True, description="UUID for task identification"
-    )
-    metric_id: Optional[int] = Field(
-        default=None,
-        foreign_key="metric.id",
-        description="ID of the metric being queried",
     )
     user_id: int = Field(
         foreign_key="user.id", description="ID of the user who initiated the query"
@@ -59,9 +53,20 @@ class TaskRegistry(SQLModel, TimestampMixin, table=True):
     cache_key: str = Field(index=True, description="Cache key for invalidation")
     expires_at: datetime = Field(description="Cache expiration time")
 
-    # Relationships - using string references for forward declarations
-    metric: Optional["Metric"] = Relationship(back_populates="tasks")
     user: Optional["User"] = Relationship(back_populates="tasks")
+
+
+class TaskResponse(SQLModel):
+    """Model for task response"""
+
+    task_id: TaskId
+    user_id: int
+    status: TaskStatus
+    created_at: datetime
+    updated_at: datetime
+    completed_at: Optional[datetime]
+    error_message: Optional[str]
+    expires_at: datetime
 
 
 class TaskRegistryCreate(SQLModel):
@@ -85,8 +90,7 @@ class TaskRegistryResponse(SQLModel):
     """Model for task registry API responses"""
 
     id: int
-    task_id: str
-    metric_id: Optional[int]
+    task_id: TaskId
     user_id: int
     status: TaskStatus
     created_at: datetime

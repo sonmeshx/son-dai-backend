@@ -3,7 +3,7 @@ import sys
 import pytest
 from httpx import AsyncClient
 
-from main import app
+from src.main import app
 
 sys.dont_write_bytecode = True
 sys.path.append("../src")

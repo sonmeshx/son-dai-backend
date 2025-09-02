@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 from sqlmodel import JSON, Column, Field, SQLModel
@@ -14,7 +14,7 @@ class DataCache(SQLModel, TimestampMixin, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     cache_key: str = Field(index=True, description="Unique cache key for the data")
     user_id: int = Field(
-        foreign_key="users.id", description="ID of the user who owns this cache entry"
+        foreign_key="user.id", description="ID of the user who owns this cache entry"
     )
     query_hash: str = Field(
         index=True, description="Hash of the cached data for integrity"
@@ -24,8 +24,12 @@ class DataCache(SQLModel, TimestampMixin, table=True):
     )
     expires_at: datetime = Field(index=True, description="When the cache entry expires")
     last_accessed: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
+        default_factory=datetime.now,
         description="When the cache entry was last accessed",
+    )
+    updated_at: datetime = Field(
+        default_factory=datetime.now,
+        description="When the cache entry was last updated",
     )
     access_count: int = Field(
         default=0, description="Number of times this cache entry was accessed"

@@ -9,7 +9,6 @@ from ..models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
     from ..models.sql_metrics_tile import MetricTile
-    from ..models.sql_task_registry import TaskRegistry
     from ..models.sql_users import User
 
 
@@ -135,7 +134,6 @@ class Metric(MetricBase, TimestampMixin, table=True):
     owner_id: int = Field(foreign_key="user.id")
     owner: "User" = Relationship(back_populates="metrics")
     tiles: List["MetricTile"] = Relationship(back_populates="metric")
-    tasks: List["TaskRegistry"] = Relationship(back_populates="metric")
 
 
 class MetricPredictionMetadata(BaseModel):

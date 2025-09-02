@@ -10,6 +10,7 @@ from ..models.sql_task_registry import (
     TaskRegistry,
     TaskRegistryCreate,
     TaskRegistryUpdate,
+    TaskResponse,
     TaskStatus,
 )
 from ..models.sql_users import AuthenticatedUser
@@ -27,13 +28,9 @@ class TasksService:
 
     async def create_task(
         self, task_id: TaskId, user: AuthenticatedUser, cache_key: Optional[str] = None
-    ) -> TaskRegistry:
+    ) -> TaskResponse:
         """Create a new task registry entry"""
         try:
-            # Generate cache key if not provided
-            if cache_key is None:
-                cache_key = f"task_{task_id}_{user.id}"
-
             # Set expiration time (1 hour from now)
             expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
 
@@ -60,10 +57,14 @@ class TasksService:
             logger.error(f"Error creating task {task_id}: {e}")
             raise
 
-    async def get_cache_key(self, task_id: TaskId) -> Optional[str]:
+    async def get_cache_key(
+        self, task_id: TaskId, user: AuthenticatedUser
+    ) -> Optional[str]:
         """Get cache key for a specific task"""
         try:
-            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            statement = select(TaskRegistry).where(
+                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+            )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()
 
@@ -84,7 +85,9 @@ class TasksService:
         user_id = user.id
         try:
             # Get task to retrieve cache key
-            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            statement = select(TaskRegistry).where(
+                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+            )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()
 
@@ -129,10 +132,14 @@ class TasksService:
             logger.error(f"Error writing task result for task {task_id}: {e}")
             return False
 
-    async def get_task_result(self, task_id: TaskId) -> Optional[Dict[str, Any]]:
+    async def get_task_result(
+        self, user: AuthenticatedUser, task_id: TaskId
+    ) -> Optional[Dict[str, Any]]:
         """Get task result including cached data"""
         try:
-            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            statement = select(TaskRegistry).where(
+                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+            )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()
 
@@ -163,11 +170,17 @@ class TasksService:
             return None
 
     async def update_task_status(
-        self, task_id: TaskId, status: TaskStatus, error_message: Optional[str] = None
+        self,
+        task_id: TaskId,
+        user: AuthenticatedUser,
+        status: TaskStatus,
+        error_message: Optional[str] = None,
     ) -> bool:
         """Update task status"""
         try:
-            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            statement = select(TaskRegistry).where(
+                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+            )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()
 

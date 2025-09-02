@@ -1,6 +1,6 @@
 import hashlib
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
 from sqlalchemy import delete, select, update
@@ -39,7 +39,7 @@ class CacheService:
         """Get cached data for a user and key"""
         try:
             cache_key = self._generate_cache_key(user_id, key)
-            current_time = datetime.now(timezone.utc)
+            current_time = datetime.now()
 
             # Check if cache entry exists and is not expired
             statement = select(DataCache).where(
@@ -80,7 +80,7 @@ class CacheService:
 
             cache_key = self._generate_cache_key(user_id, key)
             query_hash = self._generate_query_hash(user_id, key, data)
-            expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+            expires_at = datetime.now() + timedelta(seconds=ttl)
 
             # First, try to update existing entry
             existing_statement = select(DataCache).where(
@@ -99,7 +99,7 @@ class CacheService:
                         query_hash=query_hash,
                         result_data=data,
                         expires_at=expires_at,
-                        last_accessed=datetime.now(timezone.utc),
+                        last_accessed=datetime.now(),
                     )
                 )
                 await self.session.execute(update_statement)
@@ -128,7 +128,7 @@ class CacheService:
     async def _update_cache_access(self, cache_id: int) -> None:
         """Update cache access statistics"""
         try:
-            current_time = datetime.now(timezone.utc)
+            current_time = datetime.now()
             statement = (
                 update(DataCache)
                 .where(DataCache.id == cache_id)
@@ -175,7 +175,7 @@ class CacheService:
     async def cleanup_expired_cache(self) -> int:
         """Clean up expired cache entries"""
         try:
-            current_time = datetime.now(timezone.utc)
+            current_time = datetime.now()
             statement = delete(DataCache).where(DataCache.expires_at <= current_time)
             result = await self.session.execute(statement)
             await self.session.commit()
@@ -192,7 +192,7 @@ class CacheService:
     async def get_cache_stats(self, user_id: Optional[int] = None) -> Dict[str, Any]:
         """Get cache statistics, optionally filtered by user"""
         try:
-            current_time = datetime.now(timezone.utc)
+            current_time = datetime.now()
 
             # Base query
             base_statement = select(DataCache)

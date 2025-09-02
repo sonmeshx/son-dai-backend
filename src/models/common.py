@@ -10,7 +10,7 @@ T = TypeVar("T")
 
 
 def get_current_datetime() -> datetime:
-    """Get current datetime for default values"""
+    """Get current datetime for default values (naive datetime for DB compatibility)"""
     return datetime.now()
 
 

@@ -27,6 +27,8 @@ class UserBase(SQLModel, TimestampMixin):
 class User(UserBase, table=True):
     """User model for database operations"""
 
+    __tablename__ = "user"
+
     id: int = Field(primary_key=True)
 
     # Relationships

@@ -62,7 +62,9 @@ async def get_products_by_organization(
     organization = "root"
     try:
         # Get products for the organization using ProductService with Foundation
-        products = await product_service.get_products_by_organization(organization)
+        products = await product_service.get_products_by_organization(
+            user, organization
+        )
 
         total_count = len(products)
         # Apply pagination

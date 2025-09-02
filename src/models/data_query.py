@@ -36,19 +36,6 @@ class MetricQueryRequest(SQLModel):
     params: MetricQueryParams = Field(description="Query parameters")
 
 
-class TaskResponse(SQLModel):
-    """Response containing task ID"""
-
-    task_id: str = Field(description="Unique task identifier")
-    status: TaskStatus = Field(description="Current task status")
-    estimated_completion: Optional[datetime] = Field(
-        default=None, description="Estimated completion time"
-    )
-    message: Optional[str] = Field(
-        default=None, description="Additional information about the task"
-    )
-
-
 class MetricValueUpdate(SQLModel):
     """Model for updating task with metric values"""
 

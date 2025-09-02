@@ -7,7 +7,6 @@ from .data_query import (
     MetricQueryRequest,
     MetricValueResponse,
     MetricValueUpdate,
-    TaskResponse,
     UpdateResponse,
 )
 

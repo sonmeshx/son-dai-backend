@@ -35,11 +35,16 @@ class MetricService:
         try:
             statement = (
                 select(Metric)
-                .options(selectinload(Metric.owner), selectinload(Metric.tiles))
-                .where(Metric.id == metric_id)
+                .options(
+                    selectinload(Metric.owner),  # type: ignore
+                    selectinload(Metric.tiles),  # type: ignore
+                )
+                .where(Metric.id == metric_id)  # type: ignore
             )
             result = await self.session.execute(statement)
-            return result.scalar_one_or_none()
+            metric = result.scalar_one_or_none()
+            logger.info(f"Metric: {metric}")
+            return metric
         except Exception as e:
             logger.error(f"Failed to get metric {metric_id}: {e}")
             raise
@@ -51,14 +56,17 @@ class MetricService:
         try:
             statement = (
                 select(Metric)
-                .options(selectinload(Metric.owner), selectinload(Metric.tiles))
-                .where(Metric.owner_id == owner_id)
+                .options(
+                    selectinload(Metric.owner),  # type: ignore
+                    selectinload(Metric.tiles),  # type: ignore
+                )
+                .where(Metric.owner_id == owner_id)  # type: ignore
                 .offset(skip)
                 .limit(limit)
-                .order_by(Metric.created_at.desc())
+                .order_by(Metric.created_at.desc())  # type: ignore
             )
             result = await self.session.execute(statement)
-            return result.scalars().all()
+            return list(result.scalars().all())
         except Exception as e:
             logger.error(f"Failed to get metrics for owner {owner_id}: {e}")
             raise
@@ -66,7 +74,9 @@ class MetricService:
     async def count_by_owner(self, owner_id: int) -> int:
         """Count metrics for an owner"""
         try:
-            statement = select(Metric).where(Metric.owner_id == owner_id)
+            statement = select(Metric).where(
+                Metric.owner_id == owner_id  # type: ignore
+            )
             result = await self.session.execute(statement)
             return len(result.scalars().all())
         except Exception as e:
@@ -89,7 +99,7 @@ class MetricService:
 
             statement = (
                 update(Metric)
-                .where(Metric.id == metric_id)
+                .where(Metric.id == metric_id)  # type: ignore
                 .values(**update_data)
                 .returning(Metric)
             )
@@ -130,13 +140,16 @@ class MetricService:
         try:
             statement = (
                 select(Metric)
-                .options(selectinload(Metric.owner), selectinload(Metric.tiles))
+                .options(
+                    selectinload(Metric.owner),  # type: ignore
+                    selectinload(Metric.tiles),  # type: ignore
+                )
                 .offset(skip)
                 .limit(limit)
-                .order_by(Metric.created_at.desc())
+                .order_by(Metric.created_at.desc())  # type: ignore
             )
             result = await self.session.execute(statement)
-            return result.scalars().all()
+            return list(result.scalars().all())
         except Exception as e:
             logger.error(f"Failed to get all metrics: {e}")
             raise
@@ -156,12 +169,14 @@ class MetricService:
     ) -> List[Metric]:
         """Find metrics by name, optionally filtered by owner"""
         try:
-            statement = select(Metric).where(Metric.name.ilike(f"%{name}%"))
+            statement = select(Metric).where(
+                Metric.name.ilike(f"%{name}%")  # type: ignore
+            )
             if owner_id:
-                statement = statement.where(Metric.owner_id == owner_id)
+                statement = statement.where(Metric.owner_id == owner_id)  # type: ignore
 
             result = await self.session.execute(statement)
-            return result.scalars().all()
+            return list(result.scalars().all())
         except Exception as e:
             logger.error(f"Failed to find metrics by name {name}: {e}")
             raise
@@ -171,12 +186,12 @@ class MetricService:
     ) -> List[Metric]:
         """Find metrics by type, optionally filtered by owner"""
         try:
-            statement = select(Metric).where(Metric.type == metric_type)
+            statement = select(Metric).where(Metric.type == metric_type)  # type: ignore
             if owner_id:
-                statement = statement.where(Metric.owner_id == owner_id)
+                statement = statement.where(Metric.owner_id == owner_id)  # type: ignore
 
             result = await self.session.execute(statement)
-            return result.scalars().all()
+            return list(result.scalars().all())
         except Exception as e:
             logger.error(f"Failed to find metrics by type {metric_type}: {e}")
             raise
