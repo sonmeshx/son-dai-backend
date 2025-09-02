@@ -30,8 +30,10 @@ class TaskRegistry(SQLModel, TimestampMixin, table=True):
     task_id: str = Field(
         unique=True, index=True, description="UUID for task identification"
     )
-    metric_id: int = Field(
-        foreign_key="metric.id", description="ID of the metric being queried"
+    metric_id: Optional[int] = Field(
+        default=None,
+        foreign_key="metric.id",
+        description="ID of the metric being queried",
     )
     user_id: int = Field(
         foreign_key="user.id", description="ID of the user who initiated the query"
@@ -45,7 +47,9 @@ class TaskRegistry(SQLModel, TimestampMixin, table=True):
     error_message: Optional[str] = Field(
         default=None, description="Error message if task failed"
     )
-    sql_query: str = Field(description="The generated SQL query")
+    sql_query: Optional[str] = Field(
+        default=None, description="The generated SQL query"
+    )
     foundation_task_id: Optional[str] = Field(
         default=None, description="Foundation service task ID"
     )
@@ -60,9 +64,7 @@ class TaskRegistry(SQLModel, TimestampMixin, table=True):
 class TaskRegistryCreate(SQLModel):
     """Model for creating a new task registry entry"""
 
-    metric_id: int
     user_id: int
-    sql_query: str
     cache_key: str
     expires_at: datetime
 
@@ -81,7 +83,7 @@ class TaskRegistryResponse(SQLModel):
 
     id: int
     task_id: str
-    metric_id: int
+    metric_id: Optional[int]
     user_id: int
     status: TaskStatus
     created_at: datetime

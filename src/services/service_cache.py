@@ -1,10 +1,9 @@
 import hashlib
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.sql_metric_cache import MetricCache, MetricCacheCreate
@@ -13,37 +12,39 @@ logger = logging.getLogger(__name__)
 
 
 class CacheService:
-    """Service for managing metric data caching"""
+    """Service for managing generic data caching with user isolation.
+
+    This service provides a simple interface for caching data blobs:
+    - Store data with user_id, key, and data blob
+    - Retrieve data by user_id and key
+    - Automatic TTL and expiration handling
+    - User isolation (users can only access their own cached data)
+    """
 
     def __init__(self, session: AsyncSession):
         self.session = session
         self.default_ttl = 3600  # 1 hour default TTL
 
-    def _generate_query_hash(self, metric_id: int, params: Dict[str, Any]) -> str:
-        """Generate a hash for query parameters"""
-        # Create a deterministic string representation of the parameters
-        param_str = json.dumps(params, sort_keys=True, default=str)
-        query_str = f"{metric_id}:{param_str}"
+    def _generate_cache_key(self, user_id: int, key: str) -> str:
+        """Generate a cache key that includes user_id for isolation"""
+        return f"user_{user_id}_{key}"
+
+    def _generate_query_hash(self, user_id: int, key: str, data: str) -> str:
+        """Generate a hash for the cache entry"""
+        # Create a deterministic string representation
+        query_str = f"{user_id}:{key}:{data}"
         return hashlib.sha256(query_str.encode()).hexdigest()
 
-    def _generate_cache_key(self, metric_id: int, params: Dict[str, Any]) -> str:
-        """Generate a cache key for the query"""
-        query_hash = self._generate_query_hash(metric_id, params)
-        return f"metric_{metric_id}_{query_hash}"
-
-    async def get_cached_result(
-        self, metric_id: int, params: Dict[str, Any]
-    ) -> Optional[Dict[str, Any]]:
-        """Get cached result if valid"""
+    async def get_cached_data(self, user_id: int, key: str) -> Optional[str]:
+        """Get cached data for a user and key"""
         try:
-            cache_key = self._generate_cache_key(metric_id, params)
-            query_hash = self._generate_query_hash(metric_id, params)
+            cache_key = self._generate_cache_key(user_id, key)
             current_time = datetime.now(timezone.utc)
 
             # Check if cache entry exists and is not expired
             statement = select(MetricCache).where(
                 MetricCache.cache_key == cache_key,
-                MetricCache.query_hash == query_hash,
+                MetricCache.user_id == user_id,
                 MetricCache.expires_at > current_time,
             )
 
@@ -53,50 +54,75 @@ class CacheService:
             if cache_entry and cache_entry.id is not None:
                 # Update access statistics
                 await self._update_cache_access(cache_entry.id)
-                logger.info(f"Cache hit for metric {metric_id}")
+                logger.info(f"Cache hit for user {user_id}, key {key}")
                 return cache_entry.result_data
             else:
-                logger.info(f"Cache miss for metric {metric_id}")
+                logger.info(f"Cache miss for user {user_id}, key {key}")
                 return None
 
         except Exception as e:
-            logger.error(f"Error getting cached result for metric {metric_id}: {e}")
+            logger.error(
+                f"Error getting cached data for user {user_id}, key {key}: {e}"
+            )
             return None
 
-    async def set_cached_result(
+    async def set_cached_data(
         self,
-        metric_id: int,
-        params: Dict[str, Any],
-        result: Dict[str, Any],
+        user_id: int,
+        key: str,
+        data: str,
         ttl: Optional[int] = None,
     ) -> bool:
-        """Cache result with TTL"""
+        """Cache data for a user with a specific key"""
         try:
             if ttl is None:
                 ttl = self.default_ttl
 
-            cache_key = self._generate_cache_key(metric_id, params)
-            query_hash = self._generate_query_hash(metric_id, params)
+            cache_key = self._generate_cache_key(user_id, key)
+            query_hash = self._generate_query_hash(user_id, key, data)
             expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl)
 
-            cache_data = MetricCacheCreate(
-                cache_key=cache_key,
-                metric_id=metric_id,
-                query_hash=query_hash,
-                result_data=result,
-                expires_at=expires_at,
+            # First, try to update existing entry
+            existing_statement = select(MetricCache).where(
+                MetricCache.cache_key == cache_key,
+                MetricCache.user_id == user_id,
             )
+            existing_result = await self.session.execute(existing_statement)
+            existing_entry = existing_result.scalar_one_or_none()
 
-            cache_entry = MetricCache(**cache_data.model_dump())
-            self.session.add(cache_entry)
+            if existing_entry:
+                # Update existing entry
+                update_statement = (
+                    update(MetricCache)
+                    .where(MetricCache.id == existing_entry.id)
+                    .values(
+                        query_hash=query_hash,
+                        result_data=data,
+                        expires_at=expires_at,
+                        last_accessed=datetime.now(timezone.utc),
+                    )
+                )
+                await self.session.execute(update_statement)
+            else:
+                # Create new entry
+                cache_data = MetricCacheCreate(
+                    cache_key=cache_key,
+                    user_id=user_id,
+                    query_hash=query_hash,
+                    result_data=data,
+                    expires_at=expires_at,
+                )
+
+                cache_entry = MetricCache(**cache_data.model_dump())
+                self.session.add(cache_entry)
+
             await self.session.commit()
-
-            logger.info(f"Cached result for metric {metric_id} with TTL {ttl}s")
+            logger.info(f"Cached data for user {user_id}, key {key} with TTL {ttl}s")
             return True
 
         except Exception as e:
             await self.session.rollback()
-            logger.error(f"Error caching result for metric {metric_id}: {e}")
+            logger.error(f"Error caching data for user {user_id}, key {key}: {e}")
             return False
 
     async def _update_cache_access(self, cache_id: int) -> None:
@@ -117,22 +143,33 @@ class CacheService:
         except Exception as e:
             logger.error(f"Error updating cache access for cache ID {cache_id}: {e}")
 
-    async def invalidate_cache(self, metric_id: int) -> bool:
-        """Invalidate all cache entries for a metric"""
+    async def invalidate_user_cache(
+        self, user_id: int, key: Optional[str] = None
+    ) -> bool:
+        """Invalidate cache entries for a user, optionally for a specific key"""
         try:
-            statement = delete(MetricCache).where(MetricCache.metric_id == metric_id)
+            if key:
+                cache_key = self._generate_cache_key(user_id, key)
+                statement = delete(MetricCache).where(
+                    MetricCache.cache_key == cache_key,
+                    MetricCache.user_id == user_id,
+                )
+            else:
+                statement = delete(MetricCache).where(MetricCache.user_id == user_id)
+
             result = await self.session.execute(statement)
             await self.session.commit()
 
             deleted_count = result.rowcount
             logger.info(
-                f"Invalidated {deleted_count} cache entries for metric {metric_id}"
+                f"Invalidated {deleted_count} cache entries for user {user_id}"
+                + (f", key {key}" if key else "")
             )
             return True
 
         except Exception as e:
             await self.session.rollback()
-            logger.error(f"Error invalidating cache for metric {metric_id}: {e}")
+            logger.error(f"Error invalidating cache for user {user_id}: {e}")
             return False
 
     async def cleanup_expired_cache(self) -> int:
@@ -154,18 +191,22 @@ class CacheService:
             logger.error(f"Error cleaning up expired cache: {e}")
             return 0
 
-    async def get_cache_stats(self) -> Dict[str, Any]:
-        """Get cache statistics"""
+    async def get_cache_stats(self, user_id: Optional[int] = None) -> Dict[str, Any]:
+        """Get cache statistics, optionally filtered by user"""
         try:
             current_time = datetime.now(timezone.utc)
 
+            # Base query
+            base_statement = select(MetricCache)
+            if user_id:
+                base_statement = base_statement.where(MetricCache.user_id == user_id)
+
             # Count total entries
-            total_statement = select(MetricCache)
-            total_result = await self.session.execute(total_statement)
+            total_result = await self.session.execute(base_statement)
             total_entries = len(total_result.scalars().all())
 
             # Count expired entries
-            expired_statement = select(MetricCache).where(
+            expired_statement = base_statement.where(
                 MetricCache.expires_at <= current_time
             )
             expired_result = await self.session.execute(expired_statement)
@@ -179,6 +220,7 @@ class CacheService:
                 "valid_entries": valid_entries,
                 "expired_entries": expired_entries,
                 "cleanup_needed": expired_entries > 0,
+                "user_id": user_id,
             }
 
         except Exception as e:

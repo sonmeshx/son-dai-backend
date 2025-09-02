@@ -1,0 +1,190 @@
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Optional
+from uuid import uuid4
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..models.sql_task_registry import (
+    TaskRegistry,
+    TaskRegistryCreate,
+    TaskRegistryUpdate,
+    TaskStatus,
+)
+from .service_cache import CacheService
+
+logger = logging.getLogger(__name__)
+
+
+class TasksService:
+    """Service for handling tasks with cache integration"""
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+        self.cache_service = CacheService(session)
+
+    async def create_task(
+        self, task_id: str, user_id: int, cache_key: Optional[str] = None
+    ) -> TaskRegistry:
+        """Create a new task registry entry"""
+        try:
+            # Generate cache key if not provided
+            if cache_key is None:
+                cache_key = f"task_{task_id}_{user_id}"
+
+            # Set expiration time (1 hour from now)
+            expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+
+            # Create task registry entry
+            task_data = TaskRegistryCreate(
+                user_id=user_id,
+                cache_key=cache_key,
+                expires_at=expires_at,
+            )
+
+            task = TaskRegistry(task_id=task_id, **task_data.model_dump())
+
+            self.session.add(task)
+            await self.session.commit()
+            await self.session.refresh(task)
+
+            logger.info(
+                f"Created task {task_id} for user {user_id} with cache key {cache_key}"
+            )
+            return task
+
+        except Exception as e:
+            await self.session.rollback()
+            logger.error(f"Error creating task {task_id}: {e}")
+            raise
+
+    async def get_cache_key(self, task_id: str) -> Optional[str]:
+        """Get cache key for a specific task"""
+        try:
+            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            result = await self.session.execute(statement)
+            task = result.scalar_one_or_none()
+
+            if not task:
+                logger.warning(f"Task {task_id} not found")
+                return None
+
+            return task.cache_key
+
+        except Exception as e:
+            logger.error(f"Error getting cache key for task {task_id}: {e}")
+            return None
+
+    async def write_task_result(self, task_id: str, user_id: int, data: Any) -> bool:
+        """Write task result to cache and update task status"""
+        try:
+            # Get task to retrieve cache key
+            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            result = await self.session.execute(statement)
+            task = result.scalar_one_or_none()
+
+            if not task:
+                logger.warning(f"Task {task_id} not found")
+                return False
+
+            # Verify user owns the task
+            if task.user_id != user_id:
+                logger.warning(f"User {user_id} does not own task {task_id}")
+                return False
+
+            # Convert data to string for caching
+            data_str = str(data) if not isinstance(data, str) else data
+
+            # Write to cache using the task's cache key
+            cache_success = await self.cache_service.set_cached_data(
+                user_id=user_id, key=task.cache_key, data=data_str
+            )
+
+            if not cache_success:
+                logger.error(f"Failed to cache data for task {task_id}")
+                return False
+
+            # Update task status to completed
+            update_data = TaskRegistryUpdate(
+                status=TaskStatus.COMPLETED, completed_at=datetime.now(timezone.utc)
+            )
+
+            for field, value in update_data.model_dump(exclude_unset=True).items():
+                setattr(task, field, value)
+
+            await self.session.commit()
+
+            logger.info(
+                f"Successfully wrote result for task {task_id} and updated status"
+            )
+            return True
+
+        except Exception as e:
+            await self.session.rollback()
+            logger.error(f"Error writing task result for task {task_id}: {e}")
+            return False
+
+    async def get_task_result(self, task_id: str) -> Optional[Dict[str, Any]]:
+        """Get task result including cached data"""
+        try:
+            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            result = await self.session.execute(statement)
+            task = result.scalar_one_or_none()
+
+            if not task:
+                logger.warning(f"Task {task_id} not found")
+                return None
+
+            # Get cached data if task is completed
+            cached_data = None
+            if task.status == TaskStatus.COMPLETED:
+                cached_data = await self.cache_service.get_cached_data(
+                    user_id=task.user_id, key=task.cache_key
+                )
+
+            return {
+                "task_id": task.task_id,
+                "user_id": task.user_id,
+                "status": task.status,
+                "cache_key": task.cache_key,
+                "created_at": task.created_at,
+                "completed_at": task.completed_at,
+                "error_message": task.error_message,
+                "cached_data": cached_data,
+            }
+
+        except Exception as e:
+            logger.error(f"Error getting task result for task {task_id}: {e}")
+            return None
+
+    async def update_task_status(
+        self, task_id: str, status: TaskStatus, error_message: Optional[str] = None
+    ) -> bool:
+        """Update task status"""
+        try:
+            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
+            result = await self.session.execute(statement)
+            task = result.scalar_one_or_none()
+
+            if not task:
+                logger.warning(f"Task {task_id} not found")
+                return False
+
+            update_data = TaskRegistryUpdate(status=status, error_message=error_message)
+
+            if status == TaskStatus.COMPLETED:
+                update_data.completed_at = datetime.now(timezone.utc)
+
+            for field, value in update_data.model_dump(exclude_unset=True).items():
+                setattr(task, field, value)
+
+            await self.session.commit()
+
+            logger.info(f"Updated task {task_id} status to {status}")
+            return True
+
+        except Exception as e:
+            await self.session.rollback()
+            logger.error(f"Error updating task status for task {task_id}: {e}")
+            return False
