@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
@@ -201,7 +201,6 @@ class MetricCreate(MetricBase):
 class MetricUpdate(MetricBase):
     """Model for updating a metric - all fields optional"""
 
-    # Override all fields to be optional
     name: Optional[str] = Field(None, min_length=1, description="Metric name")
     type: Optional[MetricType] = None
     change_direction: Optional[ChangeDirection] = None

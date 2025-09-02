@@ -18,8 +18,8 @@ class MetricQueryParams(SQLModel):
     """Parameters for metric data queries"""
 
     cached: bool = Field(default=True, description="Whether to use cached results")
-    date_range: Optional[DateRange] = Field(
-        default=None, description="Date range for the query"
+    end_date: Optional[datetime] = Field(
+        default=None, description="End date for the query"
     )
     filters: Optional[Dict[str, Any]] = Field(
         default=None, description="Additional filters for the query"

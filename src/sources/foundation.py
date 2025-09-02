@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Optional
 from foundation import Foundation
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
 
+from src.models.sql_users import AuthenticatedUser
+
 # Set up logger
 logger = logging.getLogger(__name__)
 
@@ -36,13 +38,16 @@ class FoundationService:
     def _ensure_connected(self) -> Foundation:
         """Ensure Foundation client is connected and return it"""
         if not self.f_client:
-            raise ConnectionError("Foundation client is not initialized")
+            raise ConnectionError("Fo   undation client is not initialized")
         return self.f_client
 
-    async def execute_query_async(self, organization_id: str, sql_query: str) -> str:
+    async def execute_query_async(
+        self, user: AuthenticatedUser, organization_id: str, sql_query: str
+    ) -> str:
         """Execute SQL query asynchronously and return task ID"""
         try:
             client = self._ensure_connected()
+            # TODO: user.organization_id
 
             # Use Foundation's data query endpoint
             # Note: This is a placeholder - adjust based on actual Foundation API
@@ -65,7 +70,9 @@ class FoundationService:
             logger.error(f"Error executing Foundation query: {e}")
             raise
 
-    async def get_query_result(self, task_id: str) -> Dict[str, Any]:
+    async def get_query_result(
+        self, user: AuthenticatedUser, task_id: str
+    ) -> Dict[str, Any]:
         """Get result for a completed query task"""
         try:
             # TODO: Implement actual Foundation client call
@@ -79,7 +86,10 @@ class FoundationService:
             raise
 
     async def get_data_product_data_by_identifier(
-        self, data_product_identifier: str, organization_id: str
+        self,
+        user: AuthenticatedUser,
+        data_product_identifier: str,
+        organization_id: str,
     ) -> DataProductEntityWithOwner:
         """Get data product information and metadata"""
         try:
@@ -101,7 +111,7 @@ class FoundationService:
             raise
 
     async def get_products_by_organization(
-        self, organization_id: str
+        self, user: AuthenticatedUser, organization_id: str
     ) -> List[DataProductEntityWithOwner]:
         """Get all products for a specific organization using Foundation API"""
         try:
@@ -123,7 +133,7 @@ class FoundationService:
             raise
 
     async def search_products_by_name(
-        self, name: str, organization_id: str
+        self, user: AuthenticatedUser, name: str, organization_id: str
     ) -> List[DataProductEntityWithOwner]:
         """Search products by name using Foundation API"""
         try:

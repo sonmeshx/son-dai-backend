@@ -4,7 +4,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.service_tasks import TasksService
+from src.services.service_metric import MetricService
 
 from ..db.database import get_async_session
 from ..models.data_query import (
@@ -18,7 +18,8 @@ from ..models.data_query import (
 )
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_cache import CacheService
-from ..services.service_data_query import DataQueryService
+from ..services.service_data import DataQueryService
+from ..services.service_tasks import TasksService, TaskStatus
 from ..sources.foundation import FoundationClient, FoundationService
 from ..utils.auth import get_current_user
 
@@ -47,9 +48,8 @@ async def get_metric_value(
     session: AsyncSession = Depends(get_async_session),
     foundation_service: FoundationService = Depends(get_foundation_service),
 ) -> TaskResponse | MetricValue:
-    """Endpoint 1: Get metric value"""
-
     cache_service = CacheService(session)
+    metricService = MetricService(session)
     tasksService = TasksService(session)
     cache_key = request.model_dump_json()
     try:
@@ -63,9 +63,36 @@ async def get_metric_value(
                 )
                 return json.loads(cached_result)
 
-        data_service = DataQueryService(session, current_user, foundation_service)
+        metric = await metricService.get_by_id(request.metric_id)
+        if not metric:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Metric not found"
+            )
+        if metric.owner_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not allowed to access this metric",
+            )
+
+        data_service = DataQueryService(session, foundation_service)
+        filters = request.params.filters or metric.filters
+        aggregation = request.params.aggregation or metric.aggregation
+        end_date = request.params.end_date or metric.end_date
         task_id = await data_service.get_metric_value(
-            metric_id=request.metric_id, user_id=current_user.id, params=request.params
+            user=current_user,
+            metric_name=metric.name,
+            metric_type=metric.type,
+            catalog=metric.catalog,
+            db_schema=metric.db_schema,
+            table_name=metric.table_name,
+            date_column=metric.date_column,
+            value_column=metric.value_column,
+            aggregation=aggregation,
+            end_date=end_date,
+            metric=metric,  # TODO: remove this
+            time_resolution=metric.time_resolution,
+            filters=filters,
+            params=request.params,
         )
         return await tasksService.create_task(task_id, current_user.id, cache_key)
     except ValueError as e:

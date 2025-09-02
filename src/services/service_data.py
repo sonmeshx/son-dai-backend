@@ -1,31 +1,22 @@
 import logging
-import uuid
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Union
 
 from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.models.sql_metric_value import MetricValue
 from src.models.sql_metrics import (
     Aggregation,
     MetricBase,
     MetricPredictionMetadata,
     MetricType,
-    MetricValue,
     TimeResolution,
 )
+from src.models.sql_users import AuthenticatedUser
 
-from ..models.data_query import MetricQueryParams, TaskResponse
-from ..models.sql_metrics import Metric
-from ..models.sql_task_registry import (
-    TaskRegistry,
-    TaskRegistryCreate,
-    TaskRegistryUpdate,
-    TaskStatus,
-)
 from ..services.service_cache import CacheService
 from ..sources.foundation import FoundationService
 
@@ -69,9 +60,15 @@ def get_date_filter(
     if time_resolution == TimeResolution.DAY:
         return f"DATE({date_column}) = DATE '{date.date()}'"
     elif time_resolution == TimeResolution.WEEK:
-        return f"DATE_TRUNC('week', {date_column}) = DATE_TRUNC('week', DATE '{date.date()}')"
+        return (
+            f"DATE_TRUNC('week', {date_column}) = "
+            f"DATE_TRUNC('week', DATE '{date.date()}')"
+        )
     elif time_resolution == TimeResolution.MONTH:
-        return f"DATE_TRUNC('month', {date_column}) = DATE_TRUNC('month', DATE '{date.date()}')"
+        return (
+            f"DATE_TRUNC('month', {date_column}) = "
+            f"DATE_TRUNC('month', DATE '{date.date()}')"
+        )
     raise ValueError(f"Unsupported time resolution: {time_resolution}")
 
 
@@ -83,134 +80,21 @@ class DataQueryService:
         self.foundation_service = foundation_service
         self.cache_service = CacheService(session)
 
-    async def get_metric_value(
-        self, metric_id: int, user_id: int, params: MetricQueryParams
-    ) -> TaskResponse:
-        """Query metric data and return task response"""
-
-        try:
-            # 1. Check cache if not explicitly disabled
-            if params.cached:
-                cached_result = await self.cache_service.get_cached_result(
-                    metric_id, params.model_dump()
-                )
-                if cached_result:
-                    logger.info(
-                        f"Cache hit for metric {metric_id}, returning cached result"
-                    )
-                    # TODO: Return cached result directly instead of creating task
-                    # For now, we'll still create a task but this could be optimized
-                    pass
-
-            # 2. Get metric details from database
-            metric = await self._get_metric(metric_id)
-            if not metric:
-                raise ValueError(f"Metric {metric_id} not found")
-
-            # 3. Generate SQL query
-            sql_query = await self._generate_sql_query(metric, params)
-
-            # 4. Create task registry entry
-            task = await self._create_task_registry(
-                metric_id, user_id, sql_query, params
-            )
-
-            # 5. Invoke Foundation service asynchronously
-            await self._invoke_foundation_service(task, sql_query)
-
-            # Return proper TaskResponse
-            return TaskResponse(
-                task_id=task.task_id,
-                status=task.status,
-                estimated_completion=task.expires_at,
-                message="Task created successfully",
-            )
-
-        except Exception as e:
-            logger.error(f"Error querying metric data for metric {metric_id}: {e}")
-            raise
-
-    async def get_task_result(self, task_id: str) -> Optional[Dict[str, Any]]:
-        """Get result for a specific task"""
-        try:
-            statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
-            result = await self.session.execute(statement)
-            task = result.scalar_one_or_none()
-
-            if not task:
-                logger.warning(f"Task {task_id} not found")
-                return None
-
-            if task.status == TaskStatus.COMPLETED:
-                # TODO: Return actual metric value from cache or storage
-                return {
-                    "task_id": task.task_id,
-                    "metric_id": task.metric_id,
-                    "status": task.status,
-                    "completed_at": task.completed_at,
-                    "metric_value": {},  # Placeholder
-                }
-            elif task.status == TaskStatus.FAILED:
-                return {
-                    "task_id": task.task_id,
-                    "metric_id": task.metric_id,
-                    "status": task.status,
-                    "error_message": task.error_message,
-                }
-            else:
-                return {
-                    "task_id": task.task_id,
-                    "metric_id": task.metric_id,
-                    "status": task.status,
-                    "created_at": task.created_at,
-                }
-
-        except Exception as e:
-            logger.error(f"Error getting task result for task {task_id}: {e}")
-            return None
-
-    async def _invoke_foundation_service(
-        self, task: TaskRegistry, sql_query: str
-    ) -> None:
-        """Invoke Foundation service to execute the query"""
-        try:
-            # Update task status to running
-            task.status = TaskStatus.RUNNING
-            task.updated_at = datetime.now(timezone.utc)
-            await self.session.commit()
-
-            # Execute query asynchronously via Foundation service
-            foundation_task_id = await self.foundation_service.execute_query_async(
-                task.organization_id, sql_query
-            )
-
-            # Update task with Foundation task ID
-            task.foundation_task_id = foundation_task_id
-            await self.session.commit()
-
-            logger.info(f"Invoked Foundation service for task {task.task_id}")
-
-        except Exception as e:
-            # Update task status to failed
-            task.status = TaskStatus.FAILED
-            task.error_message = str(e)
-            task.updated_at = datetime.now(timezone.utc)
-            await self.session.commit()
-
-            logger.error(
-                f"Error invoking Foundation service for task {task.task_id}: {e}"
-            )
-            raise
-
-    async def _execute_query(self, query: str) -> Any:
+    async def _execute_query(self, user: AuthenticatedUser, query: str) -> Any:
         # Execute the query
-        task_id = await self.foundation.execute_query_async(query)
-        results = await self.foundation.get_query_result(task_id)
+        # TODO: Need organization_id parameter for Foundation service
+        # For now, using a placeholder organization_id
+        organization_id = "default"  # This should be passed as parameter
+        task_id = await self.foundation_service.execute_query_async(
+            user, organization_id, query
+        )
+        results = await self.foundation_service.get_query_result(user, task_id)
         return results
 
     # TODO: rename: get_latest_date_for_product
     async def _get_latest_date_for_tile(
         self,
+        user: AuthenticatedUser,
         catalog: str,
         db_schema: str,  # iceberg
         table_name: str,  # foundation
@@ -247,7 +131,7 @@ class DataQueryService:
                 """
 
         # Execute the query
-        results = await self._execute_query(query)
+        results = await self._execute_query(user, query)
 
         if results and len(results) > 0:
             # TODO: create a function to parse the dates?
@@ -282,6 +166,7 @@ class DataQueryService:
 
     async def _calculate_moving_average(
         self,
+        user: AuthenticatedUser,
         window_size: int,
         current_date: datetime,
         filters: Dict[str, Any],
@@ -306,7 +191,9 @@ class DataQueryService:
 
         # Build filter clause
         filter_conditions = [
-            f"CAST(\"{date_column}\" AS DATE) BETWEEN DATE '{start_date.strftime('%Y-%m-%d')}' AND DATE '{end_date.strftime('%Y-%m-%d')}'"
+            f'CAST("{date_column}" AS DATE) BETWEEN '
+            f"DATE '{start_date.strftime('%Y-%m-%d')}' AND "
+            f"DATE '{end_date.strftime('%Y-%m-%d')}'"
         ]
         if filters:
             for key, value in filters.items():
@@ -318,14 +205,14 @@ class DataQueryService:
         query = f"""
         SELECT CAST(AVG(daily_value) AS DOUBLE) as moving_average
         FROM (
-            SELECT 
+            SELECT
                 CAST({daily_aggregation}(\"{value_column}\") AS DOUBLE) as daily_value
             FROM \"{catalog}\".\"{db_schema}\".\"{table_name}\"
             WHERE {filter_clause}
             GROUP BY CAST(\"{date_column}\" AS DATE)
         ) daily_aggregates
         """
-        results = await self._execute_query(query)
+        results = await self._execute_query(user, query)
 
         if (
             results
@@ -339,6 +226,7 @@ class DataQueryService:
 
     async def get_metric_value(
         self,
+        user: AuthenticatedUser,
         metric_name: str,
         metric_type: MetricType,
         catalog: str,
@@ -362,7 +250,8 @@ class DataQueryService:
             The calculated reference value
         """
         logger.debug(
-            f"get_metric_value called - metric '{metric_name}', type '{metric_type}', date '{end_date.isoformat()}'"
+            f"get_metric_value called - metric '{metric_name}', "
+            f"type '{metric_type}', date '{end_date.isoformat()}'"
         )
         # MetricValue(
         #             name=metric.name,
@@ -370,18 +259,20 @@ class DataQueryService:
         #             value=value,
         #         )
 
+        # TODO: can be done based on params info
         if metric_type == MetricType.VALUE:
             # Current value of the metric
             return await self._get_aggregated_value(
-                metric.table_name,
-                metric.catalog,
-                metric.db_schema,
-                metric.date_column,
-                metric.value_column,
-                metric.aggregation,
-                metric.filters,
-                metric.time_resolution,
-                end_date,
+                user=user,
+                table_name=table_name,
+                catalog=catalog,
+                db_schema=db_schema,
+                date_column=date_column,
+                value_column=value_column,
+                aggregation=aggregation,
+                filters=filters,
+                time_resolution=time_resolution,
+                date=end_date,
             )
 
         if metric_type == MetricType.TARGET:
@@ -393,6 +284,7 @@ class DataQueryService:
         if metric_type == MetricType.PREVIOUS_DAY:
             historical_date = end_date - relativedelta(days=1)
             return await self._get_aggregated_value(
+                user=user,
                 table_name=table_name,
                 catalog=catalog,
                 db_schema=db_schema,
@@ -407,6 +299,7 @@ class DataQueryService:
         if metric_type == MetricType.PREVIOUS_WEEK:
             historical_date = end_date - relativedelta(weeks=1)
             return await self._get_aggregated_value(
+                user=user,
                 table_name=table_name,
                 catalog=catalog,
                 db_schema=db_schema,
@@ -421,6 +314,7 @@ class DataQueryService:
         if metric_type == MetricType.PREVIOUS_MONTH:
             historical_date = end_date - relativedelta(months=1)
             return await self._get_aggregated_value(
+                user=user,
                 table_name=table_name,
                 catalog=catalog,
                 db_schema=db_schema,
@@ -438,6 +332,7 @@ class DataQueryService:
                     f"Moving average metric {metric_name} has no window size"
                 )
             return await self._calculate_moving_average(
+                user=user,
                 window_size=metric.params_moving_average.window_size,
                 current_date=end_date,
                 filters=filters,
@@ -461,6 +356,7 @@ class DataQueryService:
             prediction_date = end_date + timedelta(days=1)
 
             return await self._get_aggregated_value(
+                user=user,
                 table_name=pred_table,
                 date_column=pred_date_col,
                 value_column=pred_value_col,
@@ -476,6 +372,7 @@ class DataQueryService:
 
     async def get_prediction_metadata(
         self,
+        user: AuthenticatedUser,
         catalog: str,
         db_schema: str,
         metadata_table: str,
@@ -490,7 +387,7 @@ class DataQueryService:
             ORDER BY created_at DESC
             LIMIT 1
             """
-        metadata_results = await self._execute_query(metadata_query)
+        metadata_results = await self._execute_query(user, metadata_query)
 
         if (
             metadata_results
@@ -506,11 +403,12 @@ class DataQueryService:
 
     async def get_populated_tile_data(
         self,
+        user: AuthenticatedUser,
         metrics: List[MetricBase],
         days_prediction: int = 10,
         hide_future: bool = False,
     ):
-        """Fetches the main value and calculates all reference metrics for a single product."""
+        """Fetches the main value and calculates all reference metrics."""
         # TODO
 
         metric = metrics[0]
@@ -518,11 +416,12 @@ class DataQueryService:
         # TODO: expose function
         # Get the latest date for this metric
         end_date = await self._get_latest_date_for_tile(
-            metric.catalog,
-            metric.db_schema,
-            metric.table_name,
-            metric.date_column,
-            hide_future,
+            user=user,
+            catalog=metric.catalog,
+            db_schema=metric.db_schema,
+            table_name=metric.table_name,
+            date_column=metric.date_column,
+            hide_future=hide_future,
         )
         logger.info(f"Using enddate: {end_date.isoformat()} for metric {metric.name}")
 
@@ -540,10 +439,11 @@ class DataQueryService:
         # )
 
         quality_score = await self.get_quality_score(
-            metric.catalog,
-            metric.db_schema,
-            metric.table_name,
-            metric.quality_table_suffix,
+            user=user,
+            catalog=metric.catalog,
+            db_schema=metric.db_schema,
+            table_name=metric.table_name,
+            quality_table_suffix=metric.quality_table_suffix,
         )
 
         # Calculate Reference Metrics
@@ -552,6 +452,7 @@ class DataQueryService:
 
         for metric in metrics:
             value = await self.get_metric_value(
+                user=user,
                 metric_name=metric.name,
                 metric_type=metric.type,
                 catalog=metric.catalog,
@@ -578,13 +479,17 @@ class DataQueryService:
             if metric.type == MetricType.PREDICTION:
                 if metric.params_prediction is None:
                     raise ValueError(
-                        f"Prediction metric {metric.name} has no prediction table params"
+                        f"Prediction metric {metric.name} has no "
+                        f"prediction table params"
                     )
                 prediction_metadata = await self.get_prediction_metadata(
-                    metric.catalog,
-                    metric.db_schema,
-                    metric.params_prediction.metadata_table,
-                    metric.params_prediction.prediction_value_column,
+                    user=user,
+                    catalog=metric.catalog,
+                    db_schema=metric.db_schema,
+                    metadata_table=metric.params_prediction.metadata_table,
+                    prediction_value_col=(
+                        metric.params_prediction.prediction_value_column
+                    ),
                 )
 
             # # Construct PopulatedTileData
@@ -607,6 +512,7 @@ class DataQueryService:
 
     async def _get_aggregated_value(
         self,
+        user: AuthenticatedUser,
         table_name: str,
         catalog: str,
         db_schema: str,
@@ -627,11 +533,13 @@ class DataQueryService:
             The aggregated value
         """
         logger.debug(
-            f"_get_aggregated_value called for table '{table_name}', date '{date.isoformat()}'"
+            f"_get_aggregated_value called for table '{table_name}', "
+            f"date '{date.isoformat()}'"
         )
         date_filter = get_date_filter(time_resolution, date, date_column)
         # TDOO execute query value can be moved here
         result = await self._execute_value_query(
+            user,
             catalog,
             db_schema,
             table_name,
@@ -660,7 +568,7 @@ class DataQueryService:
 
         Args:
             column: The column name to filter on
-            filter_obj: The filter object containing operator and value, or a raw string value
+            filter_obj: The filter object containing operator and value, or a raw string
 
         Returns:
             A SQL condition string
@@ -686,6 +594,8 @@ class DataQueryService:
                 # It's a dictionary
                 operator = filter_obj.get("operator", "=")
                 value = filter_obj.get("value")
+                if operator is None:
+                    operator = "="
             else:
                 # Fallback: treat as equals filter with the object as value
                 operator = "="
@@ -695,7 +605,7 @@ class DataQueryService:
             if not isinstance(operator, str):
                 raise ValueError(f"Invalid operator type: {type(operator)}")
 
-            # Convert operator to lowercase for comparison and map enum values to SQL operators
+            # Convert operator to lowercase for comparison and map enum values
             operator = operator.lower()
 
             # Map FilterOperator enum values to SQL operators
@@ -742,7 +652,8 @@ class DataQueryService:
             if value is None:
                 if operator not in ["is null", "is not null"]:
                     raise ValueError(
-                        f"NULL value can only be used with IS NULL or IS NOT NULL operators"
+                        "NULL value can only be used with IS NULL or "
+                        "IS NOT NULL operators"
                     )
                 return (
                     f'"{column}" IS NULL'
@@ -773,13 +684,13 @@ class DataQueryService:
                 # Check string length limit (e.g., 1000 characters)
                 if len(value) > 1000:
                     raise ValueError(
-                        f"String value exceeds maximum length of 1000 characters"
+                        "String value exceeds maximum length of 1000 characters"
                     )
                 # Escape single quotes
                 escaped_value = value.replace("'", "''")
                 value_str = f"'{escaped_value}'"
             elif isinstance(value, (int, float)):
-                # For numeric values, try to convert to float first to handle both int and float
+                # For numeric values, try to convert to float first to handle both
                 try:
                     value_str = str(float(value))
                 except (ValueError, TypeError):
@@ -791,7 +702,7 @@ class DataQueryService:
             elif isinstance(value, list):
                 # Check list size limit (e.g., 100 items)
                 if len(value) > 100:
-                    raise ValueError(f"List value exceeds maximum size of 100 items")
+                    raise ValueError("List value exceeds maximum size of 100 items")
 
                 # For IN/NOT IN operators, handle each value in the list
                 if operator in ["in", "not in"]:
@@ -806,7 +717,8 @@ class DataQueryService:
                             # Check string length limit for each item
                             if len(v) > 1000:
                                 raise ValueError(
-                                    f"String value in list exceeds maximum length of 1000 characters"
+                                    "String value in list exceeds maximum length "
+                                    "of 1000 characters"
                                 )
                             values.append(f"""'{str(v).replace("'", "''")}'""")
                         elif isinstance(v, bool):
@@ -814,9 +726,12 @@ class DataQueryService:
                         else:
                             values.append(f"""'{str(v).replace("'", "''")}'""")
                     values_str = ", ".join(values)
-                    return f'"{column}" {"IN" if operator == "in" else "NOT IN"} ({values_str})'
+                    return (
+                        f'"{column}" {"IN" if operator == "in" else "NOT IN"} '
+                        f"({values_str})"
+                    )
                 else:
-                    # For non-IN operators with list, join with commas and treat as string
+                    # For non-IN operators with list, join with commas and treat
                     escaped_value = ", ".join(str(v).replace("'", "''") for v in value)
                     value_str = f"'{escaped_value}'"
             else:
@@ -850,6 +765,7 @@ class DataQueryService:
 
     async def _execute_value_query(
         self,
+        user: AuthenticatedUser,
         catalog: str,
         db_schema: str,
         table_name: str,
@@ -897,10 +813,11 @@ class DataQueryService:
             WHERE {where_clause}
             """
 
-        return await self._execute_query(query)
+        return await self._execute_query(user, query)
 
     async def get_quality_score(
         self,
+        user: AuthenticatedUser,
         catalog: str,
         db_schema: str,
         table_name: str,
@@ -932,7 +849,7 @@ class DataQueryService:
         """
 
         # Execute the query
-        results = await self._execute_query(query)
+        results = await self._execute_query(user, query)
 
         if not results:
             raise ValueError(f"No quality score found for {quality_table}")
