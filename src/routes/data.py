@@ -36,21 +36,26 @@ def get_foundation_service(
     return FoundationService(foundation_client.get_client(access_token))
 
 
-@router.post("/query", response_model=TaskResponse)
-async def query_metric_data(
+# /metrics/{id}/value -> get_metric_value -> MetricValue
+# /metrics/{id}/prediction-metadata -> get_prediction_metadata -> MetricPredictionMetadata
+# /metrics/{id}/quality-score -> quality_score -> float
+
+
+@router.post("/value", response_model=TaskResponse)
+async def get_metric_value(
     request: MetricQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     foundation_service: FoundationService = Depends(get_foundation_service),
 ) -> TaskResponse:
-    """Endpoint 1: Query metric data and return task ID"""
+    """Endpoint 1: Get metric value"""
 
     try:
         # Create data query service
         data_service = DataQueryService(session, foundation_service)
 
         # Query metric data and get task ID
-        task_id = await data_service.query_metric_data(
+        task_id = await data_service.get_metric_value(
             metric_id=request.metric_id, user_id=current_user.id, params=request.params
         )
 

@@ -1,10 +1,22 @@
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from datetime import UTC, date, datetime, timedelta, timezone
+from enum import Enum
+from typing import Any, Dict, List, Optional, Union
 
+from dateutil.relativedelta import relativedelta
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.sql_metrics import (
+    Aggregation,
+    MetricBase,
+    MetricPredictionMetadata,
+    MetricType,
+    MetricValue,
+    TimeResolution,
+)
 
 from ..models.data_query import MetricQueryParams, TaskResponse
 from ..models.sql_metrics import Metric
@@ -20,6 +32,49 @@ from ..sources.foundation import FoundationService
 logger = logging.getLogger(__name__)
 
 
+class FilterOperator(str, Enum):
+    """Operators available for filtering data"""
+
+    EQUALS = "equals"
+    NOT_EQUALS = "not_equals"
+    GREATER_THAN = "greater_than"
+    GREATER_THAN_EQUALS = "greater_than_equals"
+    LESS_THAN = "less_than"
+    LESS_THAN_EQUALS = "less_than_equals"
+    CONTAINS = "contains"
+    NOT_CONTAINS = "not_contains"
+    IN = "in"
+    NOT_IN = "not_in"
+    IS_NULL = "is_null"
+    IS_NOT_NULL = "is_not_null"
+    STARTS_WITH = "starts_with"
+    ENDS_WITH = "ends_with"
+
+
+class Filter(BaseModel):
+    """Filter configuration for a tile metric"""
+
+    operator: FilterOperator = FilterOperator.EQUALS
+    value: Any
+
+    model_config = {
+        "populate_by_name": True,
+    }
+
+
+def get_date_filter(
+    time_resolution: TimeResolution, date: datetime, date_column: str
+) -> str:
+    """Generate date filter based on time resolution"""
+    if time_resolution == TimeResolution.DAY:
+        return f"DATE({date_column}) = DATE '{date.date()}'"
+    elif time_resolution == TimeResolution.WEEK:
+        return f"DATE_TRUNC('week', {date_column}) = DATE_TRUNC('week', DATE '{date.date()}')"
+    elif time_resolution == TimeResolution.MONTH:
+        return f"DATE_TRUNC('month', {date_column}) = DATE_TRUNC('month', DATE '{date.date()}')"
+    raise ValueError(f"Unsupported time resolution: {time_resolution}")
+
+
 class DataQueryService:
     """Service for handling data queries and caching"""
 
@@ -28,7 +83,7 @@ class DataQueryService:
         self.foundation_service = foundation_service
         self.cache_service = CacheService(session)
 
-    async def query_metric_data(
+    async def get_metric_value(
         self, metric_id: int, user_id: int, params: MetricQueryParams
     ) -> TaskResponse:
         """Query metric data and return task response"""
@@ -158,29 +213,6 @@ class DataQueryService:
             logger.error(f"Error getting metric {metric_id}: {e}")
             return None
 
-    async def _generate_sql_query(
-        self, metric: Metric, params: MetricQueryParams
-    ) -> str:
-        """Generate SQL query based on metric configuration and parameters"""
-        # This is a simplified SQL generation - in practice, this would be more complex
-        base_query = f"SELECT * FROM {metric.table_name}"
-
-        # Add date range filters if specified
-        if params.date_range:
-            start_date = params.date_range.start_date.strftime("%Y-%m-%d")
-            end_date = params.date_range.end_date.strftime("%Y-%m-%d")
-            base_query += (
-                f" WHERE {metric.date_column} BETWEEN '{start_date}' AND '{end_date}'"
-            )
-
-        # Add aggregation if specified
-        if params.aggregation:
-            base_query = base_query.replace(
-                "SELECT *", f"SELECT {params.aggregation}(*)"
-            )
-
-        return base_query
-
     async def _create_task_registry(
         self, metric_id: int, user_id: int, sql_query: str, params: MetricQueryParams
     ) -> TaskRegistry:
@@ -229,7 +261,7 @@ class DataQueryService:
 
             # Execute query asynchronously via Foundation service
             foundation_task_id = await self.foundation_service.execute_query_async(
-                sql_query
+                task.organization_id, sql_query
             )
 
             # Update task with Foundation task ID

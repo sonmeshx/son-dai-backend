@@ -141,6 +141,7 @@ class Metric(MetricBase, TimestampMixin, table=True):
 
 
 class MetricPredictionMetadata(BaseModel):
+    # TODO: stronger type
     metadata: Dict[str, Any]
     created_at: datetime
 
