@@ -10,6 +10,9 @@ if TYPE_CHECKING:
     from .sql_metrics import Metric
     from .sql_users import User
 
+# Type aliases
+TaskId = str
+
 
 class TaskStatus(str, Enum):
     """Status of a data query task"""

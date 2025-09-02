@@ -1,5 +1,7 @@
 import json
 import logging
+from datetime import UTC, datetime
+from typing import Union
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,8 +10,6 @@ from src.services.service_metric import MetricService
 
 from ..db.database import get_async_session
 from ..models.data_query import (
-    CacheCleanupResponse,
-    CacheStats,
     MetricQueryRequest,
     MetricValue,
     MetricValueUpdate,
@@ -41,13 +41,13 @@ def get_foundation_service(
     return FoundationService(foundation_client.get_client(access_token))
 
 
-@router.post("/value", response_model=TaskResponse)
+@router.post("/value")
 async def get_metric_value(
     request: MetricQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     foundation_service: FoundationService = Depends(get_foundation_service),
-) -> TaskResponse | MetricValue:
+) -> Union[TaskResponse, MetricValue]:
     cache_service = CacheService(session)
     metricService = MetricService(session)
     tasksService = TasksService(session)
@@ -77,7 +77,7 @@ async def get_metric_value(
         data_service = DataQueryService(session, foundation_service)
         filters = request.params.filters or metric.filters
         aggregation = request.params.aggregation or metric.aggregation
-        end_date = request.params.end_date or metric.end_date
+        end_date = request.params.end_date or datetime.now(UTC)
         task_id = await data_service.get_metric_value(
             user=current_user,
             metric_name=metric.name,
@@ -92,9 +92,8 @@ async def get_metric_value(
             metric=metric,  # TODO: remove this
             time_resolution=metric.time_resolution,
             filters=filters,
-            params=request.params,
         )
-        return await tasksService.create_task(task_id, current_user.id, cache_key)
+        return await tasksService.create_task(task_id, current_user, cache_key)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except Exception as e:

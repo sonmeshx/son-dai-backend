@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Union
 
 from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel
+from pydantic.type_adapter import R
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.sql_metric_value import MetricValue
@@ -15,6 +16,7 @@ from src.models.sql_metrics import (
     MetricType,
     TimeResolution,
 )
+from src.models.sql_task_registry import TaskId
 from src.models.sql_users import AuthenticatedUser
 
 from ..services.service_cache import CacheService
@@ -239,7 +241,7 @@ class DataQueryService:
         metric: MetricBase,
         time_resolution: TimeResolution,
         filters: Dict[str, Any] = {},
-    ) -> float:
+    ) -> TaskId:
         """
         Calculate a single reference metric value defined on a tile.
 
@@ -522,7 +524,7 @@ class DataQueryService:
         filters: Dict[str, Any],
         time_resolution: TimeResolution,
         date: datetime,
-    ) -> float:
+    ) -> TaskId:
         """
         Get an aggregated value for a specific date based on the tile configuration
 
@@ -549,16 +551,21 @@ class DataQueryService:
             filters,
         )
 
-        if result is None or len(result) == 0:
-            raise ValueError(f"No value found for {table_name}")
+        print("RESULT!!!!!!", result)
+        return "task-1"
 
-        if "value" not in result[0]:
-            raise ValueError(f"value is not in result for {table_name}")
-        res = result[0]["value"]
-        try:
-            return float(result[0]["value"])
-        except (TypeError, ValueError):
-            raise ValueError(f"Could not convert value to float: {res}")
+        # TODO
+
+        # if result is None or len(result) == 0:
+        #     raise ValueError(f"No value found for {table_name}")
+
+        # if "value" not in result[0]:
+        #     raise ValueError(f"value is not in result for {table_name}")
+        # res = result[0]["value"]
+        # try:
+        #     return float(result[0]["value"])
+        # except (TypeError, ValueError):
+        #     raise ValueError(f"Could not convert value to float: {res}")
 
     def _build_filter_condition(
         self, column: str, filter_obj: Union[Dict[str, Any], str, Filter]

@@ -1,17 +1,18 @@
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
-from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.sql_task_registry import (
+    TaskId,
     TaskRegistry,
     TaskRegistryCreate,
     TaskRegistryUpdate,
     TaskStatus,
 )
+from ..models.sql_users import AuthenticatedUser
 from .service_cache import CacheService
 
 logger = logging.getLogger(__name__)
@@ -25,20 +26,20 @@ class TasksService:
         self.cache_service = CacheService(session)
 
     async def create_task(
-        self, task_id: str, user_id: int, cache_key: Optional[str] = None
+        self, task_id: TaskId, user: AuthenticatedUser, cache_key: Optional[str] = None
     ) -> TaskRegistry:
         """Create a new task registry entry"""
         try:
             # Generate cache key if not provided
             if cache_key is None:
-                cache_key = f"task_{task_id}_{user_id}"
+                cache_key = f"task_{task_id}_{user.id}"
 
             # Set expiration time (1 hour from now)
             expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
 
             # Create task registry entry
             task_data = TaskRegistryCreate(
-                user_id=user_id,
+                user_id=user.id,
                 cache_key=cache_key,
                 expires_at=expires_at,
             )
@@ -50,7 +51,7 @@ class TasksService:
             await self.session.refresh(task)
 
             logger.info(
-                f"Created task {task_id} for user {user_id} with cache key {cache_key}"
+                f"Created task {task_id} for user {user.id} with cache key {cache_key}"
             )
             return task
 
@@ -59,7 +60,7 @@ class TasksService:
             logger.error(f"Error creating task {task_id}: {e}")
             raise
 
-    async def get_cache_key(self, task_id: str) -> Optional[str]:
+    async def get_cache_key(self, task_id: TaskId) -> Optional[str]:
         """Get cache key for a specific task"""
         try:
             statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
@@ -76,8 +77,11 @@ class TasksService:
             logger.error(f"Error getting cache key for task {task_id}: {e}")
             return None
 
-    async def write_task_result(self, task_id: str, user_id: int, data: Any) -> bool:
+    async def write_task_result(
+        self, task_id: TaskId, user: AuthenticatedUser, data: Any
+    ) -> bool:
         """Write task result to cache and update task status"""
+        user_id = user.id
         try:
             # Get task to retrieve cache key
             statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
@@ -89,7 +93,7 @@ class TasksService:
                 return False
 
             # Verify user owns the task
-            if task.user_id != user_id:
+            if task.user_id != user.id:
                 logger.warning(f"User {user_id} does not own task {task_id}")
                 return False
 
@@ -98,7 +102,7 @@ class TasksService:
 
             # Write to cache using the task's cache key
             cache_success = await self.cache_service.set_cached_data(
-                user_id=user_id, key=task.cache_key, data=data_str
+                user_id=user.id, key=task.cache_key, data=data_str
             )
 
             if not cache_success:
@@ -125,7 +129,7 @@ class TasksService:
             logger.error(f"Error writing task result for task {task_id}: {e}")
             return False
 
-    async def get_task_result(self, task_id: str) -> Optional[Dict[str, Any]]:
+    async def get_task_result(self, task_id: TaskId) -> Optional[Dict[str, Any]]:
         """Get task result including cached data"""
         try:
             statement = select(TaskRegistry).where(TaskRegistry.task_id == task_id)
@@ -159,7 +163,7 @@ class TasksService:
             return None
 
     async def update_task_status(
-        self, task_id: str, status: TaskStatus, error_message: Optional[str] = None
+        self, task_id: TaskId, status: TaskStatus, error_message: Optional[str] = None
     ) -> bool:
         """Update task status"""
         try:
