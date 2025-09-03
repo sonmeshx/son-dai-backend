@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
@@ -11,12 +12,22 @@ if TYPE_CHECKING:
     from ..models.sql_users import User
 
 
+class TileType(str, Enum):
+    """Enum for tile types"""
+
+    REFERENCE_METRICS = "REFERENCE_METRICS"
+    CHART = "CHART"
+    SIMPLE_METRIC = "SIMPLE_METRIC"
+
+
 class TileBase(SQLModel):
     """Base tile model with common fields"""
 
     name: str
     description: Optional[str]
+    type: TileType
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+
     # TODO: replace by product Id after integrating system
     product_name: str
     tile_metadata: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
@@ -48,6 +59,7 @@ class TileUpdate(SQLModel):
 
     name: Optional[str]
     description: Optional[str]
+    type: Optional[TileType]
     config: Optional[Dict[str, Any]]
     product_name: Optional[str]
     tile_metadata: Optional[Dict[str, Any]]
@@ -62,6 +74,7 @@ class TileResponse(SQLModel):
     id: int
     name: str
     description: Optional[str]
+    type: TileType
     config: Dict[str, Any]
     product_name: str
     tile_metadata: Dict[str, Any]
