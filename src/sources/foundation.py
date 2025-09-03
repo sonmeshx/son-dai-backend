@@ -9,6 +9,7 @@ from foundation.models.dataproductentitywithowner import DataProductEntityWithOw
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from pydantic import BaseModel, Field
 
+from src.models.sql_task_registry import TaskId
 from src.models.sql_users import AuthenticatedUser
 
 
@@ -67,37 +68,48 @@ class FoundationService:
             raise ConnectionError("Fo   undation client is not initialized")
         return self.f_client
 
-    async def execute_query_async(
-        self, user: AuthenticatedUser, organization_id: str, sql_query: str
-    ) -> str:
+    async def execute_query(self, user: AuthenticatedUser, sql_query: str) -> Any:
         """Execute SQL query asynchronously and return task ID"""
         try:
             client = self._ensure_connected()
-            # TODO: user.organization_id
 
-            # Use Foundation's data query endpoint
-            # Note: This is a placeholder - adjust based on actual Foundation API
+            logger.info(f"Executing query: {sql_query}")
+            # TODO: user.organization_id
+            organization_id = "root"
+            return await client.data_product.query_data_products_data_api_data_data_product_query_post_async(  # noqa: E501
+                x_org=organization_id,
+                query=sql_query,
+            )
+        except Exception as e:
+            raise Exception(f"Error executing Foundation query: {e}")
+
+    async def execute_query_task(
+        self, user: AuthenticatedUser, sql_query: str
+    ) -> TaskId:
+        """Execute SQL query asynchronously and return task ID"""
+        try:
+            # TODO: get new client with the correct bearer token
+            client = self._ensure_connected()
+
+            logger.info(f"Executing query: {sql_query}")
+            # TODO: user.organization_id
+            # TODO: root
+            organization_id = "root"
             response = await client.data_product.query_data_products_data_api_data_data_product_query_post_async(  # noqa: E501
                 x_org=organization_id,
                 query=sql_query,
             )
-
-            # Extract task ID from response
-            # Adjust based on actual Foundation API response structure
-            if hasattr(response, "task_id"):
-                return response.task_id
-            elif hasattr(response, "id"):
-                return response.id
-            else:
-                # Generate a fallback task ID if none provided
-                return str(uuid.uuid4())
+            logger.info(f"Response: {response}")
+            # TODO this is fake for now
+            taskId = str(uuid.uuid4())
+            return taskId
 
         except Exception as e:
             logger.error(f"Error executing Foundation query: {e}")
             raise
 
     async def get_query_result(
-        self, user: AuthenticatedUser, task_id: str
+        self, user: AuthenticatedUser, task_id: TaskId
     ) -> Dict[str, Any]:
         """Get result for a completed query task"""
         try:

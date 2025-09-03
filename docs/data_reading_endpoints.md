@@ -164,14 +164,13 @@ The system generates SQL queries based on:
 CREATE TABLE task_registry (
     id SERIAL PRIMARY KEY,
     task_id VARCHAR(255) UNIQUE NOT NULL,
-    metric_id INTEGER NOT NULL REFERENCES metrics(id),
     user_id INTEGER NOT NULL REFERENCES users(id),
     status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP NULL,
     error_message TEXT NULL,
-    sql_query TEXT NOT NULL,
+    sql_query TEXT NULL,
     foundation_task_id VARCHAR(255) NULL,
     cache_key VARCHAR(255) NOT NULL,
     expires_at TIMESTAMP NOT NULL

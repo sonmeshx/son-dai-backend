@@ -83,14 +83,9 @@ class DataQueryService:
 
     async def _execute_query(self, user: AuthenticatedUser, query: str) -> Any:
         # Execute the query
-        # TODO: Need organization_id parameter for Foundation service
-        # For now, using a placeholder organization_id
-        organization_id = "default"  # This should be passed as parameter
         logger.info(f"Executing query: {query}")
-        task_id = await self.foundation_service.execute_query_async(
-            user, organization_id, query
-        )
-        results = await self.foundation_service.get_query_result(user, task_id)
+        results = await self.foundation_service.execute_query(user, query)
+        # await self.foundation_service.get_query_result(user, results.task_id)
         return results
 
     # TODO: rename: get_latest_date_for_product
@@ -553,22 +548,16 @@ class DataQueryService:
             aggregation,
             filters,
         )
+        if result is None or len(result) == 0:
+            raise ValueError(f"No value found for {table_name}")
 
-        print("RESULT!!!!!!", result)
-        return "task-1"
-
-        # TODO
-
-        # if result is None or len(result) == 0:
-        #     raise ValueError(f"No value found for {table_name}")
-
-        # if "value" not in result[0]:
-        #     raise ValueError(f"value is not in result for {table_name}")
-        # res = result[0]["value"]
-        # try:
-        #     return float(result[0]["value"])
-        # except (TypeError, ValueError):
-        #     raise ValueError(f"Could not convert value to float: {res}")
+        if "value" not in result[0]:
+            raise ValueError(f"value is not in result for {table_name}")
+        res = result[0]["value"]
+        try:
+            return float(result[0]["value"])
+        except (TypeError, ValueError):
+            raise ValueError(f"Could not convert value to float: {res}")
 
     def _build_filter_condition(
         self, column: str, filter_obj: Union[Dict[str, Any], str, Filter]
@@ -870,13 +859,3 @@ class DataQueryService:
             raise ValueError(f"Quality score is None for {quality_table}")
 
         return float(quality_score)
-
-
-# # Extract parameters from config
-# table_name = config.get("table_name")
-# catalog = config.get("catalog", "iceberg")
-# db_schema = config.get("db_schema", "foundation")
-# date_column = config.get("date_column")
-# value_column = config.get("value_column")
-# aggregation = config.get("aggregation", "sum")
-# filters = config.get("filters", {})

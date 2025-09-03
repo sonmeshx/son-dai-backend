@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
 from sqlalchemy import select
@@ -31,8 +31,8 @@ class TasksService:
     ) -> TaskResponse:
         """Create a new task registry entry"""
         try:
-            # Set expiration time (1 hour from now)
-            expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+            # Set expiration time (1 hour from now) - using naive datetime to match DB
+            expires_at = datetime.now() + timedelta(hours=1)
 
             # Create task registry entry
             task_data = TaskRegistryCreate(
@@ -50,7 +50,16 @@ class TasksService:
             logger.info(
                 f"Created task {task_id} for user {user.id} with cache key {cache_key}"
             )
-            return task
+            return TaskResponse(
+                task_id=task.task_id,
+                user_id=task.user_id,
+                status=task.status,
+                created_at=task.created_at,
+                updated_at=task.updated_at,
+                completed_at=task.completed_at,
+                error_message=task.error_message,
+                expires_at=task.expires_at,
+            )
 
         except Exception as e:
             await self.session.rollback()
@@ -114,7 +123,7 @@ class TasksService:
 
             # Update task status to completed
             update_data = TaskRegistryUpdate(
-                status=TaskStatus.COMPLETED, completed_at=datetime.now(timezone.utc)
+                status=TaskStatus.COMPLETED, completed_at=datetime.now()
             )
 
             for field, value in update_data.model_dump(exclude_unset=True).items():
@@ -191,7 +200,7 @@ class TasksService:
             update_data = TaskRegistryUpdate(status=status, error_message=error_message)
 
             if status == TaskStatus.COMPLETED:
-                update_data.completed_at = datetime.now(timezone.utc)
+                update_data.completed_at = datetime.now()
 
             for field, value in update_data.model_dump(exclude_unset=True).items():
                 setattr(task, field, value)
