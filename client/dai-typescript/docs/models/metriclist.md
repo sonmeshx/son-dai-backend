@@ -27,8 +27,6 @@ let value: MetricList = {
       qualityTableSuffix: "<value>",
       id: 36904,
       ownerId: 621822,
-      createdAt: "1714065915830",
-      updatedAt: "1735624354429",
     },
   ],
   pagination: {

@@ -25,8 +25,6 @@ let value: MetricResponse = {
   qualityTableSuffix: "<value>",
   id: 318857,
   ownerId: 810283,
-  createdAt: "1732026635398",
-  updatedAt: "1735671006977",
 };
 ```
 
@@ -58,5 +56,3 @@ let value: MetricResponse = {
 | `format`                                                       | *number*                                                       | :heavy_minus_sign:                                             | N/A                                                            |
 | `id`                                                           | *number*                                                       | :heavy_check_mark:                                             | N/A                                                            |
 | `ownerId`                                                      | *number*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `createdAt`                                                    | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |
-| `updatedAt`                                                    | *string*                                                       | :heavy_check_mark:                                             | N/A                                                            |

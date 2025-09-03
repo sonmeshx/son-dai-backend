@@ -13,6 +13,8 @@
 * [getWithMetrics](#getwithmetrics) - Get Tile With Metrics
 * [getByOwner](#getbyowner) - Get Tiles By Owner
 * [getByDashboard](#getbydashboard) - Get Tiles By Dashboard
+* [associateMetric](#associatemetric) - Associate Metric With Tile
+* [removeMetric](#removemetric) - Remove Metric From Tile
 
 ## create
 
@@ -739,6 +741,184 @@ run();
 ### Response
 
 **Promise\<[models.TileResponse[]](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## associateMetric
+
+Associate a metric with a tile.
+
+Args:
+    tile_id: ID of the tile
+    metric_id: ID of the metric to associate
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    Success message
+
+Raises:
+    HTTPException: 404 if tile or metric not found, 403 if access denied,
+    409 if already associated
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="associate_metric_with_tile_api_v1_tiles__tile_id__metrics__metric_id__post" method="post" path="/api/v1/tiles/{tile_id}/metrics/{metric_id}" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.tiles.associateMetric({
+    tileId: 977234,
+    metricId: 157931,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { tilesAssociateMetric } from "@meshxdata/dai/funcs/tilesAssociateMetric.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await tilesAssociateMetric(dai, {
+    tileId: 977234,
+    metricId: 157931,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("tilesAssociateMetric failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.AssociateMetricWithTileApiV1TilesTileIdMetricsMetricIdPostRequest](../../models/operations/associatemetricwithtileapiv1tilestileidmetricsmetricidpostrequest.md)   | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[{ [k: string]: any }](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## removeMetric
+
+Remove association between a metric and a tile.
+
+Args:
+    tile_id: ID of the tile
+    metric_id: ID of the metric to remove
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    Success message
+
+Raises:
+    HTTPException: 404 if tile not found or association doesn't exist,
+    403 if access denied
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="remove_metric_from_tile_api_v1_tiles__tile_id__metrics__metric_id__delete" method="delete" path="/api/v1/tiles/{tile_id}/metrics/{metric_id}" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.tiles.removeMetric({
+    tileId: 612061,
+    metricId: 985312,
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { tilesRemoveMetric } from "@meshxdata/dai/funcs/tilesRemoveMetric.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await tilesRemoveMetric(dai, {
+    tileId: 612061,
+    metricId: 985312,
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("tilesRemoveMetric failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.RemoveMetricFromTileApiV1TilesTileIdMetricsMetricIdDeleteRequest](../../models/operations/removemetricfromtileapiv1tilestileidmetricsmetriciddeleterequest.md)     | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[{ [k: string]: any }](../../models/.md)\>**
 
 ### Errors
 

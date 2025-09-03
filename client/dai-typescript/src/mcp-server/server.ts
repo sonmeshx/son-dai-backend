@@ -42,6 +42,7 @@ import { tool$organizationsList } from "./tools/organizationsList.js";
 import { tool$productsGetByOrganization } from "./tools/productsGetByOrganization.js";
 import { tool$productsGetMetadata } from "./tools/productsGetMetadata.js";
 import { tool$productsSearchByName } from "./tools/productsSearchByName.js";
+import { tool$tilesAssociateMetric } from "./tools/tilesAssociateMetric.js";
 import { tool$tilesCreate } from "./tools/tilesCreate.js";
 import { tool$tilesDelete } from "./tools/tilesDelete.js";
 import { tool$tilesGet } from "./tools/tilesGet.js";
@@ -49,6 +50,7 @@ import { tool$tilesGetByDashboard } from "./tools/tilesGetByDashboard.js";
 import { tool$tilesGetByOwner } from "./tools/tilesGetByOwner.js";
 import { tool$tilesGetWithMetrics } from "./tools/tilesGetWithMetrics.js";
 import { tool$tilesList } from "./tools/tilesList.js";
+import { tool$tilesRemoveMetric } from "./tools/tilesRemoveMetric.js";
 import { tool$tilesUpdate } from "./tools/tilesUpdate.js";
 
 export function createMCPServer(deps: {
@@ -61,7 +63,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.10.11",
+    version: "0.10.14",
   });
 
   const client = new DaiCore({
@@ -124,6 +126,8 @@ export function createMCPServer(deps: {
   tool(tool$tilesGetWithMetrics);
   tool(tool$tilesGetByOwner);
   tool(tool$tilesGetByDashboard);
+  tool(tool$tilesAssociateMetric);
+  tool(tool$tilesRemoveMetric);
   tool(tool$dataGetMetricValue);
   tool(tool$dataGetTaskResult);
   tool(tool$dataUpdateTaskResult);

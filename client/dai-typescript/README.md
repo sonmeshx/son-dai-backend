@@ -291,6 +291,8 @@ run();
 * [getWithMetrics](docs/sdks/tiles/README.md#getwithmetrics) - Get Tile With Metrics
 * [getByOwner](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
 * [getByDashboard](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
+* [associateMetric](docs/sdks/tiles/README.md#associatemetric) - Associate Metric With Tile
+* [removeMetric](docs/sdks/tiles/README.md#removemetric) - Remove Metric From Tile
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -339,6 +341,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`productsGetByOrganization`](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
 - [`productsGetMetadata`](docs/sdks/products/README.md#getmetadata) - Get Product Metadata
 - [`productsSearchByName`](docs/sdks/products/README.md#searchbyname) - Search Products By Name
+- [`tilesAssociateMetric`](docs/sdks/tiles/README.md#associatemetric) - Associate Metric With Tile
 - [`tilesCreate`](docs/sdks/tiles/README.md#create) - Create Tile
 - [`tilesDelete`](docs/sdks/tiles/README.md#delete) - Delete Tile
 - [`tilesGet`](docs/sdks/tiles/README.md#get) - Get Tile
@@ -346,6 +349,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`tilesGetByOwner`](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
 - [`tilesGetWithMetrics`](docs/sdks/tiles/README.md#getwithmetrics) - Get Tile With Metrics
 - [`tilesList`](docs/sdks/tiles/README.md#list) - List Tiles
+- [`tilesRemoveMetric`](docs/sdks/tiles/README.md#removemetric) - Remove Metric From Tile
 - [`tilesUpdate`](docs/sdks/tiles/README.md#update) - Update Tile
 
 </details>

@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 3662267237ee420e9db400af1464f652
+  docChecksum: c249afbe391258e8a93801a3d443a5c2
   docVersion: "2.0"
   speakeasyVersion: 1.606.8
   generationVersion: 2.687.13
-  releaseVersion: 0.10.11
-  configChecksum: e1f93e6d45102048a6df2eb6d00e9605
+  releaseVersion: 0.10.14
+  configChecksum: 3f06b515d20003d0560cae785d462017
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -68,6 +68,7 @@ generatedFiles:
   - docs/models/metricvalueupdate.md
   - docs/models/movingaverageparams.md
   - docs/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpostrequest.md
+  - docs/models/operations/associatemetricwithtileapiv1tilestileidmetricsmetricidpostrequest.md
   - docs/models/operations/deletedashboardapiv1dashboardsdashboardiddeleterequest.md
   - docs/models/operations/deletemetricapiv1metricsmetriciddeleterequest.md
   - docs/models/operations/deletetileapiv1tilestileiddeleterequest.md
@@ -87,6 +88,7 @@ generatedFiles:
   - docs/models/operations/listmetricsapiv1metricsgetrequest.md
   - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
   - docs/models/operations/listtilesapiv1tilesgetrequest.md
+  - docs/models/operations/removemetricfromtileapiv1tilestileidmetricsmetriciddeleterequest.md
   - docs/models/operations/responsegetmetricvaluedatavaluepost.md
   - docs/models/operations/searchmetricsbynameapiv1metricssearchnamegetrequest.md
   - docs/models/operations/searchmetricsbytypeapiv1metricssearchtypegetrequest.md
@@ -171,6 +173,7 @@ generatedFiles:
   - src/funcs/productsGetByOrganization.ts
   - src/funcs/productsGetMetadata.ts
   - src/funcs/productsSearchByName.ts
+  - src/funcs/tilesAssociateMetric.ts
   - src/funcs/tilesCreate.ts
   - src/funcs/tilesDelete.ts
   - src/funcs/tilesGet.ts
@@ -178,6 +181,7 @@ generatedFiles:
   - src/funcs/tilesGetByOwner.ts
   - src/funcs/tilesGetWithMetrics.ts
   - src/funcs/tilesList.ts
+  - src/funcs/tilesRemoveMetric.ts
   - src/funcs/tilesUpdate.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
@@ -241,6 +245,7 @@ generatedFiles:
   - src/mcp-server/tools/productsGetByOrganization.ts
   - src/mcp-server/tools/productsGetMetadata.ts
   - src/mcp-server/tools/productsSearchByName.ts
+  - src/mcp-server/tools/tilesAssociateMetric.ts
   - src/mcp-server/tools/tilesCreate.ts
   - src/mcp-server/tools/tilesDelete.ts
   - src/mcp-server/tools/tilesGet.ts
@@ -248,6 +253,7 @@ generatedFiles:
   - src/mcp-server/tools/tilesGetByOwner.ts
   - src/mcp-server/tools/tilesGetWithMetrics.ts
   - src/mcp-server/tools/tilesList.ts
+  - src/mcp-server/tools/tilesRemoveMetric.ts
   - src/mcp-server/tools/tilesUpdate.ts
   - src/models/aggregation.ts
   - src/models/authenticateduser.ts
@@ -284,6 +290,7 @@ generatedFiles:
   - src/models/metricvalueupdate.ts
   - src/models/movingaverageparams.ts
   - src/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpost.ts
+  - src/models/operations/associatemetricwithtileapiv1tilestileidmetricsmetricidpost.ts
   - src/models/operations/deletedashboardapiv1dashboardsdashboardiddelete.ts
   - src/models/operations/deletemetricapiv1metricsmetriciddelete.ts
   - src/models/operations/deletetileapiv1tilestileiddelete.ts
@@ -305,6 +312,7 @@ generatedFiles:
   - src/models/operations/listmetricsapiv1metricsget.ts
   - src/models/operations/listorganizationsapiv1organizationsget.ts
   - src/models/operations/listtilesapiv1tilesget.ts
+  - src/models/operations/removemetricfromtileapiv1tilestileidmetricsmetriciddelete.ts
   - src/models/operations/searchmetricsbynameapiv1metricssearchnameget.ts
   - src/models/operations/searchmetricsbytypeapiv1metricssearchtypeget.ts
   - src/models/operations/searchproductsbynameapiv1productssearchget.ts
@@ -1165,7 +1173,7 @@ examples:
         application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 729288, "aggregation": "MAX", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>"}, "table_name": "<value>", "time_resolution": "MONTH", "unit": "pascal", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "owner_id": 236153}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 252898, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "coulomb", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 924485, "owner_id": 717209, "created_at": "1712709840784", "updated_at": "1735677228160"}
+          application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 252898, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "coulomb", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 924485, "owner_id": 717209}
         "422":
           application/json: {}
   list_metrics_api_v1_metrics__get:
@@ -1186,7 +1194,7 @@ examples:
           metric_id: 474824
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 985812, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "lux", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 547359, "owner_id": 486859, "created_at": "1712939243472", "updated_at": "1735648917857"}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 985812, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "lux", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 547359, "owner_id": 486859}
         "422":
           application/json: {}
   update_metric_api_v1_metrics__metric_id__put:
@@ -1198,7 +1206,7 @@ examples:
         application/json: {}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 409610, "aggregation": "COUNT", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 319325, "owner_id": 419799, "created_at": "1724260982270", "updated_at": "1735610073045"}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 409610, "aggregation": "COUNT", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 319325, "owner_id": 419799}
         "422":
           application/json: {}
   delete_metric_api_v1_metrics__metric_id__delete:
@@ -1218,7 +1226,7 @@ examples:
           name: "<value>"
       responses:
         "200":
-          application/json: [{"name": "<value>", "type": "PREDICTION", "refresh_interval": 442082, "aggregation": "MAX", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 488692, "owner_id": 957511, "created_at": "1718139242133", "updated_at": "1735663087007"}]
+          application/json: [{"name": "<value>", "type": "PREDICTION", "refresh_interval": 442082, "aggregation": "MAX", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 488692, "owner_id": 957511}]
         "422":
           application/json: {}
   search_metrics_by_type_api_v1_metrics_search_type_get:
@@ -1228,7 +1236,7 @@ examples:
           metric_type: "<value>"
       responses:
         "200":
-          application/json: [{"name": "<value>", "type": "TARGET", "refresh_interval": 22717, "aggregation": "MAX", "date_column": "<value>", "filters": {}, "table_name": "<value>", "time_resolution": "DAY", "unit": "farad", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 342403, "owner_id": 831020, "created_at": "1715603288808", "updated_at": "1735662759061"}]
+          application/json: [{"name": "<value>", "type": "TARGET", "refresh_interval": 22717, "aggregation": "MAX", "date_column": "<value>", "filters": {}, "table_name": "<value>", "time_resolution": "DAY", "unit": "farad", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 342403, "owner_id": 831020}]
         "422":
           application/json: {}
   create_tile_api_v1_tiles__post:
@@ -1402,6 +1410,28 @@ examples:
       responses:
         "200":
           application/json: {"identifier": "<value>", "sanitized_name": "<value>", "created": "2023-08-27T19:12:01.539Z", "last_updated": "2024-02-27T07:36:41.828Z", "is_active": false, "tags": [], "name": "<value>"}
+        "422":
+          application/json: {}
+  associate_metric_with_tile_api_v1_tiles__tile_id__metrics__metric_id__post:
+    speakeasy-default-associate-metric-with-tile-api-v1-tiles-tile-id-metrics-metric-id-post:
+      parameters:
+        path:
+          tile_id: 977234
+          metric_id: 157931
+      responses:
+        "200":
+          application/json: {"key": "<value>"}
+        "422":
+          application/json: {}
+  remove_metric_from_tile_api_v1_tiles__tile_id__metrics__metric_id__delete:
+    speakeasy-default-remove-metric-from-tile-api-v1-tiles-tile-id-metrics-metric-id-delete:
+      parameters:
+        path:
+          tile_id: 612061
+          metric_id: 985312
+      responses:
+        "200":
+          application/json: {"key": "<value>", "key1": "<value>"}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

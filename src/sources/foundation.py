@@ -170,12 +170,13 @@ class FoundationService:
                     x_org=organization_id
                 )
             )
+
             for product in data_product_list.entities:
                 # TODO: do matching?
                 if product.name == name:
                     return [product]
-
-            raise ValueError(f"Data product {name} not found")
+            # raise ValueError(f"Data product {name} not found")
+            return []
 
         except Exception as e:
             logger.error(f"Error searching products by name '{name}': {e}")

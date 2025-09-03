@@ -9,6 +9,7 @@ from ..models.sql_dashboards import Dashboard
 from ..models.sql_metrics_tile import TileWithMetricsResponse
 from ..models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
 from ..models.sql_users import AuthenticatedUser
+from ..services.service_metric import MetricService
 from ..services.service_tile import TileService
 from ..services.service_user import UserService
 from ..utils.auth import CurrentUser
@@ -493,3 +494,144 @@ async def get_tiles_by_dashboard(
     except Exception as e:
         logger.error(f"Failed to get tiles for dashboard {dashboard_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to retrieve tiles")
+
+
+@router.post("/{tile_id}/metrics/{metric_id}")
+async def associate_metric_with_tile(
+    tile_id: int,
+    metric_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> dict:
+    """
+    Associate a metric with a tile.
+
+    Args:
+        tile_id: ID of the tile
+        metric_id: ID of the metric to associate
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Success message
+
+    Raises:
+        HTTPException: 404 if tile or metric not found, 403 if access denied,
+        409 if already associated
+    """
+    logger.info(f"User {user.id} associating metric {metric_id} with tile {tile_id}")
+
+    try:
+        # Validate tile exists and user has access
+        tile_service = TileService(session)
+        tile = await tile_service.get_by_id(tile_id)
+
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check if user is the owner of the tile
+        if tile.owner_id != user.id:
+            logger.warning(
+                f"User {user.id} denied access to tile {tile_id} - not the owner"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. Only the tile owner can associate "
+                "metrics with this tile.",
+            )
+
+        # Validate metric exists and user has access
+        metric_service = MetricService(session)
+        metric = await metric_service.get_by_id(metric_id)
+
+        if not metric:
+            raise HTTPException(status_code=404, detail="Metric not found")
+
+        # Check if user has access to the metric's owner organization
+        # Note: We need to check if the metric owner belongs to the same
+        # organization as the tile. For now, we'll allow if the user has access
+        # to the tile's organization. This could be enhanced to check
+        # metric-specific permissions
+
+        # Associate the metric with the tile
+        success = await tile_service.associate_metric(tile_id, metric_id)
+
+        if not success:
+            raise HTTPException(
+                status_code=409, detail="Metric is already associated with this tile."
+            )
+
+        return {
+            "message": f"Metric {metric_id} successfully associated with tile {tile_id}"
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to associate metric {metric_id} with tile {tile_id}: {e}")
+        raise HTTPException(
+            status_code=500, detail="Failed to associate metric with tile"
+        )
+
+
+@router.delete("/{tile_id}/metrics/{metric_id}")
+async def remove_metric_from_tile(
+    tile_id: int,
+    metric_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> dict:
+    """
+    Remove association between a metric and a tile.
+
+    Args:
+        tile_id: ID of the tile
+        metric_id: ID of the metric to remove
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        Success message
+
+    Raises:
+        HTTPException: 404 if tile not found or association doesn't exist,
+        403 if access denied
+    """
+    logger.info(f"User {user.id} removing metric {metric_id} from tile {tile_id}")
+
+    try:
+        # Validate tile exists and user has access
+        tile_service = TileService(session)
+        tile = await tile_service.get_by_id(tile_id)
+
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check if user is the owner of the tile
+        if tile.owner_id != user.id:
+            logger.warning(
+                f"User {user.id} denied access to tile {tile_id} - not the owner"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. Only the tile owner can remove "
+                "metrics from this tile.",
+            )
+
+        # Remove the association
+        success = await tile_service.remove_metric_association(tile_id, metric_id)
+
+        if not success:
+            raise HTTPException(
+                status_code=404, detail="Association between metric and tile not found."
+            )
+
+        return {
+            "message": f"Metric {metric_id} successfully removed from tile {tile_id}"
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to remove metric {metric_id} from tile {tile_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to remove metric from tile")

@@ -3,6 +3,7 @@
  */
 
 export * from "./addtiletodashboardapiv1dashboardsdashboardidtilestileidpost.js";
+export * from "./associatemetricwithtileapiv1tilestileidmetricsmetricidpost.js";
 export * from "./deletedashboardapiv1dashboardsdashboardiddelete.js";
 export * from "./deletemetricapiv1metricsmetriciddelete.js";
 export * from "./deletetileapiv1tilestileiddelete.js";
@@ -23,6 +24,7 @@ export * from "./listdashboardsapiv1dashboardsget.js";
 export * from "./listmetricsapiv1metricsget.js";
 export * from "./listorganizationsapiv1organizationsget.js";
 export * from "./listtilesapiv1tilesget.js";
+export * from "./removemetricfromtileapiv1tilestileidmetricsmetriciddelete.js";
 export * from "./searchmetricsbynameapiv1metricssearchnameget.js";
 export * from "./searchmetricsbytypeapiv1metricssearchtypeget.js";
 export * from "./searchproductsbynameapiv1productssearchget.js";

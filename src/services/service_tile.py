@@ -209,3 +209,64 @@ class TileService:
         except Exception as e:
             logger.error(f"Failed to get tile {tile_id} with metrics: {e}")
             raise
+
+    async def associate_metric(self, tile_id: int, metric_id: int) -> bool:
+        """Associate a metric with a tile"""
+        try:
+            from ..models.sql_metrics_tile import MetricTile
+
+            # Check if association already exists
+            statement = select(MetricTile).where(
+                MetricTile.tile_id == tile_id, MetricTile.metric_id == metric_id
+            )
+            result = await self.session.execute(statement)
+            existing_association = result.scalar_one_or_none()
+
+            if existing_association:
+                logger.warning(
+                    f"Metric {metric_id} already associated with tile {tile_id}"
+                )
+                return False
+
+            # Create new association
+            metric_tile = MetricTile(tile_id=tile_id, metric_id=metric_id)
+            self.session.add(metric_tile)
+            await self.session.commit()
+
+            logger.info(f"Associated metric {metric_id} with tile {tile_id}")
+            return True
+        except Exception as e:
+            await self.session.rollback()
+            logger.error(
+                f"Failed to associate metric {metric_id} with tile {tile_id}: {e}"
+            )
+            raise
+
+    async def remove_metric_association(self, tile_id: int, metric_id: int) -> bool:
+        """Remove association between a metric and a tile"""
+        try:
+            from ..models.sql_metrics_tile import MetricTile
+
+            statement = delete(MetricTile).where(
+                MetricTile.tile_id == tile_id, MetricTile.metric_id == metric_id
+            )
+            result = await self.session.execute(statement)
+            await self.session.commit()
+
+            deleted_rows = result.rowcount
+            if deleted_rows > 0:
+                logger.info(
+                    f"Removed association between metric {metric_id} and tile {tile_id}"
+                )
+                return True
+            else:
+                logger.warning(
+                    f"No association found between metric {metric_id} and tile {tile_id}"
+                )
+                return False
+        except Exception as e:
+            await self.session.rollback()
+            logger.error(
+                f"Failed to remove association between metric {metric_id} and tile {tile_id}: {e}"
+            )
+            raise

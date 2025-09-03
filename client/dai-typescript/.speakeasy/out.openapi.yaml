@@ -1379,6 +1379,107 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "getByDashboard"
+  "/api/v1/tiles/{tile_id}/metrics/{metric_id}":
+    post:
+      tags:
+        - "tiles"
+      summary: "Associate Metric With Tile"
+      description: |-
+        Associate a metric with a tile.
+
+        Args:
+            tile_id: ID of the tile
+            metric_id: ID of the metric to associate
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Success message
+
+        Raises:
+            HTTPException: 404 if tile or metric not found, 403 if access denied,
+            409 if already associated
+      operationId: "associate_metric_with_tile_api_v1_tiles__tile_id__metrics__metric_id__post"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+        - name: "metric_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Metric Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+                title: "Response Associate Metric With Tile Api V1 Tiles  Tile Id  Metrics  Metric Id  Post"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "associateMetric"
+    delete:
+      tags:
+        - "tiles"
+      summary: "Remove Metric From Tile"
+      description: |-
+        Remove association between a metric and a tile.
+
+        Args:
+            tile_id: ID of the tile
+            metric_id: ID of the metric to remove
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            Success message
+
+        Raises:
+            HTTPException: 404 if tile not found or association doesn't exist,
+            403 if access denied
+      operationId: "remove_metric_from_tile_api_v1_tiles__tile_id__metrics__metric_id__delete"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+        - name: "metric_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Metric Id"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: true
+                title: "Response Remove Metric From Tile Api V1 Tiles  Tile Id  Metrics  Metric Id  Delete"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "removeMetric"
   "/data/value":
     post:
       tags:
@@ -2259,12 +2360,6 @@ components:
         "owner_id":
           type: "integer"
           title: "Owner Id"
-        "created_at":
-          type: "string"
-          title: "Created At"
-        "updated_at":
-          type: "string"
-          title: "Updated At"
       type: "object"
       required:
         - "name"
@@ -2282,8 +2377,6 @@ components:
         - "quality_table_suffix"
         - "id"
         - "owner_id"
-        - "created_at"
-        - "updated_at"
       title: "MetricResponse"
       description: "Model for metric response with relationships"
     "MetricType":

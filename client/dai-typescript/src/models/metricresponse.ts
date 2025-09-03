@@ -86,8 +86,6 @@ export type MetricResponse = {
   format?: number | null | undefined;
   id: number;
   ownerId: number;
-  createdAt: string;
-  updatedAt: string;
 };
 
 /** @internal */
@@ -121,8 +119,6 @@ export const MetricResponse$inboundSchema: z.ZodType<
   format: z.nullable(z.number()).optional(),
   id: z.number().int(),
   owner_id: z.number().int(),
-  created_at: z.string(),
-  updated_at: z.string(),
 }).transform((v) => {
   return remap$(v, {
     "change_direction": "changeDirection",
@@ -141,8 +137,6 @@ export const MetricResponse$inboundSchema: z.ZodType<
     "secondary_dimension": "secondaryDimension",
     "derived_values": "derivedValues",
     "owner_id": "ownerId",
-    "created_at": "createdAt",
-    "updated_at": "updatedAt",
   });
 });
 
@@ -172,8 +166,6 @@ export type MetricResponse$Outbound = {
   format?: number | null | undefined;
   id: number;
   owner_id: number;
-  created_at: string;
-  updated_at: string;
 };
 
 /** @internal */
@@ -207,8 +199,6 @@ export const MetricResponse$outboundSchema: z.ZodType<
   format: z.nullable(z.number()).optional(),
   id: z.number().int(),
   ownerId: z.number().int(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
 }).transform((v) => {
   return remap$(v, {
     changeDirection: "change_direction",
@@ -227,8 +217,6 @@ export const MetricResponse$outboundSchema: z.ZodType<
     secondaryDimension: "secondary_dimension",
     derivedValues: "derived_values",
     ownerId: "owner_id",
-    createdAt: "created_at",
-    updatedAt: "updated_at",
   });
 });
 
