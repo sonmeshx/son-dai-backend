@@ -86,6 +86,7 @@ class DataQueryService:
         # TODO: Need organization_id parameter for Foundation service
         # For now, using a placeholder organization_id
         organization_id = "default"  # This should be passed as parameter
+        logger.info(f"Executing query: {query}")
         task_id = await self.foundation_service.execute_query_async(
             user, organization_id, query
         )
@@ -540,6 +541,7 @@ class DataQueryService:
             f"date '{date.isoformat()}'"
         )
         date_filter = get_date_filter(time_resolution, date, date_column)
+        logger.info(f"get_aggregated_value {catalog}.{db_schema}.{table_name}")
         # TDOO execute query value can be moved here
         result = await self._execute_value_query(
             user,
@@ -817,7 +819,7 @@ class DataQueryService:
         # Build the query
         query = f"""
             SELECT CAST({aggregation}({value_column}) AS DOUBLE) as value
-            FROM {catalog}.{db_schema}.{table_name}
+            FROM {catalog}.{db_schema}."{table_name}"
             WHERE {where_clause}
             """
 
