@@ -5,6 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..models.sql_metrics_tile import MetricTile
 from ..models.sql_tiles import Tile, TileCreate, TileUpdate
 
 logger = logging.getLogger(__name__)
@@ -200,7 +201,7 @@ class TileService:
                     selectinload(Tile.organization),
                     selectinload(Tile.owner),
                     selectinload(Tile.dashboards),
-                    selectinload(Tile.metrics).selectinload(Tile.metrics.metric),
+                    selectinload(Tile.metrics).selectinload(MetricTile.metric),
                 )
                 .where(Tile.id == tile_id)
             )

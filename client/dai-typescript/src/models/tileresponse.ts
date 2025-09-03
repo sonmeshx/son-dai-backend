@@ -7,6 +7,11 @@ import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
+import {
+  TileType,
+  TileType$inboundSchema,
+  TileType$outboundSchema,
+} from "./tiletype.js";
 
 /**
  * Model for tile responses - includes all fields from Tile but as a
@@ -18,6 +23,10 @@ export type TileResponse = {
   id: number;
   name: string;
   description: string | null;
+  /**
+   * Enum for tile types
+   */
+  type: TileType;
   config: { [k: string]: any };
   productName: string;
   tileMetadata: { [k: string]: any };
@@ -35,6 +44,7 @@ export const TileResponse$inboundSchema: z.ZodType<
   id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()),
+  type: TileType$inboundSchema,
   config: z.record(z.any()),
   product_name: z.string(),
   tile_metadata: z.record(z.any()),
@@ -55,6 +65,7 @@ export type TileResponse$Outbound = {
   id: number;
   name: string;
   description: string | null;
+  type: string;
   config: { [k: string]: any };
   product_name: string;
   tile_metadata: { [k: string]: any };
@@ -72,6 +83,7 @@ export const TileResponse$outboundSchema: z.ZodType<
   id: z.number().int(),
   name: z.string(),
   description: z.nullable(z.string()),
+  type: TileType$outboundSchema,
   config: z.record(z.any()),
   productName: z.string(),
   tileMetadata: z.record(z.any()),

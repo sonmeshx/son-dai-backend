@@ -7,6 +7,11 @@ import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
+import {
+  TileType,
+  TileType$inboundSchema,
+  TileType$outboundSchema,
+} from "./tiletype.js";
 
 /**
  * Model for updating a tile - all fields optional
@@ -14,6 +19,7 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 export type TileUpdate = {
   name: string | null;
   description: string | null;
+  type: TileType | null;
   config: { [k: string]: any } | null;
   productName: string | null;
   tileMetadata: { [k: string]: any } | null;
@@ -28,6 +34,7 @@ export const TileUpdate$inboundSchema: z.ZodType<
 > = z.object({
   name: z.nullable(z.string()),
   description: z.nullable(z.string()),
+  type: z.nullable(TileType$inboundSchema),
   config: z.nullable(z.record(z.any())),
   product_name: z.nullable(z.string()),
   tile_metadata: z.nullable(z.record(z.any())),
@@ -43,6 +50,7 @@ export const TileUpdate$inboundSchema: z.ZodType<
 export type TileUpdate$Outbound = {
   name: string | null;
   description: string | null;
+  type: string | null;
   config: { [k: string]: any } | null;
   product_name: string | null;
   tile_metadata: { [k: string]: any } | null;
@@ -57,6 +65,7 @@ export const TileUpdate$outboundSchema: z.ZodType<
 > = z.object({
   name: z.nullable(z.string()),
   description: z.nullable(z.string()),
+  type: z.nullable(TileType$outboundSchema),
   config: z.nullable(z.record(z.any())),
   productName: z.nullable(z.string()),
   tileMetadata: z.nullable(z.record(z.any())),

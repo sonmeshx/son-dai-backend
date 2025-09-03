@@ -2,12 +2,12 @@ from typing import TYPE_CHECKING, List
 
 from sqlmodel import Field, Relationship, SQLModel
 
-from .sql_metrics import MetricResponse
-from .sql_tiles import TileResponse
+from src.models.sql_metrics import MetricResponse
+from src.models.sql_tiles import TileResponse
 
 if TYPE_CHECKING:
-    from .sql_metrics import Metric
-    from .sql_tiles import Tile
+    from src.models.sql_metrics import Metric
+    from src.models.sql_tiles import Tile
 
 
 class MetricTile(SQLModel, table=True):

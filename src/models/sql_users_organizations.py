@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
-    from ..models.sql_organisations import Organization
-    from ..models.sql_users import User
+    from src.models.sql_organisations import Organization
+    from src.models.sql_users import User
 
 
 class OrganizationRole(str, Enum):

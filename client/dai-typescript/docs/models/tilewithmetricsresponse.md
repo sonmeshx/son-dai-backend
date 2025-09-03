@@ -11,16 +11,16 @@ let value: TileWithMetricsResponse = {
   id: 237772,
   name: "<value>",
   description: null,
-  config: {
-    "key": "<value>",
-    "key1": "<value>",
-    "key2": "<value>",
-  },
+  type: "SIMPLE_METRIC",
+  config: {},
   productName: "<value>",
   tileMetadata: {},
-  tags: [],
-  organizationId: 595842,
-  ownerId: 718917,
+  tags: [
+    "<value 1>",
+    "<value 2>",
+  ],
+  organizationId: 718917,
+  ownerId: 265998,
   metrics: [],
 };
 ```
@@ -32,6 +32,7 @@ let value: TileWithMetricsResponse = {
 | `id`                                                   | *number*                                               | :heavy_check_mark:                                     | N/A                                                    |
 | `name`                                                 | *string*                                               | :heavy_check_mark:                                     | N/A                                                    |
 | `description`                                          | *string*                                               | :heavy_check_mark:                                     | N/A                                                    |
+| `type`                                                 | [models.TileType](../models/tiletype.md)               | :heavy_check_mark:                                     | Enum for tile types                                    |
 | `config`                                               | Record<string, *any*>                                  | :heavy_check_mark:                                     | N/A                                                    |
 | `productName`                                          | *string*                                               | :heavy_check_mark:                                     | N/A                                                    |
 | `tileMetadata`                                         | Record<string, *any*>                                  | :heavy_check_mark:                                     | N/A                                                    |

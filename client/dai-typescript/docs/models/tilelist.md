@@ -13,18 +13,23 @@ let value: TileList = {
       id: 630483,
       name: "<value>",
       description: "zowie yuck shoot poppy wicked sadly fax wherever the",
-      config: {},
-      productName: "<value>",
-      tileMetadata: {
+      type: "REFERENCE_METRICS",
+      config: {
         "key": "<value>",
         "key1": "<value>",
         "key2": "<value>",
       },
+      productName: "<value>",
+      tileMetadata: {
+        "key": "<value>",
+      },
       tags: [
         "<value 1>",
+        "<value 2>",
+        "<value 3>",
       ],
-      organizationId: 785886,
-      ownerId: 122921,
+      organizationId: 122921,
+      ownerId: 179012,
     },
   ],
   pagination: {

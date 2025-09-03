@@ -172,9 +172,11 @@ async def get_tile_with_metrics(
                 metrics.append(MetricResponse(**metric_data))
 
         # Create the response
+        # TODO: this should be done in the model
         tile_data = {
             "id": tile.id,
             "name": tile.name,
+            "type": tile.type,
             "description": tile.description,
             "config": tile.config,
             "product_name": tile.product_name,

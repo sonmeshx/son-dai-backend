@@ -19,6 +19,11 @@ import {
 } from "./customparams.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 import {
+  MetricSource,
+  MetricSource$inboundSchema,
+  MetricSource$outboundSchema,
+} from "./metricsource.js";
+import {
   MetricType,
   MetricType$inboundSchema,
   MetricType$outboundSchema,
@@ -51,6 +56,10 @@ export type MetricUpdate = {
    */
   name?: string | null | undefined;
   type?: MetricType | null | undefined;
+  /**
+   * Source of metric
+   */
+  source?: MetricSource | undefined;
   changeDirection?: ChangeDirection | null | undefined;
   targetValue?: number | null | undefined;
   /**
@@ -84,6 +93,7 @@ export const MetricUpdate$inboundSchema: z.ZodType<
 > = z.object({
   name: z.nullable(z.string()).optional(),
   type: z.nullable(MetricType$inboundSchema).optional(),
+  source: MetricSource$inboundSchema.optional(),
   change_direction: z.nullable(ChangeDirection$inboundSchema).optional(),
   target_value: z.nullable(z.number()).optional(),
   refresh_interval: z.nullable(z.number().int()).optional(),
@@ -129,6 +139,7 @@ export const MetricUpdate$inboundSchema: z.ZodType<
 export type MetricUpdate$Outbound = {
   name?: string | null | undefined;
   type?: string | null | undefined;
+  source?: string | undefined;
   change_direction?: string | null | undefined;
   target_value?: number | null | undefined;
   refresh_interval?: number | null | undefined;
@@ -159,6 +170,7 @@ export const MetricUpdate$outboundSchema: z.ZodType<
 > = z.object({
   name: z.nullable(z.string()).optional(),
   type: z.nullable(MetricType$outboundSchema).optional(),
+  source: MetricSource$outboundSchema.optional(),
   changeDirection: z.nullable(ChangeDirection$outboundSchema).optional(),
   targetValue: z.nullable(z.number()).optional(),
   refreshInterval: z.nullable(z.number().int()).optional(),

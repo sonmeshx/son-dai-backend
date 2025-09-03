@@ -45,6 +45,7 @@ async function run() {
   const result = await dai.tiles.create({
     name: "<value>",
     description: "whoa across bend outdo cook relative above wiggly impressionable",
+    type: "CHART",
     productName: "<value>",
     organizationId: 601533,
     ownerId: 872996,
@@ -74,6 +75,7 @@ async function run() {
   const res = await tilesCreate(dai, {
     name: "<value>",
     description: "whoa across bend outdo cook relative above wiggly impressionable",
+    type: "CHART",
     productName: "<value>",
     organizationId: 601533,
     ownerId: 872996,
@@ -314,6 +316,7 @@ async function run() {
     tileUpdate: {
       name: "<value>",
       description: null,
+      type: "REFERENCE_METRICS",
       config: {
         "key": "<value>",
         "key1": "<value>",
@@ -358,6 +361,7 @@ async function run() {
     tileUpdate: {
       name: "<value>",
       description: null,
+      type: "REFERENCE_METRICS",
       config: {
         "key": "<value>",
         "key1": "<value>",

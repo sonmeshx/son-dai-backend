@@ -10,12 +10,15 @@ let value: UpdateTileApiV1TilesTileIdPutRequest = {
   tileUpdate: {
     name: "<value>",
     description: "pigpen jealously er instead boohoo yum gadzooks",
-    config: {},
-    productName: "<value>",
-    tileMetadata: {
+    type: "REFERENCE_METRICS",
+    config: {
       "key": "<value>",
+      "key1": "<value>",
+      "key2": "<value>",
     },
-    tags: null,
+    productName: "<value>",
+    tileMetadata: null,
+    tags: [],
   },
 };
 ```

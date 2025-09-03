@@ -2123,6 +2123,7 @@ components:
           type: "string"
           title: "Name"
         "type": {"$ref": "#/components/schemas/MetricType"}
+        "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
         "change_direction":
           anyOf:
             - {"$ref": "#/components/schemas/ChangeDirection"}
@@ -2281,6 +2282,7 @@ components:
           type: "string"
           title: "Name"
         "type": {"$ref": "#/components/schemas/MetricType"}
+        "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
         "change_direction":
           anyOf:
             - {"$ref": "#/components/schemas/ChangeDirection"}
@@ -2379,6 +2381,13 @@ components:
         - "owner_id"
       title: "MetricResponse"
       description: "Model for metric response with relationships"
+    "MetricSource":
+      type: "string"
+      enum:
+        - "FOUNDATION_API"
+        - "WEBSOCKET"
+      title: "MetricSource"
+      description: "Source of metric"
     "MetricType":
       type: "string"
       enum:
@@ -2404,6 +2413,7 @@ components:
           anyOf:
             - {"$ref": "#/components/schemas/MetricType"}
             - type: "null"
+        "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
         "change_direction":
           anyOf:
             - {"$ref": "#/components/schemas/ChangeDirection"}
@@ -2932,6 +2942,7 @@ components:
             - type: "string"
             - type: "null"
           title: "Description"
+        "type": {"$ref": "#/components/schemas/TileType"}
         "config":
           additionalProperties: true
           type: "object"
@@ -2958,6 +2969,7 @@ components:
       required:
         - "name"
         - "description"
+        - "type"
         - "product_name"
         - "organization_id"
         - "owner_id"
@@ -2989,6 +3001,7 @@ components:
             - type: "string"
             - type: "null"
           title: "Description"
+        "type": {"$ref": "#/components/schemas/TileType"}
         "config":
           additionalProperties: true
           type: "object"
@@ -3016,6 +3029,7 @@ components:
         - "id"
         - "name"
         - "description"
+        - "type"
         - "config"
         - "product_name"
         - "tile_metadata"
@@ -3026,6 +3040,14 @@ components:
       description: |-
         Model for tile responses - includes all fields from Tile but as a
         response model.
+    "TileType":
+      type: "string"
+      enum:
+        - "REFERENCE_METRICS"
+        - "CHART"
+        - "SIMPLE_METRIC"
+      title: "TileType"
+      description: "Enum for tile types"
     "TileUpdate":
       properties:
         "name":
@@ -3038,6 +3060,10 @@ components:
             - type: "string"
             - type: "null"
           title: "Description"
+        "type":
+          anyOf:
+            - {"$ref": "#/components/schemas/TileType"}
+            - type: "null"
         "config":
           anyOf:
             - additionalProperties: true
@@ -3066,6 +3092,7 @@ components:
       required:
         - "name"
         - "description"
+        - "type"
         - "config"
         - "product_name"
         - "tile_metadata"
@@ -3085,6 +3112,7 @@ components:
             - type: "string"
             - type: "null"
           title: "Description"
+        "type": {"$ref": "#/components/schemas/TileType"}
         "config":
           additionalProperties: true
           type: "object"
@@ -3116,6 +3144,7 @@ components:
         - "id"
         - "name"
         - "description"
+        - "type"
         - "config"
         - "product_name"
         - "tile_metadata"

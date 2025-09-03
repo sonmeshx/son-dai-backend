@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from pydantic import BaseModel
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
-from ..models.common import PaginationInfo, TimestampMixin
+from src.models.common import PaginationInfo, TimestampMixin
 
 if TYPE_CHECKING:
-    from ..models.sql_metrics_tile import MetricTile
-    from ..models.sql_users import User
+    from src.models.sql_metrics_tile import MetricTile
+    from src.models.sql_users import User
 
 
 class Aggregation(str, Enum):
@@ -28,6 +28,14 @@ class TimeResolution(str, Enum):
     DAY = "DAY"
     WEEK = "WEEK"
     MONTH = "MONTH"
+
+
+# Support different sources of metric data
+class MetricSource(str, Enum):
+    """Source of metric"""
+
+    FOUNDATION_API = "FOUNDATION_API"
+    WEBSOCKET = "WEBSOCKET"
 
 
 class MetricType(str, Enum):
@@ -97,6 +105,10 @@ class MetricBase(SQLModel):
 
     name: str  # Display name for the metric
     type: MetricType
+    source: MetricSource = Field(
+        default=MetricSource.FOUNDATION_API, description="Source of metric data"
+    )
+
     change_direction: Optional[ChangeDirection] = None
     target_value: Optional[float] = None
     refresh_interval: int

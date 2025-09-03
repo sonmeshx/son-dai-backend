@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 from pydantic import Field
 from sqlmodel import SQLModel
 
-from .sql_task_registry import TaskStatus
+from src.models.sql_task_registry import TaskStatus
 
 
 class DateRange(SQLModel):

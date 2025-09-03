@@ -3,7 +3,7 @@ from typing import Any, Dict, Optional
 
 from sqlmodel import JSON, Column, Field, SQLModel
 
-from .common import TimestampMixin
+from src.models.common import TimestampMixin
 
 
 class DataCache(SQLModel, TimestampMixin, table=True):

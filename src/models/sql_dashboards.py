@@ -6,12 +6,12 @@ from sqlalchemy import JSON, String
 from sqlalchemy.dialects import postgresql
 from sqlmodel import Column, Field, Relationship, SQLModel
 
-from ..models.common import PaginationInfo, TimestampMixin
-from ..models.sql_dashboards_tiles import DashboardTile
-from ..models.sql_users import User
+from src.models.common import PaginationInfo, TimestampMixin
+from src.models.sql_dashboards_tiles import DashboardTile
+from src.models.sql_users import User
 
 if TYPE_CHECKING:
-    from ..models.sql_organisations import Organization
+    from src.models.sql_organisations import Organization
 
 
 class DashboardOwnerInfo(BaseModel):

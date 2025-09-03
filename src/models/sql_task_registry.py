@@ -4,10 +4,10 @@ from typing import TYPE_CHECKING, Optional
 
 from sqlmodel import Field, Relationship, SQLModel
 
-from .common import TimestampMixin
+from src.models.common import TimestampMixin
 
 if TYPE_CHECKING:
-    from .sql_users import User
+    from src.models.sql_users import User
 
 # Type aliases
 TaskId = str

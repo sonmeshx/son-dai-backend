@@ -3,11 +3,11 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 from sqlmodel import Field, Relationship, SQLModel
 
-from ..models.common import TimestampMixin
+from src.models.common import TimestampMixin
 
 if TYPE_CHECKING:
-    from ..models.sql_dashboards import Dashboard
-    from ..models.sql_tiles import Tile
+    from src.models.sql_dashboards import Dashboard
+    from src.models.sql_tiles import Tile
 
 
 class DashboardTileBase(SQLModel):

@@ -2,7 +2,7 @@ from foundation.models.dataproductentitywithowner import DataProductEntityWithOw
 from pydantic import BaseModel
 from sqlmodel import Field
 
-from ..models.common import PaginationInfo
+from src.models.common import PaginationInfo
 
 
 class Product(DataProductEntityWithOwner):

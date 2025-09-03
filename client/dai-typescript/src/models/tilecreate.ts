@@ -7,6 +7,11 @@ import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
+import {
+  TileType,
+  TileType$inboundSchema,
+  TileType$outboundSchema,
+} from "./tiletype.js";
 
 /**
  * Model for creating a new tile
@@ -14,6 +19,10 @@ import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 export type TileCreate = {
   name: string;
   description: string | null;
+  /**
+   * Enum for tile types
+   */
+  type: TileType;
   config?: { [k: string]: any } | undefined;
   productName: string;
   tileMetadata?: { [k: string]: any } | undefined;
@@ -30,6 +39,7 @@ export const TileCreate$inboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   description: z.nullable(z.string()),
+  type: TileType$inboundSchema,
   config: z.record(z.any()).optional(),
   product_name: z.string(),
   tile_metadata: z.record(z.any()).optional(),
@@ -49,6 +59,7 @@ export const TileCreate$inboundSchema: z.ZodType<
 export type TileCreate$Outbound = {
   name: string;
   description: string | null;
+  type: string;
   config?: { [k: string]: any } | undefined;
   product_name: string;
   tile_metadata?: { [k: string]: any } | undefined;
@@ -65,6 +76,7 @@ export const TileCreate$outboundSchema: z.ZodType<
 > = z.object({
   name: z.string(),
   description: z.nullable(z.string()),
+  type: TileType$outboundSchema,
   config: z.record(z.any()).optional(),
   productName: z.string(),
   tileMetadata: z.record(z.any()).optional(),

@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: c249afbe391258e8a93801a3d443a5c2
+  docChecksum: da95f12bff6b7bc08df38355e0f947a9
   docVersion: "2.0"
   speakeasyVersion: 1.606.8
   generationVersion: 2.687.13
-  releaseVersion: 0.10.14
-  configChecksum: 3f06b515d20003d0560cae785d462017
+  releaseVersion: 0.10.17
+  configChecksum: e793046e497cc92e93e3285a1cfba3f6
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -62,6 +62,7 @@ generatedFiles:
   - docs/models/metricqueryparams.md
   - docs/models/metricqueryrequest.md
   - docs/models/metricresponse.md
+  - docs/models/metricsource.md
   - docs/models/metrictype.md
   - docs/models/metricupdate.md
   - docs/models/metricvalue.md
@@ -119,6 +120,7 @@ generatedFiles:
   - docs/models/tilecreate.md
   - docs/models/tilelist.md
   - docs/models/tileresponse.md
+  - docs/models/tiletype.md
   - docs/models/tileupdate.md
   - docs/models/tilewithmetricsresponse.md
   - docs/models/timeresolution.md
@@ -284,6 +286,7 @@ generatedFiles:
   - src/models/metricqueryparams.ts
   - src/models/metricqueryrequest.ts
   - src/models/metricresponse.ts
+  - src/models/metricsource.ts
   - src/models/metrictype.ts
   - src/models/metricupdate.ts
   - src/models/metricvalue.ts
@@ -342,6 +345,7 @@ generatedFiles:
   - src/models/tilecreate.ts
   - src/models/tilelist.ts
   - src/models/tileresponse.ts
+  - src/models/tiletype.ts
   - src/models/tileupdate.ts
   - src/models/tilewithmetricsresponse.ts
   - src/models/timeresolution.ts
@@ -1242,10 +1246,10 @@ examples:
   create_tile_api_v1_tiles__post:
     speakeasy-default-create-tile-api-v1-tiles-post:
       requestBody:
-        application/json: {"name": "<value>", "description": "whoa across bend outdo cook relative above wiggly impressionable", "product_name": "<value>", "organization_id": 601533, "owner_id": 872996}
+        application/json: {"name": "<value>", "description": "whoa across bend outdo cook relative above wiggly impressionable", "type": "CHART", "product_name": "<value>", "organization_id": 601533, "owner_id": 872996}
       responses:
         "200":
-          application/json: {"id": 8950, "name": "<value>", "description": "amid sans solace costume", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 386633, "owner_id": 322438}
+          application/json: {"id": 8950, "name": "<value>", "description": "amid sans solace costume", "type": "SIMPLE_METRIC", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 386633, "owner_id": 322438}
         "422":
           application/json: {}
   list_tiles_api_v1_tiles__get:
@@ -1267,7 +1271,7 @@ examples:
           tile_id: 939616
       responses:
         "200":
-          application/json: {"id": 521561, "name": "<value>", "description": "gah measly crossly bah writhing gestate gazebo", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>", "<value 2>", "<value 3>"], "organization_id": 30664, "owner_id": 339892}
+          application/json: {"id": 521561, "name": "<value>", "description": "gah measly crossly bah writhing gestate gazebo", "type": "SIMPLE_METRIC", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>", "<value 2>", "<value 3>"], "organization_id": 30664, "owner_id": 339892}
         "422":
           application/json: {}
   update_tile_api_v1_tiles__tile_id__put:
@@ -1276,10 +1280,10 @@ examples:
         path:
           tile_id: 285174
       requestBody:
-        application/json: {"name": "<value>", "description": null, "config": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "product_name": null, "tile_metadata": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "tags": ["<value 1>", "<value 2>"]}
+        application/json: {"name": "<value>", "description": null, "type": "REFERENCE_METRICS", "config": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "product_name": null, "tile_metadata": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "tags": ["<value 1>", "<value 2>"]}
       responses:
         "200":
-          application/json: {"id": 57430, "name": "<value>", "description": "wherever yahoo upbeat yowza negotiation until", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>"], "organization_id": 901031, "owner_id": 52351}
+          application/json: {"id": 57430, "name": "<value>", "description": "wherever yahoo upbeat yowza negotiation until", "type": "CHART", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": ["<value 1>"], "organization_id": 901031, "owner_id": 52351}
         "422":
           application/json: {}
   delete_tile_api_v1_tiles__tile_id__delete:
@@ -1300,7 +1304,7 @@ examples:
           owner_id: 470845
       responses:
         "200":
-          application/json: [{"id": 366366, "name": "<value>", "description": "whoa huzzah masculinize where teriyaki obedience", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 950437, "owner_id": 185831}]
+          application/json: [{"id": 366366, "name": "<value>", "description": "whoa huzzah masculinize where teriyaki obedience", "type": "REFERENCE_METRICS", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 950437, "owner_id": 185831}]
         "422":
           application/json: {}
   get_tiles_by_dashboard_api_v1_tiles_dashboard__dashboard_id__get:
@@ -1310,7 +1314,7 @@ examples:
           dashboard_id: 381200
       responses:
         "200":
-          application/json: [{"id": 107201, "name": "<value>", "description": "when scarper aside", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 569263, "owner_id": 20128}]
+          application/json: [{"id": 107201, "name": "<value>", "description": "when scarper aside", "type": "CHART", "config": {}, "product_name": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 569263, "owner_id": 20128}]
         "422":
           application/json: {}
   get_products_by_organization_api_v1_products_organization__organization_id__get:
@@ -1368,7 +1372,7 @@ examples:
           tile_id: 386809
       responses:
         "200":
-          application/json: {"id": 991659, "name": "<value>", "description": "rue so behind valiantly tomb about", "config": {"key": "<value>", "key1": "<value>"}, "product_name": "<value>", "tile_metadata": {"key": "<value>", "key1": "<value>"}, "tags": ["<value 1>"], "organization_id": 126477, "owner_id": 837858, "metrics": []}
+          application/json: {"id": 991659, "name": "<value>", "description": "rue so behind valiantly tomb about", "type": "CHART", "config": {"key": "<value>", "key1": "<value>"}, "product_name": "<value>", "tile_metadata": {"key": "<value>", "key1": "<value>"}, "tags": ["<value 1>"], "organization_id": 126477, "owner_id": 837858, "metrics": []}
         "422":
           application/json: {}
   get_metric_value_data_value_post:
