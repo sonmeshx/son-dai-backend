@@ -12,7 +12,7 @@ import * as models from "../index.js";
  * Successful Response
  */
 export type ResponseGetMetricValueDataValuePost =
-  | models.TaskRegistry
+  | models.TaskResponse
   | models.MetricValue;
 
 /** @internal */
@@ -21,13 +21,13 @@ export const ResponseGetMetricValueDataValuePost$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.union([
-  models.TaskRegistry$inboundSchema,
+  models.TaskResponse$inboundSchema,
   models.MetricValue$inboundSchema,
 ]);
 
 /** @internal */
 export type ResponseGetMetricValueDataValuePost$Outbound =
-  | models.TaskRegistry$Outbound
+  | models.TaskResponse$Outbound
   | models.MetricValue$Outbound;
 
 /** @internal */
@@ -36,7 +36,7 @@ export const ResponseGetMetricValueDataValuePost$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   ResponseGetMetricValueDataValuePost
 > = z.union([
-  models.TaskRegistry$outboundSchema,
+  models.TaskResponse$outboundSchema,
   models.MetricValue$outboundSchema,
 ]);
 

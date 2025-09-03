@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: da95f12bff6b7bc08df38355e0f947a9
+  docChecksum: 70859f50c72f00a557369f0eee3b9c83
   docVersion: "2.0"
   speakeasyVersion: 1.606.8
   generationVersion: 2.687.13
-  releaseVersion: 0.10.17
-  configChecksum: e793046e497cc92e93e3285a1cfba3f6
+  releaseVersion: 0.10.18
+  configChecksum: 46c347165d9c7d9be7e181efb83d0ae5
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -115,7 +115,7 @@ generatedFiles:
   - docs/models/security.md
   - docs/models/table.md
   - docs/models/targetparams.md
-  - docs/models/taskregistry.md
+  - docs/models/taskresponse.md
   - docs/models/taskstatus.md
   - docs/models/tilecreate.md
   - docs/models/tilelist.md
@@ -340,7 +340,7 @@ generatedFiles:
   - src/models/security.ts
   - src/models/table.ts
   - src/models/targetparams.ts
-  - src/models/taskregistry.ts
+  - src/models/taskresponse.ts
   - src/models/taskstatus.ts
   - src/models/tilecreate.ts
   - src/models/tilelist.ts

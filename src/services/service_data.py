@@ -15,7 +15,7 @@ from src.models.sql_metrics import (
     MetricType,
     TimeResolution,
 )
-from src.models.sql_task_registry import TaskId
+from src.models.sql_task_registry import TaskId, TaskResponse
 from src.models.sql_users import AuthenticatedUser
 
 from ..services.service_cache import CacheService
@@ -81,13 +81,6 @@ class DataQueryService:
         self.foundation_service = foundation_service
         self.cache_service = CacheService(session)
 
-    async def _execute_query(self, user: AuthenticatedUser, query: str) -> Any:
-        # Execute the query
-        logger.info(f"Executing query: {query}")
-        results = await self.foundation_service.execute_query(user, query)
-        # await self.foundation_service.get_query_result(user, results.task_id)
-        return results
-
     # TODO: rename: get_latest_date_for_product
     async def _get_latest_date_for_tile(
         self,
@@ -128,7 +121,7 @@ class DataQueryService:
                 """
 
         # Execute the query
-        results = await self._execute_query(user, query)
+        results = await self.foundation_service.execute_query(user, query)
 
         if results and len(results) > 0:
             # TODO: create a function to parse the dates?
@@ -210,7 +203,7 @@ class DataQueryService:
         ) daily_aggregates
         """
         # TODO: execute task async
-        return await self._execute_query(user, query)
+        return await self.foundation_service.execute_query_task(user, query)
         # TODO: execute task
         # if (
         #     results
@@ -237,7 +230,7 @@ class DataQueryService:
         metric: MetricBase,
         time_resolution: TimeResolution,
         filters: Dict[str, Any] = {},
-    ) -> TaskId:
+    ) -> TaskResponse:
         """
         Calculate a single reference metric value defined on a tile.
 
@@ -278,7 +271,12 @@ class DataQueryService:
             # Target value of the metric - static value
             if metric.params_target is None:
                 raise ValueError(f"Target metric {metric_name} has no target value")
-            return float(metric.params_target.value)
+            # For target metrics, we need to return a task ID, but targets are static
+            # We'll create a simple task that returns the target value
+            target_value = float(metric.params_target.value)
+            # Create a simple query that returns the target value
+            query = f"SELECT {target_value} as value"
+            return await self.foundation_service.execute_query_task(user, query)
 
         if metric_type == MetricType.PREVIOUS_DAY:
             historical_date = end_date - relativedelta(days=1)
@@ -386,7 +384,9 @@ class DataQueryService:
             ORDER BY created_at DESC
             LIMIT 1
             """
-        metadata_results = await self._execute_query(user, metadata_query)
+        metadata_results = await self.foundation_service.execute_query(
+            user, metadata_query
+        )
 
         if (
             metadata_results
@@ -521,7 +521,7 @@ class DataQueryService:
         filters: Dict[str, Any],
         time_resolution: TimeResolution,
         date: datetime,
-    ) -> TaskId:
+    ) -> TaskResponse:
         """
         Get an aggregated value for a specific date based on the tile configuration
 
@@ -538,7 +538,7 @@ class DataQueryService:
         date_filter = get_date_filter(time_resolution, date, date_column)
         logger.info(f"get_aggregated_value {catalog}.{db_schema}.{table_name}")
         # TDOO execute query value can be moved here
-        result = await self._execute_value_query(
+        taskId = await self._execute_value_query(
             user,
             catalog,
             db_schema,
@@ -548,16 +548,17 @@ class DataQueryService:
             aggregation,
             filters,
         )
-        if result is None or len(result) == 0:
-            raise ValueError(f"No value found for {table_name}")
+        return taskId
+        # if result is None or len(result) == 0:
+        #     raise ValueError(f"No value found for {table_name}")
 
-        if "value" not in result[0]:
-            raise ValueError(f"value is not in result for {table_name}")
-        res = result[0]["value"]
-        try:
-            return float(result[0]["value"])
-        except (TypeError, ValueError):
-            raise ValueError(f"Could not convert value to float: {res}")
+        # if "value" not in result[0]:
+        #     raise ValueError(f"value is not in result for {table_name}")
+        # res = result[0]["value"]
+        # try:
+        #     return float(result[0]["value"])
+        # except (TypeError, ValueError):
+        #     raise ValueError(f"Could not convert value to float: {res}")
 
     def _build_filter_condition(
         self, column: str, filter_obj: Union[Dict[str, Any], str, Filter]
@@ -578,6 +579,8 @@ class DataQueryService:
         # TODO: replace all this with a query builder
         try:
             # Handle different input types
+            operator: str
+            value: Any
             if isinstance(filter_obj, str):
                 # If it's just a string, treat it as an equals filter
                 operator = "="
@@ -591,10 +594,16 @@ class DataQueryService:
                     operator = operator.value
             elif isinstance(filter_obj, dict):
                 # It's a dictionary
-                operator = filter_obj.get("operator", "=")
+                operator = str(filter_obj.get("operator", "="))
                 value = filter_obj.get("value")
-                if operator is None:
+                # Ensure operator is a string
+                if not operator or operator == "None":
                     operator = "="
+                # Ensure value is not None for non-null operators
+                if value is None and operator not in ["is null", "is not null"]:
+                    raise ValueError(
+                        "Filter value cannot be None for non-null operators"
+                    )
             else:
                 # Fallback: treat as equals filter with the object as value
                 operator = "="
@@ -605,7 +614,7 @@ class DataQueryService:
                 raise ValueError(f"Invalid operator type: {type(operator)}")
 
             # Convert operator to lowercase for comparison and map enum values
-            operator = operator.lower()
+            operator = str(operator).lower()
 
             # Map FilterOperator enum values to SQL operators
             operator_mapping = {
@@ -772,7 +781,7 @@ class DataQueryService:
         value_column: str,
         aggregation: str,
         filters: Dict[str, Union[Filter, Dict[str, Any], str]],  # TODO: this is a mess.
-    ) -> List[Dict[str, Any]]:
+    ) -> TaskResponse:
         """
         Execute a query to get an aggregated value
 
@@ -786,7 +795,7 @@ class DataQueryService:
             filters: Dictionary mapping column names to Filter objects
 
         Returns:
-            List of query results
+            Task ID for the async query execution
         """
         # TODO simplify this query
         # Build filter conditions
@@ -812,7 +821,7 @@ class DataQueryService:
             WHERE {where_clause}
             """
 
-        return await self._execute_query(user, query)
+        return await self.foundation_service.execute_query_task(user, query)
 
     async def get_quality_score(
         self,
@@ -848,7 +857,7 @@ class DataQueryService:
         """
 
         # Execute the query
-        results = await self._execute_query(user, query)
+        results = await self.foundation_service.execute_query(user, query)
 
         if not results:
             raise ValueError(f"No quality score found for {quality_table}")

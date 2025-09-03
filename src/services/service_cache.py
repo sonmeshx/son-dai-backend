@@ -1,7 +1,7 @@
 import hashlib
 import logging
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,13 +29,21 @@ class CacheService:
         """Generate a cache key that includes user_id for isolation"""
         return f"user_{user_id}_{key}"
 
-    def _generate_query_hash(self, user_id: int, key: str, data: str) -> str:
+    def _generate_query_hash(
+        self, user_id: int, key: str, data: Union[str, Dict[str, Any]]
+    ) -> str:
         """Generate a hash for the cache entry"""
         # Create a deterministic string representation
-        query_str = f"{user_id}:{key}:{data}"
+        if isinstance(data, dict):
+            data_str = str(sorted(data.items()))
+        else:
+            data_str = str(data)
+        query_str = f"{user_id}:{key}:{data_str}"
         return hashlib.sha256(query_str.encode()).hexdigest()
 
-    async def get_cached_data(self, user_id: int, key: str) -> Optional[str]:
+    async def get_cached_data(
+        self, user_id: int, key: str
+    ) -> Optional[Union[str, Dict[str, Any]]]:
         """Get cached data for a user and key"""
         try:
             cache_key = self._generate_cache_key(user_id, key)
@@ -70,7 +78,7 @@ class CacheService:
         self,
         user_id: int,
         key: str,
-        data: str,
+        data: Union[str, Dict[str, Any]],
         ttl: Optional[int] = None,
     ) -> bool:
         """Cache data for a user with a specific key"""

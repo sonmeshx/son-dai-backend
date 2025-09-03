@@ -5,14 +5,18 @@ Successful Response
 
 ## Supported Types
 
-### `models.TaskRegistry`
+### `models.TaskResponse`
 
 ```typescript
-const value: models.TaskRegistry = {
+const value: models.TaskResponse = {
   taskId: "<id>",
-  userId: 905804,
-  cacheKey: "<value>",
-  expiresAt: new Date("2023-01-14T06:00:44.296Z"),
+  userId: 402084,
+  status: "COMPLETED",
+  createdAt: new Date("2024-07-19T00:52:24.920Z"),
+  updatedAt: new Date("2023-10-20T15:26:30.721Z"),
+  completedAt: new Date("2025-06-24T12:54:41.326Z"),
+  errorMessage: "<value>",
+  expiresAt: new Date("2025-01-27T19:07:24.107Z"),
 };
 ```
 

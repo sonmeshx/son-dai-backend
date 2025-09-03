@@ -45,7 +45,7 @@ export * from "./productpaginatedresponse.js";
 export * from "./security.js";
 export * from "./table.js";
 export * from "./targetparams.js";
-export * from "./taskregistry.js";
+export * from "./taskresponse.js";
 export * from "./taskstatus.js";
 export * from "./tilecreate.js";
 export * from "./tilelist.js";

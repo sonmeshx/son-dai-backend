@@ -2,9 +2,11 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Optional
 
+from pydantic.functional_serializers import field_serializer
 from sqlmodel import Field, Relationship, SQLModel
 
 from src.models.common import TimestampMixin
+from src.utils.utils import serialize_datetime
 
 if TYPE_CHECKING:
     from src.models.sql_users import User
@@ -68,6 +70,18 @@ class TaskResponse(SQLModel):
     error_message: Optional[str]
     expires_at: datetime
 
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("expires_at")
+    def serialize_expires_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
 
 class TaskRegistryCreate(SQLModel):
     """Model for creating a new task registry entry"""
@@ -95,6 +109,19 @@ class TaskRegistryResponse(SQLModel):
     status: TaskStatus
     created_at: datetime
     updated_at: datetime
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
+    @field_serializer("expires_at")
+    def serialize_expires_at(self, value: datetime) -> str:
+        return serialize_datetime(value)
+
     completed_at: Optional[datetime]
     error_message: Optional[str]
     expires_at: datetime

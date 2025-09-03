@@ -2,8 +2,9 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.database import DbSessionDep
+from ..db.database import DbSessionDep, get_async_session
 from ..models.sql_product import ProductPaginatedResponse
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_product import ProductService
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/api/v1/products", tags=["products"])
 
 def get_foundation_service(
     user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
 ) -> FoundationService:
     """Dependency to get Foundation service instance"""
     access_token = user.access_token
@@ -27,7 +29,7 @@ def get_foundation_service(
             detail="Access token is required",
         )
     foundation_client = FoundationClient()
-    return FoundationService(foundation_client.get_client(access_token))
+    return FoundationService(foundation_client.get_client(access_token), session)
 
 
 def get_product_service(

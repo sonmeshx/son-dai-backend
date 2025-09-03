@@ -18,6 +18,7 @@ from ..models.sql_dashboards import (
     DashboardUpdate,
 )
 from ..models.sql_dashboards_tiles import DashboardTile, DashboardTilesUpdateRequest
+from ..models.sql_metrics_tile import MetricTile
 from ..models.sql_tiles import Tile
 from ..models.sql_users import AuthenticatedUser, User
 from ..services.service_user import UserService
@@ -700,7 +701,7 @@ async def delete_dashboard(
 
     if tile_count > 0:
         logger.info(
-            f"Tile associations will be removed but tiles themselves will be preserved"
+            "Tile associations will be removed but tiles themselves will be preserved"
         )
         for tile_assoc in existing_dashboard.tiles:
             logger.debug(
@@ -708,20 +709,94 @@ async def delete_dashboard(
             )
 
     try:
-        # Delete the dashboard (this will cascade to remove DashboardTile associations)
-        # The actual Tile objects remain intact
+        tiles_to_delete = []
+        tiles_to_preserve = []
+        if tile_count > 0:
+            logger.info(
+                f"Analyzing {tile_count} tiles associated with dashboard {dashboard_id}"
+            )
+
+            # Get all tiles associated with this dashboard
+            for tile_assoc in existing_dashboard.tiles:
+                tile_id = tile_assoc.tile_id
+
+                # Check if this tile is associated with any other dashboards
+                other_dashboard_associations = await session.execute(
+                    select(DashboardTile)
+                    .where(DashboardTile.tile_id == tile_id)
+                    .where(DashboardTile.dashboard_id != dashboard_id)
+                )
+                other_associations = other_dashboard_associations.scalars().all()
+
+                if not other_associations:
+                    # Tile is only associated with this dashboard, mark for deletion
+                    tiles_to_delete.append(tile_id)
+                    logger.debug(
+                        f"Tile {tile_id} will be deleted (only in this dashboard)"
+                    )
+                else:
+                    # Tile is associated with other dashboards, preserve it
+                    tiles_to_preserve.append(tile_id)
+                    logger.debug(
+                        f"Tile {tile_id} will be preserved (used in other dashboards)"
+                    )
+
+            # Delete tiles that are only associated with this dashboard
+            if tiles_to_delete:
+                logger.info(
+                    f"Deleting {len(tiles_to_delete)} tiles that are only in this dashboard"
+                )
+
+                for tile_id in tiles_to_delete:
+                    # First delete MetricTile associations for this tile
+                    metric_tile_associations = await session.execute(
+                        select(MetricTile).where(MetricTile.tile_id == tile_id)
+                    )
+                    metric_tiles = metric_tile_associations.scalars().all()
+
+                    for metric_tile in metric_tiles:
+                        await session.delete(metric_tile)
+                        logger.debug(
+                            f"Deleted metric-tile association: metric_id={metric_tile.metric_id}, "
+                            f"tile_id={metric_tile.tile_id}"
+                        )
+
+                    # Then delete the tile itself
+                    tile_to_delete = await session.get(Tile, tile_id)
+                    if tile_to_delete:
+                        await session.delete(tile_to_delete)
+                        logger.debug(f"Deleted tile {tile_id}")
+
+            # Delete all DashboardTile associations for this dashboard
+            logger.info(
+                f"Removing {tile_count} tile associations from dashboard {dashboard_id}"
+            )
+            for tile_assoc in existing_dashboard.tiles:
+                await session.delete(tile_assoc)
+                logger.debug(
+                    f"Removed tile association: dashboard_id={tile_assoc.dashboard_id}, "
+                    f"tile_id={tile_assoc.tile_id}"
+                )
+
+        # Now delete the dashboard itself
         await session.delete(existing_dashboard)
         await session.commit()
 
         logger.info(
-            f"Successfully deleted dashboard {dashboard_id} and {tile_count} tile associations"
+            f"Successfully deleted dashboard {dashboard_id}, {len(tiles_to_delete)} tiles, "
+            f"and {tile_count} tile associations. Preserved {len(tiles_to_preserve)} tiles."
         )
 
         return {
             "message": "Dashboard deleted successfully",
             "dashboard_id": dashboard_id,
+            "tiles_deleted": len(tiles_to_delete),
+            "tiles_preserved": len(tiles_to_preserve),
             "tile_associations_removed": tile_count,
-            "note": "Tiles and other associated entities have been preserved",
+            "note": (
+                "Tiles used only in this dashboard were deleted. "
+                "Tiles used in other dashboards were preserved."
+            ),
         }
 
     except Exception as e:

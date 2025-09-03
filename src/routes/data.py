@@ -1,12 +1,11 @@
-import json
 import logging
 from datetime import UTC, datetime
-from typing import Union
+from typing import Union, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.sql_task_registry import TaskRegistry
+from src.models.sql_task_registry import TaskResponse
 from src.services.service_metric import MetricService
 
 from ..db.database import get_async_session
@@ -25,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 def get_foundation_service(
     current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
 ) -> FoundationService:
     """Dependency to get Foundation service instance"""
     access_token = current_user.access_token
@@ -34,7 +34,7 @@ def get_foundation_service(
             detail="Access token is required",
         )
     foundation_client = FoundationClient()
-    return FoundationService(foundation_client.get_client(access_token))
+    return FoundationService(foundation_client.get_client(access_token), session)
 
 
 @router.post("/value")
@@ -43,10 +43,9 @@ async def get_metric_value(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     foundation_service: FoundationService = Depends(get_foundation_service),
-) -> Union[TaskRegistry, MetricValue]:
+) -> Union[TaskResponse, MetricValue]:
     cache_service = CacheService(session)
     metricService = MetricService(session)
-    tasksService = TasksService(session)
     cache_key = request.model_dump_json()
     if request.params.cached:
         cached_result = await cache_service.get_cached_data(current_user.id, cache_key)
@@ -54,7 +53,8 @@ async def get_metric_value(
             logger.debug(
                 f"Cache hit for metric {request.metric_id}, returning cached result"
             )
-            return json.loads(cached_result)
+            # cached_result should be a MetricValue object
+            return cast(Union[TaskResponse, MetricValue], cached_result)
 
     metric = await metricService.get_by_id(request.metric_id)
     logger.info(f"Metric: {metric}")
@@ -73,7 +73,7 @@ async def get_metric_value(
     filters = request.params.filters or metric.filters
     aggregation = request.params.aggregation or metric.aggregation
     end_date = request.params.end_date or datetime.now(UTC)
-    task_id = await data_service.get_metric_value(
+    task = await data_service.get_metric_value(
         user=current_user,
         metric_name=metric.name,
         metric_type=metric.type,
@@ -88,7 +88,7 @@ async def get_metric_value(
         time_resolution=metric.time_resolution,
         filters=filters,
     )
-    return await tasksService.create_task(task_id, current_user, cache_key)
+    return task
 
 
 @router.get("/task/{task_id}", response_model=MetricValue)
@@ -106,9 +106,9 @@ async def get_task_result(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Task {task_id} not found",
             )
-        if task.status == TaskStatus.COMPLETED:
-            return json.loads(task.cached_data)
-        elif task.status == TaskStatus.FAILED:
+        if task["status"] == TaskStatus.COMPLETED:
+            return task["cached_data"]
+        elif task["status"] == TaskStatus.FAILED:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Task {task_id} failed",

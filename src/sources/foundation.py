@@ -8,9 +8,11 @@ from foundation import Foundation
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.sql_task_registry import TaskId
+from src.models.sql_task_registry import TaskId, TaskResponse, TaskStatus
 from src.models.sql_users import AuthenticatedUser
+from src.services.service_tasks import TasksService
 
 
 class SchemaFieldMetadata(BaseModel):
@@ -59,8 +61,10 @@ class FoundationClient:
 class FoundationService:
     """Service for interacting with Foundation REST API"""
 
-    def __init__(self, f_client: Foundation):
+    def __init__(self, f_client: Foundation, session: Optional[AsyncSession] = None):
         self.f_client = f_client
+        self.session = session
+        self.tasks_service = TasksService(session) if session else None
 
     def _ensure_connected(self) -> Foundation:
         """Ensure Foundation client is connected and return it"""
@@ -85,9 +89,21 @@ class FoundationService:
 
     async def execute_query_task(
         self, user: AuthenticatedUser, sql_query: str
-    ) -> TaskId:
+    ) -> TaskResponse:
         """Execute SQL query asynchronously and return task ID"""
         try:
+            # Generate task ID
+            task_id = str(uuid.uuid4())
+
+            # Create task in registry if tasks service is available
+            if self.tasks_service:
+                # Generate cache key for this task
+                cache_key = f"foundation_query_{task_id}"
+                task = await self.tasks_service.create_task(
+                    task_id=task_id, user=user, cache_key=cache_key
+                )
+                logger.info(f"Created task {task_id} in registry")
+
             # TODO: get new client with the correct bearer token
             client = self._ensure_connected()
 
@@ -100,12 +116,58 @@ class FoundationService:
                 query=sql_query,
             )
             logger.info(f"Response: {response}")
-            # TODO this is fake for now
-            taskId = str(uuid.uuid4())
-            return taskId
+
+            # Write result to task registry if tasks service is available
+            if self.tasks_service:
+                try:
+                    # Convert response to JSON-serializable format for caching
+                    if response:
+                        # Try to convert to dict if it has model_dump method
+                        if hasattr(response, "model_dump"):
+                            result_data = response.model_dump()
+                        # Try to convert to dict if it has a dict method
+                        elif hasattr(response, "dict"):
+                            result_data = response.dict()
+                        # If it's already a dict, use it as is
+                        elif isinstance(response, dict):
+                            result_data = response
+                        # Otherwise, convert to string
+                        else:
+                            result_data = str(response)
+                    else:
+                        result_data = {"message": "No data returned"}
+                    success = await self.tasks_service.write_task_result(
+                        task_id=task.task_id, user=user, data=result_data
+                    )
+                    if success:
+                        logger.info(f"Successfully wrote result for task {task_id}")
+                    else:
+                        logger.error(f"Failed to write result for task {task_id}")
+                except Exception as cache_error:
+                    logger.error(f"Error writing to task registry: {cache_error}")
+                    # Update task status to failed
+                    await self.tasks_service.update_task_status(
+                        task_id=task_id,
+                        user=user,
+                        status=TaskStatus.FAILED,
+                        error_message=f"Failed to cache result: {cache_error}",
+                    )
+
+            return task
 
         except Exception as e:
             logger.error(f"Error executing Foundation query: {e}")
+            # Update task status to failed if tasks service is available
+            if self.tasks_service and "task_id" in locals():
+                try:
+                    await self.tasks_service.update_task_status(
+                        task_id=task_id,
+                        user=user,
+                        status=TaskStatus.FAILED,
+                        error_message=str(e),
+                    )
+                except Exception as update_error:
+                    logger.error(f"Failed to update task status: {update_error}")
             raise
 
     async def get_query_result(

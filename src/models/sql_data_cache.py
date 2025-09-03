@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 from sqlmodel import JSON, Column, Field, SQLModel
 
@@ -19,17 +19,13 @@ class DataCache(SQLModel, TimestampMixin, table=True):
     query_hash: str = Field(
         index=True, description="Hash of the cached data for integrity"
     )
-    result_data: Dict[str, Any] = Field(
+    result_data: Union[Dict[str, Any], str] = Field(
         sa_column=Column(JSON), description="Cached data blob"
     )
     expires_at: datetime = Field(index=True, description="When the cache entry expires")
     last_accessed: datetime = Field(
         default_factory=datetime.now,
         description="When the cache entry was last accessed",
-    )
-    updated_at: datetime = Field(
-        default_factory=datetime.now,
-        description="When the cache entry was last updated",
     )
     access_count: int = Field(
         default=0, description="Number of times this cache entry was accessed"
@@ -42,7 +38,7 @@ class DataCacheCreate(SQLModel):
     cache_key: str
     user_id: int
     query_hash: str
-    result_data: Dict[str, Any]
+    result_data: Union[Dict[str, Any], str]
     expires_at: datetime
 
 
@@ -60,7 +56,7 @@ class DataCacheResponse(SQLModel):
     cache_key: str
     user_id: int
     query_hash: str
-    result_data: Dict[str, Any]
+    result_data: Union[Dict[str, Any], str]
     created_at: datetime
     expires_at: datetime
     last_accessed: datetime
