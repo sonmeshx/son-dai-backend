@@ -23,8 +23,6 @@ const value: models.TaskResponse = {
 ### `models.MetricValue`
 
 ```typescript
-const value: models.MetricValue = {
-  metricName: "<value>",
-};
+const value: models.MetricValue = {};
 ```
 

@@ -91,59 +91,36 @@ class DataQueryService:
 
         def parse_value_callback(response: QueryResponse):
             """Parse the query response and extract the value"""
-            try:
-                logger.info(f"Received response for {table_name}: {response.status}")
-                logger.info(f"Response data: {response.data}")
-                if response.status == "success" and response.data:
-                    # Extract the value from the query result
-                    if isinstance(response.data, dict) and "rows" in response.data:
-                        rows = response.data["rows"]
-                        if isinstance(rows, list) and len(rows) > 0:
-                            # Get the first row, first column value
-                            first_row = rows[0]
-                            if isinstance(first_row, list) and len(first_row) > 0:
-                                value = first_row[0]
+            logger.info(f"Received response for {table_name}: {response.status}")
+            logger.info(f"Response data: {response.data}")
 
-                                # Handle None values
-                                if value is None:
-                                    logger.info(f"Value is None for {table_name}")
-                                    return None
+            if response.status != "success":
+                raise ValueError(
+                    f"Query failed for {table_name}: {response.error_message}"
+                )
 
-                                # Convert to float if possible
-                                try:
-                                    parsed_value = float(value)
-                                    logger.info(
-                                        f"Successfully parsed value {parsed_value} "
-                                        f"for {table_name}"
-                                    )
-                                    return parsed_value
-                                except (TypeError, ValueError) as e:
-                                    logger.error(
-                                        f"Could not convert value to float: {value}, "
-                                        f"error: {e}"
-                                    )
-                                    return None
-                            else:
-                                logger.error(
-                                    f"Empty row in result for {table_name}: {first_row}"
-                                )
-                                return None
-                        else:
-                            logger.error(f"No rows in result for {table_name}: {rows}")
-                            return None
-                    else:
-                        logger.error(
-                            f"Invalid data format for {table_name}: {response.data}"
-                        )
-                        return None
-                else:
-                    logger.error(
-                        f"Query failed for {table_name}: {response.error_message}"
-                    )
-                    return None
-            except Exception as e:
-                logger.error(f"Error in value parsing callback for {table_name}: {e}")
-                return None
+            if not response.data:
+                raise ValueError(f"No data returned for {table_name}")
+
+            # Extract the value from the query result
+            if not isinstance(response.data, dict) or "rows" not in response.data:
+                raise ValueError(
+                    f"Invalid data format for {table_name}: {response.data}"
+                )
+
+            rows = response.data["rows"]
+            if not isinstance(rows, list) or len(rows) == 0:
+                raise ValueError(f"No rows in result for {table_name}: {rows}")
+
+            first_row = rows[0]
+            if not isinstance(first_row, list) or len(first_row) == 0:
+                raise ValueError(f"Empty row in result for {table_name}: {first_row}")
+
+            value = first_row[0]
+
+            # Create MetricValue object with the parsed value
+            logger.info(f"Successfully parsed value {value} for {table_name}")
+            return MetricValue(value=value)
 
         return parse_value_callback
 

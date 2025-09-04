@@ -1,10 +1,11 @@
 import logging
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any, Optional, Union
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..models.sql_metric_value import MetricValue
 from ..models.sql_task_registry import (
     TaskId,
     TaskRegistry,
@@ -166,9 +167,6 @@ class TasksService:
                 logger.warning(f"User {user_id} does not own task {task_id}")
                 return False
 
-            # Data can be either string or dict - pass it through as is
-            # The cache service will handle the serialization
-
             # Write to cache using the task's cache key
             cache_success = await self.cache_service.set_cached_data(
                 user_id=user.id, key=task.cache_key, data=data
@@ -190,7 +188,7 @@ class TasksService:
 
     async def get_task_result(
         self, user: AuthenticatedUser, task_id: TaskId
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Union[TaskResponse, MetricValue]]:
         """Get task result including cached data"""
         try:
             statement = select(TaskRegistry).where(
@@ -204,25 +202,30 @@ class TasksService:
                 logger.warning(f"Task {task_id} not found")
                 return None
 
-            # Get cached data if task is completed
-            cached_data = None
+            # If task is completed, return the cached data (MetricValue)
             if task.status == TaskStatus.COMPLETED:
                 cached_data = await self.cache_service.get_cached_data(
                     user_id=task.user_id, key=task.cache_key
                 )
+                if cached_data and isinstance(cached_data, MetricValue):
+                    return cached_data
+                else:
+                    logger.warning(
+                        f"Task {task_id} completed but no valid MetricValue found"
+                    )
+                    return None
 
-            return {
-                "task_id": task.task_id,
-                "user_id": task.user_id,
-                "status": task.status,
-                "cache_key": task.cache_key,
-                "created_at": task.created_at,
-                "updated_at": task.updated_at,
-                "completed_at": task.completed_at,
-                "error_message": task.error_message,
-                "expires_at": task.expires_at,
-                "cached_data": cached_data,
-            }
+            # For non-completed tasks, return TaskResponse
+            return TaskResponse(
+                task_id=task.task_id,
+                user_id=task.user_id,
+                status=task.status,
+                created_at=task.created_at,
+                updated_at=task.updated_at,
+                completed_at=task.completed_at,
+                error_message=task.error_message,
+                expires_at=task.expires_at,
+            )
 
         except Exception as e:
             logger.error(f"Error getting task result for task {task_id}: {e}")

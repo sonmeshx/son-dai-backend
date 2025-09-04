@@ -1,12 +1,16 @@
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from sqlmodel import Field, SQLModel
 
 
 class MetricValue(SQLModel):
-    metric_name: str = Field(
-        ...,
-        description='Name of the reference metric (e.g., "Yesterday", "Target 90%")',
-    )
-    metric_id: Optional[int] = Field(None, description="ID of the reference metric")
-    value: Optional[float] = Field(None, description="The reference value")
+    value: Optional[Any] = Field(None, description="The reference value")
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert the MetricValue to a dictionary for JSON serialization"""
+        return {"value": self.value}
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "MetricValue":
+        """Create a MetricValue from a dictionary"""
+        return cls(value=data.get("value"))

@@ -1,12 +1,12 @@
-import hashlib
 import logging
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models.sql_data_cache import DataCache, DataCacheCreate
+from ..models.sql_data_cache import DataCache
+from ..models.sql_metric_value import MetricValue
 
 logger = logging.getLogger(__name__)
 
@@ -29,21 +29,38 @@ class CacheService:
         """Generate a cache key that includes user_id for isolation"""
         return f"user_{user_id}_{key}"
 
-    def _generate_query_hash(
-        self, user_id: int, key: str, data: Union[str, Dict[str, Any]]
-    ) -> str:
-        """Generate a hash for the cache entry"""
-        # Create a deterministic string representation
-        if isinstance(data, dict):
-            data_str = str(sorted(data.items()))
+    def _serialize_data(self, data: Any) -> Any:
+        """Serialize data for JSON storage, handling MetricValue objects"""
+        if isinstance(data, MetricValue):
+            return data.to_dict()
+        elif isinstance(data, dict):
+            # Recursively serialize dict values that might contain MetricValue objects
+            return {k: self._serialize_data(v) for k, v in data.items()}
+        elif isinstance(data, list):
+            # Recursively serialize list items that might contain MetricValue objects
+            return [self._serialize_data(item) for item in data]
         else:
-            data_str = str(data)
-        query_str = f"{user_id}:{key}:{data_str}"
-        return hashlib.sha256(query_str.encode()).hexdigest()
+            return data
 
-    async def get_cached_data(
-        self, user_id: int, key: str
-    ) -> Optional[Union[str, Dict[str, Any]]]:
+    def _deserialize_data(self, data: Any) -> Any:
+        """Deserialize data from JSON storage, handling MetricValue objects"""
+        if isinstance(data, dict) and "value" in data and len(data) == 1:
+            # This looks like a serialized MetricValue
+            try:
+                return MetricValue.from_dict(data)
+            except Exception:
+                # If it fails to deserialize as MetricValue, return as dict
+                return data
+        elif isinstance(data, dict):
+            # Recursively deserialize dict values
+            return {k: self._deserialize_data(v) for k, v in data.items()}
+        elif isinstance(data, list):
+            # Recursively deserialize list items
+            return [self._deserialize_data(item) for item in data]
+        else:
+            return data
+
+    async def get_cached_data(self, user_id: int, key: str) -> Optional[Any]:
         """Get cached data for a user and key"""
         try:
             cache_key = self._generate_cache_key(user_id, key)
@@ -57,13 +74,15 @@ class CacheService:
             )
 
             result = await self.session.execute(statement)
+            print("get_cached_data", result)
             cache_entry = result.scalar_one_or_none()
 
             if cache_entry and cache_entry.id is not None:
                 # Update access statistics
                 await self._update_cache_access(cache_entry.id)
                 logger.info(f"Cache hit for user {user_id}, key {key}")
-                return cache_entry.result_data
+                # Deserialize the data before returning
+                return self._deserialize_data(cache_entry.result_data)
             else:
                 logger.info(f"Cache miss for user {user_id}, key {key}")
                 return None
@@ -78,7 +97,7 @@ class CacheService:
         self,
         user_id: int,
         key: str,
-        data: Union[str, Dict[str, Any]],
+        data: Any,
         ttl: Optional[int] = None,
     ) -> bool:
         """Cache data for a user with a specific key"""
@@ -87,8 +106,10 @@ class CacheService:
                 ttl = self.default_ttl
 
             cache_key = self._generate_cache_key(user_id, key)
-            query_hash = self._generate_query_hash(user_id, key, data)
             expires_at = datetime.now() + timedelta(seconds=ttl)
+
+            # Serialize data before storing
+            serialized_data = self._serialize_data(data)
 
             # First, try to update existing entry
             existing_statement = select(DataCache).where(
@@ -104,8 +125,7 @@ class CacheService:
                     update(DataCache)
                     .where(DataCache.id == existing_entry.id)
                     .values(
-                        query_hash=query_hash,
-                        result_data=data,
+                        result_data=serialized_data,
                         expires_at=expires_at,
                         last_accessed=datetime.now(),
                     )
@@ -113,25 +133,23 @@ class CacheService:
                 await self.session.execute(update_statement)
             else:
                 # Create new entry
-                cache_data = DataCacheCreate(
+                cache_entry = DataCache(
                     cache_key=cache_key,
                     user_id=user_id,
-                    query_hash=query_hash,
-                    result_data=data,
+                    result_data=serialized_data,
                     expires_at=expires_at,
                 )
-
-                cache_entry = DataCache(**cache_data.model_dump())
                 self.session.add(cache_entry)
 
             await self.session.commit()
+            await self.session.refresh(cache_entry)
             logger.info(f"Cached data for user {user_id}, key {key} with TTL {ttl}s")
             return True
 
         except Exception as e:
-            await self.session.rollback()
             logger.error(f"Error caching data for user {user_id}, key {key}: {e}")
-            return False
+            await self.session.rollback()
+            raise Exception(f"Error caching data for user {user_id}, key {key}: {e}")
 
     async def _update_cache_access(self, cache_id: int) -> None:
         """Update cache access statistics"""
@@ -149,7 +167,7 @@ class CacheService:
             await self.session.commit()
 
         except Exception as e:
-            logger.error(f"Error updating cache access for cache ID {cache_id}: {e}")
+            raise e
 
     async def invalidate_user_cache(
         self, user_id: int, key: Optional[str] = None

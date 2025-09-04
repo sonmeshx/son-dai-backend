@@ -3,24 +3,15 @@
  */
 
 import * as z from "zod";
-import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
 
 export type MetricValue = {
   /**
-   * Name of the reference metric (e.g., "Yesterday", "Target 90%")
-   */
-  metricName: string;
-  /**
-   * ID of the reference metric
-   */
-  metricId?: number | null | undefined;
-  /**
    * The reference value
    */
-  value?: number | null | undefined;
+  value?: any | null | undefined;
 };
 
 /** @internal */
@@ -29,21 +20,12 @@ export const MetricValue$inboundSchema: z.ZodType<
   z.ZodTypeDef,
   unknown
 > = z.object({
-  metric_name: z.string(),
-  metric_id: z.nullable(z.number().int()).optional(),
-  value: z.nullable(z.number()).optional(),
-}).transform((v) => {
-  return remap$(v, {
-    "metric_name": "metricName",
-    "metric_id": "metricId",
-  });
+  value: z.nullable(z.any()).optional(),
 });
 
 /** @internal */
 export type MetricValue$Outbound = {
-  metric_name: string;
-  metric_id?: number | null | undefined;
-  value?: number | null | undefined;
+  value?: any | null | undefined;
 };
 
 /** @internal */
@@ -52,14 +34,7 @@ export const MetricValue$outboundSchema: z.ZodType<
   z.ZodTypeDef,
   MetricValue
 > = z.object({
-  metricName: z.string(),
-  metricId: z.nullable(z.number().int()).optional(),
-  value: z.nullable(z.number()).optional(),
-}).transform((v) => {
-  return remap$(v, {
-    metricName: "metric_name",
-    metricId: "metric_id",
-  });
+  value: z.nullable(z.any()).optional(),
 });
 
 /**

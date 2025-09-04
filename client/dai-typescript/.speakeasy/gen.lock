@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: d2f5c2743ab4e73f929a35330b5872a0
+  docChecksum: 0850ebf988b7be2bae964eea1223f86f
   docVersion: "2.0"
   speakeasyVersion: 1.609.0
   generationVersion: 2.692.0
-  releaseVersion: 0.10.20
-  configChecksum: 281cebb99c621d85129c8d4c768658d1
+  releaseVersion: 0.10.21
+  configChecksum: cd74d021086741aa07c0aef580990af5
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -1382,7 +1382,7 @@ examples:
         application/json: {"metric_id": 928309, "params": {"cached": true}}
       responses:
         "200":
-          application/json: {"metric_name": "<value>"}
+          application/json: {}
         "422":
           application/json: {}
   get_task_result_data_task__task_id__get:
@@ -1392,7 +1392,7 @@ examples:
           task_id: "<id>"
       responses:
         "200":
-          application/json: {"metric_name": "<value>"}
+          application/json: {"task_id": "<id>", "user_id": 801549, "status": "COMPLETED", "created_at": "1713954865473", "updated_at": "1735677824793", "completed_at": "2023-04-06T15:49:48.420Z", "error_message": "<value>", "expires_at": "1737756609010"}
         "422":
           application/json: {}
   update_task_result_data_task__task_id__result_put:
