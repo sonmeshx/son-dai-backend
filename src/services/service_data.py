@@ -15,11 +15,12 @@ from src.models.sql_metrics import (
     MetricType,
     TimeResolution,
 )
-from src.models.sql_task_registry import TaskId, TaskResponse
+from src.models.sql_task_registry import TaskResponse
 from src.models.sql_users import AuthenticatedUser
 
 from ..services.service_cache import CacheService
 from ..sources.foundation import FoundationService
+from ..sources.nats import NATSService, QueryResponse
 
 logger = logging.getLogger(__name__)
 
@@ -76,10 +77,55 @@ def get_date_filter(
 class DataQueryService:
     """Service for handling data queries and caching"""
 
-    def __init__(self, session: AsyncSession, foundation_service: FoundationService):
+    def __init__(
+        self,
+        session: AsyncSession,
+        query_service: Union[FoundationService, NATSService],
+    ):
         self.session = session
-        self.foundation_service = foundation_service
+        self.query_service = query_service
         self.cache_service = CacheService(session)
+
+    def _create_value_parsing_callback(self, table_name: str):
+        """Create a callback function to parse query results and extract the value"""
+
+        def parse_value_callback(response: QueryResponse):
+            """Parse the query response and extract the value"""
+            try:
+                if response.status == "success" and response.data:
+                    # Extract the value from the query result
+                    if isinstance(response.data, list) and len(response.data) > 0:
+                        result = response.data[0]
+                        if isinstance(result, dict) and "value" in result:
+                            value = result["value"]
+                            # Convert to float if possible
+                            try:
+                                parsed_value = float(value)
+                                logger.info(
+                                    f"Successfully parsed value {parsed_value} "
+                                    f"for {table_name}"
+                                )
+                            except (TypeError, ValueError) as e:
+                                logger.error(
+                                    f"Could not convert value to float: {value}, "
+                                    f"error: {e}"
+                                )
+                        else:
+                            logger.error(
+                                f"Value not found in result for {table_name}: {result}"
+                            )
+                    else:
+                        logger.error(
+                            f"Invalid data format for {table_name}: {response.data}"
+                        )
+                else:
+                    logger.error(
+                        f"Query failed for {table_name}: {response.error_message}"
+                    )
+            except Exception as e:
+                logger.error(f"Error in value parsing callback for {table_name}: {e}")
+
+        return parse_value_callback
 
     # TODO: rename: get_latest_date_for_product
     async def _get_latest_date_for_tile(
@@ -121,7 +167,7 @@ class DataQueryService:
                 """
 
         # Execute the query
-        results = await self.foundation_service.execute_query(user, query)
+        results = await self.query_service.execute_query(user, query)
 
         if results and len(results) > 0:
             # TODO: create a function to parse the dates?
@@ -166,7 +212,7 @@ class DataQueryService:
         table_name: str,
         value_column: str,
         date_column: str,
-    ) -> TaskId:
+    ) -> TaskResponse:
         """
         Calculate a moving average for a table
         """
@@ -203,7 +249,7 @@ class DataQueryService:
         ) daily_aggregates
         """
         # TODO: execute task async
-        return await self.foundation_service.execute_query_task(user, query)
+        return await self.query_service.execute_query_task(user, query)
         # TODO: execute task
         # if (
         #     results
@@ -276,7 +322,7 @@ class DataQueryService:
             target_value = float(metric.params_target.value)
             # Create a simple query that returns the target value
             query = f"SELECT {target_value} as value"
-            return await self.foundation_service.execute_query_task(user, query)
+            return await self.query_service.execute_query_task(user, query)
 
         if metric_type == MetricType.PREVIOUS_DAY:
             historical_date = end_date - relativedelta(days=1)
@@ -384,9 +430,7 @@ class DataQueryService:
             ORDER BY created_at DESC
             LIMIT 1
             """
-        metadata_results = await self.foundation_service.execute_query(
-            user, metadata_query
-        )
+        metadata_results = await self.query_service.execute_query(user, metadata_query)
 
         if (
             metadata_results
@@ -529,7 +573,7 @@ class DataQueryService:
             date: The date to get the value for
 
         Returns:
-            The aggregated value
+            TaskResponse with task ID for async query execution
         """
         logger.debug(
             f"_get_aggregated_value called for table '{table_name}', "
@@ -537,8 +581,9 @@ class DataQueryService:
         )
         date_filter = get_date_filter(time_resolution, date, date_column)
         logger.info(f"get_aggregated_value {catalog}.{db_schema}.{table_name}")
-        # TDOO execute query value can be moved here
-        taskId = await self._execute_value_query(
+
+        # Execute query and return task ID
+        return await self._execute_value_query(
             user,
             catalog,
             db_schema,
@@ -548,17 +593,6 @@ class DataQueryService:
             aggregation,
             filters,
         )
-        return taskId
-        # if result is None or len(result) == 0:
-        #     raise ValueError(f"No value found for {table_name}")
-
-        # if "value" not in result[0]:
-        #     raise ValueError(f"value is not in result for {table_name}")
-        # res = result[0]["value"]
-        # try:
-        #     return float(result[0]["value"])
-        # except (TypeError, ValueError):
-        #     raise ValueError(f"Could not convert value to float: {res}")
 
     def _build_filter_condition(
         self, column: str, filter_obj: Union[Dict[str, Any], str, Filter]
@@ -821,7 +855,12 @@ class DataQueryService:
             WHERE {where_clause}
             """
 
-        return await self.foundation_service.execute_query_task(user, query)
+        # Use callback for NATS service to parse the value
+        if isinstance(self.query_service, NATSService):
+            callback = self._create_value_parsing_callback(table_name)
+            return await self.query_service.execute_query_task(user, query, callback)
+        else:
+            return await self.query_service.execute_query_task(user, query)
 
     async def get_quality_score(
         self,
@@ -857,7 +896,7 @@ class DataQueryService:
         """
 
         # Execute the query
-        results = await self.foundation_service.execute_query(user, query)
+        results = await self.query_service.execute_query(user, query)
 
         if not results:
             raise ValueError(f"No quality score found for {quality_table}")

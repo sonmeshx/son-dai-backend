@@ -1529,7 +1529,11 @@ paths:
           description: "Successful Response"
           content:
             "application/json":
-              schema: {"$ref": "#/components/schemas/MetricValue"}
+              schema:
+                anyOf:
+                  - {"$ref": "#/components/schemas/TaskResponse"}
+                  - {"$ref": "#/components/schemas/MetricValue"}
+                title: "Response Get Task Result Data Task  Task Id  Get"
         "422":
           description: "Validation Error"
           content:
@@ -2871,11 +2875,9 @@ components:
         "status": {"$ref": "#/components/schemas/TaskStatus"}
         "created_at":
           type: "string"
-          format: "date-time"
           title: "Created At"
         "updated_at":
           type: "string"
-          format: "date-time"
           title: "Updated At"
         "completed_at":
           anyOf:
@@ -2890,7 +2892,6 @@ components:
           title: "Error Message"
         "expires_at":
           type: "string"
-          format: "date-time"
           title: "Expires At"
       type: "object"
       required:

@@ -169,8 +169,10 @@ class TasksService:
                 "status": task.status,
                 "cache_key": task.cache_key,
                 "created_at": task.created_at,
+                "updated_at": task.updated_at,
                 "completed_at": task.completed_at,
                 "error_message": task.error_message,
+                "expires_at": task.expires_at,
                 "cached_data": cached_data,
             }
 

@@ -31,7 +31,7 @@ export class Data extends ClientSDK {
   async getTaskResult(
     request: operations.GetTaskResultDataTaskTaskIdGetRequest,
     options?: RequestOptions,
-  ): Promise<models.MetricValue> {
+  ): Promise<operations.ResponseGetTaskResultDataTaskTaskIdGet> {
     return unwrapAsync(dataGetTaskResult(
       this,
       request,

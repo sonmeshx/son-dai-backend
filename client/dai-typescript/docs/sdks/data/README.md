@@ -150,7 +150,7 @@ run();
 
 ### Response
 
-**Promise\<[models.MetricValue](../../models/metricvalue.md)\>**
+**Promise\<[operations.ResponseGetTaskResultDataTaskTaskIdGet](../../models/operations/responsegettaskresultdatatasktaskidget.md)\>**
 
 ### Errors
 

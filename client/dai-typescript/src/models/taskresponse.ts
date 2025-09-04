@@ -23,11 +23,11 @@ export type TaskResponse = {
    * Status of a data query task
    */
   status: TaskStatus;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: string;
+  updatedAt: string;
   completedAt: Date | null;
   errorMessage: string | null;
-  expiresAt: Date;
+  expiresAt: string;
 };
 
 /** @internal */
@@ -39,13 +39,13 @@ export const TaskResponse$inboundSchema: z.ZodType<
   task_id: z.string(),
   user_id: z.number().int(),
   status: TaskStatus$inboundSchema,
-  created_at: z.string().datetime({ offset: true }).transform(v => new Date(v)),
-  updated_at: z.string().datetime({ offset: true }).transform(v => new Date(v)),
+  created_at: z.string(),
+  updated_at: z.string(),
   completed_at: z.nullable(
     z.string().datetime({ offset: true }).transform(v => new Date(v)),
   ),
   error_message: z.nullable(z.string()),
-  expires_at: z.string().datetime({ offset: true }).transform(v => new Date(v)),
+  expires_at: z.string(),
 }).transform((v) => {
   return remap$(v, {
     "task_id": "taskId",
@@ -79,11 +79,11 @@ export const TaskResponse$outboundSchema: z.ZodType<
   taskId: z.string(),
   userId: z.number().int(),
   status: TaskStatus$outboundSchema,
-  createdAt: z.date().transform(v => v.toISOString()),
-  updatedAt: z.date().transform(v => v.toISOString()),
+  createdAt: z.string(),
+  updatedAt: z.string(),
   completedAt: z.nullable(z.date().transform(v => v.toISOString())),
   errorMessage: z.nullable(z.string()),
-  expiresAt: z.date().transform(v => v.toISOString()),
+  expiresAt: z.string(),
 }).transform((v) => {
   return remap$(v, {
     taskId: "task_id",

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import nats
 from nats.aio.client import Client as NATS
-from nats.js.api import StreamConfig
+from nats.js.api import RetentionPolicy, StreamConfig
 from nats.js.client import JetStreamContext
 from src.models.sql_task_registry import TaskId, TaskResponse, TaskStatus
 from src.models.sql_users import AuthenticatedUser
@@ -28,6 +28,7 @@ class QueryRequest(BaseModel):
     sql_query: str
     organization_id: str = "root"  # Default organization
     callback_topic: str  # Topic to send response to
+    access_token: str  # Access token for Foundation API authentication
 
 
 class QueryResponse(BaseModel):
@@ -57,8 +58,10 @@ class NATSClient:
             if self._connected:
                 return
 
-            self.nc = await nats.connect(self.server_url)
-            self.js = self.nc.jetstream()
+            if self.server_url:
+                self.nc = await nats.connect(self.server_url)
+            if self.nc:
+                self.js = self.nc.jetstream()
 
             # Create stream for query requests if it doesn't exist
             await self._ensure_stream_exists()
@@ -76,7 +79,7 @@ class NATSClient:
             stream_config = StreamConfig(
                 name="QUERY_STREAM",
                 subjects=["query.requests", "query.responses"],
-                retention="limits",
+                retention=RetentionPolicy.LIMITS,
                 max_age=3600,  # 1 hour
                 max_msgs=10000,
                 max_bytes=100 * 1024 * 1024,  # 100MB
@@ -165,6 +168,7 @@ class NATSService:
                 sql_query=sql_query,
                 organization_id="root",  # TODO: use user.organization_id
                 callback_topic=callback_topic,
+                access_token=user.access_token or "",
             )
 
             # Publish query request
@@ -250,6 +254,34 @@ class NATSService:
                         logger.error(f"Failed to update task status: {update_error}")
 
         return response_handler
+
+    async def execute_query(self, user: AuthenticatedUser, sql_query: str) -> Any:
+        """Execute SQL query synchronously (for Foundation service compatibility)"""
+        try:
+            # Execute query task and wait for result
+            task = await self.execute_query_task(user, sql_query)
+
+            # Poll for result (with timeout)
+            import asyncio
+
+            max_attempts = 30  # 30 seconds timeout
+            for attempt in range(max_attempts):
+                result = await self.get_query_result(user, task.task_id)
+                if result.get("status") == "completed":
+                    return result.get("cached_data", [])
+                elif result.get("status") == "failed":
+                    raise Exception(
+                        f"Query failed: {result.get('error_message', 'Unknown error')}"
+                    )
+
+                # Wait 1 second before next attempt
+                await asyncio.sleep(1)
+
+            raise Exception("Query timeout - no result received within 30 seconds")
+
+        except Exception as e:
+            logger.error(f"Error executing NATS query: {e}")
+            raise
 
     async def get_query_result(
         self, user: AuthenticatedUser, task_id: TaskId

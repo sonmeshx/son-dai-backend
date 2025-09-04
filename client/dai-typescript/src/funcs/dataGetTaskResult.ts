@@ -21,7 +21,6 @@ import {
 import * as errors from "../models/errors/index.js";
 import { ResponseValidationError } from "../models/errors/responsevalidationerror.js";
 import { SDKValidationError } from "../models/errors/sdkvalidationerror.js";
-import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
 import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
@@ -35,7 +34,7 @@ export function dataGetTaskResult(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.MetricValue,
+    operations.ResponseGetTaskResultDataTaskTaskIdGet,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -61,7 +60,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      models.MetricValue,
+      operations.ResponseGetTaskResultDataTaskTaskIdGet,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -152,7 +151,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    models.MetricValue,
+    operations.ResponseGetTaskResultDataTaskTaskIdGet,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -163,7 +162,10 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.MetricValue$inboundSchema),
+    M.json(
+      200,
+      operations.ResponseGetTaskResultDataTaskTaskIdGet$inboundSchema,
+    ),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

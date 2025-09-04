@@ -1,17 +1,17 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 70859f50c72f00a557369f0eee3b9c83
+  docChecksum: 8e53ccc2f411f73c25147c2e52c03d93
   docVersion: "2.0"
-  speakeasyVersion: 1.606.8
-  generationVersion: 2.687.13
-  releaseVersion: 0.10.18
-  configChecksum: 46c347165d9c7d9be7e181efb83d0ae5
+  speakeasyVersion: 1.609.0
+  generationVersion: 2.692.0
+  releaseVersion: 0.10.19
+  configChecksum: 5dd0f18a9d080cfb4c12f82ebf66790d
 features:
   typescript:
     additionalDependencies: 0.1.0
     constsAndDefaults: 0.1.12
-    core: 3.21.20
+    core: 3.21.22
     defaultEnabledRetries: 0.1.0
     devContainers: 2.90.0
     enumUnions: 0.1.0
@@ -91,6 +91,7 @@ generatedFiles:
   - docs/models/operations/listtilesapiv1tilesgetrequest.md
   - docs/models/operations/removemetricfromtileapiv1tilestileidmetricsmetriciddeleterequest.md
   - docs/models/operations/responsegetmetricvaluedatavaluepost.md
+  - docs/models/operations/responsegettaskresultdatatasktaskidget.md
   - docs/models/operations/searchmetricsbynameapiv1metricssearchnamegetrequest.md
   - docs/models/operations/searchmetricsbytypeapiv1metricssearchtypegetrequest.md
   - docs/models/operations/searchproductsbynameapiv1productssearchgetrequest.md

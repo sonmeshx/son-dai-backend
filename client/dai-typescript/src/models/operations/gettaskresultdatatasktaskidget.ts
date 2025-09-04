@@ -7,10 +7,18 @@ import { remap as remap$ } from "../../lib/primitives.js";
 import { safeParse } from "../../lib/schemas.js";
 import { Result as SafeParseResult } from "../../types/fp.js";
 import { SDKValidationError } from "../errors/sdkvalidationerror.js";
+import * as models from "../index.js";
 
 export type GetTaskResultDataTaskTaskIdGetRequest = {
   taskId: string;
 };
+
+/**
+ * Successful Response
+ */
+export type ResponseGetTaskResultDataTaskTaskIdGet =
+  | models.TaskResponse
+  | models.MetricValue;
 
 /** @internal */
 export const GetTaskResultDataTaskTaskIdGetRequest$inboundSchema: z.ZodType<
@@ -76,5 +84,67 @@ export function getTaskResultDataTaskTaskIdGetRequestFromJSON(
     (x) =>
       GetTaskResultDataTaskTaskIdGetRequest$inboundSchema.parse(JSON.parse(x)),
     `Failed to parse 'GetTaskResultDataTaskTaskIdGetRequest' from JSON`,
+  );
+}
+
+/** @internal */
+export const ResponseGetTaskResultDataTaskTaskIdGet$inboundSchema: z.ZodType<
+  ResponseGetTaskResultDataTaskTaskIdGet,
+  z.ZodTypeDef,
+  unknown
+> = z.union([
+  models.TaskResponse$inboundSchema,
+  models.MetricValue$inboundSchema,
+]);
+
+/** @internal */
+export type ResponseGetTaskResultDataTaskTaskIdGet$Outbound =
+  | models.TaskResponse$Outbound
+  | models.MetricValue$Outbound;
+
+/** @internal */
+export const ResponseGetTaskResultDataTaskTaskIdGet$outboundSchema: z.ZodType<
+  ResponseGetTaskResultDataTaskTaskIdGet$Outbound,
+  z.ZodTypeDef,
+  ResponseGetTaskResultDataTaskTaskIdGet
+> = z.union([
+  models.TaskResponse$outboundSchema,
+  models.MetricValue$outboundSchema,
+]);
+
+/**
+ * @internal
+ * @deprecated This namespace will be removed in future versions. Use schemas and types that are exported directly from this module.
+ */
+export namespace ResponseGetTaskResultDataTaskTaskIdGet$ {
+  /** @deprecated use `ResponseGetTaskResultDataTaskTaskIdGet$inboundSchema` instead. */
+  export const inboundSchema =
+    ResponseGetTaskResultDataTaskTaskIdGet$inboundSchema;
+  /** @deprecated use `ResponseGetTaskResultDataTaskTaskIdGet$outboundSchema` instead. */
+  export const outboundSchema =
+    ResponseGetTaskResultDataTaskTaskIdGet$outboundSchema;
+  /** @deprecated use `ResponseGetTaskResultDataTaskTaskIdGet$Outbound` instead. */
+  export type Outbound = ResponseGetTaskResultDataTaskTaskIdGet$Outbound;
+}
+
+export function responseGetTaskResultDataTaskTaskIdGetToJSON(
+  responseGetTaskResultDataTaskTaskIdGet:
+    ResponseGetTaskResultDataTaskTaskIdGet,
+): string {
+  return JSON.stringify(
+    ResponseGetTaskResultDataTaskTaskIdGet$outboundSchema.parse(
+      responseGetTaskResultDataTaskTaskIdGet,
+    ),
+  );
+}
+
+export function responseGetTaskResultDataTaskTaskIdGetFromJSON(
+  jsonString: string,
+): SafeParseResult<ResponseGetTaskResultDataTaskTaskIdGet, SDKValidationError> {
+  return safeParse(
+    jsonString,
+    (x) =>
+      ResponseGetTaskResultDataTaskTaskIdGet$inboundSchema.parse(JSON.parse(x)),
+    `Failed to parse 'ResponseGetTaskResultDataTaskTaskIdGet' from JSON`,
   );
 }

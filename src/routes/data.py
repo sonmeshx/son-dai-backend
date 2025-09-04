@@ -16,6 +16,7 @@ from ..services.service_cache import CacheService
 from ..services.service_data import DataQueryService
 from ..services.service_tasks import TasksService, TaskStatus
 from ..sources.foundation import FoundationClient, FoundationService
+from ..sources.nats import NATSService, create_nats_service
 from ..utils.auth import get_current_user
 
 router = APIRouter(prefix="/data", tags=["data"])
@@ -37,12 +38,19 @@ def get_foundation_service(
     return FoundationService(foundation_client.get_client(access_token), session)
 
 
+def get_nats_service(
+    session: AsyncSession = Depends(get_async_session),
+) -> NATSService:
+    """Dependency to get NATS service instance"""
+    return create_nats_service(session)
+
+
 @router.post("/value")
 async def get_metric_value(
     request: MetricQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    foundation_service: FoundationService = Depends(get_foundation_service),
+    nats_service: NATSService = Depends(get_nats_service),
 ) -> Union[TaskResponse, MetricValue]:
     cache_service = CacheService(session)
     metricService = MetricService(session)
@@ -69,7 +77,7 @@ async def get_metric_value(
             detail="You are not allowed to access this metric",
         )
 
-    data_service = DataQueryService(session, foundation_service)
+    data_service = DataQueryService(session, nats_service)
     filters = request.params.filters or metric.filters
     aggregation = request.params.aggregation or metric.aggregation
     end_date = request.params.end_date or datetime.now(UTC)
@@ -91,32 +99,37 @@ async def get_metric_value(
     return task
 
 
-@router.get("/task/{task_id}", response_model=MetricValue)
+@router.get("/task/{task_id}")
 async def get_task_result(
     task_id: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    foundation_service: FoundationService = Depends(get_foundation_service),
-) -> MetricValue:
+    nats_service: NATSService = Depends(get_nats_service),
+) -> Union[TaskResponse, MetricValue]:
     try:
+        logger.info(f"Getting task result for task {task_id}")
         tasksService = TasksService(session)
         task = await tasksService.get_task_result(current_user, task_id)
+        logger.info(f"Task result: {task}")
         if not task:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Task {task_id} not found",
             )
         if task["status"] == TaskStatus.COMPLETED:
+            # Return the actual metric data when completed
             return task["cached_data"]
-        elif task["status"] == TaskStatus.FAILED:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Task {task_id} failed",
-            )
         else:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Task {task_id} is not completed",
+            # Return task status information for all other states
+            return TaskResponse(
+                task_id=task_id,
+                user_id=current_user.id,
+                status=task["status"],
+                created_at=task.get("created_at"),
+                updated_at=task.get("updated_at"),
+                completed_at=task.get("completed_at"),
+                error_message=task.get("error_message"),
+                expires_at=task.get("expires_at"),
             )
     except HTTPException:
         raise
@@ -133,7 +146,7 @@ async def update_task_result(
     result: MetricValueUpdate,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    foundation_service: FoundationService = Depends(get_foundation_service),
+    nats_service: NATSService = Depends(get_nats_service),
 ) -> UpdateResponse:
     """Endpoint 3: Update task with results"""
 
