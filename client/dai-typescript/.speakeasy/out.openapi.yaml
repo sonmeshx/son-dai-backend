@@ -1533,6 +1533,7 @@ paths:
                 anyOf:
                   - {"$ref": "#/components/schemas/TaskResponse"}
                   - {"$ref": "#/components/schemas/MetricValue"}
+                  - type: "null"
                 title: "Response Get Task Result Data Task  Task Id  Get"
         "422":
           description: "Validation Error"

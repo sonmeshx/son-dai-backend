@@ -105,7 +105,7 @@ async def get_task_result(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     nats_service: NATSService = Depends(get_nats_service),
-) -> Union[TaskResponse, MetricValue]:
+) -> Union[TaskResponse, MetricValue, None]:
     try:
         logger.info(f"Getting task result for task {task_id}")
         tasksService = TasksService(session)
@@ -117,19 +117,64 @@ async def get_task_result(
                 detail=f"Task {task_id} not found",
             )
         if task["status"] == TaskStatus.COMPLETED:
+            logger.info(f"Task result: {task['cached_data']}")
             # Return the actual metric data when completed
-            return task["cached_data"]
+            cached_data = task["cached_data"]
+            if cached_data is None:
+                logger.info(
+                    f"No cached data found for completed task {task_id}, returning None"
+                )
+                return None
+            # Ensure cached_data is a proper MetricValue object
+            if isinstance(cached_data, dict):
+                return MetricValue(**cached_data)
+            elif isinstance(cached_data, MetricValue):
+                return cached_data
+            else:
+                # If it's a string or other type, try to parse it
+                try:
+                    import json
+
+                    if isinstance(cached_data, str):
+                        data_dict = json.loads(cached_data)
+                        return MetricValue(**data_dict)
+                    else:
+                        raise ValueError(
+                            f"Unexpected cached data type: {type(cached_data)}"
+                        )
+                except Exception as e:
+                    logger.error(f"Failed to parse cached data: {e}")
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail=f"Invalid cached data format for task {task_id}",
+                    )
         else:
+            logger.info(f"Task result: {task}")
             # Return task status information for all other states
+            # Ensure required datetime fields are not None
+            created_at = task.get("created_at")
+            updated_at = task.get("updated_at")
+            expires_at = task.get("expires_at")
+
+            if created_at is None or updated_at is None or expires_at is None:
+                logger.error(
+                    f"Missing required datetime fields for task {task_id}: "
+                    f"created_at={created_at}, updated_at={updated_at}, "
+                    f"expires_at={expires_at}"
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Task {task_id} has missing required timestamp data",
+                )
             return TaskResponse(
                 task_id=task_id,
                 user_id=current_user.id,
                 status=task["status"],
-                created_at=task.get("created_at"),
-                updated_at=task.get("updated_at"),
+                created_at=created_at,
+                updated_at=updated_at,
                 completed_at=task.get("completed_at"),
                 error_message=task.get("error_message"),
-                expires_at=task.get("expires_at"),
+                expires_at=expires_at,
             )
     except HTTPException:
         raise

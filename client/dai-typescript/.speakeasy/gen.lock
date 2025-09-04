@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 8e53ccc2f411f73c25147c2e52c03d93
+  docChecksum: d2f5c2743ab4e73f929a35330b5872a0
   docVersion: "2.0"
   speakeasyVersion: 1.609.0
   generationVersion: 2.692.0
-  releaseVersion: 0.10.19
-  configChecksum: 5dd0f18a9d080cfb4c12f82ebf66790d
+  releaseVersion: 0.10.20
+  configChecksum: 281cebb99c621d85129c8d4c768658d1
 features:
   typescript:
     additionalDependencies: 0.1.0

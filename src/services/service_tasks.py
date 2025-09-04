@@ -72,7 +72,8 @@ class TasksService:
         """Get cache key for a specific task"""
         try:
             statement = select(TaskRegistry).where(
-                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+                TaskRegistry.task_id == task_id,  # type: ignore
+                TaskRegistry.user_id == user.id,  # type: ignore
             )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()
@@ -90,12 +91,13 @@ class TasksService:
     async def write_task_result(
         self, task_id: TaskId, user: AuthenticatedUser, data: Any
     ) -> bool:
-        """Write task result to cache and update task status"""
+        """Write task result to cache and update task status to completed"""
         user_id = user.id
         try:
             # Get task to retrieve cache key
             statement = select(TaskRegistry).where(
-                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+                TaskRegistry.task_id == task_id,  # type: ignore
+                TaskRegistry.user_id == user.id,  # type: ignore
             )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()
@@ -141,13 +143,59 @@ class TasksService:
             logger.error(f"Error writing task result for task {task_id}: {e}")
             return False
 
+    async def store_task_result(
+        self, task_id: TaskId, user: AuthenticatedUser, data: Any
+    ) -> bool:
+        """Store task result in cache without updating task status"""
+        user_id = user.id
+        try:
+            # Get task to retrieve cache key
+            statement = select(TaskRegistry).where(
+                TaskRegistry.task_id == task_id,  # type: ignore
+                TaskRegistry.user_id == user.id,  # type: ignore
+            )
+            result = await self.session.execute(statement)
+            task = result.scalar_one_or_none()
+
+            if not task:
+                logger.warning(f"Task {task_id} not found")
+                return False
+
+            # Verify user owns the task
+            if task.user_id != user.id:
+                logger.warning(f"User {user_id} does not own task {task_id}")
+                return False
+
+            # Data can be either string or dict - pass it through as is
+            # The cache service will handle the serialization
+
+            # Write to cache using the task's cache key
+            cache_success = await self.cache_service.set_cached_data(
+                user_id=user.id, key=task.cache_key, data=data
+            )
+
+            if not cache_success:
+                logger.error(f"Failed to cache data for task {task_id}")
+                return False
+
+            await self.session.commit()
+
+            logger.info(f"Successfully stored result for task {task_id}")
+            return True
+
+        except Exception as e:
+            await self.session.rollback()
+            logger.error(f"Error storing task result for task {task_id}: {e}")
+            return False
+
     async def get_task_result(
         self, user: AuthenticatedUser, task_id: TaskId
     ) -> Optional[Dict[str, Any]]:
         """Get task result including cached data"""
         try:
             statement = select(TaskRegistry).where(
-                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+                TaskRegistry.task_id == task_id,  # type: ignore
+                TaskRegistry.user_id == user.id,  # type: ignore
             )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()
@@ -190,7 +238,8 @@ class TasksService:
         """Update task status"""
         try:
             statement = select(TaskRegistry).where(
-                TaskRegistry.task_id == task_id, TaskRegistry.user_id == user.id
+                TaskRegistry.task_id == task_id,  # type: ignore
+                TaskRegistry.user_id == user.id,  # type: ignore
             )
             result = await self.session.execute(statement)
             task = result.scalar_one_or_none()

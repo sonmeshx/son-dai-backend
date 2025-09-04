@@ -206,29 +206,12 @@ class NATSService:
 
                 logger.info(f"Received response for task {task_id}: {response.status}")
 
-                # Update task status and cache result
-                if self.tasks_service:
-                    if response.status == "success":
-                        # Cache the successful result
-                        success = await self.tasks_service.write_task_result(
-                            task_id=task_id, user=user, data=response.data
-                        )
-                        if not success:
-                            logger.error(f"Failed to cache result for task {task_id}")
-                    else:
-                        # Update task status to failed
-                        await self.tasks_service.update_task_status(
-                            task_id=task_id,
-                            user=user,
-                            status=TaskStatus.FAILED,
-                            error_message=response.error_message,
-                        )
-
-                # Call user-provided callback if exists
+                # 1. Invoke the callback if any
                 if task_id in self._response_handlers:
                     callback = self._response_handlers[task_id]
                     try:
-                        callback(response)
+                        if callback:
+                            response.data = callback(response)
                     except Exception as callback_error:
                         logger.error(
                             f"Error in user callback for task {task_id}: "
@@ -238,12 +221,43 @@ class NATSService:
                         # Clean up callback handler
                         del self._response_handlers[task_id]
 
+                # 2. Store the result (none or not) in the task
+                if self.tasks_service:
+                    # Store result regardless of success/failure
+                    result_data = (
+                        response.data if response.status == "success" else None
+                    )
+                    success = await self.tasks_service.store_task_result(
+                        task_id=task_id, user=user, data=result_data
+                    )
+                    if not success:
+                        logger.error(f"Failed to store result for task {task_id}")
+                    # 3. Update task status and return it
+                    if response.status == "success":
+                        await self.tasks_service.update_task_status(
+                            task_id=task_id,
+                            user=user,
+                            status=TaskStatus.COMPLETED,
+                        )
+                    else:
+                        await self.tasks_service.update_task_status(
+                            task_id=task_id,
+                            user=user,
+                            status=TaskStatus.FAILED,
+                            error_message=response.error_message,
+                        )
+
             except Exception as e:
                 logger.error(f"Error handling response for task {task_id}: {e}")
 
-                # Update task status to failed
+                # Store error result and update task status
                 if self.tasks_service:
                     try:
+                        # Store error result (None data)
+                        await self.tasks_service.store_task_result(
+                            task_id=task_id, user=user, data=None
+                        )
+                        # Update task status to failed
                         await self.tasks_service.update_task_status(
                             task_id=task_id,
                             user=user,

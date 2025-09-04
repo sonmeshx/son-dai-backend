@@ -92,38 +92,58 @@ class DataQueryService:
         def parse_value_callback(response: QueryResponse):
             """Parse the query response and extract the value"""
             try:
+                logger.info(f"Received response for {table_name}: {response.status}")
+                logger.info(f"Response data: {response.data}")
                 if response.status == "success" and response.data:
                     # Extract the value from the query result
-                    if isinstance(response.data, list) and len(response.data) > 0:
-                        result = response.data[0]
-                        if isinstance(result, dict) and "value" in result:
-                            value = result["value"]
-                            # Convert to float if possible
-                            try:
-                                parsed_value = float(value)
-                                logger.info(
-                                    f"Successfully parsed value {parsed_value} "
-                                    f"for {table_name}"
-                                )
-                            except (TypeError, ValueError) as e:
+                    if isinstance(response.data, dict) and "rows" in response.data:
+                        rows = response.data["rows"]
+                        if isinstance(rows, list) and len(rows) > 0:
+                            # Get the first row, first column value
+                            first_row = rows[0]
+                            if isinstance(first_row, list) and len(first_row) > 0:
+                                value = first_row[0]
+
+                                # Handle None values
+                                if value is None:
+                                    logger.info(f"Value is None for {table_name}")
+                                    return None
+
+                                # Convert to float if possible
+                                try:
+                                    parsed_value = float(value)
+                                    logger.info(
+                                        f"Successfully parsed value {parsed_value} "
+                                        f"for {table_name}"
+                                    )
+                                    return parsed_value
+                                except (TypeError, ValueError) as e:
+                                    logger.error(
+                                        f"Could not convert value to float: {value}, "
+                                        f"error: {e}"
+                                    )
+                                    return None
+                            else:
                                 logger.error(
-                                    f"Could not convert value to float: {value}, "
-                                    f"error: {e}"
+                                    f"Empty row in result for {table_name}: {first_row}"
                                 )
+                                return None
                         else:
-                            logger.error(
-                                f"Value not found in result for {table_name}: {result}"
-                            )
+                            logger.error(f"No rows in result for {table_name}: {rows}")
+                            return None
                     else:
                         logger.error(
                             f"Invalid data format for {table_name}: {response.data}"
                         )
+                        return None
                 else:
                     logger.error(
                         f"Query failed for {table_name}: {response.error_message}"
                     )
+                    return None
             except Exception as e:
                 logger.error(f"Error in value parsing callback for {table_name}: {e}")
+                return None
 
         return parse_value_callback
 
@@ -856,6 +876,7 @@ class DataQueryService:
             """
 
         # Use callback for NATS service to parse the value
+        # TODO: this can be removed as we use nats only from now on
         if isinstance(self.query_service, NATSService):
             callback = self._create_value_parsing_callback(table_name)
             return await self.query_service.execute_query_task(user, query, callback)
