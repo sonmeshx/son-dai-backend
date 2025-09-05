@@ -11,9 +11,10 @@ let value: TileWithMetricsResponse = {
   id: 237772,
   name: "<value>",
   description: null,
-  type: "SIMPLE_METRIC",
+  type: "MAP",
   config: {},
   productName: "<value>",
+  productUrn: "<value>",
   tileMetadata: {},
   tags: [
     "<value 1>",
@@ -35,6 +36,7 @@ let value: TileWithMetricsResponse = {
 | `type`                                                 | [models.TileType](../models/tiletype.md)               | :heavy_check_mark:                                     | Enum for tile types                                    |
 | `config`                                               | Record<string, *any*>                                  | :heavy_check_mark:                                     | N/A                                                    |
 | `productName`                                          | *string*                                               | :heavy_check_mark:                                     | N/A                                                    |
+| `productUrn`                                           | *string*                                               | :heavy_check_mark:                                     | N/A                                                    |
 | `tileMetadata`                                         | Record<string, *any*>                                  | :heavy_check_mark:                                     | N/A                                                    |
 | `tags`                                                 | *string*[]                                             | :heavy_check_mark:                                     | N/A                                                    |
 | `organizationId`                                       | *number*                                               | :heavy_check_mark:                                     | N/A                                                    |

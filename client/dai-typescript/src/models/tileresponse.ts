@@ -29,6 +29,7 @@ export type TileResponse = {
   type: TileType;
   config: { [k: string]: any };
   productName: string;
+  productUrn: string;
   tileMetadata: { [k: string]: any };
   tags: Array<string>;
   organizationId: number;
@@ -47,6 +48,7 @@ export const TileResponse$inboundSchema: z.ZodType<
   type: TileType$inboundSchema,
   config: z.record(z.any()),
   product_name: z.string(),
+  product_urn: z.string(),
   tile_metadata: z.record(z.any()),
   tags: z.array(z.string()),
   organization_id: z.number().int(),
@@ -54,6 +56,7 @@ export const TileResponse$inboundSchema: z.ZodType<
 }).transform((v) => {
   return remap$(v, {
     "product_name": "productName",
+    "product_urn": "productUrn",
     "tile_metadata": "tileMetadata",
     "organization_id": "organizationId",
     "owner_id": "ownerId",
@@ -68,6 +71,7 @@ export type TileResponse$Outbound = {
   type: string;
   config: { [k: string]: any };
   product_name: string;
+  product_urn: string;
   tile_metadata: { [k: string]: any };
   tags: Array<string>;
   organization_id: number;
@@ -86,6 +90,7 @@ export const TileResponse$outboundSchema: z.ZodType<
   type: TileType$outboundSchema,
   config: z.record(z.any()),
   productName: z.string(),
+  productUrn: z.string(),
   tileMetadata: z.record(z.any()),
   tags: z.array(z.string()),
   organizationId: z.number().int(),
@@ -93,6 +98,7 @@ export const TileResponse$outboundSchema: z.ZodType<
 }).transform((v) => {
   return remap$(v, {
     productName: "product_name",
+    productUrn: "product_urn",
     tileMetadata: "tile_metadata",
     organizationId: "organization_id",
     ownerId: "owner_id",

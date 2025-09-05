@@ -100,6 +100,41 @@ class PredictionParams(BaseModel):
     metadata_table: str
 
 
+class Hyperparameters(BaseModel):
+    objective: str
+    metric: str
+    boostingType: str
+    numLeaves: int
+    maxDepth: int
+    learningRate: float
+    numIterations: int
+    lambdaL1: float
+    lambdaL2: float
+    featureFraction: float
+    baggingFraction: float
+    baggingFreq: int
+    verbosity: int
+    seed: int
+
+
+class PredictionMetadataTable(BaseModel):
+    run_id: Optional[str] = None
+    model_name: str
+    model_type: Optional[str] = None
+    version: str
+    training_date: str
+    target_column: str
+    timestamp_column: str
+    feature_columns: List[str]
+    # TODO: this is wrong here. Should be a metrics class instead
+    metrics: Dict[str, float]
+    hyperparameters: Hyperparameters
+    training_samples: int
+    test_samples: int
+    model_path: str
+    metadata_path: str
+
+
 class MetricBase(SQLModel):
     """Base metric model with common fields"""
 
@@ -122,6 +157,10 @@ class MetricBase(SQLModel):
         default=None, sa_column=Column(JSON)
     )
     params_custom: Optional[CustomParams] = Field(default=None, sa_column=Column(JSON))
+    # TODO: is this metric specific?
+    prediction_metadata: Optional[PredictionMetadataTable] = Field(
+        default=None, sa_column=Column(JSON)
+    )
 
     aggregation: Aggregation
     date_column: str
@@ -163,40 +202,6 @@ class MetricValue(BaseModel):
 
 class MetricValueList(BaseModel):
     data: List[MetricValue]
-
-
-class Hyperparameters(BaseModel):
-    objective: str
-    metric: str
-    boostingType: str
-    numLeaves: int
-    maxDepth: int
-    learningRate: float
-    numIterations: int
-    lambdaL1: float
-    lambdaL2: float
-    featureFraction: float
-    baggingFraction: float
-    baggingFreq: int
-    verbosity: int
-    seed: int
-
-
-class PredictionMetadataTable(BaseModel):
-    run_id: Optional[str] = None
-    model_name: str
-    model_type: Optional[str] = None
-    version: str
-    training_date: str
-    target_column: str
-    timestamp_column: str
-    feature_columns: List[str]
-    metrics: Dict[str, float]
-    hyperparameters: Hyperparameters
-    training_samples: int
-    test_samples: int
-    model_path: str
-    metadata_path: str
 
 
 # Pydantic models for API operations

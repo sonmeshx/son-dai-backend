@@ -42,6 +42,15 @@ class ProductService:
         )
         return [Product.model_validate(product.model_dump()) for product in products]
 
+    async def get_product_by_urn(
+        self, user: AuthenticatedUser, urn: str, organization_id: str
+    ) -> Product:
+        """Get a single product by exact URN match using Foundation API"""
+        product = await self.foundation_service.get_product_by_urn(
+            user, urn, organization_id
+        )
+        return Product.model_validate(product.model_dump())
+
     async def get_product_metadata(
         self, user: AuthenticatedUser, organization_id: str, product_uuid: str
     ) -> DPMetadataViewData:

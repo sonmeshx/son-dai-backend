@@ -40,6 +40,12 @@ import {
   MovingAverageParams$outboundSchema,
 } from "./movingaverageparams.js";
 import {
+  PredictionMetadataTable,
+  PredictionMetadataTable$inboundSchema,
+  PredictionMetadataTable$Outbound,
+  PredictionMetadataTable$outboundSchema,
+} from "./predictionmetadatatable.js";
+import {
   PredictionParams,
   PredictionParams$inboundSchema,
   PredictionParams$Outbound,
@@ -74,6 +80,7 @@ export type MetricResponse = {
   paramsTarget?: TargetParams | null | undefined;
   paramsMovingAverage?: MovingAverageParams | null | undefined;
   paramsCustom?: CustomParams | null | undefined;
+  predictionMetadata?: PredictionMetadataTable | null | undefined;
   /**
    * Type of aggregation to perform
    */
@@ -114,6 +121,8 @@ export const MetricResponse$inboundSchema: z.ZodType<
   params_moving_average: z.nullable(MovingAverageParams$inboundSchema)
     .optional(),
   params_custom: z.nullable(CustomParams$inboundSchema).optional(),
+  prediction_metadata: z.nullable(PredictionMetadataTable$inboundSchema)
+    .optional(),
   aggregation: Aggregation$inboundSchema,
   date_column: z.string(),
   filters: z.record(z.string()),
@@ -138,6 +147,7 @@ export const MetricResponse$inboundSchema: z.ZodType<
     "params_target": "paramsTarget",
     "params_moving_average": "paramsMovingAverage",
     "params_custom": "paramsCustom",
+    "prediction_metadata": "predictionMetadata",
     "date_column": "dateColumn",
     "table_name": "tableName",
     "time_resolution": "timeResolution",
@@ -162,6 +172,7 @@ export type MetricResponse$Outbound = {
   params_target?: TargetParams$Outbound | null | undefined;
   params_moving_average?: MovingAverageParams$Outbound | null | undefined;
   params_custom?: CustomParams$Outbound | null | undefined;
+  prediction_metadata?: PredictionMetadataTable$Outbound | null | undefined;
   aggregation: string;
   date_column: string;
   filters: { [k: string]: string };
@@ -196,6 +207,8 @@ export const MetricResponse$outboundSchema: z.ZodType<
   paramsMovingAverage: z.nullable(MovingAverageParams$outboundSchema)
     .optional(),
   paramsCustom: z.nullable(CustomParams$outboundSchema).optional(),
+  predictionMetadata: z.nullable(PredictionMetadataTable$outboundSchema)
+    .optional(),
   aggregation: Aggregation$outboundSchema,
   dateColumn: z.string(),
   filters: z.record(z.string()),
@@ -220,6 +233,7 @@ export const MetricResponse$outboundSchema: z.ZodType<
     paramsTarget: "params_target",
     paramsMovingAverage: "params_moving_average",
     paramsCustom: "params_custom",
+    predictionMetadata: "prediction_metadata",
     dateColumn: "date_column",
     tableName: "table_name",
     timeResolution: "time_resolution",

@@ -741,6 +741,28 @@ async def delete_dashboard(
                         f"Tile {tile_id} will be preserved (used in other dashboards)"
                     )
 
+            # First delete all DashboardTile associations for this dashboard
+            logger.info(
+                f"Removing {tile_count} tile associations from dashboard {dashboard_id}"
+            )
+
+            # Use direct SQL delete instead of ORM delete to avoid relationship issues
+            from sqlalchemy import delete
+
+            dashboard_tile_delete = delete(DashboardTile).where(
+                DashboardTile.dashboard_id == dashboard_id
+            )
+            await session.execute(dashboard_tile_delete)
+            logger.debug(f"Deleted {tile_count} DashboardTile associations")
+
+            # Commit the DashboardTile deletions before proceeding
+            await session.commit()
+            logger.debug("Committed DashboardTile deletions")
+
+            # Refresh the dashboard object to clear the tiles relationship from memory
+            await session.refresh(existing_dashboard)
+            logger.debug("Refreshed dashboard object")
+
             # Delete tiles that are only associated with this dashboard
             if tiles_to_delete:
                 logger.info(
@@ -767,16 +789,9 @@ async def delete_dashboard(
                         await session.delete(tile_to_delete)
                         logger.debug(f"Deleted tile {tile_id}")
 
-            # Delete all DashboardTile associations for this dashboard
-            logger.info(
-                f"Removing {tile_count} tile associations from dashboard {dashboard_id}"
-            )
-            for tile_assoc in existing_dashboard.tiles:
-                await session.delete(tile_assoc)
-                logger.debug(
-                    f"Removed tile association: dashboard_id={tile_assoc.dashboard_id}, "
-                    f"tile_id={tile_assoc.tile_id}"
-                )
+                # Commit the tile deletions
+                await session.commit()
+                logger.debug("Committed tile deletions")
 
         # Now delete the dashboard itself
         await session.delete(existing_dashboard)

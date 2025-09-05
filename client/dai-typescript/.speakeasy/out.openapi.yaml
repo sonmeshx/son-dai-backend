@@ -945,6 +945,44 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "getMetadata"
+  "/api/v1/products/urn/{urn}":
+    get:
+      tags:
+        - "products"
+      summary: "Get Product By Urn"
+      description: |-
+        Get a single product by its exact URN.
+        The user must have permission to access the organization.
+      operationId: "get_product_by_urn_api_v1_products_urn__urn__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "urn"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Urn"
+        - name: "organization_id"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            description: "Optional: Filter by organization ID"
+            title: "Organization Id"
+          description: "Optional: Filter by organization ID"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/Product"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getByUrn"
   "/api/v1/products/search":
     get:
       tags:
@@ -1123,9 +1161,9 @@ paths:
     get:
       tags:
         - "tiles"
-      summary: "Get Tile"
+      summary: "Get Tile With Metrics"
       description: |-
-        Get a tile by ID.
+        Get a tile by ID with all associated metrics details.
 
         Args:
             tile_id: ID of the tile to retrieve
@@ -1133,11 +1171,11 @@ paths:
             user: Current authenticated user
 
         Returns:
-            Tile response
+            Tile response with metrics details
 
         Raises:
             HTTPException: 404 if tile not found, 403 if access denied
-      operationId: "get_tile_api_v1_tiles__tile_id__get"
+      operationId: "get_tile_with_metrics_api_v1_tiles__tile_id__get"
       security:
         - HTTPBearer: []
       parameters:
@@ -1152,7 +1190,7 @@ paths:
           description: "Successful Response"
           content:
             "application/json":
-              schema: {"$ref": "#/components/schemas/TileResponse"}
+              schema: {"$ref": "#/components/schemas/TileWithMetricsResponse"}
         "422":
           description: "Validation Error"
           content:
@@ -1246,46 +1284,6 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "delete"
-  "/api/v1/tiles/{tile_id}/with-metrics":
-    get:
-      tags:
-        - "tiles"
-      summary: "Get Tile With Metrics"
-      description: |-
-        Get a tile by ID with all associated metrics details.
-
-        Args:
-            tile_id: ID of the tile to retrieve
-            session: Database session dependency
-            user: Current authenticated user
-
-        Returns:
-            Tile response with metrics details
-
-        Raises:
-            HTTPException: 404 if tile not found, 403 if access denied
-      operationId: "get_tile_with_metrics_api_v1_tiles__tile_id__with_metrics_get"
-      security:
-        - HTTPBearer: []
-      parameters:
-        - name: "tile_id"
-          in: "path"
-          required: true
-          schema:
-            type: "integer"
-            title: "Tile Id"
-      responses:
-        "200":
-          description: "Successful Response"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/TileWithMetricsResponse"}
-        "422":
-          description: "Validation Error"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
-      x-speakeasy-name-override: "getWithMetrics"
   "/api/v1/tiles/organization/{organization_id}/owner/{owner_id}":
     get:
       tags:
@@ -2121,6 +2119,67 @@ components:
           title: "Detail"
       type: "object"
       title: "HTTPValidationError"
+    "Hyperparameters":
+      properties:
+        "objective":
+          type: "string"
+          title: "Objective"
+        "metric":
+          type: "string"
+          title: "Metric"
+        "boostingType":
+          type: "string"
+          title: "Boostingtype"
+        "numLeaves":
+          type: "integer"
+          title: "Numleaves"
+        "maxDepth":
+          type: "integer"
+          title: "Maxdepth"
+        "learningRate":
+          type: "number"
+          title: "Learningrate"
+        "numIterations":
+          type: "integer"
+          title: "Numiterations"
+        "lambdaL1":
+          type: "number"
+          title: "Lambdal1"
+        "lambdaL2":
+          type: "number"
+          title: "Lambdal2"
+        "featureFraction":
+          type: "number"
+          title: "Featurefraction"
+        "baggingFraction":
+          type: "number"
+          title: "Baggingfraction"
+        "baggingFreq":
+          type: "integer"
+          title: "Baggingfreq"
+        "verbosity":
+          type: "integer"
+          title: "Verbosity"
+        "seed":
+          type: "integer"
+          title: "Seed"
+      type: "object"
+      required:
+        - "objective"
+        - "metric"
+        - "boostingType"
+        - "numLeaves"
+        - "maxDepth"
+        - "learningRate"
+        - "numIterations"
+        - "lambdaL1"
+        - "lambdaL2"
+        - "featureFraction"
+        - "baggingFraction"
+        - "baggingFreq"
+        - "verbosity"
+        - "seed"
+      title: "Hyperparameters"
     "MetricCreate":
       properties:
         "name":
@@ -2155,6 +2214,10 @@ components:
         "params_custom":
           anyOf:
             - {"$ref": "#/components/schemas/CustomParams"}
+            - type: "null"
+        "prediction_metadata":
+          anyOf:
+            - {"$ref": "#/components/schemas/PredictionMetadataTable"}
             - type: "null"
         "aggregation": {"$ref": "#/components/schemas/Aggregation"}
         "date_column":
@@ -2315,6 +2378,10 @@ components:
           anyOf:
             - {"$ref": "#/components/schemas/CustomParams"}
             - type: "null"
+        "prediction_metadata":
+          anyOf:
+            - {"$ref": "#/components/schemas/PredictionMetadataTable"}
+            - type: "null"
         "aggregation": {"$ref": "#/components/schemas/Aggregation"}
         "date_column":
           type: "string"
@@ -2449,6 +2516,10 @@ components:
         "params_custom":
           anyOf:
             - {"$ref": "#/components/schemas/CustomParams"}
+            - type: "null"
+        "prediction_metadata":
+          anyOf:
+            - {"$ref": "#/components/schemas/PredictionMetadataTable"}
             - type: "null"
         "aggregation":
           anyOf:
@@ -2744,6 +2815,71 @@ components:
         - "end_index"
       title: "PaginationInfo"
       description: "Standard pagination information for API responses"
+    "PredictionMetadataTable":
+      properties:
+        "run_id":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Run Id"
+        "model_name":
+          type: "string"
+          title: "Model Name"
+        "model_type":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Model Type"
+        "version":
+          type: "string"
+          title: "Version"
+        "training_date":
+          type: "string"
+          title: "Training Date"
+        "target_column":
+          type: "string"
+          title: "Target Column"
+        "timestamp_column":
+          type: "string"
+          title: "Timestamp Column"
+        "feature_columns":
+          items:
+            type: "string"
+          type: "array"
+          title: "Feature Columns"
+        "metrics":
+          additionalProperties:
+            type: "number"
+          type: "object"
+          title: "Metrics"
+        "hyperparameters": {"$ref": "#/components/schemas/Hyperparameters"}
+        "training_samples":
+          type: "integer"
+          title: "Training Samples"
+        "test_samples":
+          type: "integer"
+          title: "Test Samples"
+        "model_path":
+          type: "string"
+          title: "Model Path"
+        "metadata_path":
+          type: "string"
+          title: "Metadata Path"
+      type: "object"
+      required:
+        - "model_name"
+        - "version"
+        - "training_date"
+        - "target_column"
+        - "timestamp_column"
+        - "feature_columns"
+        - "metrics"
+        - "hyperparameters"
+        - "training_samples"
+        - "test_samples"
+        - "model_path"
+        - "metadata_path"
+      title: "PredictionMetadataTable"
     "PredictionParams":
       properties:
         "prediction_table_name":
@@ -2921,6 +3057,9 @@ components:
         "product_name":
           type: "string"
           title: "Product Name"
+        "product_urn":
+          type: "string"
+          title: "Product Urn"
         "tile_metadata":
           additionalProperties: true
           type: "object"
@@ -2942,6 +3081,7 @@ components:
         - "description"
         - "type"
         - "product_name"
+        - "product_urn"
         - "organization_id"
         - "owner_id"
       title: "TileCreate"
@@ -2980,6 +3120,9 @@ components:
         "product_name":
           type: "string"
           title: "Product Name"
+        "product_urn":
+          type: "string"
+          title: "Product Urn"
         "tile_metadata":
           additionalProperties: true
           type: "object"
@@ -3003,6 +3146,7 @@ components:
         - "type"
         - "config"
         - "product_name"
+        - "product_urn"
         - "tile_metadata"
         - "tags"
         - "organization_id"
@@ -3017,6 +3161,7 @@ components:
         - "REFERENCE_METRICS"
         - "CHART"
         - "SIMPLE_METRIC"
+        - "MAP"
       title: "TileType"
       description: "Enum for tile types"
     "TileUpdate":
@@ -3046,6 +3191,11 @@ components:
             - type: "string"
             - type: "null"
           title: "Product Name"
+        "product_urn":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Product Urn"
         "tile_metadata":
           anyOf:
             - additionalProperties: true
@@ -3066,6 +3216,7 @@ components:
         - "type"
         - "config"
         - "product_name"
+        - "product_urn"
         - "tile_metadata"
         - "tags"
       title: "TileUpdate"
@@ -3091,6 +3242,9 @@ components:
         "product_name":
           type: "string"
           title: "Product Name"
+        "product_urn":
+          type: "string"
+          title: "Product Urn"
         "tile_metadata":
           additionalProperties: true
           type: "object"
@@ -3118,6 +3272,7 @@ components:
         - "type"
         - "config"
         - "product_name"
+        - "product_urn"
         - "tile_metadata"
         - "tags"
         - "organization_id"

@@ -116,6 +116,25 @@ class TileService:
     async def delete(self, tile_id: int) -> bool:
         """Delete a tile"""
         try:
+            # First delete all DashboardTile associations for this tile
+            from src.models.sql_dashboards_tiles import DashboardTile
+
+            dashboard_tile_statement = delete(DashboardTile).where(
+                DashboardTile.tile_id == tile_id
+            )
+            await self.session.execute(dashboard_tile_statement)
+            logger.debug(f"Deleted DashboardTile associations for tile {tile_id}")
+
+            # Then delete MetricTile associations for this tile
+            from src.models.sql_metrics_tile import MetricTile
+
+            metric_tile_statement = delete(MetricTile).where(
+                MetricTile.tile_id == tile_id
+            )
+            await self.session.execute(metric_tile_statement)
+            logger.debug(f"Deleted MetricTile associations for tile {tile_id}")
+
+            # Finally delete the tile itself
             statement = delete(Tile).where(Tile.id == tile_id)
             result = await self.session.execute(statement)
             await self.session.commit()

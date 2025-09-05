@@ -11,8 +11,9 @@ let value: TileCreate = {
   name: "<value>",
   description:
     "monthly omelet recommendation huzzah gosh yahoo whoever until hollow",
-  type: "SIMPLE_METRIC",
+  type: "MAP",
   productName: "<value>",
+  productUrn: "<value>",
   organizationId: 156391,
   ownerId: 430916,
 };
@@ -27,6 +28,7 @@ let value: TileCreate = {
 | `type`                                   | [models.TileType](../models/tiletype.md) | :heavy_check_mark:                       | Enum for tile types                      |
 | `config`                                 | Record<string, *any*>                    | :heavy_minus_sign:                       | N/A                                      |
 | `productName`                            | *string*                                 | :heavy_check_mark:                       | N/A                                      |
+| `productUrn`                             | *string*                                 | :heavy_check_mark:                       | N/A                                      |
 | `tileMetadata`                           | Record<string, *any*>                    | :heavy_minus_sign:                       | N/A                                      |
 | `tags`                                   | *string*[]                               | :heavy_minus_sign:                       | N/A                                      |
 | `organizationId`                         | *number*                                 | :heavy_check_mark:                       | N/A                                      |

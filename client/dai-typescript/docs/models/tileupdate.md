@@ -10,15 +10,17 @@ import { TileUpdate } from "@meshxdata/dai/models";
 let value: TileUpdate = {
   name: "<value>",
   description: null,
-  type: "CHART",
+  type: "SIMPLE_METRIC",
   config: {},
   productName: "<value>",
+  productUrn: "<value>",
   tileMetadata: {
     "key": "<value>",
-    "key1": "<value>",
-    "key2": "<value>",
   },
-  tags: [],
+  tags: [
+    "<value 1>",
+    "<value 2>",
+  ],
 };
 ```
 
@@ -31,5 +33,6 @@ let value: TileUpdate = {
 | `type`                                   | [models.TileType](../models/tiletype.md) | :heavy_check_mark:                       | N/A                                      |
 | `config`                                 | Record<string, *any*>                    | :heavy_check_mark:                       | N/A                                      |
 | `productName`                            | *string*                                 | :heavy_check_mark:                       | N/A                                      |
+| `productUrn`                             | *string*                                 | :heavy_check_mark:                       | N/A                                      |
 | `tileMetadata`                           | Record<string, *any*>                    | :heavy_check_mark:                       | N/A                                      |
 | `tags`                                   | *string*[]                               | :heavy_check_mark:                       | N/A                                      |

@@ -279,16 +279,16 @@ run();
 
 * [getByOrganization](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
 * [getMetadata](docs/sdks/products/README.md#getmetadata) - Get Product Metadata
+* [getByUrn](docs/sdks/products/README.md#getbyurn) - Get Product By Urn
 * [searchByName](docs/sdks/products/README.md#searchbyname) - Search Products By Name
 
 ### [tiles](docs/sdks/tiles/README.md)
 
 * [create](docs/sdks/tiles/README.md#create) - Create Tile
 * [list](docs/sdks/tiles/README.md#list) - List Tiles
-* [get](docs/sdks/tiles/README.md#get) - Get Tile
+* [get](docs/sdks/tiles/README.md#get) - Get Tile With Metrics
 * [update](docs/sdks/tiles/README.md#update) - Update Tile
 * [delete](docs/sdks/tiles/README.md#delete) - Delete Tile
-* [getWithMetrics](docs/sdks/tiles/README.md#getwithmetrics) - Get Tile With Metrics
 * [getByOwner](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
 * [getByDashboard](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
 * [associateMetric](docs/sdks/tiles/README.md#associatemetric) - Associate Metric With Tile
@@ -339,15 +339,15 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`organizationsJoin`](docs/sdks/organizations/README.md#join) - Join Organization
 - [`organizationsList`](docs/sdks/organizations/README.md#list) - List Organizations
 - [`productsGetByOrganization`](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
+- [`productsGetByUrn`](docs/sdks/products/README.md#getbyurn) - Get Product By Urn
 - [`productsGetMetadata`](docs/sdks/products/README.md#getmetadata) - Get Product Metadata
 - [`productsSearchByName`](docs/sdks/products/README.md#searchbyname) - Search Products By Name
 - [`tilesAssociateMetric`](docs/sdks/tiles/README.md#associatemetric) - Associate Metric With Tile
 - [`tilesCreate`](docs/sdks/tiles/README.md#create) - Create Tile
 - [`tilesDelete`](docs/sdks/tiles/README.md#delete) - Delete Tile
-- [`tilesGet`](docs/sdks/tiles/README.md#get) - Get Tile
+- [`tilesGet`](docs/sdks/tiles/README.md#get) - Get Tile With Metrics
 - [`tilesGetByDashboard`](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
 - [`tilesGetByOwner`](docs/sdks/tiles/README.md#getbyowner) - Get Tiles By Owner
-- [`tilesGetWithMetrics`](docs/sdks/tiles/README.md#getwithmetrics) - Get Tile With Metrics
 - [`tilesList`](docs/sdks/tiles/README.md#list) - List Tiles
 - [`tilesRemoveMetric`](docs/sdks/tiles/README.md#removemetric) - Remove Metric From Tile
 - [`tilesUpdate`](docs/sdks/tiles/README.md#update) - Update Tile

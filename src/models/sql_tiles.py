@@ -18,6 +18,7 @@ class TileType(str, Enum):
     REFERENCE_METRICS = "REFERENCE_METRICS"
     CHART = "CHART"
     SIMPLE_METRIC = "SIMPLE_METRIC"
+    MAP = "MAP"
 
 
 class TileBase(SQLModel):
@@ -28,8 +29,8 @@ class TileBase(SQLModel):
     type: TileType
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
 
-    # TODO: replace by product Id after integrating system
     product_name: str
+    product_urn: str
     tile_metadata: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     tags: List[str] = Field(default_factory=list, sa_column=Column(JSON))
 
@@ -62,6 +63,7 @@ class TileUpdate(SQLModel):
     type: Optional[TileType]
     config: Optional[Dict[str, Any]]
     product_name: Optional[str]
+    product_urn: Optional[str]
     tile_metadata: Optional[Dict[str, Any]]
     tags: Optional[List[str]]
 
@@ -77,6 +79,7 @@ class TileResponse(SQLModel):
     type: TileType
     config: Dict[str, Any]
     product_name: str
+    product_urn: str
     tile_metadata: Dict[str, Any]
     tags: List[str]
     organization_id: int

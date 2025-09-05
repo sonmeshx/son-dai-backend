@@ -3,6 +3,7 @@
  */
 
 import { productsGetByOrganization } from "../funcs/productsGetByOrganization.js";
+import { productsGetByUrn } from "../funcs/productsGetByUrn.js";
 import { productsGetMetadata } from "../funcs/productsGetMetadata.js";
 import { productsSearchByName } from "../funcs/productsSearchByName.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
@@ -42,6 +43,24 @@ export class Products extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.DPMetadataViewData> {
     return unwrapAsync(productsGetMetadata(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Product By Urn
+   *
+   * @remarks
+   * Get a single product by its exact URN.
+   * The user must have permission to access the organization.
+   */
+  async getByUrn(
+    request: operations.GetProductByUrnApiV1ProductsUrnUrnGetRequest,
+    options?: RequestOptions,
+  ): Promise<models.Product> {
+    return unwrapAsync(productsGetByUrn(
       this,
       request,
       options,

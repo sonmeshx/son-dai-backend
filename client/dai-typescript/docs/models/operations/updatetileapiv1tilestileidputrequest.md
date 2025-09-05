@@ -17,8 +17,11 @@ let value: UpdateTileApiV1TilesTileIdPutRequest = {
       "key2": "<value>",
     },
     productName: "<value>",
-    tileMetadata: null,
-    tags: [],
+    productUrn: null,
+    tileMetadata: {},
+    tags: [
+      "<value 1>",
+    ],
   },
 };
 ```

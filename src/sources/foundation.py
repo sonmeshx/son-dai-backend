@@ -255,6 +255,32 @@ class FoundationService:
             logger.error(f"Error searching products by name '{name}': {e}")
             raise
 
+    async def get_product_by_urn(
+        self, user: AuthenticatedUser, urn: str, organization_id: str
+    ) -> DataProductEntityWithOwner:
+        """Get a single product by exact URN match using Foundation API"""
+        try:
+            client = self._ensure_connected()
+
+            data_product_list = (
+                client.data_product.get_entities_api_data_data_product_list_get(
+                    x_org=organization_id
+                )
+            )
+
+            for product in data_product_list.entities:
+                if product.urn == urn:
+                    return product
+
+            raise ValueError(f"Product with URN '{urn}' not found")
+
+        except ValueError:
+            # Re-raise ValueError as is
+            raise
+        except Exception as e:
+            logger.error(f"Error getting product by URN '{urn}': {e}")
+            raise
+
     async def get_product_metadata(
         self, user: AuthenticatedUser, organization_id: str, product_uuid: str
     ) -> DPMetadataViewData:

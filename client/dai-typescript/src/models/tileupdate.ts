@@ -22,6 +22,7 @@ export type TileUpdate = {
   type: TileType | null;
   config: { [k: string]: any } | null;
   productName: string | null;
+  productUrn: string | null;
   tileMetadata: { [k: string]: any } | null;
   tags: Array<string> | null;
 };
@@ -37,11 +38,13 @@ export const TileUpdate$inboundSchema: z.ZodType<
   type: z.nullable(TileType$inboundSchema),
   config: z.nullable(z.record(z.any())),
   product_name: z.nullable(z.string()),
+  product_urn: z.nullable(z.string()),
   tile_metadata: z.nullable(z.record(z.any())),
   tags: z.nullable(z.array(z.string())),
 }).transform((v) => {
   return remap$(v, {
     "product_name": "productName",
+    "product_urn": "productUrn",
     "tile_metadata": "tileMetadata",
   });
 });
@@ -53,6 +56,7 @@ export type TileUpdate$Outbound = {
   type: string | null;
   config: { [k: string]: any } | null;
   product_name: string | null;
+  product_urn: string | null;
   tile_metadata: { [k: string]: any } | null;
   tags: Array<string> | null;
 };
@@ -68,11 +72,13 @@ export const TileUpdate$outboundSchema: z.ZodType<
   type: z.nullable(TileType$outboundSchema),
   config: z.nullable(z.record(z.any())),
   productName: z.nullable(z.string()),
+  productUrn: z.nullable(z.string()),
   tileMetadata: z.nullable(z.record(z.any())),
   tags: z.nullable(z.array(z.string())),
 }).transform((v) => {
   return remap$(v, {
     productName: "product_name",
+    productUrn: "product_urn",
     tileMetadata: "tile_metadata",
   });
 });

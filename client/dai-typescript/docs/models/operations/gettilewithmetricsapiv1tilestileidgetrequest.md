@@ -1,12 +1,12 @@
-# GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest
+# GetTileWithMetricsApiV1TilesTileIdGetRequest
 
 ## Example Usage
 
 ```typescript
-import { GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest } from "@meshxdata/dai/models/operations";
+import { GetTileWithMetricsApiV1TilesTileIdGetRequest } from "@meshxdata/dai/models/operations";
 
-let value: GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest = {
-  tileId: 624436,
+let value: GetTileWithMetricsApiV1TilesTileIdGetRequest = {
+  tileId: 572802,
 };
 ```
 

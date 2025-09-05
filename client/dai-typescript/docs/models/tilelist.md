@@ -20,6 +20,7 @@ let value: TileList = {
         "key2": "<value>",
       },
       productName: "<value>",
+      productUrn: "<value>",
       tileMetadata: {
         "key": "<value>",
       },

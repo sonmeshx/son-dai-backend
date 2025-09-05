@@ -3,7 +3,7 @@
  */
 
 import { DaiCore } from "../core.js";
-import { encodeSimple } from "../lib/encodings.js";
+import { encodeFormQuery, encodeSimple } from "../lib/encodings.js";
 import * as M from "../lib/matchers.js";
 import { compactMap } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
@@ -27,29 +27,19 @@ import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
 
 /**
- * Get Tile With Metrics
+ * Get Product By Urn
  *
  * @remarks
- * Get a tile by ID with all associated metrics details.
- *
- * Args:
- *     tile_id: ID of the tile to retrieve
- *     session: Database session dependency
- *     user: Current authenticated user
- *
- * Returns:
- *     Tile response with metrics details
- *
- * Raises:
- *     HTTPException: 404 if tile not found, 403 if access denied
+ * Get a single product by its exact URN.
+ * The user must have permission to access the organization.
  */
-export function tilesGetWithMetrics(
+export function productsGetByUrn(
   client: DaiCore,
-  request: operations.GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest,
+  request: operations.GetProductByUrnApiV1ProductsUrnUrnGetRequest,
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.TileWithMetricsResponse,
+    models.Product,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -70,12 +60,12 @@ export function tilesGetWithMetrics(
 
 async function $do(
   client: DaiCore,
-  request: operations.GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest,
+  request: operations.GetProductByUrnApiV1ProductsUrnUrnGetRequest,
   options?: RequestOptions,
 ): Promise<
   [
     Result<
-      models.TileWithMetricsResponse,
+      models.Product,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -92,8 +82,7 @@ async function $do(
   const parsed = safeParse(
     request,
     (value) =>
-      operations
-        .GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest$outboundSchema
+      operations.GetProductByUrnApiV1ProductsUrnUrnGetRequest$outboundSchema
         .parse(value),
     "Input validation failed",
   );
@@ -104,13 +93,17 @@ async function $do(
   const body = null;
 
   const pathParams = {
-    tile_id: encodeSimple("tile_id", payload.tile_id, {
+    urn: encodeSimple("urn", payload.urn, {
       explode: false,
       charEncoding: "percent",
     }),
   };
 
-  const path = pathToFunc("/api/v1/tiles/{tile_id}/with-metrics")(pathParams);
+  const path = pathToFunc("/api/v1/products/urn/{urn}")(pathParams);
+
+  const query = encodeFormQuery({
+    "organization_id": payload.organization_id,
+  });
 
   const headers = new Headers(compactMap({
     Accept: "application/json",
@@ -123,8 +116,7 @@ async function $do(
   const context = {
     options: client._options,
     baseURL: options?.serverURL ?? client._baseURL ?? "",
-    operationID:
-      "get_tile_with_metrics_api_v1_tiles__tile_id__with_metrics_get",
+    operationID: "get_product_by_urn_api_v1_products_urn__urn__get",
     oAuth2Scopes: [],
 
     resolvedSecurity: requestSecurity,
@@ -142,6 +134,7 @@ async function $do(
     baseURL: options?.serverURL,
     path: path,
     headers: headers,
+    query: query,
     body: body,
     userAgent: client._options.userAgent,
     timeoutMs: options?.timeoutMs || client._options.timeoutMs || -1,
@@ -167,7 +160,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    models.TileWithMetricsResponse,
+    models.Product,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -178,7 +171,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.TileWithMetricsResponse$inboundSchema),
+    M.json(200, models.Product$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

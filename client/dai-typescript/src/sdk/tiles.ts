@@ -8,7 +8,6 @@ import { tilesDelete } from "../funcs/tilesDelete.js";
 import { tilesGet } from "../funcs/tilesGet.js";
 import { tilesGetByDashboard } from "../funcs/tilesGetByDashboard.js";
 import { tilesGetByOwner } from "../funcs/tilesGetByOwner.js";
-import { tilesGetWithMetrics } from "../funcs/tilesGetWithMetrics.js";
 import { tilesList } from "../funcs/tilesList.js";
 import { tilesRemoveMetric } from "../funcs/tilesRemoveMetric.js";
 import { tilesUpdate } from "../funcs/tilesUpdate.js";
@@ -78,10 +77,10 @@ export class Tiles extends ClientSDK {
   }
 
   /**
-   * Get Tile
+   * Get Tile With Metrics
    *
    * @remarks
-   * Get a tile by ID.
+   * Get a tile by ID with all associated metrics details.
    *
    * Args:
    *     tile_id: ID of the tile to retrieve
@@ -89,15 +88,15 @@ export class Tiles extends ClientSDK {
    *     user: Current authenticated user
    *
    * Returns:
-   *     Tile response
+   *     Tile response with metrics details
    *
    * Raises:
    *     HTTPException: 404 if tile not found, 403 if access denied
    */
   async get(
-    request: operations.GetTileApiV1TilesTileIdGetRequest,
+    request: operations.GetTileWithMetricsApiV1TilesTileIdGetRequest,
     options?: RequestOptions,
-  ): Promise<models.TileResponse> {
+  ): Promise<models.TileWithMetricsResponse> {
     return unwrapAsync(tilesGet(
       this,
       request,
@@ -156,34 +155,6 @@ export class Tiles extends ClientSDK {
     options?: RequestOptions,
   ): Promise<{ [k: string]: any }> {
     return unwrapAsync(tilesDelete(
-      this,
-      request,
-      options,
-    ));
-  }
-
-  /**
-   * Get Tile With Metrics
-   *
-   * @remarks
-   * Get a tile by ID with all associated metrics details.
-   *
-   * Args:
-   *     tile_id: ID of the tile to retrieve
-   *     session: Database session dependency
-   *     user: Current authenticated user
-   *
-   * Returns:
-   *     Tile response with metrics details
-   *
-   * Raises:
-   *     HTTPException: 404 if tile not found, 403 if access denied
-   */
-  async getWithMetrics(
-    request: operations.GetTileWithMetricsApiV1TilesTileIdWithMetricsGetRequest,
-    options?: RequestOptions,
-  ): Promise<models.TileWithMetricsResponse> {
-    return unwrapAsync(tilesGetWithMetrics(
       this,
       request,
       options,

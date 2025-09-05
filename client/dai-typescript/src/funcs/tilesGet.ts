@@ -27,10 +27,10 @@ import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
 
 /**
- * Get Tile
+ * Get Tile With Metrics
  *
  * @remarks
- * Get a tile by ID.
+ * Get a tile by ID with all associated metrics details.
  *
  * Args:
  *     tile_id: ID of the tile to retrieve
@@ -38,18 +38,18 @@ import { Result } from "../types/fp.js";
  *     user: Current authenticated user
  *
  * Returns:
- *     Tile response
+ *     Tile response with metrics details
  *
  * Raises:
  *     HTTPException: 404 if tile not found, 403 if access denied
  */
 export function tilesGet(
   client: DaiCore,
-  request: operations.GetTileApiV1TilesTileIdGetRequest,
+  request: operations.GetTileWithMetricsApiV1TilesTileIdGetRequest,
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.TileResponse,
+    models.TileWithMetricsResponse,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -70,12 +70,12 @@ export function tilesGet(
 
 async function $do(
   client: DaiCore,
-  request: operations.GetTileApiV1TilesTileIdGetRequest,
+  request: operations.GetTileWithMetricsApiV1TilesTileIdGetRequest,
   options?: RequestOptions,
 ): Promise<
   [
     Result<
-      models.TileResponse,
+      models.TileWithMetricsResponse,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -92,7 +92,8 @@ async function $do(
   const parsed = safeParse(
     request,
     (value) =>
-      operations.GetTileApiV1TilesTileIdGetRequest$outboundSchema.parse(value),
+      operations.GetTileWithMetricsApiV1TilesTileIdGetRequest$outboundSchema
+        .parse(value),
     "Input validation failed",
   );
   if (!parsed.ok) {
@@ -121,7 +122,7 @@ async function $do(
   const context = {
     options: client._options,
     baseURL: options?.serverURL ?? client._baseURL ?? "",
-    operationID: "get_tile_api_v1_tiles__tile_id__get",
+    operationID: "get_tile_with_metrics_api_v1_tiles__tile_id__get",
     oAuth2Scopes: [],
 
     resolvedSecurity: requestSecurity,
@@ -164,7 +165,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    models.TileResponse,
+    models.TileWithMetricsResponse,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -175,7 +176,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.TileResponse$inboundSchema),
+    M.json(200, models.TileWithMetricsResponse$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

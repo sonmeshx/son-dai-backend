@@ -12,13 +12,14 @@ let value: TileResponse = {
   id: 360391,
   name: "<value>",
   description: "midst ugh joyously",
-  type: "CHART",
+  type: "SIMPLE_METRIC",
   config: {
     "key": "<value>",
     "key1": "<value>",
     "key2": "<value>",
   },
   productName: "<value>",
+  productUrn: "<value>",
   tileMetadata: {
     "key": "<value>",
     "key1": "<value>",
@@ -41,6 +42,7 @@ let value: TileResponse = {
 | `type`                                   | [models.TileType](../models/tiletype.md) | :heavy_check_mark:                       | Enum for tile types                      |
 | `config`                                 | Record<string, *any*>                    | :heavy_check_mark:                       | N/A                                      |
 | `productName`                            | *string*                                 | :heavy_check_mark:                       | N/A                                      |
+| `productUrn`                             | *string*                                 | :heavy_check_mark:                       | N/A                                      |
 | `tileMetadata`                           | Record<string, *any*>                    | :heavy_check_mark:                       | N/A                                      |
 | `tags`                                   | *string*[]                               | :heavy_check_mark:                       | N/A                                      |
 | `organizationId`                         | *number*                                 | :heavy_check_mark:                       | N/A                                      |

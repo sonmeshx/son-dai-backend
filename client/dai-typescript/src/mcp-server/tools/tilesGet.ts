@@ -7,14 +7,15 @@ import * as operations from "../../models/operations/index.js";
 import { formatResult, ToolDefinition } from "../tools.js";
 
 const args = {
-  request: operations.GetTileApiV1TilesTileIdGetRequest$inboundSchema,
+  request:
+    operations.GetTileWithMetricsApiV1TilesTileIdGetRequest$inboundSchema,
 };
 
 export const tool$tilesGet: ToolDefinition<typeof args> = {
   name: "tiles-get",
-  description: `Get Tile
+  description: `Get Tile With Metrics
 
-Get a tile by ID.
+Get a tile by ID with all associated metrics details.
 
 Args:
     tile_id: ID of the tile to retrieve
@@ -22,7 +23,7 @@ Args:
     user: Current authenticated user
 
 Returns:
-    Tile response
+    Tile response with metrics details
 
 Raises:
     HTTPException: 404 if tile not found, 403 if access denied`,

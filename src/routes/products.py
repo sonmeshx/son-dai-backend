@@ -5,7 +5,7 @@ from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.database import DbSessionDep, get_async_session
-from ..models.sql_product import ProductPaginatedResponse
+from ..models.sql_product import Product, ProductPaginatedResponse
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_product import ProductService
 from ..services.service_user import UserService
@@ -93,6 +93,8 @@ async def get_products_by_organization(
         )
 
 
+# TODO get better data type here
+# TODO: change to NATS
 @router.get("/metadata/{product_uuid}", response_model=DPMetadataViewData)
 async def get_product_metadata(
     product_uuid: str,
@@ -127,6 +129,54 @@ async def get_product_metadata(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve product metadata: {str(e)}",
+        )
+
+
+@router.get("/urn/{urn}")
+async def get_product_by_urn(
+    urn: str,
+    session: DbSessionDep,
+    user: AuthenticatedUser = Depends(get_current_user),
+    product_service: ProductService = Depends(get_product_service),
+    organization_id: int = Query(
+        None, description="Optional: Filter by organization ID"
+    ),
+) -> Product:
+    """
+    Get a single product by its exact URN.
+    The user must have permission to access the organization.
+    """
+    user_service = UserService(session)
+
+    # If organization_id is provided, check permissions
+    if organization_id:
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, organization_id
+        )
+
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=("You don't have permission to access this organization"),
+            )
+
+    # TODO: fix this to use organization_id
+    organization = "root"
+    try:
+        # Get product by exact URN match using ProductService with Foundation
+        product = await product_service.get_product_by_urn(user, urn, organization)
+        return product
+
+    except ValueError as e:
+        # Product not found
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to get product by URN: {str(e)}",
         )
 
 
