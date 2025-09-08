@@ -86,6 +86,14 @@ class DataQueryService:
         self.query_service = query_service
         self.cache_service = CacheService(session)
 
+    async def query(
+        self,
+        user: AuthenticatedUser,
+        sql_query: str,
+    ) -> TaskResponse:
+        """Query the data"""
+        return await self.query_service.execute_query_task(user, sql_query)
+
     def _create_value_parsing_callback(self, table_name: str):
         """Create a callback function to parse query results and extract the value"""
 

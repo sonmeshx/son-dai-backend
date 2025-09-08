@@ -9,7 +9,12 @@ from src.models.sql_task_registry import TaskResponse
 from src.services.service_metric import MetricService
 
 from ..db.database import get_async_session
-from ..models.data_query import MetricQueryRequest, MetricValueUpdate, UpdateResponse
+from ..models.data_query import (
+    DataQueryRequest,
+    MetricQueryRequest,
+    MetricValueUpdate,
+    UpdateResponse,
+)
 from ..models.sql_metric_value import MetricValue
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_cache import CacheService
@@ -43,6 +48,38 @@ def get_nats_service(
 ) -> NATSService:
     """Dependency to get NATS service instance"""
     return create_nats_service(session)
+
+
+# Execute a query
+@router.post("/query")
+async def get_metric_query(
+    request: DataQueryRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    nats_service: NATSService = Depends(get_nats_service),
+) -> Union[TaskResponse, MetricValue]:
+    cache_service = CacheService(session)
+    metricService = MetricService(session)
+    cache_key = request.model_dump_json()
+    if request.params.cached:
+        cached_result = await cache_service.get_cached_data(current_user.id, cache_key)
+        if cached_result:
+            logger.debug(
+                f"Cache hit for metric {request.metric_id}, returning cached result"
+            )
+            # cached_result should be a MetricValue object
+            return cast(Union[TaskResponse, MetricValue], cached_result)
+
+    metric = await metricService.get_by_id(request.metric_id)
+    if not metric:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Metric not found: {request.metric_id}",
+        )
+
+    data_service = DataQueryService(session, nats_service)
+    task = await data_service.query(user=current_user, sql_query=request.sql_query)
+    return task
 
 
 @router.post("/value")

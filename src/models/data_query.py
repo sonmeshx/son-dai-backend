@@ -88,3 +88,10 @@ class CacheStats(SQLModel):
     )
     expired_entries: int = Field(description="Number of expired cache entries")
     cleanup_needed: bool = Field(description="Whether cleanup is needed")
+
+
+class DataQueryRequest(SQLModel):
+    """Request for querying data"""
+
+    metric_id: int = Field(description="The metric ID to query")
+    sql_query: str = Field(description="The SQL query to execute")

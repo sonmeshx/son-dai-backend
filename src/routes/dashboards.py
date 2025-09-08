@@ -3,7 +3,9 @@ import logging
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import or_, select
+
+# Use direct SQL delete instead of ORM delete to avoid relationship issues
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import selectinload
 
 from ..db.database import DbSessionDep
@@ -745,9 +747,6 @@ async def delete_dashboard(
             logger.info(
                 f"Removing {tile_count} tile associations from dashboard {dashboard_id}"
             )
-
-            # Use direct SQL delete instead of ORM delete to avoid relationship issues
-            from sqlalchemy import delete
 
             dashboard_tile_delete = delete(DashboardTile).where(
                 DashboardTile.dashboard_id == dashboard_id

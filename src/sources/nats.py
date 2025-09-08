@@ -1,4 +1,5 @@
 # NATS client for query execution
+import asyncio
 import json
 import logging
 import os
@@ -269,9 +270,6 @@ class NATSService:
         try:
             # Execute query task and wait for result
             task = await self.execute_query_task(user, sql_query)
-
-            # Poll for result (with timeout)
-            import asyncio
 
             max_attempts = 30  # 30 seconds timeout
             for attempt in range(max_attempts):

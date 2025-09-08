@@ -143,10 +143,14 @@ class MetricBase(SQLModel):
     source: MetricSource = Field(
         default=MetricSource.FOUNDATION_API, description="Source of metric data"
     )
+    refresh_interval: int
 
+    sql_query_template: Optional[str] = None
+    parameters: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
+
+    ############################
     change_direction: Optional[ChangeDirection] = None
     target_value: Optional[float] = None
-    refresh_interval: int
 
     # Type-specific parameters
     params_prediction: Optional[PredictionParams] = Field(
