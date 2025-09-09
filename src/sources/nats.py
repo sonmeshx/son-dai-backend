@@ -118,7 +118,7 @@ class NATSService:
         self,
         user: AuthenticatedUser,
         sql_query: str,
-        callback: Optional[Callable[[QueryResponse], None]] = None,
+        callback: Callable[[QueryResponse], None],
     ) -> TaskResponse:
         """Execute SQL query asynchronously via NATS and return task ID"""
         try:
@@ -153,15 +153,19 @@ class NATSService:
             callback_topic = f"query.responses.{task_id}"
 
             # Store callback handler if provided
-            if callback:
-                self._response_handlers[task_id] = callback
+            self._response_handlers[task_id] = callback
 
-                # Subscribe to response topic
-                await nc.subscribe(
-                    callback_topic, cb=self._create_response_handler(task_id, user)
-                )
-                logger.info(f"Subscribed to response topic: {callback_topic}")
+            # Subscribe to response topic
+            await nc.subscribe(
+                callback_topic,
+                cb=self._create_response_handler(task_id, user),
+            )
+            logger.info(f"Subscribed to response topic: {callback_topic}")
 
+            if not user.access_token:
+                raise ValueError("Access token is required")
+
+            # Create callback topic for this specific task
             # Create query request
             query_request = QueryRequest(
                 task_id=task_id,
@@ -169,7 +173,7 @@ class NATSService:
                 sql_query=sql_query,
                 organization_id="root",  # TODO: use user.organization_id
                 callback_topic=callback_topic,
-                access_token=user.access_token or "",
+                access_token=user.access_token,
             )
 
             # Publish query request
@@ -264,31 +268,6 @@ class NATSService:
                         logger.error(f"Failed to update task status: {update_error}")
 
         return response_handler
-
-    async def execute_query(self, user: AuthenticatedUser, sql_query: str) -> Any:
-        """Execute SQL query synchronously (for Foundation service compatibility)"""
-        try:
-            # Execute query task and wait for result
-            task = await self.execute_query_task(user, sql_query)
-
-            max_attempts = 30  # 30 seconds timeout
-            for attempt in range(max_attempts):
-                result = await self.get_query_result(user, task.task_id)
-                if result.get("status") == "completed":
-                    return result.get("cached_data", [])
-                elif result.get("status") == "failed":
-                    raise Exception(
-                        f"Query failed: {result.get('error_message', 'Unknown error')}"
-                    )
-
-                # Wait 1 second before next attempt
-                await asyncio.sleep(1)
-
-            raise Exception("Query timeout - no result received within 30 seconds")
-
-        except Exception as e:
-            logger.error(f"Error executing NATS query: {e}")
-            raise
 
     async def get_query_result(
         self, user: AuthenticatedUser, task_id: TaskId

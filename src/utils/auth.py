@@ -108,17 +108,17 @@ class UserAuthentication:
                     raise add_error
 
         # TODO this is temporary
-        # Add user to organisation velora by default
-        print(f"Adding user {user.id} to organisation velora by default")
+        # Add user to organisation root by default
+        print(f"Adding user {user.id} to organisation root by default")
         organization_service = OrganizationService(session)
         organization = await organization_service.get_by_name(
             Organization,
-            "velora",
+            "root",
         )
 
         if not organization:
             org_service = OrganizationService(session)
-            new_org = Organization(name="velora")
+            new_org = Organization(name="root")
             organization = await org_service.create(new_org)
         is_user_in_organization = await user_service.is_user_in_organization(
             user.id, organization.id

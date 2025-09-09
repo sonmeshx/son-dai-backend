@@ -43,19 +43,6 @@ async function run() {
     name: "<value>",
     type: "TARGET",
     refreshInterval: 729288,
-    aggregation: "MAX",
-    dateColumn: "<value>",
-    filters: {
-      "key": "<value>",
-      "key1": "<value>",
-    },
-    tableName: "<value>",
-    timeResolution: "MONTH",
-    unit: "pascal",
-    catalog: "<value>",
-    dbSchema: "<value>",
-    valueColumn: "<value>",
-    qualityTableSuffix: "<value>",
     ownerId: 236153,
   });
 
@@ -84,19 +71,6 @@ async function run() {
     name: "<value>",
     type: "TARGET",
     refreshInterval: 729288,
-    aggregation: "MAX",
-    dateColumn: "<value>",
-    filters: {
-      "key": "<value>",
-      "key1": "<value>",
-    },
-    tableName: "<value>",
-    timeResolution: "MONTH",
-    unit: "pascal",
-    catalog: "<value>",
-    dbSchema: "<value>",
-    valueColumn: "<value>",
-    qualityTableSuffix: "<value>",
     ownerId: 236153,
   });
   if (res.ok) {

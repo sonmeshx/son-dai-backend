@@ -73,30 +73,26 @@ export type MetricCreate = {
    * Source of metric
    */
   source?: MetricSource | undefined;
+  refreshInterval: number;
+  sqlQueryTemplate?: string | null | undefined;
+  parameters?: { [k: string]: any } | null | undefined;
   changeDirection?: ChangeDirection | null | undefined;
   targetValue?: number | null | undefined;
-  refreshInterval: number;
   paramsPrediction?: PredictionParams | null | undefined;
   paramsTarget?: TargetParams | null | undefined;
   paramsMovingAverage?: MovingAverageParams | null | undefined;
   paramsCustom?: CustomParams | null | undefined;
   predictionMetadata?: PredictionMetadataTable | null | undefined;
-  /**
-   * Type of aggregation to perform
-   */
-  aggregation: Aggregation;
-  dateColumn: string;
-  filters: { [k: string]: string };
-  tableName: string;
-  /**
-   * Time resolution for metrics
-   */
-  timeResolution: TimeResolution;
-  unit: string;
-  catalog: string;
-  dbSchema: string;
-  valueColumn: string;
-  qualityTableSuffix: string;
+  aggregation?: Aggregation | null | undefined;
+  dateColumn?: string | null | undefined;
+  filters?: { [k: string]: string } | null | undefined;
+  tableName?: string | null | undefined;
+  timeResolution?: TimeResolution | null | undefined;
+  unit?: string | null | undefined;
+  catalog?: string | null | undefined;
+  dbSchema?: string | null | undefined;
+  valueColumn?: string | null | undefined;
+  qualityTableSuffix?: string | null | undefined;
   secondaryDimension?: string | null | undefined;
   derivedValues?: Array<string> | null | undefined;
   format?: number | null | undefined;
@@ -115,9 +111,11 @@ export const MetricCreate$inboundSchema: z.ZodType<
   name: z.string(),
   type: MetricType$inboundSchema,
   source: MetricSource$inboundSchema.optional(),
+  refresh_interval: z.number().int(),
+  sql_query_template: z.nullable(z.string()).optional(),
+  parameters: z.nullable(z.record(z.any())).optional(),
   change_direction: z.nullable(ChangeDirection$inboundSchema).optional(),
   target_value: z.nullable(z.number()).optional(),
-  refresh_interval: z.number().int(),
   params_prediction: z.nullable(PredictionParams$inboundSchema).optional(),
   params_target: z.nullable(TargetParams$inboundSchema).optional(),
   params_moving_average: z.nullable(MovingAverageParams$inboundSchema)
@@ -125,25 +123,26 @@ export const MetricCreate$inboundSchema: z.ZodType<
   params_custom: z.nullable(CustomParams$inboundSchema).optional(),
   prediction_metadata: z.nullable(PredictionMetadataTable$inboundSchema)
     .optional(),
-  aggregation: Aggregation$inboundSchema,
-  date_column: z.string(),
-  filters: z.record(z.string()),
-  table_name: z.string(),
-  time_resolution: TimeResolution$inboundSchema,
-  unit: z.string(),
-  catalog: z.string(),
-  db_schema: z.string(),
-  value_column: z.string(),
-  quality_table_suffix: z.string(),
+  aggregation: z.nullable(Aggregation$inboundSchema).optional(),
+  date_column: z.nullable(z.string()).optional(),
+  filters: z.nullable(z.record(z.string())).optional(),
+  table_name: z.nullable(z.string()).optional(),
+  time_resolution: z.nullable(TimeResolution$inboundSchema).optional(),
+  unit: z.nullable(z.string()).optional(),
+  catalog: z.nullable(z.string()).optional(),
+  db_schema: z.nullable(z.string()).optional(),
+  value_column: z.nullable(z.string()).optional(),
+  quality_table_suffix: z.nullable(z.string()).optional(),
   secondary_dimension: z.nullable(z.string()).optional(),
   derived_values: z.nullable(z.array(z.string())).optional(),
   format: z.nullable(z.number()).optional(),
   owner_id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
+    "refresh_interval": "refreshInterval",
+    "sql_query_template": "sqlQueryTemplate",
     "change_direction": "changeDirection",
     "target_value": "targetValue",
-    "refresh_interval": "refreshInterval",
     "params_prediction": "paramsPrediction",
     "params_target": "paramsTarget",
     "params_moving_average": "paramsMovingAverage",
@@ -166,24 +165,26 @@ export type MetricCreate$Outbound = {
   name: string;
   type: string;
   source?: string | undefined;
+  refresh_interval: number;
+  sql_query_template?: string | null | undefined;
+  parameters?: { [k: string]: any } | null | undefined;
   change_direction?: string | null | undefined;
   target_value?: number | null | undefined;
-  refresh_interval: number;
   params_prediction?: PredictionParams$Outbound | null | undefined;
   params_target?: TargetParams$Outbound | null | undefined;
   params_moving_average?: MovingAverageParams$Outbound | null | undefined;
   params_custom?: CustomParams$Outbound | null | undefined;
   prediction_metadata?: PredictionMetadataTable$Outbound | null | undefined;
-  aggregation: string;
-  date_column: string;
-  filters: { [k: string]: string };
-  table_name: string;
-  time_resolution: string;
-  unit: string;
-  catalog: string;
-  db_schema: string;
-  value_column: string;
-  quality_table_suffix: string;
+  aggregation?: string | null | undefined;
+  date_column?: string | null | undefined;
+  filters?: { [k: string]: string } | null | undefined;
+  table_name?: string | null | undefined;
+  time_resolution?: string | null | undefined;
+  unit?: string | null | undefined;
+  catalog?: string | null | undefined;
+  db_schema?: string | null | undefined;
+  value_column?: string | null | undefined;
+  quality_table_suffix?: string | null | undefined;
   secondary_dimension?: string | null | undefined;
   derived_values?: Array<string> | null | undefined;
   format?: number | null | undefined;
@@ -199,9 +200,11 @@ export const MetricCreate$outboundSchema: z.ZodType<
   name: z.string(),
   type: MetricType$outboundSchema,
   source: MetricSource$outboundSchema.optional(),
+  refreshInterval: z.number().int(),
+  sqlQueryTemplate: z.nullable(z.string()).optional(),
+  parameters: z.nullable(z.record(z.any())).optional(),
   changeDirection: z.nullable(ChangeDirection$outboundSchema).optional(),
   targetValue: z.nullable(z.number()).optional(),
-  refreshInterval: z.number().int(),
   paramsPrediction: z.nullable(PredictionParams$outboundSchema).optional(),
   paramsTarget: z.nullable(TargetParams$outboundSchema).optional(),
   paramsMovingAverage: z.nullable(MovingAverageParams$outboundSchema)
@@ -209,25 +212,26 @@ export const MetricCreate$outboundSchema: z.ZodType<
   paramsCustom: z.nullable(CustomParams$outboundSchema).optional(),
   predictionMetadata: z.nullable(PredictionMetadataTable$outboundSchema)
     .optional(),
-  aggregation: Aggregation$outboundSchema,
-  dateColumn: z.string(),
-  filters: z.record(z.string()),
-  tableName: z.string(),
-  timeResolution: TimeResolution$outboundSchema,
-  unit: z.string(),
-  catalog: z.string(),
-  dbSchema: z.string(),
-  valueColumn: z.string(),
-  qualityTableSuffix: z.string(),
+  aggregation: z.nullable(Aggregation$outboundSchema).optional(),
+  dateColumn: z.nullable(z.string()).optional(),
+  filters: z.nullable(z.record(z.string())).optional(),
+  tableName: z.nullable(z.string()).optional(),
+  timeResolution: z.nullable(TimeResolution$outboundSchema).optional(),
+  unit: z.nullable(z.string()).optional(),
+  catalog: z.nullable(z.string()).optional(),
+  dbSchema: z.nullable(z.string()).optional(),
+  valueColumn: z.nullable(z.string()).optional(),
+  qualityTableSuffix: z.nullable(z.string()).optional(),
   secondaryDimension: z.nullable(z.string()).optional(),
   derivedValues: z.nullable(z.array(z.string())).optional(),
   format: z.nullable(z.number()).optional(),
   ownerId: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
+    refreshInterval: "refresh_interval",
+    sqlQueryTemplate: "sql_query_template",
     changeDirection: "change_direction",
     targetValue: "target_value",
-    refreshInterval: "refresh_interval",
     paramsPrediction: "params_prediction",
     paramsTarget: "params_target",
     paramsMovingAverage: "params_moving_average",

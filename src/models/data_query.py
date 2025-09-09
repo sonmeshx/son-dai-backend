@@ -95,3 +95,4 @@ class DataQueryRequest(SQLModel):
 
     metric_id: int = Field(description="The metric ID to query")
     sql_query: str = Field(description="The SQL query to execute")
+    cached: bool = Field(default=True, description="Whether to use cached results")

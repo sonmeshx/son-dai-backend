@@ -245,6 +245,7 @@ run();
 
 ### [data](docs/sdks/data/README.md)
 
+* [getMetricQuery](docs/sdks/data/README.md#getmetricquery) - Get Metric Query
 * [getMetricValue](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
 * [getTaskResult](docs/sdks/data/README.md#gettaskresult) - Get Task Result
 * [updateTaskResult](docs/sdks/data/README.md#updatetaskresult) - Update Task Result
@@ -321,6 +322,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`dashboardsList`](docs/sdks/dashboards/README.md#list) - List Dashboards
 - [`dashboardsUpdate`](docs/sdks/dashboards/README.md#update) - Update Dashboard
 - [`dashboardsUpdateTiles`](docs/sdks/dashboards/README.md#updatetiles) - Update Dashboard Tiles
+- [`dataGetMetricQuery`](docs/sdks/data/README.md#getmetricquery) - Get Metric Query
 - [`dataGetMetricValue`](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
 - [`dataGetTaskResult`](docs/sdks/data/README.md#gettaskresult) - Get Task Result
 - [`dataUpdateTaskResult`](docs/sdks/data/README.md#updatetaskresult) - Update Task Result

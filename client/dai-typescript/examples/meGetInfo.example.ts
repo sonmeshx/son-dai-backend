@@ -18,7 +18,7 @@ const dai = new Dai({
 });
 
 async function main() {
-  const result = await dai.getInfo();
+  const result = await dai.me.getInfo();
 
   console.log(result);
 }

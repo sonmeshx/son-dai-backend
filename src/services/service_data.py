@@ -48,6 +48,7 @@ class Filter(BaseModel):
     """Filter configuration for a tile metric"""
 
     operator: FilterOperator = FilterOperator.EQUALS
+
     value: Any
 
     model_config = {
@@ -92,7 +93,29 @@ class DataQueryService:
         sql_query: str,
     ) -> TaskResponse:
         """Query the data"""
-        return await self.query_service.execute_query_task(user, sql_query)
+        if isinstance(self.query_service, NATSService):
+            callback = self._create_data_callback(sql_query)
+            return await self.query_service.execute_query_task(
+                user,
+                sql_query,
+                callback,
+            )
+        else:
+            return await self.query_service.execute_query_task(
+                user,
+                sql_query,
+            )
+
+    def _create_data_callback(self, sql_query: str):
+        """Create a callback function to parse query results and extract the value"""
+
+        def parse_value_callback(response: QueryResponse):
+            """Parse the query response and extract the value"""
+            logger.info(f"Received response for {sql_query}: {response.status}")
+            logger.info(f"Response data: {response.data}")
+            return response.data
+
+        return parse_value_callback
 
     def _create_value_parsing_callback(self, table_name: str):
         """Create a callback function to parse query results and extract the value"""
@@ -254,7 +277,11 @@ class DataQueryService:
         ) daily_aggregates
         """
         # TODO: execute task async
-        return await self.query_service.execute_query_task(user, query)
+        if isinstance(self.query_service, NATSService):
+            callback = self._create_value_parsing_callback(table_name)
+            return await self.query_service.execute_query_task(user, query, callback)
+        else:
+            return await self.query_service.execute_query_task(user, query)
         # TODO: execute task
         # if (
         #     results
@@ -327,7 +354,13 @@ class DataQueryService:
             target_value = float(metric.params_target.value)
             # Create a simple query that returns the target value
             query = f"SELECT {target_value} as value"
-            return await self.query_service.execute_query_task(user, query)
+            if isinstance(self.query_service, NATSService):
+                callback = self._create_value_parsing_callback("target_metric")
+                return await self.query_service.execute_query_task(
+                    user, query, callback
+                )
+            else:
+                return await self.query_service.execute_query_task(user, query)
 
         if metric_type == MetricType.PREVIOUS_DAY:
             historical_date = end_date - relativedelta(days=1)
@@ -463,6 +496,16 @@ class DataQueryService:
 
         # TODO: expose function
         # Get the latest date for this metric
+        if not all([
+            metric.catalog,
+            metric.db_schema,
+            metric.table_name,
+            metric.date_column,
+        ]):
+            raise ValueError(
+                f"Metric {metric.name} is missing required fields: catalog, db_schema, table_name, or date_column"
+            )
+
         end_date = await self._get_latest_date_for_tile(
             user=user,
             catalog=metric.catalog,
@@ -491,7 +534,7 @@ class DataQueryService:
             catalog=metric.catalog,
             db_schema=metric.db_schema,
             table_name=metric.table_name,
-            quality_table_suffix=metric.quality_table_suffix,
+            quality_table_suffix=metric.quality_table_suffix or "_validations",
         )
 
         # Calculate Reference Metrics
@@ -499,6 +542,21 @@ class DataQueryService:
         prediction_metadata = None
 
         for metric in metrics:
+            # Validate required fields for each metric
+            if not all([
+                metric.catalog,
+                metric.db_schema,
+                metric.table_name,
+                metric.date_column,
+                metric.value_column,
+            ]):
+                raise ValueError(f"Metric {metric.name} is missing required fields")
+
+            if metric.aggregation is None or metric.time_resolution is None:
+                raise ValueError(
+                    f"Metric {metric.name} is missing aggregation or time_resolution"
+                )
+
             value = await self.get_metric_value(
                 user=user,
                 metric_name=metric.name,
@@ -508,11 +566,13 @@ class DataQueryService:
                 table_name=metric.table_name,
                 date_column=metric.date_column,
                 value_column=metric.value_column,
-                aggregation=metric.aggregation,
+                aggregation=metric.aggregation.value
+                if isinstance(metric.aggregation, Aggregation)
+                else metric.aggregation,
                 end_date=end_date,
                 metric=metric,
                 time_resolution=metric.time_resolution,
-                filters=metric.filters,
+                filters=metric.filters or {},
             )
             values.append(
                 MetricValue(

@@ -207,13 +207,7 @@ class TasksService:
                 cached_data = await self.cache_service.get_cached_data(
                     user_id=task.user_id, key=task.cache_key
                 )
-                if cached_data and isinstance(cached_data, MetricValue):
-                    return cached_data
-                else:
-                    logger.warning(
-                        f"Task {task_id} completed but no valid MetricValue found"
-                    )
-                    return None
+                return MetricValue(value=cached_data)
 
             # For non-completed tasks, return TaskResponse
             return TaskResponse(

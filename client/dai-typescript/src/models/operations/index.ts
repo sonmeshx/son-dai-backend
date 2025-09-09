@@ -9,6 +9,7 @@ export * from "./deletemetricapiv1metricsmetriciddelete.js";
 export * from "./deletetileapiv1tilestileiddelete.js";
 export * from "./getdashboardapiv1dashboardsdashboardidget.js";
 export * from "./getmetricapiv1metricsmetricidget.js";
+export * from "./getmetricquerydataquerypost.js";
 export * from "./getmetricvaluedatavaluepost.js";
 export * from "./getownersapiv1dashboardsownersget.js";
 export * from "./getproductbyurnapiv1productsurnurnget.js";

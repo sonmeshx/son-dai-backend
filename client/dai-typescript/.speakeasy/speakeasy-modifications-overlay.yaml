@@ -2,7 +2,7 @@ overlay: 1.0.0
 x-speakeasy-jsonpath: rfc9535
 info:
   title: Speakeasy Modifications
-  version: 0.0.45
+  version: 0.0.47
   x-speakeasy-metadata:
     after: ""
     before: ""
@@ -368,4 +368,13 @@ actions:
       before: sdk.products.get_product_by_urn_api_v1_products_urn__urn__get()
       created_at: 1757022333283
       reviewed_at: 1757022816829
+      type: method-name
+  - target: $["paths"]["/data/query"]["post"]
+    update:
+      x-speakeasy-name-override: getMetricQuery
+    x-speakeasy-metadata:
+      after: sdk.data.getMetricQuery()
+      before: sdk.data.get_metric_query_data_query_post()
+      created_at: 1757339892102
+      reviewed_at: 1757339894598
       type: method-name

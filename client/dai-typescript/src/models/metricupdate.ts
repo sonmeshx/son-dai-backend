@@ -66,12 +66,14 @@ export type MetricUpdate = {
    * Source of metric
    */
   source?: MetricSource | undefined;
-  changeDirection?: ChangeDirection | null | undefined;
-  targetValue?: number | null | undefined;
   /**
    * Refresh interval must be positive
    */
   refreshInterval?: number | null | undefined;
+  sqlQueryTemplate?: string | null | undefined;
+  parameters?: { [k: string]: any } | null | undefined;
+  changeDirection?: ChangeDirection | null | undefined;
+  targetValue?: number | null | undefined;
   paramsPrediction?: PredictionParams | null | undefined;
   paramsTarget?: TargetParams | null | undefined;
   paramsMovingAverage?: MovingAverageParams | null | undefined;
@@ -101,9 +103,11 @@ export const MetricUpdate$inboundSchema: z.ZodType<
   name: z.nullable(z.string()).optional(),
   type: z.nullable(MetricType$inboundSchema).optional(),
   source: MetricSource$inboundSchema.optional(),
+  refresh_interval: z.nullable(z.number().int()).optional(),
+  sql_query_template: z.nullable(z.string()).optional(),
+  parameters: z.nullable(z.record(z.any())).optional(),
   change_direction: z.nullable(ChangeDirection$inboundSchema).optional(),
   target_value: z.nullable(z.number()).optional(),
-  refresh_interval: z.nullable(z.number().int()).optional(),
   params_prediction: z.nullable(PredictionParams$inboundSchema).optional(),
   params_target: z.nullable(TargetParams$inboundSchema).optional(),
   params_moving_average: z.nullable(MovingAverageParams$inboundSchema)
@@ -126,9 +130,10 @@ export const MetricUpdate$inboundSchema: z.ZodType<
   format: z.nullable(z.number()).optional(),
 }).transform((v) => {
   return remap$(v, {
+    "refresh_interval": "refreshInterval",
+    "sql_query_template": "sqlQueryTemplate",
     "change_direction": "changeDirection",
     "target_value": "targetValue",
-    "refresh_interval": "refreshInterval",
     "params_prediction": "paramsPrediction",
     "params_target": "paramsTarget",
     "params_moving_average": "paramsMovingAverage",
@@ -150,9 +155,11 @@ export type MetricUpdate$Outbound = {
   name?: string | null | undefined;
   type?: string | null | undefined;
   source?: string | undefined;
+  refresh_interval?: number | null | undefined;
+  sql_query_template?: string | null | undefined;
+  parameters?: { [k: string]: any } | null | undefined;
   change_direction?: string | null | undefined;
   target_value?: number | null | undefined;
-  refresh_interval?: number | null | undefined;
   params_prediction?: PredictionParams$Outbound | null | undefined;
   params_target?: TargetParams$Outbound | null | undefined;
   params_moving_average?: MovingAverageParams$Outbound | null | undefined;
@@ -182,9 +189,11 @@ export const MetricUpdate$outboundSchema: z.ZodType<
   name: z.nullable(z.string()).optional(),
   type: z.nullable(MetricType$outboundSchema).optional(),
   source: MetricSource$outboundSchema.optional(),
+  refreshInterval: z.nullable(z.number().int()).optional(),
+  sqlQueryTemplate: z.nullable(z.string()).optional(),
+  parameters: z.nullable(z.record(z.any())).optional(),
   changeDirection: z.nullable(ChangeDirection$outboundSchema).optional(),
   targetValue: z.nullable(z.number()).optional(),
-  refreshInterval: z.nullable(z.number().int()).optional(),
   paramsPrediction: z.nullable(PredictionParams$outboundSchema).optional(),
   paramsTarget: z.nullable(TargetParams$outboundSchema).optional(),
   paramsMovingAverage: z.nullable(MovingAverageParams$outboundSchema)
@@ -207,9 +216,10 @@ export const MetricUpdate$outboundSchema: z.ZodType<
   format: z.nullable(z.number()).optional(),
 }).transform((v) => {
   return remap$(v, {
+    refreshInterval: "refresh_interval",
+    sqlQueryTemplate: "sql_query_template",
     changeDirection: "change_direction",
     targetValue: "target_value",
-    refreshInterval: "refresh_interval",
     paramsPrediction: "params_prediction",
     paramsTarget: "params_target",
     paramsMovingAverage: "params_moving_average",

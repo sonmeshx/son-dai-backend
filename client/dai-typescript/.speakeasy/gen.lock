@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 5ed6eae4be5c4e984b14ea90eefd3388
+  docChecksum: fcca913c7f9c517664cdfa8a298a5410
   docVersion: "2.0"
-  speakeasyVersion: 1.609.0
-  generationVersion: 2.692.0
-  releaseVersion: 0.10.30
-  configChecksum: 339297461afede75b20ddebfed7396fc
+  speakeasyVersion: 1.613.0
+  generationVersion: 2.696.0
+  releaseVersion: 0.10.33
+  configChecksum: 1eabd4db10284efa352ad8a881e7dc29
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -54,6 +54,7 @@ generatedFiles:
   - docs/models/dashboardtilesupdaterequest.md
   - docs/models/dashboardtileupdate.md
   - docs/models/dashboardupdate.md
+  - docs/models/dataqueryrequest.md
   - docs/models/dpmetadataviewdata.md
   - docs/models/errors/httpvalidationerror.md
   - docs/models/hyperparameters.md
@@ -91,6 +92,7 @@ generatedFiles:
   - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
   - docs/models/operations/listtilesapiv1tilesgetrequest.md
   - docs/models/operations/removemetricfromtileapiv1tilestileidmetricsmetriciddeleterequest.md
+  - docs/models/operations/responsegetmetricquerydataquerypost.md
   - docs/models/operations/responsegetmetricvaluedatavaluepost.md
   - docs/models/operations/responsegettaskresultdatatasktaskidget.md
   - docs/models/operations/searchmetricsbynameapiv1metricssearchnamegetrequest.md
@@ -158,6 +160,7 @@ generatedFiles:
   - src/funcs/dashboardsList.ts
   - src/funcs/dashboardsUpdate.ts
   - src/funcs/dashboardsUpdateTiles.ts
+  - src/funcs/dataGetMetricQuery.ts
   - src/funcs/dataGetMetricValue.ts
   - src/funcs/dataGetTaskResult.ts
   - src/funcs/dataUpdateTaskResult.ts
@@ -230,6 +233,7 @@ generatedFiles:
   - src/mcp-server/tools/dashboardsList.ts
   - src/mcp-server/tools/dashboardsUpdate.ts
   - src/mcp-server/tools/dashboardsUpdateTiles.ts
+  - src/mcp-server/tools/dataGetMetricQuery.ts
   - src/mcp-server/tools/dataGetMetricValue.ts
   - src/mcp-server/tools/dataGetTaskResult.ts
   - src/mcp-server/tools/dataUpdateTaskResult.ts
@@ -275,6 +279,7 @@ generatedFiles:
   - src/models/dashboardtilesupdaterequest.ts
   - src/models/dashboardtileupdate.ts
   - src/models/dashboardupdate.ts
+  - src/models/dataqueryrequest.ts
   - src/models/dpmetadataviewdata.ts
   - src/models/errors/daidefaulterror.ts
   - src/models/errors/daierror.ts
@@ -303,6 +308,7 @@ generatedFiles:
   - src/models/operations/deletetileapiv1tilestileiddelete.ts
   - src/models/operations/getdashboardapiv1dashboardsdashboardidget.ts
   - src/models/operations/getmetricapiv1metricsmetricidget.ts
+  - src/models/operations/getmetricquerydataquerypost.ts
   - src/models/operations/getmetricvaluedatavaluepost.ts
   - src/models/operations/getownersapiv1dashboardsownersget.ts
   - src/models/operations/getproductbyurnapiv1productsurnurnget.ts
@@ -1179,10 +1185,10 @@ examples:
   create_metric_api_v1_metrics__post:
     speakeasy-default-create-metric-api-v1-metrics-post:
       requestBody:
-        application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 729288, "aggregation": "MAX", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>"}, "table_name": "<value>", "time_resolution": "MONTH", "unit": "pascal", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "owner_id": 236153}
+        application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 729288, "owner_id": 236153}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 252898, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "coulomb", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 924485, "owner_id": 717209}
+          application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 252898, "id": 924485, "owner_id": 717209}
         "422":
           application/json: {}
   list_metrics_api_v1_metrics__get:
@@ -1203,7 +1209,7 @@ examples:
           metric_id: 474824
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 985812, "aggregation": "MIN", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "lux", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 547359, "owner_id": 486859}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 985812, "id": 547359, "owner_id": 486859}
         "422":
           application/json: {}
   update_metric_api_v1_metrics__metric_id__put:
@@ -1215,7 +1221,7 @@ examples:
         application/json: {}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 409610, "aggregation": "COUNT", "date_column": "<value>", "filters": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "table_name": "<value>", "time_resolution": "DAY", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 319325, "owner_id": 419799}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 409610, "id": 319325, "owner_id": 419799}
         "422":
           application/json: {}
   delete_metric_api_v1_metrics__metric_id__delete:
@@ -1461,6 +1467,15 @@ examples:
       responses:
         "200":
           application/json: {"identifier": "<value>", "urn": "<value>", "name": "<value>", "description": "in upliftingly lest consequently of a kiddingly modulo rosy", "label": "<value>", "created_at": "2025-11-22T20:47:13.175Z", "state": {"code": "<value>", "reason": "<value>", "healthy": true}, "host_mesh_identifier": "<value>"}
+        "422":
+          application/json: {}
+  get_metric_query_data_query_post:
+    speakeasy-default-get-metric-query-data-query-post:
+      requestBody:
+        application/json: {"metric_id": 696523, "sql_query": "<value>"}
+      responses:
+        "200":
+          application/json: {}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

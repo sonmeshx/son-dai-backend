@@ -17,6 +17,7 @@ export * from "./dashboardtile.js";
 export * from "./dashboardtilesupdaterequest.js";
 export * from "./dashboardtileupdate.js";
 export * from "./dashboardupdate.js";
+export * from "./dataqueryrequest.js";
 export * from "./dpmetadataviewdata.js";
 export * from "./hyperparameters.js";
 export * from "./metriccreate.js";

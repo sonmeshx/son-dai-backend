@@ -1478,6 +1478,35 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "removeMetric"
+  "/data/query":
+    post:
+      tags:
+        - "data"
+      summary: "Get Metric Query"
+      operationId: "get_metric_query_data_query_post"
+      requestBody:
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/DataQueryRequest"}
+        required: true
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                anyOf:
+                  - {"$ref": "#/components/schemas/TaskResponse"}
+                  - {"$ref": "#/components/schemas/MetricValue"}
+                title: "Response Get Metric Query Data Query Post"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      security:
+        - HTTPBearer: []
+      x-speakeasy-name-override: "getMetricQuery"
   "/data/value":
     post:
       tags:
@@ -2111,6 +2140,22 @@ components:
       type: "object"
       title: "DashboardUpdate"
       description: "Model for updating dashboard information - all fields optional"
+    "DataQueryRequest":
+      properties:
+        "metric_id":
+          type: "integer"
+          title: "Metric Id"
+          description: "The metric ID to query"
+        "sql_query":
+          type: "string"
+          title: "Sql Query"
+          description: "The SQL query to execute"
+      type: "object"
+      required:
+        - "metric_id"
+        - "sql_query"
+      title: "DataQueryRequest"
+      description: "Request for querying data"
     "HTTPValidationError":
       properties:
         "detail":
@@ -2187,6 +2232,20 @@ components:
           title: "Name"
         "type": {"$ref": "#/components/schemas/MetricType"}
         "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
+        "refresh_interval":
+          type: "integer"
+          title: "Refresh Interval"
+        "sql_query_template":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Sql Query Template"
+        "parameters":
+          anyOf:
+            - additionalProperties: true
+              type: "object"
+            - type: "null"
+          title: "Parameters"
         "change_direction":
           anyOf:
             - {"$ref": "#/components/schemas/ChangeDirection"}
@@ -2196,9 +2255,6 @@ components:
             - type: "number"
             - type: "null"
           title: "Target Value"
-        "refresh_interval":
-          type: "integer"
-          title: "Refresh Interval"
         "params_prediction":
           anyOf:
             - {"$ref": "#/components/schemas/PredictionParams"}
@@ -2219,33 +2275,55 @@ components:
           anyOf:
             - {"$ref": "#/components/schemas/PredictionMetadataTable"}
             - type: "null"
-        "aggregation": {"$ref": "#/components/schemas/Aggregation"}
+        "aggregation":
+          anyOf:
+            - {"$ref": "#/components/schemas/Aggregation"}
+            - type: "null"
         "date_column":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Date Column"
         "filters":
-          additionalProperties:
-            type: "string"
-          type: "object"
+          anyOf:
+            - additionalProperties:
+                type: "string"
+              type: "object"
+            - type: "null"
           title: "Filters"
         "table_name":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Table Name"
-        "time_resolution": {"$ref": "#/components/schemas/TimeResolution"}
+        "time_resolution":
+          anyOf:
+            - {"$ref": "#/components/schemas/TimeResolution"}
+            - type: "null"
         "unit":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Unit"
         "catalog":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Catalog"
         "db_schema":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Db Schema"
         "value_column":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Value Column"
         "quality_table_suffix":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Quality Table Suffix"
         "secondary_dimension":
           anyOf:
@@ -2274,16 +2352,6 @@ components:
         - "name"
         - "type"
         - "refresh_interval"
-        - "aggregation"
-        - "date_column"
-        - "filters"
-        - "table_name"
-        - "time_resolution"
-        - "unit"
-        - "catalog"
-        - "db_schema"
-        - "value_column"
-        - "quality_table_suffix"
         - "owner_id"
       title: "MetricCreate"
       description: "Model for creating a new metric"
@@ -2350,6 +2418,20 @@ components:
           title: "Name"
         "type": {"$ref": "#/components/schemas/MetricType"}
         "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
+        "refresh_interval":
+          type: "integer"
+          title: "Refresh Interval"
+        "sql_query_template":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Sql Query Template"
+        "parameters":
+          anyOf:
+            - additionalProperties: true
+              type: "object"
+            - type: "null"
+          title: "Parameters"
         "change_direction":
           anyOf:
             - {"$ref": "#/components/schemas/ChangeDirection"}
@@ -2359,9 +2441,6 @@ components:
             - type: "number"
             - type: "null"
           title: "Target Value"
-        "refresh_interval":
-          type: "integer"
-          title: "Refresh Interval"
         "params_prediction":
           anyOf:
             - {"$ref": "#/components/schemas/PredictionParams"}
@@ -2382,33 +2461,55 @@ components:
           anyOf:
             - {"$ref": "#/components/schemas/PredictionMetadataTable"}
             - type: "null"
-        "aggregation": {"$ref": "#/components/schemas/Aggregation"}
+        "aggregation":
+          anyOf:
+            - {"$ref": "#/components/schemas/Aggregation"}
+            - type: "null"
         "date_column":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Date Column"
         "filters":
-          additionalProperties:
-            type: "string"
-          type: "object"
+          anyOf:
+            - additionalProperties:
+                type: "string"
+              type: "object"
+            - type: "null"
           title: "Filters"
         "table_name":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Table Name"
-        "time_resolution": {"$ref": "#/components/schemas/TimeResolution"}
+        "time_resolution":
+          anyOf:
+            - {"$ref": "#/components/schemas/TimeResolution"}
+            - type: "null"
         "unit":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Unit"
         "catalog":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Catalog"
         "db_schema":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Db Schema"
         "value_column":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Value Column"
         "quality_table_suffix":
-          type: "string"
+          anyOf:
+            - type: "string"
+            - type: "null"
           title: "Quality Table Suffix"
         "secondary_dimension":
           anyOf:
@@ -2438,16 +2539,6 @@ components:
         - "name"
         - "type"
         - "refresh_interval"
-        - "aggregation"
-        - "date_column"
-        - "filters"
-        - "table_name"
-        - "time_resolution"
-        - "unit"
-        - "catalog"
-        - "db_schema"
-        - "value_column"
-        - "quality_table_suffix"
         - "id"
         - "owner_id"
       title: "MetricResponse"
@@ -2485,6 +2576,24 @@ components:
             - {"$ref": "#/components/schemas/MetricType"}
             - type: "null"
         "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
+        "refresh_interval":
+          anyOf:
+            - type: "integer"
+              exclusiveMinimum: 0
+            - type: "null"
+          title: "Refresh Interval"
+          description: "Refresh interval must be positive"
+        "sql_query_template":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Sql Query Template"
+        "parameters":
+          anyOf:
+            - additionalProperties: true
+              type: "object"
+            - type: "null"
+          title: "Parameters"
         "change_direction":
           anyOf:
             - {"$ref": "#/components/schemas/ChangeDirection"}
@@ -2494,13 +2603,6 @@ components:
             - type: "number"
             - type: "null"
           title: "Target Value"
-        "refresh_interval":
-          anyOf:
-            - type: "integer"
-              exclusiveMinimum: 0
-            - type: "null"
-          title: "Refresh Interval"
-          description: "Refresh interval must be positive"
         "params_prediction":
           anyOf:
             - {"$ref": "#/components/schemas/PredictionParams"}

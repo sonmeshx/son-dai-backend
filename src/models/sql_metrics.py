@@ -146,7 +146,7 @@ class MetricBase(SQLModel):
     refresh_interval: int
 
     sql_query_template: Optional[str] = None
-    parameters: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
+    parameters: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
 
     ############################
     change_direction: Optional[ChangeDirection] = None
@@ -166,17 +166,17 @@ class MetricBase(SQLModel):
         default=None, sa_column=Column(JSON)
     )
 
-    aggregation: Aggregation
-    date_column: str
-    filters: Dict[str, str] = Field(sa_column=Column(JSON))
-    table_name: str
-    time_resolution: TimeResolution
-    unit: str
+    aggregation: Optional[Aggregation] = None
+    date_column: Optional[str] = None
+    filters: Optional[Dict[str, str]] = Field(default=None, sa_column=Column(JSON))
+    table_name: Optional[str] = None
+    time_resolution: Optional[TimeResolution] = None
+    unit: Optional[str] = None
 
-    catalog: str
-    db_schema: str
-    value_column: str
-    quality_table_suffix: str
+    catalog: Optional[str] = None
+    db_schema: Optional[str] = None
+    value_column: Optional[str] = None
+    quality_table_suffix: Optional[str] = None
     secondary_dimension: Optional[str] = None
     derived_values: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
     format: Optional[float] = None
