@@ -9,11 +9,13 @@ import os
 import sys
 from pathlib import Path
 
-# Add current directory to path for imports
+# Add current directory and parent directory to path for imports
 current_dir = Path(__file__).parent
+parent_dir = current_dir.parent
 sys.path.insert(0, str(current_dir))
+sys.path.insert(0, str(parent_dir))
 
-# Import modules
+
 from processor import NATSQueryProcessor
 
 from config import BrokerConfig

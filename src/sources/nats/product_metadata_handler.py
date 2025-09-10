@@ -1,0 +1,131 @@
+"""
+Product Metadata Handler for NATS
+
+This module handles product metadata retrieval via NATS.
+"""
+
+import asyncio
+import json
+import logging
+import uuid
+from typing import TYPE_CHECKING, Any
+
+from nats_models import ProductMetadataRequest, ProductMetadataResponse
+from src.models.sql_users import AuthenticatedUser
+
+if TYPE_CHECKING:
+    from .service import NATSService
+
+# Set up logger
+logger = logging.getLogger(__name__)
+
+
+class ProductMetadataHandler:
+    """Handler for product metadata operations via NATS"""
+
+    def __init__(self, nats_service: "NATSService"):
+        self.nats_service = nats_service
+
+    async def get_product_metadata(
+        self,
+        user: AuthenticatedUser,
+        product_uuid: str,
+        organization_id: str = "root",
+        timeout: float = 10.0,
+    ) -> Any:
+        """Get product metadata for a specific product UUID via NATS"""
+        try:
+            # Generate task ID for tracking
+            task_id = str(uuid.uuid4())
+            # Ensure NATS client is connected
+            await self.nats_service.nats_client.connect()
+            nc = self.nats_service.nats_client._ensure_connected()
+
+            # Create callback topic for this specific request
+            callback_topic = f"product_metadata.responses.{task_id}"
+            # Create a future to wait for the response
+            response_future: asyncio.Future[ProductMetadataResponse] = asyncio.Future()
+
+            async def response_handler(msg):
+                try:
+                    # Parse response
+                    response_data = json.loads(msg.data.decode())
+                    response = ProductMetadataResponse(**response_data)
+
+                    logger.info(
+                        f"Received product metadata response for task {task_id}: "
+                        f"{response.status}"
+                    )
+                    if not response_future.done():
+                        response_future.set_result(response)
+                except Exception as e:
+                    logger.error(
+                        f"Error handling product metadata response for task "
+                        f"{task_id}: {e}"
+                    )
+                    if not response_future.done():
+                        response_future.set_exception(e)
+
+            # Subscribe to response topic
+            subscription = await nc.subscribe(callback_topic, cb=response_handler)
+            logger.info(
+                f"Subscribed to product metadata response topic: {callback_topic}"
+            )
+
+            try:
+                if not user.access_token:
+                    raise ValueError("Access token is required")
+
+                # Create product metadata request
+                product_metadata_request = ProductMetadataRequest(
+                    task_id=task_id,
+                    user_id=user.id,
+                    product_uuid=product_uuid,
+                    organization_id=organization_id,
+                    callback_topic=callback_topic,
+                    access_token=user.access_token,
+                )
+
+                # Publish product metadata request
+                request_data = product_metadata_request.model_dump_json()
+                await nc.publish("product_metadata.requests", request_data.encode())
+
+                logger.info(
+                    f"Published product metadata request for task {task_id}: "
+                    f"product_uuid {product_uuid}"
+                )
+
+                # Wait for response with timeout
+                response = await asyncio.wait_for(response_future, timeout=timeout)
+                if response.status != "success":
+                    raise ValueError(
+                        f"Product metadata query failed for product {product_uuid}: "
+                        f"{response.error_message}"
+                    )
+
+                logger.info(
+                    f"Successfully retrieved product metadata for product "
+                    f"{product_uuid}"
+                )
+                return response.data
+
+            finally:
+                # Clean up subscription
+                await subscription.unsubscribe()
+                logger.info(
+                    f"Unsubscribed from product metadata response topic: "
+                    f"{callback_topic}"
+                )
+
+        except asyncio.TimeoutError:
+            logger.error(
+                f"Product metadata request timed out for product {product_uuid}"
+            )
+            raise TimeoutError(
+                f"Product metadata request timed out for product {product_uuid}"
+            )
+        except Exception as e:
+            logger.error(
+                f"Error getting product metadata for product {product_uuid}: {e}"
+            )
+            raise

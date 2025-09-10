@@ -1,0 +1,125 @@
+"""
+Products Handler for NATS
+
+This module handles products retrieval via NATS.
+"""
+
+import asyncio
+import json
+import logging
+import uuid
+from typing import TYPE_CHECKING, Any
+
+from nats_models import ProductsRequest, ProductsResponse
+from src.models.sql_users import AuthenticatedUser
+
+if TYPE_CHECKING:
+    from .service import NATSService
+
+# Set up logger
+logger = logging.getLogger(__name__)
+
+
+class ProductsHandler:
+    """Handler for products operations via NATS"""
+
+    def __init__(self, nats_service: "NATSService"):
+        self.nats_service = nats_service
+
+    async def get_products_by_organization(
+        self,
+        user: AuthenticatedUser,
+        organization_id: str = "root",
+        timeout: float = 10.0,
+    ) -> Any:
+        """Get all products for a specific organization via NATS"""
+        try:
+            # Generate task ID for tracking
+            task_id = str(uuid.uuid4())
+            # Ensure NATS client is connected
+            await self.nats_service.nats_client.connect()
+            nc = self.nats_service.nats_client._ensure_connected()
+
+            # Create callback topic for this specific request
+            callback_topic = f"products.responses.{task_id}"
+            # Create a future to wait for the response
+            response_future: asyncio.Future[ProductsResponse] = asyncio.Future()
+
+            async def response_handler(msg):
+                try:
+                    # Parse response
+                    response_data = json.loads(msg.data.decode())
+                    response = ProductsResponse(**response_data)
+
+                    logger.info(
+                        f"Received products response for task {task_id}: "
+                        f"{response.status}"
+                    )
+                    if not response_future.done():
+                        response_future.set_result(response)
+                except Exception as e:
+                    logger.error(
+                        f"Error handling products response for task {task_id}: {e}"
+                    )
+                    if not response_future.done():
+                        response_future.set_exception(e)
+
+            # Subscribe to response topic
+            subscription = await nc.subscribe(callback_topic, cb=response_handler)
+            logger.info(f"Subscribed to products response topic: {callback_topic}")
+
+            try:
+                if not user.access_token:
+                    raise ValueError("Access token is required")
+
+                # Create products request
+                products_request = ProductsRequest(
+                    task_id=task_id,
+                    user_id=user.id,
+                    organization_id=organization_id,
+                    callback_topic=callback_topic,
+                    access_token=user.access_token,
+                )
+
+                # Publish products request
+                request_data = products_request.model_dump_json()
+                await nc.publish("products.requests", request_data.encode())
+
+                logger.info(
+                    f"Published products request for task {task_id}: "
+                    f"organization {organization_id}"
+                )
+
+                # Wait for response with timeout
+                response = await asyncio.wait_for(response_future, timeout=timeout)
+                if response.status != "success":
+                    raise ValueError(
+                        f"Products query failed for organization {organization_id}: "
+                        f"{response.error_message}"
+                    )
+
+                logger.info(
+                    f"Successfully retrieved products for organization "
+                    f"{organization_id}"
+                )
+                return response.data
+
+            finally:
+                # Clean up subscription
+                await subscription.unsubscribe()
+                logger.info(
+                    f"Unsubscribed from products response topic: {callback_topic}"
+                )
+
+        except asyncio.TimeoutError:
+            logger.error(
+                f"Products request timed out for organization {organization_id}"
+            )
+            raise TimeoutError(
+                f"Products request timed out for organization {organization_id}"
+            )
+        except Exception as e:
+            logger.error(
+                f"Error getting products for organization {organization_id}: {e}"
+            )
+            raise

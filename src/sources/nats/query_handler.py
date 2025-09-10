@@ -1,0 +1,181 @@
+"""
+Query Handler for NATS
+
+This module handles SQL query execution via NATS.
+"""
+
+import json
+import logging
+import uuid
+from typing import TYPE_CHECKING, Any, Callable
+
+from nats_models import QueryRequest, QueryResponse
+from src.models.sql_task_registry import TaskResponse, TaskStatus
+from src.models.sql_users import AuthenticatedUser
+
+if TYPE_CHECKING:
+    from .service import NATSService
+
+# Set up logger
+logger = logging.getLogger(__name__)
+
+
+class QueryHandler:
+    """Handler for SQL query operations via NATS"""
+
+    def __init__(self, nats_service: "NATSService"):
+        self.nats_service = nats_service
+
+    async def execute_query_task(
+        self,
+        user: AuthenticatedUser,
+        sql_query: str,
+        callback: Callable[[QueryResponse], Any],
+    ) -> TaskResponse:
+        """Execute SQL query asynchronously via NATS and return task ID"""
+        try:
+            # Generate task ID
+            task_id = str(uuid.uuid4())
+
+            # Create task in registry if tasks service is available
+            if self.nats_service.tasks_service:
+                cache_key = f"nats_query_{task_id}"
+                task = await self.nats_service.tasks_service.create_task(
+                    task_id=task_id, user=user, cache_key=cache_key
+                )
+                logger.info(f"Created task {task_id} in registry")
+            else:
+                # Create a minimal task response if no tasks service
+                task = TaskResponse(
+                    task_id=task_id,
+                    user_id=user.id,
+                    status=TaskStatus.PENDING,
+                    created_at=None,  # Will be set by the service
+                    updated_at=None,
+                    completed_at=None,
+                    error_message=None,
+                    expires_at=None,
+                )
+
+            # Ensure NATS client is connected
+            await self.nats_service.nats_client.connect()
+            nc = self.nats_service.nats_client._ensure_connected()
+
+            # Create callback topic for this specific task
+            callback_topic = f"query.responses.{task_id}"
+
+            # Store callback handler if provided
+            self.nats_service._response_handlers[task_id] = callback
+
+            # Subscribe to response topic
+            await nc.subscribe(
+                callback_topic,
+                cb=self._create_response_handler(task_id, user),
+            )
+            logger.info(f"Subscribed to response topic: {callback_topic}")
+
+            if not user.access_token:
+                raise ValueError("Access token is required")
+
+            # Create query request
+            query_request = QueryRequest(
+                task_id=task_id,
+                user_id=user.id,
+                sql_query=sql_query,
+                organization_id="root",  # TODO: use user.organization_id
+                callback_topic=callback_topic,
+                access_token=user.access_token,
+            )
+
+            # Publish query request
+            request_data = query_request.model_dump_json()
+            await nc.publish("query.requests", request_data.encode())
+
+            logger.info(f"Published query request for task {task_id}: {sql_query}")
+
+            return task
+
+        except Exception as e:
+            logger.error(f"Error executing NATS query: {e}")
+
+            # Update task status to failed if tasks service is available
+            if self.nats_service.tasks_service and "task_id" in locals():
+                try:
+                    await self.nats_service.tasks_service.update_task_status(
+                        task_id=task_id,
+                        user=user,
+                        status=TaskStatus.FAILED,
+                        error_message=str(e),
+                    )
+                except Exception as update_error:
+                    logger.error(f"Failed to update task status: {update_error}")
+            raise
+
+    def _create_response_handler(self, task_id: str, user: AuthenticatedUser):
+        """Create a response handler for a specific task"""
+
+        async def response_handler(msg):
+            try:
+                # Parse response
+                response_data = json.loads(msg.data.decode())
+                response = QueryResponse(**response_data)
+
+                logger.info(f"Received response for task {task_id}: {response.status}")
+
+                # 1. Invoke the callback if any
+                callback = self.nats_service._response_handlers[task_id]
+                try:
+                    if callback:
+                        response.data = callback(response)
+                except Exception as callback_error:
+                    logger.error(
+                        f"Error in user callback for task {task_id}: {callback_error}"
+                    )
+                finally:
+                    # Clean up callback handler
+                    del self.nats_service._response_handlers[task_id]
+
+                # 2. Store the result (none or not) in the task
+                # Store result regardless of success/failure
+                result_data = response.data if response.status == "success" else None
+                success = await self.nats_service.tasks_service.store_task_result(
+                    task_id=task_id, user=user, data=result_data
+                )
+                if not success:
+                    logger.error(f"Failed to store result for task {task_id}")
+                # 3. Update task status and return it
+                if response.status == "success":
+                    await self.nats_service.tasks_service.update_task_status(
+                        task_id=task_id,
+                        user=user,
+                        status=TaskStatus.COMPLETED,
+                    )
+                else:
+                    await self.nats_service.tasks_service.update_task_status(
+                        task_id=task_id,
+                        user=user,
+                        status=TaskStatus.FAILED,
+                        error_message=response.error_message,
+                    )
+
+            except Exception as e:
+                logger.error(f"Error handling response for task {task_id}: {e}")
+
+                # Store error result and update task status
+                if self.nats_service.tasks_service:
+                    try:
+                        # Store error result (None data)
+                        await self.nats_service.tasks_service.store_task_result(
+                            task_id=task_id, user=user, data=None
+                        )
+                        # Update task status to failed
+                        await self.nats_service.tasks_service.update_task_status(
+                            task_id=task_id,
+                            user=user,
+                            status=TaskStatus.FAILED,
+                            error_message=f"Error processing response: {e}",
+                        )
+                    except Exception as update_error:
+                        logger.error(f"Failed to update task status: {update_error}")
+
+        return response_handler

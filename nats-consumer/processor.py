@@ -6,15 +6,13 @@ executes them using the Foundation service, and publishes results back.
 """
 
 import asyncio
-import json
 import logging
 from typing import Optional
 
-from foundation_client import FoundationClient
+from handlers import ProductMetadataHandler, ProductsHandler, QueryHandler
 
 import nats
 from config import BrokerConfig
-from models import QueryRequest, QueryResponse
 from nats.aio.client import Client as NATS
 
 # Set up logging
@@ -34,6 +32,11 @@ class NATSQueryProcessor:
         self._running = False
         self._shutdown_event = asyncio.Event()
 
+        # Initialize handlers (will be set after NATS connection)
+        self.query_handler: Optional[QueryHandler] = None
+        self.products_handler: Optional[ProductsHandler] = None
+        self.product_metadata_handler: Optional[ProductMetadataHandler] = None
+
     async def start(self) -> None:
         """Start the NATS query processor service"""
         try:
@@ -44,10 +47,14 @@ class NATSQueryProcessor:
             await self._connect_to_nats()
             logger.info("Connected to NATS server")
 
-            # Subscribe to query requests
-            if self.nc:
-                await self.nc.subscribe("query.requests", cb=self._handle_query_request)
-            logger.info("Subscribed to query.requests topic")
+            # Initialize handlers with NATS client
+            self._initialize_handlers()
+
+            # Subscribe to requests
+            await self._setup_subscriptions()
+            logger.info(
+                "Subscribed to query.requests, products.requests, and product_metadata.requests topics"
+            )
 
             self._running = True
             logger.info("NATS Query Processor started successfully")
@@ -66,6 +73,41 @@ class NATSQueryProcessor:
         logger.info("Stopping NATS Query Processor...")
         self._running = False
         self._shutdown_event.set()
+
+    def _initialize_handlers(self) -> None:
+        """Initialize request handlers"""
+        if not self.nc:
+            raise RuntimeError("NATS client not connected")
+
+        self.query_handler = QueryHandler(self.config, self.nc)
+        self.products_handler = ProductsHandler(self.config, self.nc)
+        self.product_metadata_handler = ProductMetadataHandler(self.config, self.nc)
+        logger.info("Initialized request handlers")
+
+    async def _setup_subscriptions(self) -> None:
+        """Set up NATS subscriptions for different request types"""
+        if not self.nc:
+            raise RuntimeError("NATS client not connected")
+
+        if (
+            not self.query_handler
+            or not self.products_handler
+            or not self.product_metadata_handler
+        ):
+            raise RuntimeError("Handlers not initialized")
+
+        # Subscribe to query requests
+        await self.nc.subscribe("query.requests", cb=self.query_handler.handle_request)
+
+        # Subscribe to products requests
+        await self.nc.subscribe(
+            "products.requests", cb=self.products_handler.handle_request
+        )
+
+        # Subscribe to product metadata requests
+        await self.nc.subscribe(
+            "product_metadata.requests", cb=self.product_metadata_handler.handle_request
+        )
 
     async def _connect_to_nats(self, max_retries: int = 5) -> None:
         """Connect to NATS with retry logic"""
@@ -87,107 +129,6 @@ class NATSQueryProcessor:
                 logger.info("Disconnected from NATS server")
         except Exception as e:
             logger.error(f"Error during cleanup: {e}")
-
-    async def _handle_query_request(self, msg) -> None:
-        """Handle incoming query requests"""
-        request = None
-        try:
-            # Parse the request
-            request_data = json.loads(msg.data.decode())
-            request = QueryRequest(**request_data)
-
-            logger.info(f"Received query request for task {request.task_id}")
-            logger.debug(f"SQL Query: {request.sql_query}")
-
-            # Log if this appears to be a quality score query
-            if (
-                "_validations" in request.sql_query
-                and "success_percent" in request.sql_query
-            ):
-                logger.info(
-                    f"Processing quality score query for task {request.task_id}"
-                )
-
-            # Validate request
-            if not request.access_token:
-                raise ValueError("Access token is required")
-
-            # Execute the query
-            response = await self._execute_query(request)
-
-        except Exception as e:
-            logger.error(f"Error handling query request: {e}")
-            response = self._create_error_response(request, str(e))
-
-        # Publish the response
-        await self._publish_response(response)
-
-    async def _execute_query(self, request: QueryRequest) -> QueryResponse:
-        """Execute the query using Foundation service"""
-        try:
-            logger.info("Executing query using Foundation service...")
-            # Create Foundation client
-            async with FoundationClient(
-                self.config.foundation_url
-            ) as foundation_client:
-                result = await foundation_client.execute_query(
-                    request.sql_query, request.access_token
-                )
-
-            logger.info(f"Query executed successfully for task {request.task_id}")
-            return QueryResponse(
-                task_id=request.task_id,
-                user_id=request.user_id,
-                status="success",
-                data=result,
-                error_message=None,
-            )
-
-        except Exception as query_error:
-            logger.error(
-                f"Error executing query for task {request.task_id}: {query_error}"
-            )
-            return QueryResponse(
-                task_id=request.task_id,
-                user_id=request.user_id,
-                status="error",
-                data=None,
-                error_message=str(query_error),
-            )
-
-    def _create_error_response(
-        self, request: Optional[QueryRequest], error_message: str
-    ) -> QueryResponse:
-        """Create an error response"""
-        if request:
-            return QueryResponse(
-                task_id=request.task_id,
-                user_id=request.user_id,
-                status="error",
-                data=None,
-                error_message=f"Internal error: {error_message}",
-            )
-        else:
-            # Fallback for unparseable requests
-            return QueryResponse(
-                task_id="unknown",
-                user_id=0,
-                status="error",
-                data=None,
-                error_message=f"Failed to parse request: {error_message}",
-            )
-
-    async def _publish_response(self, response: QueryResponse) -> None:
-        """Publish the response to the callback topic"""
-        try:
-            response_data = response.model_dump_json()
-            if self.nc and response.task_id != "unknown":
-                await self.nc.publish(
-                    f"query.responses.{response.task_id}", response_data.encode()
-                )
-                logger.info(f"Published response for task {response.task_id}")
-        except Exception as e:
-            logger.error(f"Failed to publish response for task {response.task_id}: {e}")
 
 
 async def main():

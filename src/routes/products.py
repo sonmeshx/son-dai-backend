@@ -9,7 +9,7 @@ from ..models.sql_product import Product, ProductPaginatedResponse
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_product import ProductService
 from ..services.service_user import UserService
-from ..sources.nats import NATSClient, NATSService, create_nats_service
+from ..sources.nats import NATSClient, NATSService
 from ..utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ def get_nats_service(
     user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> NATSService:
-    """Dependency to get Foundation service instance"""
+    """Dependency to get NATS service instance"""
     access_token = user.access_token
     if not access_token:
         raise HTTPException(
@@ -29,7 +29,7 @@ def get_nats_service(
             detail="Access token is required",
         )
     nats_client = NATSClient()
-    return NATSService(nats_client.get_client(access_token), session)
+    return NATSService(nats_client, session)
 
 
 def get_product_service(
@@ -37,13 +37,6 @@ def get_product_service(
 ) -> ProductService:
     """Dependency to get ProductService instance"""
     return ProductService(nats_service)
-
-
-def get_nats_service(
-    session: AsyncSession = Depends(get_async_session),
-) -> NATSService:
-    """Dependency to get NATS service instance"""
-    return create_nats_service(session)
 
 
 @router.get("/organization/{organization_id}")
@@ -170,6 +163,7 @@ async def get_product_by_urn(
     try:
         # Get product by exact URN match using ProductService with NATS
         product = await product_service.get_product_by_urn(user, urn, organization)
+
         return product
 
     except ValueError as e:

@@ -27,7 +27,7 @@ def get_nats_service(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> NATSService:
-    """Dependency to get Foundation service instance"""
+    """Dependency to get NATS service instance"""
     access_token = current_user.access_token
     if not access_token:
         raise HTTPException(
@@ -35,7 +35,7 @@ def get_nats_service(
             detail="Access token is required",
         )
     nats_client = NATSClient()
-    return NATSService(nats_client.get_client(access_token), session)
+    return NATSService(nats_client, session)
 
 
 # Execute a query

@@ -1,0 +1,87 @@
+"""
+NATS Client for Connection Management
+
+This module provides the NATS client configuration and connection management.
+"""
+
+import logging
+import os
+from typing import Optional
+
+import nats
+from nats.aio.client import Client as NATS
+from nats.js.api import RetentionPolicy, StreamConfig
+from nats.js.client import JetStreamContext
+
+# Set up logger
+logger = logging.getLogger(__name__)
+
+
+class NATSClient:
+    """NATS client configuration and connection management"""
+
+    def __init__(self, server_url: Optional[str] = None):
+        self.server_url = server_url or os.getenv(
+            "NATS_SERVER_URL", "nats://localhost:4222"
+        )
+        self.nc: Optional[NATS] = None
+        self.js: Optional[JetStreamContext] = None
+        self._connected = False
+
+    async def connect(self) -> None:
+        """Connect to NATS server"""
+        try:
+            if self._connected:
+                return
+
+            if self.server_url:
+                self.nc = await nats.connect(self.server_url)
+            if self.nc:
+                self.js = self.nc.jetstream()
+
+            # Create stream for query requests if it doesn't exist
+            await self._ensure_stream_exists()
+
+            self._connected = True
+            logger.info(f"Connected to NATS server at {self.server_url}")
+
+        except Exception as e:
+            logger.error(f"Failed to connect to NATS server: {e}")
+            raise
+
+    async def _ensure_stream_exists(self) -> None:
+        """Ensure the query stream exists"""
+        try:
+            stream_config = StreamConfig(
+                name="QUERY_STREAM",
+                subjects=[
+                    "query.requests",
+                    "query.responses",
+                    "products.requests",
+                    "products.responses",
+                    "product_metadata.requests",
+                    "product_metadata.responses",
+                ],
+                retention=RetentionPolicy.LIMITS,
+                max_age=3600,  # 1 hour
+                max_msgs=10000,
+                max_bytes=100 * 1024 * 1024,  # 100MB
+            )
+            if self.js:
+                await self.js.add_stream(stream_config)
+            logger.info("Query stream ensured to exist")
+        except Exception as e:
+            logger.warning(f"Could not ensure stream exists: {e}")
+
+    async def disconnect(self) -> None:
+        """Disconnect from NATS server"""
+        if self.nc and not self.nc.is_closed:
+            await self.nc.close()
+            self._connected = False
+            logger.info("Disconnected from NATS server")
+
+    def _ensure_connected(self) -> NATS:
+        """Ensure NATS client is connected and return it"""
+        if not self._connected or not self.nc:
+            raise ConnectionError("NATS client is not connected")
+        return self.nc

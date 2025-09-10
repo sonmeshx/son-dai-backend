@@ -46,8 +46,14 @@ class ProductService:
         self, user: AuthenticatedUser, urn: str, organization_id: str
     ) -> Product:
         """Get a single product by exact URN match using Foundation API"""
-        product = await self.nats_service.get_product_by_urn(user, urn, organization_id)
-        return Product.model_validate(product.model_dump())
+        products = await self.nats_service.get_product_by_urn(
+            user, urn, organization_id
+        )
+        for product in products.entities:
+            if product.urn == urn:
+                return Product.model_validate(product.model_dump())
+
+        raise ValueError("Product not found")
 
     async def get_product_metadata(
         self, user: AuthenticatedUser, organization_id: str, product_uuid: str

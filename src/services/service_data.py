@@ -7,6 +7,7 @@ from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from nats_models import QueryResponse
 from src.models.sql_metric_value import MetricValue
 from src.models.sql_metrics import (
     Aggregation,
@@ -19,7 +20,7 @@ from src.models.sql_task_registry import TaskResponse
 from src.models.sql_users import AuthenticatedUser
 
 from ..services.service_cache import CacheService
-from ..sources.nats import NATSService, QueryResponse
+from ..sources.nats import NATSService
 
 logger = logging.getLogger(__name__)
 
