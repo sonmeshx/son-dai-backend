@@ -6,7 +6,7 @@ SQL query execution, keeping the nats-broker package independent.
 """
 
 import logging
-from typing import Any
+from typing import Any, List
 
 from foundation import Foundation
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
@@ -62,7 +62,7 @@ class FoundationClient:
 
     async def get_products_by_organization(
         self, access_token: str, organization_id: str = "root"
-    ) -> DataProductEntityWithOwner:
+    ) -> List[DataProductEntityWithOwner]:
         """
         Get all products for a specific organization
 
@@ -94,25 +94,8 @@ class FoundationClient:
                 f"Retrieved {len(products)} products for organization {organization_id}"
             )
 
-            # Convert to dict format for JSON serialization
-            # TODO: HANDLE SERIALIZATION CORRECTLY
-            print(products)
-            products_data = []
-            for product in products:
-                if hasattr(product, "model_dump"):
-                    products_data.append(product.model_dump())
-                elif hasattr(product, "dict"):
-                    products_data.append(product.dict())
-                else:
-                    # Fallback to basic attributes
-                    products_data.append({
-                        "identifier": getattr(product, "identifier", None),
-                        "name": getattr(product, "name", None),
-                        "urn": getattr(product, "urn", None),
-                        "description": getattr(product, "description", None),
-                    })
-
-            return products_data
+            # logger.debug(f"Products: {products}")
+            return products
 
         except Exception as e:
             error_msg = f"Foundation API error getting products: {str(e)}"

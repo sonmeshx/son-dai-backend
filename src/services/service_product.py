@@ -37,19 +37,22 @@ class ProductService:
         self, user: AuthenticatedUser, name: str, organization_id: str
     ) -> List[Product]:
         """Search products by name using Foundation API"""
-        products = await self.nats_service.search_products_by_name(
-            user, name, organization_id
+        products = await self.nats_service.get_products_by_organization(
+            user, organization_id
         )
+        products = [
+            product for product in products if name.lower() in product.name.lower()
+        ]
         return [Product.model_validate(product.model_dump()) for product in products]
 
     async def get_product_by_urn(
         self, user: AuthenticatedUser, urn: str, organization_id: str
     ) -> Product:
         """Get a single product by exact URN match using Foundation API"""
-        products = await self.nats_service.get_product_by_urn(
-            user, urn, organization_id
+        products = await self.nats_service.get_products_by_organization(
+            user, organization_id
         )
-        for product in products.entities:
+        for product in products:
             if product.urn == urn:
                 return Product.model_validate(product.model_dump())
 

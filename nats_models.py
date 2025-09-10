@@ -10,6 +10,7 @@ from typing import Any, Optional
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from pydantic import BaseModel
+from typing_extensions import List
 
 
 class QueryRequest(BaseModel):
@@ -49,7 +50,7 @@ class ProductsResponse(BaseModel):
     task_id: str
     user_id: int
     status: str  # "success" or "error"
-    data: Optional[list[DataProductEntityWithOwner]] = None  # Products data
+    data: Optional[List[DataProductEntityWithOwner]] = None  # Products data
     error_message: Optional[str] = None  # Error message if status is "error"
 
 
