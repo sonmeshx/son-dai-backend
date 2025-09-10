@@ -39,7 +39,7 @@ export function productsGetMetadata(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    models.DPMetadataViewData,
+    models.ProductMetadata,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -66,7 +66,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      models.DPMetadataViewData,
+      models.ProductMetadata,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -160,7 +160,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    models.DPMetadataViewData,
+    models.ProductMetadata,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -171,7 +171,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, models.DPMetadataViewData$inboundSchema),
+    M.json(200, models.ProductMetadata$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

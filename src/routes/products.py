@@ -1,7 +1,6 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nats_models import ProductMetadata

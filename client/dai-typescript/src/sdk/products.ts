@@ -42,7 +42,7 @@ export class Products extends ClientSDK {
     request:
       operations.GetProductMetadataApiV1ProductsMetadataProductUuidGetRequest,
     options?: RequestOptions,
-  ): Promise<models.DPMetadataViewData> {
+  ): Promise<models.ProductMetadata> {
     return unwrapAsync(productsGetMetadata(
       this,
       request,

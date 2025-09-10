@@ -56,9 +56,7 @@ class ProductMetadataHandler(
                 f"{request.task_id}"
             )
 
-            # Convert DPMetadataViewData to ProductMetadata for proper serialization
             product_metadata = ProductMetadata.from_dp_metadata_view_data(result)
-            logger.info("Converted DPMetadataViewData to ProductMetadata")
 
             return ProductMetadataResponse(
                 task_id=request.task_id,

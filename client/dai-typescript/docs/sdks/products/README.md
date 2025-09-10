@@ -151,7 +151,7 @@ run();
 
 ### Response
 
-**Promise\<[models.DPMetadataViewData](../../models/dpmetadataviewdata.md)\>**
+**Promise\<[models.ProductMetadata](../../models/productmetadata.md)\>**
 
 ### Errors
 
