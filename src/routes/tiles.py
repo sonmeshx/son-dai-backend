@@ -6,7 +6,12 @@ from fastapi import APIRouter, HTTPException, Query
 from ..db.database import DbSessionDep
 from ..models.common import PaginationInfo
 from ..models.sql_dashboards import Dashboard
-from ..models.sql_metrics_tile import TileWithMetricsResponse
+from ..models.sql_metrics import MetricResponse
+from ..models.sql_metrics_tile import (
+    MetricOrderResponse,
+    MetricOrderUpdateRequest,
+    TileWithMetricsResponse,
+)
 from ..models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_metric import MetricService
@@ -161,7 +166,6 @@ async def get_tile_with_metrics(
             )
 
         # Convert metrics to MetricResponse format
-        from ..models.sql_metrics import MetricResponse
 
         metrics = []
         for metric_tile in tile.metrics:
@@ -638,3 +642,77 @@ async def remove_metric_from_tile(
     except Exception as e:
         logger.error(f"Failed to remove metric {metric_id} from tile {tile_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to remove metric from tile")
+
+
+@router.put("/{tile_id}/metrics/order", response_model=MetricOrderResponse)
+async def update_metric_order(
+    tile_id: int,
+    order_request: MetricOrderUpdateRequest,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> MetricOrderResponse:
+    """
+    Update the order of metrics in a tile.
+
+    Args:
+        tile_id: ID of the tile
+        order_request: Request containing metric IDs and their new orders
+        session: Database session dependency
+        user: Current authenticated user
+
+    Returns:
+        MetricOrderResponse with success message and ordered metric IDs
+
+    Raises:
+        HTTPException: 404 if tile not found, 403 if access denied,
+        400 if invalid metric IDs provided
+    """
+    logger.info(f"User {user.id} updating metric order for tile {tile_id}")
+
+    try:
+        # Validate tile exists and user has access
+        tile_service = TileService(session)
+        tile = await tile_service.get_by_id(tile_id)
+
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check if user is the owner of the tile
+        if tile.owner_id != user.id:
+            logger.warning(
+                f"User {user.id} denied access to tile {tile_id} - not the owner"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. Only the tile owner can reorder "
+                "metrics in this tile.",
+            )
+
+        # Convert request to dict format for service layer
+        metric_orders = [
+            {"metric_id": mo.metric_id, "order": mo.order}
+            for mo in order_request.metric_orders
+        ]
+
+        # Update the metric orders
+        ordered_metric_ids = await tile_service.update_metric_orders(
+            tile_id, metric_orders
+        )
+
+        if not ordered_metric_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid metric IDs provided. "
+                "All metrics must belong to this tile.",
+            )
+
+        return MetricOrderResponse(
+            message=f"Successfully updated metric order for tile {tile_id}",
+            ordered_metric_ids=ordered_metric_ids,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to update metric order for tile {tile_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to update metric order")

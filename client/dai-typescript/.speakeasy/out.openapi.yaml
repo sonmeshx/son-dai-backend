@@ -1044,6 +1044,36 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "searchByName"
+  "/api/v1/products/quality-score/{product_uuid}":
+    get:
+      tags:
+        - "products"
+      summary: "Get Quality Score"
+      description: "Get quality score for a data product using NATS service"
+      operationId: "get_quality_score_api_v1_products_quality_score__product_uuid__get"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "product_uuid"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            title: "Product Uuid"
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema:
+                type: "number"
+                title: "Response Get Quality Score Api V1 Products Quality Score  Product Uuid  Get"
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "getQualityScore"
   "/api/v1/tiles/":
     post:
       tags:
@@ -1478,6 +1508,53 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "removeMetric"
+  "/api/v1/tiles/{tile_id}/metrics/order":
+    put:
+      tags:
+        - "tiles"
+      summary: "Update Metric Order"
+      description: |-
+        Update the order of metrics in a tile.
+
+        Args:
+            tile_id: ID of the tile
+            order_request: Request containing metric IDs and their new orders
+            session: Database session dependency
+            user: Current authenticated user
+
+        Returns:
+            MetricOrderResponse with success message and ordered metric IDs
+
+        Raises:
+            HTTPException: 404 if tile not found, 403 if access denied,
+            400 if invalid metric IDs provided
+      operationId: "update_metric_order_api_v1_tiles__tile_id__metrics_order_put"
+      security:
+        - HTTPBearer: []
+      parameters:
+        - name: "tile_id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            title: "Tile Id"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref": "#/components/schemas/MetricOrderUpdateRequest"}
+      responses:
+        "200":
+          description: "Successful Response"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/MetricOrderResponse"}
+        "422":
+          description: "Validation Error"
+          content:
+            "application/json":
+              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
+      x-speakeasy-name-override: "updateMetricOrder"
   "/data/query":
     post:
       tags:
@@ -1567,39 +1644,6 @@ paths:
             "application/json":
               schema: {"$ref": "#/components/schemas/HTTPValidationError"}
       x-speakeasy-name-override: "getTaskResult"
-  "/data/task/{task_id}/result":
-    put:
-      tags:
-        - "data"
-      summary: "Update Task Result"
-      description: "Endpoint 3: Update task with results"
-      operationId: "update_task_result_data_task__task_id__result_put"
-      security:
-        - HTTPBearer: []
-      parameters:
-        - name: "task_id"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-            title: "Task Id"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema: {"$ref": "#/components/schemas/MetricValueUpdate"}
-      responses:
-        "200":
-          description: "Successful Response"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/UpdateResponse"}
-        "422":
-          description: "Validation Error"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
-      x-speakeasy-name-override: "updateTaskResult"
   "/health":
     get:
       summary: "Health Check"
@@ -2150,6 +2194,11 @@ components:
           type: "string"
           title: "Sql Query"
           description: "The SQL query to execute"
+        "cached":
+          type: "boolean"
+          title: "Cached"
+          description: "Whether to use cached results"
+          default: true
       type: "object"
       required:
         - "metric_id"
@@ -2368,6 +2417,47 @@ components:
         - "pagination"
       title: "MetricList"
       description: "Model for listing metrics with pagination"
+    "MetricOrderResponse":
+      properties:
+        "message":
+          type: "string"
+          title: "Message"
+        "ordered_metric_ids":
+          items:
+            type: "integer"
+          type: "array"
+          title: "Ordered Metric Ids"
+      type: "object"
+      required:
+        - "message"
+        - "ordered_metric_ids"
+      title: "MetricOrderResponse"
+      description: "Response model for metric order update"
+    "MetricOrderUpdate":
+      properties:
+        "metric_id":
+          type: "integer"
+          title: "Metric Id"
+        "order":
+          type: "integer"
+          title: "Order"
+      type: "object"
+      required:
+        - "metric_id"
+        - "order"
+      title: "MetricOrderUpdate"
+      description: "Model for updating metric order in a tile"
+    "MetricOrderUpdateRequest":
+      properties:
+        "metric_orders":
+          items: {"$ref": "#/components/schemas/MetricOrderUpdate"}
+          type: "array"
+          title: "Metric Orders"
+      type: "object"
+      required:
+        - "metric_orders"
+      title: "MetricOrderUpdateRequest"
+      description: "Request model for updating multiple metric orders in a tile"
     "MetricQueryParams":
       properties:
         "cached":
@@ -2560,6 +2650,7 @@ components:
         - "TARGET"
         - "PREDICTION"
         - "VALUE"
+        - "REFERENCE"
         - "CUSTOM"
       title: "MetricType"
     "MetricUpdate":
@@ -2705,26 +2796,6 @@ components:
           description: "The reference value"
       type: "object"
       title: "MetricValue"
-    "MetricValueUpdate":
-      properties:
-        "metric_value":
-          additionalProperties: true
-          type: "object"
-          title: "Metric Value"
-          description: "The metric value data"
-        "status": {"$ref": "#/components/schemas/TaskStatus", "description": "Updated task status"}
-        "error_message":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Error Message"
-          description: "Error message if task failed"
-      type: "object"
-      required:
-        - "metric_value"
-        - "status"
-      title: "MetricValueUpdate"
-      description: "Model for updating task with metric values"
     "MovingAverageParams":
       properties:
         "window_size":
@@ -3393,27 +3464,6 @@ components:
     "Unset":
       type: "object"
       title: "Unset"
-    "UpdateResponse":
-      properties:
-        "success":
-          type: "boolean"
-          title: "Success"
-          description: "Whether the update was successful"
-        "message":
-          type: "string"
-          title: "Message"
-          description: "Update result message"
-        "task_id":
-          type: "string"
-          title: "Task Id"
-          description: "Task identifier"
-      type: "object"
-      required:
-        - "success"
-        - "message"
-        - "task_id"
-      title: "UpdateResponse"
-      description: "Response for update operations"
     "User":
       properties:
         "created_at":

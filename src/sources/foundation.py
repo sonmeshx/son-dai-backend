@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from foundation import Foundation
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
+from foundation.models.validationresults import ValidationResults
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -111,6 +112,7 @@ class FoundationService:
             # TODO: user.organization_id
             # TODO: root
             organization_id = "root"
+            logger.info(f"query: {sql_query}")
             response = await client.data_product.query_data_products_data_api_data_data_product_query_post_async(  # noqa: E501
                 x_org=organization_id,
                 query=sql_query,
@@ -296,4 +298,25 @@ class FoundationService:
             return res
         except Exception as e:
             logger.error(f"Error getting product metadata for {product_uuid}: {e}")
+            raise
+
+    async def get_data_product_quality_overview(
+        self, user: AuthenticatedUser, organization_id: str, product_uuid: str
+    ) -> ValidationResults:
+        """Get data product quality overview using Foundation API"""
+        try:
+            client = self._ensure_connected()
+            logger.info(f"Getting data product quality overview for {product_uuid}")
+
+            # Get validation results for the specific product
+            validation_results = await client.data_product.get_validation_results_api_data_data_product_quality_validations_get_async(  # noqa: E501
+                identifier=product_uuid,
+                x_org=organization_id,
+            )
+
+            return validation_results
+        except Exception as e:
+            logger.error(
+                f"Error getting data product quality overview for {product_uuid}: {e}"
+            )
             raise

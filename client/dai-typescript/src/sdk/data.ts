@@ -5,7 +5,6 @@
 import { dataGetMetricQuery } from "../funcs/dataGetMetricQuery.js";
 import { dataGetMetricValue } from "../funcs/dataGetMetricValue.js";
 import { dataGetTaskResult } from "../funcs/dataGetTaskResult.js";
-import { dataUpdateTaskResult } from "../funcs/dataUpdateTaskResult.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
@@ -48,23 +47,6 @@ export class Data extends ClientSDK {
     options?: RequestOptions,
   ): Promise<operations.ResponseGetTaskResultDataTaskTaskIdGet> {
     return unwrapAsync(dataGetTaskResult(
-      this,
-      request,
-      options,
-    ));
-  }
-
-  /**
-   * Update Task Result
-   *
-   * @remarks
-   * Endpoint 3: Update task with results
-   */
-  async updateTaskResult(
-    request: operations.UpdateTaskResultDataTaskTaskIdResultPutRequest,
-    options?: RequestOptions,
-  ): Promise<models.UpdateResponse> {
-    return unwrapAsync(dataUpdateTaskResult(
       this,
       request,
       options,

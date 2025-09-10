@@ -13,6 +13,7 @@ export const MetricType = {
   Target: "TARGET",
   Prediction: "PREDICTION",
   Value: "VALUE",
+  Reference: "REFERENCE",
   Custom: "CUSTOM",
 } as const;
 export type MetricType = ClosedEnum<typeof MetricType>;

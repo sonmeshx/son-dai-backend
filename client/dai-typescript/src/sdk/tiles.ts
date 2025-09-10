@@ -11,6 +11,7 @@ import { tilesGetByOwner } from "../funcs/tilesGetByOwner.js";
 import { tilesList } from "../funcs/tilesList.js";
 import { tilesRemoveMetric } from "../funcs/tilesRemoveMetric.js";
 import { tilesUpdate } from "../funcs/tilesUpdate.js";
+import { tilesUpdateMetricOrder } from "../funcs/tilesUpdateMetricOrder.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
 import * as operations from "../models/operations/index.js";
@@ -276,6 +277,36 @@ export class Tiles extends ClientSDK {
     options?: RequestOptions,
   ): Promise<{ [k: string]: any }> {
     return unwrapAsync(tilesRemoveMetric(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Update Metric Order
+   *
+   * @remarks
+   * Update the order of metrics in a tile.
+   *
+   * Args:
+   *     tile_id: ID of the tile
+   *     order_request: Request containing metric IDs and their new orders
+   *     session: Database session dependency
+   *     user: Current authenticated user
+   *
+   * Returns:
+   *     MetricOrderResponse with success message and ordered metric IDs
+   *
+   * Raises:
+   *     HTTPException: 404 if tile not found, 403 if access denied,
+   *     400 if invalid metric IDs provided
+   */
+  async updateMetricOrder(
+    request: operations.UpdateMetricOrderApiV1TilesTileIdMetricsOrderPutRequest,
+    options?: RequestOptions,
+  ): Promise<models.MetricOrderResponse> {
+    return unwrapAsync(tilesUpdateMetricOrder(
       this,
       request,
       options,

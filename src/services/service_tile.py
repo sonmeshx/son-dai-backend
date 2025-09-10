@@ -189,7 +189,8 @@ class TileService:
             return result.scalars().all()
         except Exception as e:
             logger.error(
-                f"Failed to search tiles by name '{name}' in organization {organization_id}: {e}"
+                f"Failed to search tiles by name '{name}' in "
+                f"organization {organization_id}: {e}"
             )
             raise
 
@@ -212,7 +213,7 @@ class TileService:
             raise
 
     async def get_by_id_with_metrics(self, tile_id: int) -> Optional[Tile]:
-        """Get a tile by ID with metrics loaded"""
+        """Get a tile by ID with metrics loaded, ordered by metric order"""
         try:
             statement = (
                 select(Tile)
@@ -225,7 +226,13 @@ class TileService:
                 .where(Tile.id == tile_id)
             )
             result = await self.session.execute(statement)
-            return result.scalar_one_or_none()
+            tile = result.scalar_one_or_none()
+
+            # Sort metrics by order if tile exists
+            if tile and tile.metrics:
+                tile.metrics = sorted(tile.metrics, key=lambda mt: mt.order)
+
+            return tile
         except Exception as e:
             logger.error(f"Failed to get tile {tile_id} with metrics: {e}")
             raise
@@ -248,12 +255,28 @@ class TileService:
                 )
                 return False
 
-            # Create new association
-            metric_tile = MetricTile(tile_id=tile_id, metric_id=metric_id)
+            # Get the next order number for this tile
+            max_order_stmt = (
+                select(MetricTile.order)
+                .where(MetricTile.tile_id == tile_id)
+                .order_by(MetricTile.order.desc())
+                .limit(1)
+            )
+            max_order_result = await self.session.execute(max_order_stmt)
+            max_order = max_order_result.scalar_one_or_none()
+            next_order = (max_order + 1) if max_order is not None else 0
+
+            # Create new association with order
+            metric_tile = MetricTile(
+                tile_id=tile_id, metric_id=metric_id, order=next_order
+            )
             self.session.add(metric_tile)
             await self.session.commit()
 
-            logger.info(f"Associated metric {metric_id} with tile {tile_id}")
+            logger.info(
+                f"Associated metric {metric_id} with tile {tile_id} "
+                f"at order {next_order}"
+            )
             return True
         except Exception as e:
             await self.session.rollback()
@@ -289,4 +312,59 @@ class TileService:
             logger.error(
                 f"Failed to remove association between metric {metric_id} and tile {tile_id}: {e}"
             )
+            raise
+
+    async def update_metric_orders(
+        self, tile_id: int, metric_orders: List[dict]
+    ) -> List[int]:
+        """Update the order of metrics in a tile and return ordered IDs"""
+        try:
+            from ..models.sql_metrics_tile import MetricTile
+
+            # Validate that all metrics belong to the tile
+            existing_metrics_stmt = select(MetricTile).where(
+                MetricTile.tile_id == tile_id
+            )
+            result = await self.session.execute(existing_metrics_stmt)
+            existing_metrics = result.scalars().all()
+            existing_metric_ids = {mt.metric_id for mt in existing_metrics}
+
+            # Check if all provided metric IDs exist in the tile
+            provided_metric_ids = {mo["metric_id"] for mo in metric_orders}
+            if not provided_metric_ids.issubset(existing_metric_ids):
+                invalid_ids = provided_metric_ids - existing_metric_ids
+                logger.warning(f"Invalid metric IDs for tile {tile_id}: {invalid_ids}")
+                return []
+
+            # Update the orders
+            for metric_order in metric_orders:
+                metric_id = metric_order["metric_id"]
+                new_order = metric_order["order"]
+
+                update_stmt = (
+                    update(MetricTile)
+                    .where(
+                        MetricTile.tile_id == tile_id, MetricTile.metric_id == metric_id
+                    )
+                    .values(order=new_order)
+                )
+                await self.session.execute(update_stmt)
+
+            await self.session.commit()
+
+            # Get the final ordered list of metric IDs
+            final_order_stmt = (
+                select(MetricTile.metric_id)
+                .where(MetricTile.tile_id == tile_id)
+                .order_by(MetricTile.order.asc())
+            )
+            final_result = await self.session.execute(final_order_stmt)
+            ordered_metric_ids = list(final_result.scalars().all())
+
+            logger.info(f"Updated metric orders for tile {tile_id}")
+            return ordered_metric_ids
+
+        except Exception as e:
+            await self.session.rollback()
+            logger.error(f"Failed to update metric orders for tile {tile_id}: {e}")
             raise

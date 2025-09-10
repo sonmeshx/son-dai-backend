@@ -9,19 +9,13 @@ from src.models.sql_task_registry import TaskResponse
 from src.services.service_metric import MetricService
 
 from ..db.database import get_async_session
-from ..models.data_query import (
-    DataQueryRequest,
-    MetricQueryRequest,
-    MetricValueUpdate,
-    UpdateResponse,
-)
+from ..models.data_query import DataQueryRequest, MetricQueryRequest
 from ..models.sql_metric_value import MetricValue
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_cache import CacheService
 from ..services.service_data import DataQueryService
 from ..services.service_tasks import TasksService
 from ..sources.foundation import FoundationClient, FoundationService
-from ..sources.nats import NATSService, create_nats_service
 from ..utils.auth import get_current_user
 
 router = APIRouter(prefix="/data", tags=["data"])
@@ -43,20 +37,13 @@ def get_foundation_service(
     return FoundationService(foundation_client.get_client(access_token), session)
 
 
-def get_nats_service(
-    session: AsyncSession = Depends(get_async_session),
-) -> NATSService:
-    """Dependency to get NATS service instance"""
-    return create_nats_service(session)
-
-
 # Execute a query
 @router.post("/query")
 async def get_metric_query(
     request: DataQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    nats_service: NATSService = Depends(get_nats_service),
+    foundation_service: FoundationService = Depends(get_foundation_service),
 ) -> Union[TaskResponse, MetricValue]:
     cache_service = CacheService(session)
     cache_key = request.sql_query
@@ -64,12 +51,13 @@ async def get_metric_query(
         cached_result = await cache_service.get_cached_data(current_user.id, cache_key)
         if cached_result:
             logger.debug(
-                f"Cache hit for metric {request.metric_id} {cache_key}, returning cached result"
+                f"Cache hit for metric {request.metric_id} {cache_key}, "
+                f"returning cached result"
             )
             # cached_result should be a MetricValue object
             return cast(Union[TaskResponse, MetricValue], cached_result)
 
-    data_service = DataQueryService(session, nats_service)
+    data_service = DataQueryService(session, foundation_service)
     task = await data_service.query(user=current_user, sql_query=request.sql_query)
     return task
 
@@ -79,7 +67,7 @@ async def get_metric_value(
     request: MetricQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    nats_service: NATSService = Depends(get_nats_service),
+    foundation_service: FoundationService = Depends(get_foundation_service),
 ) -> Union[TaskResponse, MetricValue]:
     cache_service = CacheService(session)
     metricService = MetricService(session)
@@ -106,7 +94,7 @@ async def get_metric_value(
             detail="You are not allowed to access this metric",
         )
 
-    data_service = DataQueryService(session, nats_service)
+    data_service = DataQueryService(session, foundation_service)
     filters = request.params.filters or metric.filters
     aggregation = request.params.aggregation or metric.aggregation
     end_date = request.params.end_date or datetime.now(UTC)
@@ -133,7 +121,6 @@ async def get_task_result(
     task_id: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    nats_service: NATSService = Depends(get_nats_service),
 ) -> Union[TaskResponse, MetricValue]:
     try:
         logger.info(f"Getting task result for task {task_id}")
@@ -163,7 +150,6 @@ async def get_task_result(
 #     result: MetricValueUpdate,
 #     current_user: AuthenticatedUser = Depends(get_current_user),
 #     session: AsyncSession = Depends(get_async_session),
-#     nats_service: NATSService = Depends(get_nats_service),
 # ) -> UpdateResponse:
 #     """Endpoint 3: Update task with results"""
 
@@ -242,14 +228,4 @@ async def get_task_result(
 # #     session: AsyncSession = Depends(get_async_session),
 # #     foundation_service: FoundationService = Depends(get_foundation_service),
 # # ) -> MetricPredictionMetadata:
-# #     pass
-
-
-# # @router.get("/quality-score", response_model=float)
-# # async def get_quality_score(
-# #     metric_id: int,
-# #     current_user: AuthenticatedUser = Depends(get_current_user),
-# #     session: AsyncSession = Depends(get_async_session),
-# #     foundation_service: FoundationService = Depends(get_foundation_service),
-# # ) -> float:
 # #     pass

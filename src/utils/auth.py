@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -11,6 +13,8 @@ from .auth0 import Auth0Service
 
 # Security scheme for JWT tokens
 security = HTTPBearer()
+
+logger = logging.getLogger(__name__)
 
 
 class UserAuthentication:
@@ -35,7 +39,6 @@ class UserAuthentication:
         This dependency can be used in any endpoint that requires authentication
         and needs access to the current user's information.
         """
-        print("Verifying user")
         user_token = await self.auth0_service.verify(token.credentials)
         access_token = token.credentials
         # Extract user ID from token
@@ -50,11 +53,9 @@ class UserAuthentication:
         # TODO: user permissions goes here
         # TODO: dep injection
         user_service = UserService(session)
-        print(f"Getting user by username: {username}")
         user = await user_service.get_by_username(username)
-        print(f"User2: {user}")
         if not user:
-            print("User not found, creating new user")
+            logger.info("User not found, creating new user")
             # Get user info from Auth0
             user_info = await self.auth0_service.get_user_info(token.credentials)
             email = user_info.email
@@ -64,7 +65,7 @@ class UserAuthentication:
                     detail="Email is required in token to create new user",
                 )
 
-            print(f"Checking if user already exists with email: {email}")
+            logger.debug(f"Checking if user already exists with email: {email}")
             # Check if user already exists with this email
             existing_user_by_email = await user_service.find_by(User, email=email)
             if existing_user_by_email:
@@ -109,7 +110,7 @@ class UserAuthentication:
 
         # TODO this is temporary
         # Add user to organisation root by default
-        print(f"Adding user {user.id} to organisation root by default")
+        logger.debug(f"Adding user {user.id} to organisation root by default")
         organization_service = OrganizationService(session)
         organization = await organization_service.get_by_name(
             Organization,

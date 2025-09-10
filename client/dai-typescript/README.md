@@ -248,7 +248,6 @@ run();
 * [getMetricQuery](docs/sdks/data/README.md#getmetricquery) - Get Metric Query
 * [getMetricValue](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
 * [getTaskResult](docs/sdks/data/README.md#gettaskresult) - Get Task Result
-* [updateTaskResult](docs/sdks/data/README.md#updatetaskresult) - Update Task Result
 
 ### [health](docs/sdks/health/README.md)
 
@@ -282,6 +281,7 @@ run();
 * [getMetadata](docs/sdks/products/README.md#getmetadata) - Get Product Metadata
 * [getByUrn](docs/sdks/products/README.md#getbyurn) - Get Product By Urn
 * [searchByName](docs/sdks/products/README.md#searchbyname) - Search Products By Name
+* [getQualityScore](docs/sdks/products/README.md#getqualityscore) - Get Quality Score
 
 ### [tiles](docs/sdks/tiles/README.md)
 
@@ -294,6 +294,7 @@ run();
 * [getByDashboard](docs/sdks/tiles/README.md#getbydashboard) - Get Tiles By Dashboard
 * [associateMetric](docs/sdks/tiles/README.md#associatemetric) - Associate Metric With Tile
 * [removeMetric](docs/sdks/tiles/README.md#removemetric) - Remove Metric From Tile
+* [updateMetricOrder](docs/sdks/tiles/README.md#updatemetricorder) - Update Metric Order
 
 </details>
 <!-- End Available Resources and Operations [operations] -->
@@ -325,7 +326,6 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`dataGetMetricQuery`](docs/sdks/data/README.md#getmetricquery) - Get Metric Query
 - [`dataGetMetricValue`](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
 - [`dataGetTaskResult`](docs/sdks/data/README.md#gettaskresult) - Get Task Result
-- [`dataUpdateTaskResult`](docs/sdks/data/README.md#updatetaskresult) - Update Task Result
 - [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
 - [`meGetInfo`](docs/sdks/me/README.md#getinfo) - Get User Info
 - [`meGetOrganizations`](docs/sdks/me/README.md#getorganizations) - Get User Organizations
@@ -343,6 +343,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`productsGetByOrganization`](docs/sdks/products/README.md#getbyorganization) - Get Products By Organization
 - [`productsGetByUrn`](docs/sdks/products/README.md#getbyurn) - Get Product By Urn
 - [`productsGetMetadata`](docs/sdks/products/README.md#getmetadata) - Get Product Metadata
+- [`productsGetQualityScore`](docs/sdks/products/README.md#getqualityscore) - Get Quality Score
 - [`productsSearchByName`](docs/sdks/products/README.md#searchbyname) - Search Products By Name
 - [`tilesAssociateMetric`](docs/sdks/tiles/README.md#associatemetric) - Associate Metric With Tile
 - [`tilesCreate`](docs/sdks/tiles/README.md#create) - Create Tile
@@ -353,6 +354,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`tilesList`](docs/sdks/tiles/README.md#list) - List Tiles
 - [`tilesRemoveMetric`](docs/sdks/tiles/README.md#removemetric) - Remove Metric From Tile
 - [`tilesUpdate`](docs/sdks/tiles/README.md#update) - Update Tile
+- [`tilesUpdateMetricOrder`](docs/sdks/tiles/README.md#updatemetricorder) - Update Metric Order
 
 </details>
 <!-- End Standalone functions [standalone-funcs] -->

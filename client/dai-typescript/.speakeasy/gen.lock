@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: fcca913c7f9c517664cdfa8a298a5410
+  docChecksum: 8cbe40d2b46a8726e8643dcc8e1b6ee3
   docVersion: "2.0"
-  speakeasyVersion: 1.613.0
-  generationVersion: 2.696.0
-  releaseVersion: 0.10.33
-  configChecksum: 1eabd4db10284efa352ad8a881e7dc29
+  speakeasyVersion: 1.615.0
+  generationVersion: 2.698.0
+  releaseVersion: 0.10.36
+  configChecksum: 2a74f639e60661d0f0a4d84291245c66
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -61,6 +61,9 @@ generatedFiles:
   - docs/models/loc.md
   - docs/models/metriccreate.md
   - docs/models/metriclist.md
+  - docs/models/metricorderresponse.md
+  - docs/models/metricorderupdate.md
+  - docs/models/metricorderupdaterequest.md
   - docs/models/metricqueryparams.md
   - docs/models/metricqueryrequest.md
   - docs/models/metricresponse.md
@@ -68,7 +71,6 @@ generatedFiles:
   - docs/models/metrictype.md
   - docs/models/metricupdate.md
   - docs/models/metricvalue.md
-  - docs/models/metricvalueupdate.md
   - docs/models/movingaverageparams.md
   - docs/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpostrequest.md
   - docs/models/operations/associatemetricwithtileapiv1tilestileidmetricsmetricidpostrequest.md
@@ -81,6 +83,7 @@ generatedFiles:
   - docs/models/operations/getproductbyurnapiv1productsurnurngetrequest.md
   - docs/models/operations/getproductmetadataapiv1productsmetadataproductuuidgetrequest.md
   - docs/models/operations/getproductsbyorganizationapiv1productsorganizationorganizationidgetrequest.md
+  - docs/models/operations/getqualityscoreapiv1productsqualityscoreproductuuidgetrequest.md
   - docs/models/operations/gettagsapiv1dashboardstagsgetrequest.md
   - docs/models/operations/gettaskresultdatatasktaskidgetrequest.md
   - docs/models/operations/gettilesbydashboardapiv1tilesdashboarddashboardidgetrequest.md
@@ -101,7 +104,7 @@ generatedFiles:
   - docs/models/operations/updatedashboardapiv1dashboardsdashboardidputrequest.md
   - docs/models/operations/updatedashboardtilesapiv1dashboardsdashboardidtilesupdateputrequest.md
   - docs/models/operations/updatemetricapiv1metricsmetricidputrequest.md
-  - docs/models/operations/updatetaskresultdatatasktaskidresultputrequest.md
+  - docs/models/operations/updatemetricorderapiv1tilestileidmetricsorderputrequest.md
   - docs/models/operations/updatetileapiv1tilestileidputrequest.md
   - docs/models/optionalnullabledictstrany.md
   - docs/models/optionalnullablefloat.md
@@ -130,7 +133,6 @@ generatedFiles:
   - docs/models/tilewithmetricsresponse.md
   - docs/models/timeresolution.md
   - docs/models/unset.md
-  - docs/models/updateresponse.md
   - docs/models/user.md
   - docs/models/userupdate.md
   - docs/models/validationerror.md
@@ -163,7 +165,6 @@ generatedFiles:
   - src/funcs/dataGetMetricQuery.ts
   - src/funcs/dataGetMetricValue.ts
   - src/funcs/dataGetTaskResult.ts
-  - src/funcs/dataUpdateTaskResult.ts
   - src/funcs/healthCheck.ts
   - src/funcs/meGetInfo.ts
   - src/funcs/meGetOrganizations.ts
@@ -181,6 +182,7 @@ generatedFiles:
   - src/funcs/productsGetByOrganization.ts
   - src/funcs/productsGetByUrn.ts
   - src/funcs/productsGetMetadata.ts
+  - src/funcs/productsGetQualityScore.ts
   - src/funcs/productsSearchByName.ts
   - src/funcs/tilesAssociateMetric.ts
   - src/funcs/tilesCreate.ts
@@ -191,6 +193,7 @@ generatedFiles:
   - src/funcs/tilesList.ts
   - src/funcs/tilesRemoveMetric.ts
   - src/funcs/tilesUpdate.ts
+  - src/funcs/tilesUpdateMetricOrder.ts
   - src/hooks/hooks.ts
   - src/hooks/index.ts
   - src/hooks/types.ts
@@ -236,7 +239,6 @@ generatedFiles:
   - src/mcp-server/tools/dataGetMetricQuery.ts
   - src/mcp-server/tools/dataGetMetricValue.ts
   - src/mcp-server/tools/dataGetTaskResult.ts
-  - src/mcp-server/tools/dataUpdateTaskResult.ts
   - src/mcp-server/tools/healthCheck.ts
   - src/mcp-server/tools/meGetInfo.ts
   - src/mcp-server/tools/meGetOrganizations.ts
@@ -254,6 +256,7 @@ generatedFiles:
   - src/mcp-server/tools/productsGetByOrganization.ts
   - src/mcp-server/tools/productsGetByUrn.ts
   - src/mcp-server/tools/productsGetMetadata.ts
+  - src/mcp-server/tools/productsGetQualityScore.ts
   - src/mcp-server/tools/productsSearchByName.ts
   - src/mcp-server/tools/tilesAssociateMetric.ts
   - src/mcp-server/tools/tilesCreate.ts
@@ -264,6 +267,7 @@ generatedFiles:
   - src/mcp-server/tools/tilesList.ts
   - src/mcp-server/tools/tilesRemoveMetric.ts
   - src/mcp-server/tools/tilesUpdate.ts
+  - src/mcp-server/tools/tilesUpdateMetricOrder.ts
   - src/models/aggregation.ts
   - src/models/authenticateduser.ts
   - src/models/backenddataschemacommonentitystate.ts
@@ -292,6 +296,9 @@ generatedFiles:
   - src/models/index.ts
   - src/models/metriccreate.ts
   - src/models/metriclist.ts
+  - src/models/metricorderresponse.ts
+  - src/models/metricorderupdate.ts
+  - src/models/metricorderupdaterequest.ts
   - src/models/metricqueryparams.ts
   - src/models/metricqueryrequest.ts
   - src/models/metricresponse.ts
@@ -299,7 +306,6 @@ generatedFiles:
   - src/models/metrictype.ts
   - src/models/metricupdate.ts
   - src/models/metricvalue.ts
-  - src/models/metricvalueupdate.ts
   - src/models/movingaverageparams.ts
   - src/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpost.ts
   - src/models/operations/associatemetricwithtileapiv1tilestileidmetricsmetricidpost.ts
@@ -314,6 +320,7 @@ generatedFiles:
   - src/models/operations/getproductbyurnapiv1productsurnurnget.ts
   - src/models/operations/getproductmetadataapiv1productsmetadataproductuuidget.ts
   - src/models/operations/getproductsbyorganizationapiv1productsorganizationorganizationidget.ts
+  - src/models/operations/getqualityscoreapiv1productsqualityscoreproductuuidget.ts
   - src/models/operations/gettagsapiv1dashboardstagsget.ts
   - src/models/operations/gettaskresultdatatasktaskidget.ts
   - src/models/operations/gettilesbydashboardapiv1tilesdashboarddashboardidget.ts
@@ -332,7 +339,7 @@ generatedFiles:
   - src/models/operations/updatedashboardapiv1dashboardsdashboardidput.ts
   - src/models/operations/updatedashboardtilesapiv1dashboardsdashboardidtilesupdateput.ts
   - src/models/operations/updatemetricapiv1metricsmetricidput.ts
-  - src/models/operations/updatetaskresultdatatasktaskidresultput.ts
+  - src/models/operations/updatemetricorderapiv1tilestileidmetricsorderput.ts
   - src/models/operations/updatetileapiv1tilestileidput.ts
   - src/models/optionalnullabledictstrany.ts
   - src/models/optionalnullablefloat.ts
@@ -361,7 +368,6 @@ generatedFiles:
   - src/models/tilewithmetricsresponse.ts
   - src/models/timeresolution.ts
   - src/models/unset.ts
-  - src/models/updateresponse.ts
   - src/models/user.ts
   - src/models/userupdate.ts
   - src/models/validationerror.ts
@@ -1472,10 +1478,32 @@ examples:
   get_metric_query_data_query_post:
     speakeasy-default-get-metric-query-data-query-post:
       requestBody:
-        application/json: {"metric_id": 696523, "sql_query": "<value>"}
+        application/json: {"metric_id": 696523, "sql_query": "<value>", "cached": true}
       responses:
         "200":
           application/json: {}
+        "422":
+          application/json: {}
+  get_quality_score_api_v1_products_quality_score__product_uuid__get:
+    speakeasy-default-get-quality-score-api-v1-products-quality-score-product-uuid-get:
+      parameters:
+        path:
+          product_uuid: "<id>"
+      responses:
+        "200":
+          application/json: 2672.95
+        "422":
+          application/json: {}
+  update_metric_order_api_v1_tiles__tile_id__metrics_order_put:
+    speakeasy-default-update-metric-order-api-v1-tiles-tile-id-metrics-order-put:
+      parameters:
+        path:
+          tile_id: 219218
+      requestBody:
+        application/json: {"metric_orders": [{"metric_id": 340358, "order": 742664}]}
+      responses:
+        "200":
+          application/json: {"message": "<value>", "ordered_metric_ids": [394049, 424717]}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

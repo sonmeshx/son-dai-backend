@@ -1,3 +1,4 @@
+import logging
 import os
 import traceback
 from contextlib import contextmanager
@@ -10,6 +11,8 @@ from sqlmodel import Session, SQLModel, create_engine, select
 # Import models to ensure they are registered with SQLModel metadata
 from ..config import config
 from ..models import __all__  # noqa: F401
+
+logger = logging.getLogger(__name__)
 
 # Database configuration
 DATABASE_URL = os.getenv(
@@ -27,7 +30,7 @@ ASYNC_DATABASE_URL = os.getenv(
 # Create synchronous engine for direct operations
 engine = create_engine(
     DATABASE_URL,
-    echo=config.debug,  # Set to True to see SQL queries in logs
+    echo=False,  # Disabled SQL query logging
     pool_pre_ping=True,
     pool_recycle=300,
     pool_size=config.postgres_pool_min_size,
@@ -37,7 +40,7 @@ engine = create_engine(
 # Create asynchronous engine for async operations
 async_engine = create_async_engine(
     ASYNC_DATABASE_URL,
-    echo=config.debug,
+    echo=False,  # Disabled SQL query logging
     pool_pre_ping=True,
     pool_recycle=300,
     future=True,
@@ -77,7 +80,7 @@ async def get_async_session() -> AsyncGenerator[AsyncSession, None]:
         try:
             yield session
         except Exception as e:
-            print(f"Error in database session: {e} - {traceback.format_exc()}")
+            logger.error(f"Error in database session: {e}", exc_info=True)
             await session.rollback()
             raise
         finally:
@@ -115,13 +118,11 @@ class BaseRepository:
 
     async def add(self, model: SQLModel) -> SQLModel:
         """Add a new model to the database asynchronously"""
-        print(f"Adding model to database: {model}")
+        logger.debug(f"Adding model to database: {model}")
         self.session.add(model)
-        print("Model added to session, committing...")
         await self.session.commit()
-        print("Commit successful, refreshing model...")
         await self.session.refresh(model)
-        print(f"Model refreshed: {model}")
+        logger.debug(f"Model successfully added and refreshed: {model}")
         return model
 
     async def create(self, model: SQLModel) -> SQLModel:

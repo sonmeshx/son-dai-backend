@@ -503,7 +503,8 @@ class DataQueryService:
             metric.date_column,
         ]):
             raise ValueError(
-                f"Metric {metric.name} is missing required fields: catalog, db_schema, table_name, or date_column"
+                f"Metric {metric.name} is missing required fields: "
+                f"catalog, db_schema, table_name, or date_column"
             )
 
         end_date = await self._get_latest_date_for_tile(
@@ -937,7 +938,7 @@ class DataQueryService:
         quality_table_suffix: str = "_validations",
     ) -> float:
         """
-        Get the quality score for a table
+        Get the quality score for a table using NATS service
 
         Args:
             catalog: The catalog name (e.g., 'iceberg')
@@ -946,30 +947,15 @@ class DataQueryService:
             quality_table_suffix: The suffix for the quality table name
 
         Returns:
-            The quality score as a float between 0 and 100, or None if not available
+            The quality score as a float between 0 and 100
         """
-        # TODO: convert to query builder
-        # Build the quality query - only use the latest regardless of date
-        # This avoids running the quality query for every date we're querying
-        quality_table = f"_{table_name}{quality_table_suffix}"
-        query = f"""
-        SELECT CAST(success_percent AS DOUBLE) as quality_score
-        FROM {catalog}.{db_schema}.{quality_table}
-        WHERE created_at = (
-            SELECT MAX(created_at)
-            FROM {catalog}.{db_schema}.{quality_table}
+        if not isinstance(self.query_service, NATSService):
+            raise ValueError("Quality score queries require NATS service")
+
+        return await self.query_service.get_quality_score(
+            user=user,
+            catalog=catalog,
+            db_schema=db_schema,
+            table_name=table_name,
+            quality_table_suffix=quality_table_suffix,
         )
-        """
-
-        # Execute the query
-        results = await self.query_service.execute_query(user, query)
-
-        if not results:
-            raise ValueError(f"No quality score found for {quality_table}")
-
-        # Get the quality score from the first result
-        quality_score = results[0].get("quality_score")
-        if quality_score is None:
-            raise ValueError(f"Quality score is None for {quality_table}")
-
-        return float(quality_score)

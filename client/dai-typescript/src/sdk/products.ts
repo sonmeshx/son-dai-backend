@@ -5,6 +5,7 @@
 import { productsGetByOrganization } from "../funcs/productsGetByOrganization.js";
 import { productsGetByUrn } from "../funcs/productsGetByUrn.js";
 import { productsGetMetadata } from "../funcs/productsGetMetadata.js";
+import { productsGetQualityScore } from "../funcs/productsGetQualityScore.js";
 import { productsSearchByName } from "../funcs/productsSearchByName.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
@@ -79,6 +80,24 @@ export class Products extends ClientSDK {
     options?: RequestOptions,
   ): Promise<models.ProductPaginatedResponse> {
     return unwrapAsync(productsSearchByName(
+      this,
+      request,
+      options,
+    ));
+  }
+
+  /**
+   * Get Quality Score
+   *
+   * @remarks
+   * Get quality score for a data product using NATS service
+   */
+  async getQualityScore(
+    request:
+      operations.GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest,
+    options?: RequestOptions,
+  ): Promise<number> {
+    return unwrapAsync(productsGetQualityScore(
       this,
       request,
       options,

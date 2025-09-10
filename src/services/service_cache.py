@@ -74,7 +74,6 @@ class CacheService:
             )
 
             result = await self.session.execute(statement)
-            print("get_cached_data", result)
             cache_entry = result.scalar_one_or_none()
 
             if cache_entry and cache_entry.id is not None:

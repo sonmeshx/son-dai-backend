@@ -93,7 +93,7 @@ async def get_owners(
         )
         result = await session.execute(statement)
         owners_data = result.all()
-        print(f"Owners data: {owners_data}")
+        logger.debug(f"Owners data: {owners_data}")
 
         if not owners_data:
             logger.info(f"No dashboard owners found for organization {organization_id}")
@@ -422,13 +422,13 @@ async def list_dashboards(
     # Execute the query
     result = await session.execute(base_query)
     dashboards = result.scalars().all()
-    print(f"Dashboards: {dashboards}")
+    logger.debug(f"Dashboards: {dashboards}")
 
     data: List[DashboardResponse] = []
 
     for dashboard in dashboards:
         if dashboard.owner:
-            print(f"Owner: {dashboard.owner.name} ({dashboard.owner.email})")
+            logger.debug(f"Owner: {dashboard.owner.name} ({dashboard.owner.email})")
             # Convert Dashboard to DashboardResponse with owner info
             dashboard_response = DashboardResponse(
                 id=dashboard.id,

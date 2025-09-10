@@ -10,12 +10,12 @@ import json
 import logging
 from typing import Optional
 
-import nats
-from nats.aio.client import Client as NATS
-
-from config import BrokerConfig
 from foundation_client import FoundationClient
+
+import nats
+from config import BrokerConfig
 from models import QueryRequest, QueryResponse
+from nats.aio.client import Client as NATS
 
 # Set up logging
 logging.basicConfig(
@@ -98,6 +98,15 @@ class NATSQueryProcessor:
 
             logger.info(f"Received query request for task {request.task_id}")
             logger.debug(f"SQL Query: {request.sql_query}")
+
+            # Log if this appears to be a quality score query
+            if (
+                "_validations" in request.sql_query
+                and "success_percent" in request.sql_query
+            ):
+                logger.info(
+                    f"Processing quality score query for task {request.task_id}"
+                )
 
             # Validate request
             if not request.access_token:

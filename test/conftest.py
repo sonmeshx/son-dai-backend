@@ -18,5 +18,5 @@ def anyio_backend():
 @pytest.fixture(scope="session")
 async def client():
     async with AsyncClient(app=app, base_url="http://test") as client:
-        print("Client is ready")
+        # print("Client is ready")  # Commented out debug print
         yield client

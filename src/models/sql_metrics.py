@@ -56,6 +56,8 @@ class MetricType(str, Enum):
     # Value type
     VALUE = "VALUE"  # current value of the data product
 
+    REFERENCE = "REFERENCE"  # Reference value
+
     # Custom type
     CUSTOM = "CUSTOM"  # Custom query
 

@@ -20,6 +20,6 @@ with Foundation(
             x_org="root",
             query=query,
         )
-        print(data_product_list)
+        # print(data_product_list)  # Commented out debug print
 
     asyncio.run(test_query())

@@ -10,6 +10,7 @@ from ..models.sql_users import AuthenticatedUser
 from ..services.service_product import ProductService
 from ..services.service_user import UserService
 from ..sources.foundation import FoundationClient, FoundationService
+from ..sources.nats import NATSService, create_nats_service
 from ..utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,13 @@ def get_product_service(
 ) -> ProductService:
     """Dependency to get ProductService instance"""
     return ProductService(foundation_service)
+
+
+def get_nats_service(
+    session: AsyncSession = Depends(get_async_session),
+) -> NATSService:
+    """Dependency to get NATS service instance"""
+    return create_nats_service(session)
 
 
 @router.get("/organization/{organization_id}")
@@ -112,7 +120,6 @@ async def get_product_metadata(
         # Validate the response using Pydantic model validation
         try:
             validated_res = DPMetadataViewData.model_validate(res)
-            logger.info(f"Product metadata validated successfully: {validated_res}")
             return validated_res
         except Exception as validation_error:
             logger.error(f"Validation error for product metadata: {validation_error}")
@@ -236,4 +243,35 @@ async def search_products_by_name(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to search products: {str(e)}",
+        )
+
+
+@router.get("/quality-score/{product_uuid}", response_model=float)
+async def get_quality_score(
+    product_uuid: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    nats_service: NATSService = Depends(get_nats_service),
+) -> float:
+    """Get quality score for a data product using NATS service"""
+    try:
+        # For now, we'll use hardcoded values for the quality table structure
+        # In a real implementation, you'd look up the product metadata
+        catalog = "iceberg"
+        db_schema = "foundation"
+        table_name = product_uuid  # Assuming product_uuid is the table name
+
+        quality_score = await nats_service.get_quality_score(
+            user=current_user,
+            catalog=catalog,
+            db_schema=db_schema,
+            table_name=table_name,
+        )
+
+        return quality_score
+    except Exception as e:
+        logger.error(f"Error getting quality score for {product_uuid}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving quality score: {str(e)}",
         )

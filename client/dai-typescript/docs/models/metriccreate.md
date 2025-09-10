@@ -9,7 +9,7 @@ import { MetricCreate } from "@meshxdata/dai/models";
 
 let value: MetricCreate = {
   name: "<value>",
-  type: "PREVIOUS_MONTH",
+  type: "MOVING_AVERAGE",
   refreshInterval: 418456,
   ownerId: 710801,
 };

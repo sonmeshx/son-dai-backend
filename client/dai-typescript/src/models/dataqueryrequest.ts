@@ -20,6 +20,10 @@ export type DataQueryRequest = {
    * The SQL query to execute
    */
   sqlQuery: string;
+  /**
+   * Whether to use cached results
+   */
+  cached?: boolean | undefined;
 };
 
 /** @internal */
@@ -30,6 +34,7 @@ export const DataQueryRequest$inboundSchema: z.ZodType<
 > = z.object({
   metric_id: z.number().int(),
   sql_query: z.string(),
+  cached: z.boolean().default(true),
 }).transform((v) => {
   return remap$(v, {
     "metric_id": "metricId",
@@ -41,6 +46,7 @@ export const DataQueryRequest$inboundSchema: z.ZodType<
 export type DataQueryRequest$Outbound = {
   metric_id: number;
   sql_query: string;
+  cached: boolean;
 };
 
 /** @internal */
@@ -51,6 +57,7 @@ export const DataQueryRequest$outboundSchema: z.ZodType<
 > = z.object({
   metricId: z.number().int(),
   sqlQuery: z.string(),
+  cached: z.boolean().default(true),
 }).transform((v) => {
   return remap$(v, {
     metricId: "metric_id",

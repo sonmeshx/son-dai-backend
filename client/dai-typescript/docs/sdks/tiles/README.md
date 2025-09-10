@@ -14,6 +14,7 @@
 * [getByDashboard](#getbydashboard) - Get Tiles By Dashboard
 * [associateMetric](#associatemetric) - Associate Metric With Tile
 * [removeMetric](#removemetric) - Remove Metric From Tile
+* [updateMetricOrder](#updatemetricorder) - Update Metric Order
 
 ## create
 
@@ -841,6 +842,109 @@ run();
 ### Response
 
 **Promise\<[{ [k: string]: any }](../../models/.md)\>**
+
+### Errors
+
+| Error Type                 | Status Code                | Content Type               |
+| -------------------------- | -------------------------- | -------------------------- |
+| errors.HTTPValidationError | 422                        | application/json           |
+| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
+
+## updateMetricOrder
+
+Update the order of metrics in a tile.
+
+Args:
+    tile_id: ID of the tile
+    order_request: Request containing metric IDs and their new orders
+    session: Database session dependency
+    user: Current authenticated user
+
+Returns:
+    MetricOrderResponse with success message and ordered metric IDs
+
+Raises:
+    HTTPException: 404 if tile not found, 403 if access denied,
+    400 if invalid metric IDs provided
+
+### Example Usage
+
+<!-- UsageSnippet language="typescript" operationID="update_metric_order_api_v1_tiles__tile_id__metrics_order_put" method="put" path="/api/v1/tiles/{tile_id}/metrics/order" -->
+```typescript
+import { Dai } from "@meshxdata/dai";
+
+const dai = new Dai({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const result = await dai.tiles.updateMetricOrder({
+    tileId: 219218,
+    metricOrderUpdateRequest: {
+      metricOrders: [
+        {
+          metricId: 340358,
+          order: 742664,
+        },
+      ],
+    },
+  });
+
+  console.log(result);
+}
+
+run();
+```
+
+### Standalone function
+
+The standalone function version of this method:
+
+```typescript
+import { DaiCore } from "@meshxdata/dai/core.js";
+import { tilesUpdateMetricOrder } from "@meshxdata/dai/funcs/tilesUpdateMetricOrder.js";
+
+// Use `DaiCore` for best tree-shaking performance.
+// You can create one instance of it to use across an application.
+const dai = new DaiCore({
+  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
+});
+
+async function run() {
+  const res = await tilesUpdateMetricOrder(dai, {
+    tileId: 219218,
+    metricOrderUpdateRequest: {
+      metricOrders: [
+        {
+          metricId: 340358,
+          order: 742664,
+        },
+      ],
+    },
+  });
+  if (res.ok) {
+    const { value: result } = res;
+    console.log(result);
+  } else {
+    console.log("tilesUpdateMetricOrder failed:", res.error);
+  }
+}
+
+run();
+```
+
+### Parameters
+
+| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`                                                                                                                                                                      | [operations.UpdateMetricOrderApiV1TilesTileIdMetricsOrderPutRequest](../../models/operations/updatemetricorderapiv1tilestileidmetricsorderputrequest.md)                       | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
+| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
+| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
+| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
+
+### Response
+
+**Promise\<[models.MetricOrderResponse](../../models/metricorderresponse.md)\>**
 
 ### Errors
 
