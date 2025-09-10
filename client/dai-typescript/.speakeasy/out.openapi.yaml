@@ -938,7 +938,7 @@ paths:
           description: "Successful Response"
           content:
             "application/json":
-              schema: {"$ref": "#/components/schemas/DPMetadataViewData"}
+              schema: {"$ref": "#/components/schemas/ProductMetadata"}
         "422":
           description: "Validation Error"
           content:
@@ -1747,59 +1747,6 @@ components:
         - "query"
       title: "CustomParams"
       description: "For CUSTOM, params must contain `query` (str)."
-    "DPMetadataViewData":
-      properties:
-        "identifier":
-          type: "string"
-          title: "Identifier"
-        "sanitized_name":
-          type: "string"
-          title: "Sanitized Name"
-        "created":
-          type: "string"
-          format: "date-time"
-          title: "Created"
-        "last_updated":
-          type: "string"
-          format: "date-time"
-          title: "Last Updated"
-        "is_active":
-          type: "boolean"
-          title: "Is Active"
-        "tags":
-          items: {}
-          type: "array"
-          title: "Tags"
-        "name": {"$ref": "#/components/schemas/Nullable_str_"}
-        "description": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
-        "owner": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
-        "update_frequency": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
-        "quality": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
-        "schema": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
-        "relates_to": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
-        "lineage": {"$ref": "#/components/schemas/OptionalNullable_Dict_str__Any__", "default": "~?~unset~?~sentinel~?~"}
-        "rows": {"$ref": "#/components/schemas/OptionalNullable_int_", "default": "~?~unset~?~sentinel~?~"}
-        "columns": {"$ref": "#/components/schemas/OptionalNullable_int_", "default": "~?~unset~?~sentinel~?~"}
-        "urn": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
-        "data_profiling": {"$ref": "#/components/schemas/OptionalNullable_Dict_str__Any__", "default": "~?~unset~?~sentinel~?~"}
-        "data_quality": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
-        "data_quality_score": {"$ref": "#/components/schemas/OptionalNullable_float_", "default": "~?~unset~?~sentinel~?~"}
-        "data_quality_scores_by_dimension": {"$ref": "#/components/schemas/OptionalNullable_Dict_str__Any__", "default": "~?~unset~?~sentinel~?~"}
-        "consumers": {"$ref": "#/components/schemas/OptionalNullable_List_Any__", "default": "~?~unset~?~sentinel~?~"}
-        "label": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
-        "state": {"$ref": "#/components/schemas/OptionalNullable_str_", "default": "~?~unset~?~sentinel~?~"}
-        "host_mesh_id": {"$ref": "#/components/schemas/OptionalNullable_int_", "default": "~?~unset~?~sentinel~?~"}
-      type: "object"
-      required:
-        - "identifier"
-        - "sanitized_name"
-        - "created"
-        - "last_updated"
-        - "is_active"
-        - "tags"
-        - "name"
-      title: "DPMetadataViewData"
-      description: "DP metadata view data."
     "Dashboard":
       properties:
         "created_at":
@@ -2807,55 +2754,17 @@ components:
       type: "object"
       title: "MovingAverageParams"
       description: "For MOVING_AVERAGE, params must contain `window_size` (int)."
-    "Nullable_Dict_str__Any__":
-      anyOf:
-        - additionalProperties: true
-          type: "object"
-        - type: "null"
-    "Nullable_List_Any__":
-      anyOf:
-        - items: {}
-          type: "array"
-        - type: "null"
     "Nullable_Table_":
       anyOf:
         - {"$ref": "#/components/schemas/Table"}
-        - type: "null"
-    "Nullable_float_":
-      anyOf:
-        - type: "number"
-        - type: "null"
-    "Nullable_int_":
-      anyOf:
-        - type: "integer"
         - type: "null"
     "Nullable_str_":
       anyOf:
         - type: "string"
         - type: "null"
-    "OptionalNullable_Dict_str__Any__":
-      anyOf:
-        - {"$ref": "#/components/schemas/Nullable_Dict_str__Any__"}
-        - {"$ref": "#/components/schemas/Unset"}
-        - type: "null"
-    "OptionalNullable_List_Any__":
-      anyOf:
-        - {"$ref": "#/components/schemas/Nullable_List_Any__"}
-        - {"$ref": "#/components/schemas/Unset"}
-        - type: "null"
     "OptionalNullable_Table_":
       anyOf:
         - {"$ref": "#/components/schemas/Nullable_Table_"}
-        - {"$ref": "#/components/schemas/Unset"}
-        - type: "null"
-    "OptionalNullable_float_":
-      anyOf:
-        - {"$ref": "#/components/schemas/Nullable_float_"}
-        - {"$ref": "#/components/schemas/Unset"}
-        - type: "null"
-    "OptionalNullable_int_":
-      anyOf:
-        - {"$ref": "#/components/schemas/Nullable_int_"}
         - {"$ref": "#/components/schemas/Unset"}
         - type: "null"
     "OptionalNullable_str_":
@@ -3123,6 +3032,148 @@ components:
         - "state"
         - "host_mesh_identifier"
       title: "Product"
+    "ProductMetadata":
+      properties:
+        "identifier":
+          type: "string"
+          title: "Identifier"
+        "sanitized_name":
+          type: "string"
+          title: "Sanitized Name"
+        "created":
+          type: "string"
+          format: "date-time"
+          title: "Created"
+        "last_updated":
+          type: "string"
+          format: "date-time"
+          title: "Last Updated"
+        "is_active":
+          type: "boolean"
+          title: "Is Active"
+        "tags":
+          items: {}
+          type: "array"
+          title: "Tags"
+        "name":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Name"
+        "description":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Description"
+        "owner":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Owner"
+        "update_frequency":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Update Frequency"
+        "quality":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Quality"
+        "schema_data":
+          anyOf:
+            - items:
+                additionalProperties: true
+                type: "object"
+              type: "array"
+            - type: "null"
+          title: "Schema Data"
+        "relates_to":
+          anyOf:
+            - items: {}
+              type: "array"
+            - type: "null"
+          title: "Relates To"
+        "lineage":
+          anyOf:
+            - additionalProperties: true
+              type: "object"
+            - type: "null"
+          title: "Lineage"
+        "rows":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Rows"
+        "columns":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Columns"
+        "urn":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Urn"
+        "data_profiling":
+          anyOf:
+            - additionalProperties: true
+              type: "object"
+            - type: "null"
+          title: "Data Profiling"
+        "data_quality":
+          anyOf:
+            - items:
+                additionalProperties: true
+                type: "object"
+              type: "array"
+            - type: "null"
+          title: "Data Quality"
+        "data_quality_score":
+          anyOf:
+            - type: "number"
+            - type: "null"
+          title: "Data Quality Score"
+        "data_quality_scores_by_dimension":
+          anyOf:
+            - additionalProperties:
+                type: "number"
+              type: "object"
+            - type: "null"
+          title: "Data Quality Scores By Dimension"
+        "consumers":
+          anyOf:
+            - items:
+                additionalProperties: true
+                type: "object"
+              type: "array"
+            - type: "null"
+          title: "Consumers"
+        "label":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Label"
+        "state":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "State"
+        "host_mesh_id":
+          anyOf:
+            - type: "integer"
+            - type: "null"
+          title: "Host Mesh Id"
+      type: "object"
+      required:
+        - "identifier"
+        - "sanitized_name"
+        - "created"
+        - "last_updated"
+        - "is_active"
+        - "tags"
+      title: "ProductMetadata"
+      description: "Product metadata interface based on DPMetadataViewData"
     "ProductPaginatedResponse":
       properties:
         "data":

@@ -8,7 +8,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from nats.aio.client import Client as NATS
-from nats_models import ProductMetadataRequest, ProductMetadataResponse
+from nats_models import ProductMetadata, ProductMetadataRequest, ProductMetadataResponse
 
 from .base_handler import BaseHandler
 
@@ -46,23 +46,32 @@ class ProductMetadataHandler(
             # Create Foundation client
             async with self.get_foundation_client() as foundation_client:
                 result = await foundation_client.get_product_metadata(
-                    request.access_token, request.product_uuid, request.organization_id
+                    access_token=request.access_token,
+                    product_uuid=request.product_uuid,
+                    organization_id=request.organization_id,
                 )
 
             logger.info(
-                f"Product metadata request executed successfully for task {request.task_id}"
+                f"Product metadata request executed successfully for task "
+                f"{request.task_id}"
             )
+
+            # Convert DPMetadataViewData to ProductMetadata for proper serialization
+            product_metadata = ProductMetadata.from_dp_metadata_view_data(result)
+            logger.info("Converted DPMetadataViewData to ProductMetadata")
+
             return ProductMetadataResponse(
                 task_id=request.task_id,
                 user_id=request.user_id,
                 status="success",
-                data=result,
+                data=product_metadata,
                 error_message=None,
             )
 
         except Exception as metadata_error:
             logger.error(
-                f"Error executing product metadata request for task {request.task_id}: "
+                f"Error executing product metadata request for task "
+                f"{request.task_id}: "
                 f"{metadata_error}"
             )
             return ProductMetadataResponse(
@@ -92,13 +101,16 @@ class ProductMetadataHandler(
                 user_id=0,
                 status="error",
                 data=None,
-                error_message=f"Failed to parse product metadata request: {error_message}",
+                error_message=(
+                    f"Failed to parse product metadata request: {error_message}"
+                ),
             )
 
     async def publish_response(self, response: ProductMetadataResponse) -> None:
         """Publish the product metadata response to the callback topic"""
         try:
             response_data = response.model_dump_json()
+            logger.info(f"Response data: {response_data}")
             if self.nc and response.task_id != "unknown":
                 await self.nc.publish(
                     f"product_metadata.responses.{response.task_id}",
@@ -109,5 +121,6 @@ class ProductMetadataHandler(
                 )
         except Exception as e:
             logger.error(
-                f"Failed to publish product metadata response for task {response.task_id}: {e}"
+                f"Failed to publish product metadata response for task "
+                f"{response.task_id}: {e}"
             )

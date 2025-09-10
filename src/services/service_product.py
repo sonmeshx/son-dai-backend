@@ -1,7 +1,7 @@
 import logging
 from typing import List
 
-from foundation.models.dpmetadataviewdata import DPMetadataViewData
+from nats_models import ProductMetadata
 
 from ..models.sql_product import Product
 from ..models.sql_users import AuthenticatedUser
@@ -60,8 +60,8 @@ class ProductService:
 
     async def get_product_metadata(
         self, user: AuthenticatedUser, organization_id: str, product_uuid: str
-    ) -> DPMetadataViewData:
+    ) -> ProductMetadata:
         """Get product metadata using Foundation API"""
         return await self.nats_service.get_product_metadata(
-            user, organization_id, product_uuid
+            user=user, organization_id=organization_id, product_uuid=product_uuid
         )

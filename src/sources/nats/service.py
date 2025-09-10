@@ -8,6 +8,7 @@ import asyncio
 import logging
 from typing import Any, Callable, Dict, Optional
 
+from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.sql_task_registry import TaskId, TaskResponse
@@ -111,10 +112,13 @@ class NATSService:
         product_uuid: str,
         organization_id: str = "root",
         timeout: float = 10.0,
-    ) -> Any:
+    ) -> DPMetadataViewData:
         """Get product metadata for a specific product UUID via NATS"""
         return await self.product_metadata_handler.get_product_metadata(
-            user, product_uuid, organization_id, timeout
+            user=user,
+            product_uuid=product_uuid,
+            organization_id=organization_id,
+            timeout=timeout,
         )
 
     async def execute_query_task(

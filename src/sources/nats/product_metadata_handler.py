@@ -8,9 +8,9 @@ import asyncio
 import json
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from nats_models import ProductMetadataRequest, ProductMetadataResponse
+from nats_models import ProductMetadata, ProductMetadataRequest, ProductMetadataResponse
 from src.models.sql_users import AuthenticatedUser
 
 if TYPE_CHECKING:
@@ -32,7 +32,7 @@ class ProductMetadataHandler:
         product_uuid: str,
         organization_id: str = "root",
         timeout: float = 10.0,
-    ) -> Any:
+    ) -> ProductMetadata:
         """Get product metadata for a specific product UUID via NATS"""
         try:
             # Generate task ID for tracking
@@ -107,6 +107,9 @@ class ProductMetadataHandler:
                     f"Successfully retrieved product metadata for product "
                     f"{product_uuid}"
                 )
+                logger.info(f"Response: {response.data}")
+                if response.data is None:
+                    raise ValueError("No data returned from product metadata request")
                 return response.data
 
             finally:

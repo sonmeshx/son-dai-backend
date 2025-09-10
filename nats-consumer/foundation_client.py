@@ -120,7 +120,9 @@ class FoundationClient:
             Exception: If the product metadata retrieval fails
         """
         try:
-            logger.info(f"Getting product metadata for product: {product_uuid}")
+            logger.info(
+                f"Getting product metadata for product: {product_uuid} and organization: {organization_id}"
+            )
 
             # Create Foundation client with the access token for this request
             client = Foundation(server_url=self.base_url, bearer=access_token)
@@ -131,7 +133,10 @@ class FoundationClient:
                 x_org=organization_id,
             )
 
-            logger.info(f"Retrieved product metadata for product {product_uuid}")
+            logger.info(
+                f"Retrieved product metadata for product {product_uuid} and organization: {organization_id}"
+            )
+            logger.info(f"Result: {result}")
 
             return result
 

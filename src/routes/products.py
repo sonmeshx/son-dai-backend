@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from nats_models import ProductMetadata
+
 from ..db.database import DbSessionDep, get_async_session
 from ..models.sql_product import Product, ProductPaginatedResponse
 from ..models.sql_users import AuthenticatedUser
@@ -94,23 +96,25 @@ async def get_products_by_organization(
 
 
 # TODO get better data type here
-@router.get("/metadata/{product_uuid}", response_model=DPMetadataViewData)
+@router.get("/metadata/{product_uuid}", response_model=ProductMetadata)
 async def get_product_metadata(
     product_uuid: str,
     session: DbSessionDep,
     user: AuthenticatedUser = Depends(get_current_user),
     product_service: ProductService = Depends(get_product_service),
-) -> DPMetadataViewData:
+) -> ProductMetadata:
     """
     Get product metadata by product UUID.
     """
     try:
         # TODO: change to use organization_id
-        res = await product_service.get_product_metadata(user, "root", product_uuid)
+        res = await product_service.get_product_metadata(
+            user=user, product_uuid=product_uuid, organization_id="root"
+        )
 
         # Validate the response using Pydantic model validation
         try:
-            validated_res = DPMetadataViewData.model_validate(res)
+            validated_res = ProductMetadata.model_validate(res)
             return validated_res
         except Exception as validation_error:
             logger.error(f"Validation error for product metadata: {validation_error}")
