@@ -5,7 +5,7 @@ from foundation.models.dpmetadataviewdata import DPMetadataViewData
 
 from ..models.sql_product import Product
 from ..models.sql_users import AuthenticatedUser
-from ..sources.foundation import FoundationService
+from ..sources.nats import NATSService
 
 logger = logging.getLogger(__name__)
 
@@ -13,15 +13,15 @@ logger = logging.getLogger(__name__)
 class ProductService:
     """Service for Product operations using Foundation API"""
 
-    def __init__(self, foundation_service: FoundationService):
-        self.foundation_service = foundation_service
+    def __init__(self, nats_service: NATSService):
+        self.nats_service = nats_service
 
     async def get_products_by_organization(
         self, user: AuthenticatedUser, organization_id: str
     ) -> List[Product]:
         """Get all products for a specific organization using Foundation API"""
         try:
-            products = await self.foundation_service.get_products_by_organization(
+            products = await self.nats_service.get_products_by_organization(
                 user, organization_id
             )
             return [
@@ -37,7 +37,7 @@ class ProductService:
         self, user: AuthenticatedUser, name: str, organization_id: str
     ) -> List[Product]:
         """Search products by name using Foundation API"""
-        products = await self.foundation_service.search_products_by_name(
+        products = await self.nats_service.search_products_by_name(
             user, name, organization_id
         )
         return [Product.model_validate(product.model_dump()) for product in products]
@@ -46,15 +46,13 @@ class ProductService:
         self, user: AuthenticatedUser, urn: str, organization_id: str
     ) -> Product:
         """Get a single product by exact URN match using Foundation API"""
-        product = await self.foundation_service.get_product_by_urn(
-            user, urn, organization_id
-        )
+        product = await self.nats_service.get_product_by_urn(user, urn, organization_id)
         return Product.model_validate(product.model_dump())
 
     async def get_product_metadata(
         self, user: AuthenticatedUser, organization_id: str, product_uuid: str
     ) -> DPMetadataViewData:
         """Get product metadata using Foundation API"""
-        return await self.foundation_service.get_product_metadata(
+        return await self.nats_service.get_product_metadata(
             user, organization_id, product_uuid
         )

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.sql_task_registry import TaskResponse
 from src.services.service_metric import MetricService
+from src.sources.nats import NATSClient, NATSService
 
 from ..db.database import get_async_session
 from ..models.data_query import DataQueryRequest, MetricQueryRequest
@@ -15,17 +16,17 @@ from ..models.sql_users import AuthenticatedUser
 from ..services.service_cache import CacheService
 from ..services.service_data import DataQueryService
 from ..services.service_tasks import TasksService
-from ..sources.foundation import FoundationClient, FoundationService
 from ..utils.auth import get_current_user
 
 router = APIRouter(prefix="/data", tags=["data"])
 logger = logging.getLogger(__name__)
 
 
-def get_foundation_service(
+# TODO use a singleton instance
+def get_nats_service(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-) -> FoundationService:
+) -> NATSService:
     """Dependency to get Foundation service instance"""
     access_token = current_user.access_token
     if not access_token:
@@ -33,8 +34,8 @@ def get_foundation_service(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token is required",
         )
-    foundation_client = FoundationClient()
-    return FoundationService(foundation_client.get_client(access_token), session)
+    nats_client = NATSClient()
+    return NATSService(nats_client.get_client(access_token), session)
 
 
 # Execute a query
@@ -43,7 +44,7 @@ async def get_metric_query(
     request: DataQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    foundation_service: FoundationService = Depends(get_foundation_service),
+    nats_service: NATSService = Depends(get_nats_service),
 ) -> Union[TaskResponse, MetricValue]:
     cache_service = CacheService(session)
     cache_key = request.sql_query
@@ -57,7 +58,7 @@ async def get_metric_query(
             # cached_result should be a MetricValue object
             return cast(Union[TaskResponse, MetricValue], cached_result)
 
-    data_service = DataQueryService(session, foundation_service)
+    data_service = DataQueryService(session, nats_service)
     task = await data_service.query(user=current_user, sql_query=request.sql_query)
     return task
 
@@ -67,7 +68,7 @@ async def get_metric_value(
     request: MetricQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    foundation_service: FoundationService = Depends(get_foundation_service),
+    nats_service: NATSService = Depends(get_nats_service),
 ) -> Union[TaskResponse, MetricValue]:
     cache_service = CacheService(session)
     metricService = MetricService(session)
@@ -94,7 +95,7 @@ async def get_metric_value(
             detail="You are not allowed to access this metric",
         )
 
-    data_service = DataQueryService(session, foundation_service)
+    data_service = DataQueryService(session, nats_service)
     filters = request.params.filters or metric.filters
     aggregation = request.params.aggregation or metric.aggregation
     end_date = request.params.end_date or datetime.now(UTC)

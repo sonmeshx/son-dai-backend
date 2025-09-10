@@ -9,8 +9,7 @@ from ..models.sql_product import Product, ProductPaginatedResponse
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_product import ProductService
 from ..services.service_user import UserService
-from ..sources.foundation import FoundationClient, FoundationService
-from ..sources.nats import NATSService, create_nats_service
+from ..sources.nats import NATSClient, NATSService, create_nats_service
 from ..utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -18,10 +17,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/products", tags=["products"])
 
 
-def get_foundation_service(
+def get_nats_service(
     user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-) -> FoundationService:
+) -> NATSService:
     """Dependency to get Foundation service instance"""
     access_token = user.access_token
     if not access_token:
@@ -29,15 +28,15 @@ def get_foundation_service(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token is required",
         )
-    foundation_client = FoundationClient()
-    return FoundationService(foundation_client.get_client(access_token), session)
+    nats_client = NATSClient()
+    return NATSService(nats_client.get_client(access_token), session)
 
 
 def get_product_service(
-    foundation_service: FoundationService = Depends(get_foundation_service),
+    nats_service: NATSService = Depends(get_nats_service),
 ) -> ProductService:
     """Dependency to get ProductService instance"""
-    return ProductService(foundation_service)
+    return ProductService(nats_service)
 
 
 def get_nats_service(
@@ -76,7 +75,7 @@ async def get_products_by_organization(
     # TODO: fix this to use organization_id
     organization = "root"
     try:
-        # Get products for the organization using ProductService with Foundation
+        # Get products for the organization using ProductService with NATS
         products = await product_service.get_products_by_organization(
             user, organization
         )
@@ -102,7 +101,6 @@ async def get_products_by_organization(
 
 
 # TODO get better data type here
-# TODO: change to NATS
 @router.get("/metadata/{product_uuid}", response_model=DPMetadataViewData)
 async def get_product_metadata(
     product_uuid: str,
@@ -170,7 +168,7 @@ async def get_product_by_urn(
     # TODO: fix this to use organization_id
     organization = "root"
     try:
-        # Get product by exact URN match using ProductService with Foundation
+        # Get product by exact URN match using ProductService with NATS
         product = await product_service.get_product_by_urn(user, urn, organization)
         return product
 
@@ -220,7 +218,7 @@ async def search_products_by_name(
     # TODO: fix this to use organization_id
     organization = "root"
     try:
-        # Search products by name using ProductService with Foundation
+        # Search products by name using ProductService with NATS
         products = await product_service.search_products_by_name(
             user, name, organization
         )

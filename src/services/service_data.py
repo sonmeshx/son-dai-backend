@@ -19,7 +19,6 @@ from src.models.sql_task_registry import TaskResponse
 from src.models.sql_users import AuthenticatedUser
 
 from ..services.service_cache import CacheService
-from ..sources.foundation import FoundationService
 from ..sources.nats import NATSService, QueryResponse
 
 logger = logging.getLogger(__name__)
@@ -81,10 +80,10 @@ class DataQueryService:
     def __init__(
         self,
         session: AsyncSession,
-        query_service: Union[FoundationService, NATSService],
+        nats_service: NATSService,
     ):
         self.session = session
-        self.query_service = query_service
+        self.nats_service = nats_service
         self.cache_service = CacheService(session)
 
     async def query(
@@ -93,18 +92,12 @@ class DataQueryService:
         sql_query: str,
     ) -> TaskResponse:
         """Query the data"""
-        if isinstance(self.query_service, NATSService):
-            callback = self._create_data_callback(sql_query)
-            return await self.query_service.execute_query_task(
-                user,
-                sql_query,
-                callback,
-            )
-        else:
-            return await self.query_service.execute_query_task(
-                user,
-                sql_query,
-            )
+        callback = self._create_data_callback(sql_query)
+        return await self.nats_service.execute_query_task(
+            user,
+            sql_query,
+            callback,
+        )
 
     def _create_data_callback(self, sql_query: str):
         """Create a callback function to parse query results and extract the value"""
@@ -195,7 +188,7 @@ class DataQueryService:
                 """
 
         # Execute the query
-        results = await self.query_service.execute_query(user, query)
+        results = await self.nats_service.execute_query(user, query)
 
         if results and len(results) > 0:
             # TODO: create a function to parse the dates?
@@ -277,11 +270,8 @@ class DataQueryService:
         ) daily_aggregates
         """
         # TODO: execute task async
-        if isinstance(self.query_service, NATSService):
-            callback = self._create_value_parsing_callback(table_name)
-            return await self.query_service.execute_query_task(user, query, callback)
-        else:
-            return await self.query_service.execute_query_task(user, query)
+        callback = self._create_value_parsing_callback(table_name)
+        return await self.nats_service.execute_query_task(user, query, callback)
         # TODO: execute task
         # if (
         #     results
@@ -354,13 +344,8 @@ class DataQueryService:
             target_value = float(metric.params_target.value)
             # Create a simple query that returns the target value
             query = f"SELECT {target_value} as value"
-            if isinstance(self.query_service, NATSService):
-                callback = self._create_value_parsing_callback("target_metric")
-                return await self.query_service.execute_query_task(
-                    user, query, callback
-                )
-            else:
-                return await self.query_service.execute_query_task(user, query)
+            callback = self._create_value_parsing_callback("target_metric")
+            return await self.nats_service.execute_query_task(user, query, callback)
 
         if metric_type == MetricType.PREVIOUS_DAY:
             historical_date = end_date - relativedelta(days=1)
@@ -468,7 +453,7 @@ class DataQueryService:
             ORDER BY created_at DESC
             LIMIT 1
             """
-        metadata_results = await self.query_service.execute_query(user, metadata_query)
+        metadata_results = await self.nats_service.execute_query(user, metadata_query)
 
         if (
             metadata_results
@@ -921,13 +906,8 @@ class DataQueryService:
             WHERE {where_clause}
             """
 
-        # Use callback for NATS service to parse the value
-        # TODO: this can be removed as we use nats only from now on
-        if isinstance(self.query_service, NATSService):
-            callback = self._create_value_parsing_callback(table_name)
-            return await self.query_service.execute_query_task(user, query, callback)
-        else:
-            return await self.query_service.execute_query_task(user, query)
+        callback = self._create_value_parsing_callback(table_name)
+        return await self.nats_service.execute_query_task(user, query, callback)
 
     async def get_quality_score(
         self,
@@ -949,10 +929,10 @@ class DataQueryService:
         Returns:
             The quality score as a float between 0 and 100
         """
-        if not isinstance(self.query_service, NATSService):
+        if not isinstance(self.nats_service, NATSService):
             raise ValueError("Quality score queries require NATS service")
 
-        return await self.query_service.get_quality_score(
+        return await self.nats_service.get_quality_score(
             user=user,
             catalog=catalog,
             db_schema=db_schema,
