@@ -1,5 +1,12 @@
 # DAI Backend
 
+### Run Locally
+
+```bash
+uv run uvicorn src.main:app --reload
+cd nats consumer && uv run start.py
+```
+
 A microservice for handling data operations and user feedback.
 
 ## Documentation
