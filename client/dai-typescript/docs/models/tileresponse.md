@@ -12,23 +12,24 @@ let value: TileResponse = {
   id: 360391,
   name: "<value>",
   description: "midst ugh joyously",
-  type: "SIMPLE_METRIC",
+  type: "REFERENCE_METRICS",
   config: {
     "key": "<value>",
     "key1": "<value>",
-    "key2": "<value>",
   },
   productName: "<value>",
   productUrn: "<value>",
   tileMetadata: {
     "key": "<value>",
     "key1": "<value>",
+    "key2": "<value>",
   },
   tags: [
     "<value 1>",
+    "<value 2>",
   ],
-  organizationId: 603968,
-  ownerId: 32142,
+  organizationId: 474946,
+  ownerId: 603968,
 };
 ```
 

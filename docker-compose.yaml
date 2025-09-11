@@ -28,7 +28,7 @@ services:
   #     retries: 3
 
   postgres:
-    image: postgres:15-alpine
+    image: postgres:16-alpine
     container_name: dai-postgres
     restart: unless-stopped
     environment:

@@ -10,17 +10,18 @@ import { TileUpdate } from "@meshxdata/dai/models";
 let value: TileUpdate = {
   name: "<value>",
   description: null,
-  type: "SIMPLE_METRIC",
-  config: {},
-  productName: "<value>",
+  type: "REFERENCE_METRICS",
+  config: {
+    "key": "<value>",
+  },
+  productName: null,
   productUrn: "<value>",
   tileMetadata: {
     "key": "<value>",
+    "key1": "<value>",
+    "key2": "<value>",
   },
-  tags: [
-    "<value 1>",
-    "<value 2>",
-  ],
+  tags: [],
 };
 ```
 

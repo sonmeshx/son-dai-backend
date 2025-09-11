@@ -2824,9 +2824,6 @@ components:
       type: "string"
       enum:
         - "REFERENCE_METRICS"
-        - "CHART"
-        - "SIMPLE_METRIC"
-        - "MAP"
       title: "TileType"
       description: "Enum for tile types"
     "TileUpdate":

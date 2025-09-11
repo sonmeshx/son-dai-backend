@@ -11,17 +11,18 @@ let value: TileWithMetricsResponse = {
   id: 237772,
   name: "<value>",
   description: null,
-  type: "MAP",
-  config: {},
+  type: "REFERENCE_METRICS",
+  config: {
+    "key": "<value>",
+    "key1": "<value>",
+    "key2": "<value>",
+  },
   productName: "<value>",
   productUrn: "<value>",
   tileMetadata: {},
-  tags: [
-    "<value 1>",
-    "<value 2>",
-  ],
-  organizationId: 718917,
-  ownerId: 265998,
+  tags: [],
+  organizationId: 595842,
+  ownerId: 718917,
   metrics: [],
 };
 ```

@@ -11,17 +11,11 @@ let value: UpdateTileApiV1TilesTileIdPutRequest = {
     name: "<value>",
     description: "pigpen jealously er instead boohoo yum gadzooks",
     type: "REFERENCE_METRICS",
-    config: {
-      "key": "<value>",
-      "key1": "<value>",
-      "key2": "<value>",
-    },
+    config: null,
     productName: "<value>",
-    productUrn: null,
+    productUrn: "<value>",
     tileMetadata: {},
-    tags: [
-      "<value 1>",
-    ],
+    tags: [],
   },
 };
 ```

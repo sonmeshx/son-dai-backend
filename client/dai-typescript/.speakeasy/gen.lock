@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 569d33140a5d7a349b463b96cd83ae7a
+  docChecksum: e8c5dce82c9422a01fbfae380153f72f
   docVersion: "2.0"
   speakeasyVersion: 1.615.2
   generationVersion: 2.698.4
-  releaseVersion: 0.10.40
-  configChecksum: ed1023246d44b3ef3b9625c5c6abbb8d
+  releaseVersion: 0.10.41
+  configChecksum: eaafef9a4e1c726a6e836b6414911611
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -1225,10 +1225,10 @@ examples:
   create_tile_api_v1_tiles__post:
     speakeasy-default-create-tile-api-v1-tiles-post:
       requestBody:
-        application/json: {"name": "<value>", "description": "whoa across bend outdo cook relative above wiggly impressionable", "type": "CHART", "product_name": "<value>", "product_urn": "<value>", "organization_id": 601533, "owner_id": 872996}
+        application/json: {"name": "<value>", "description": "whoa across bend outdo cook relative above wiggly impressionable", "type": "REFERENCE_METRICS", "product_name": "<value>", "product_urn": "<value>", "organization_id": 601533, "owner_id": 872996}
       responses:
         "200":
-          application/json: {"id": 8950, "name": "<value>", "description": "amid sans solace costume", "type": "SIMPLE_METRIC", "config": {}, "product_name": "<value>", "product_urn": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 386633, "owner_id": 322438}
+          application/json: {"id": 8950, "name": "<value>", "description": "amid sans solace costume", "type": "REFERENCE_METRICS", "config": {}, "product_name": "<value>", "product_urn": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 386633, "owner_id": 322438}
         "422":
           application/json: {}
   list_tiles_api_v1_tiles__get:
@@ -1262,7 +1262,7 @@ examples:
         application/json: {"name": "<value>", "description": null, "type": "REFERENCE_METRICS", "config": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "product_name": null, "product_urn": "<value>", "tile_metadata": {"key": "<value>", "key1": "<value>", "key2": "<value>"}, "tags": ["<value 1>", "<value 2>"]}
       responses:
         "200":
-          application/json: {"id": 57430, "name": "<value>", "description": "wherever yahoo upbeat yowza negotiation until", "type": "CHART", "config": {}, "product_name": "<value>", "product_urn": "<value>", "tile_metadata": {}, "tags": ["<value 1>"], "organization_id": 901031, "owner_id": 52351}
+          application/json: {"id": 57430, "name": "<value>", "description": "wherever yahoo upbeat yowza negotiation until", "type": "REFERENCE_METRICS", "config": {}, "product_name": "<value>", "product_urn": "<value>", "tile_metadata": {}, "tags": ["<value 1>"], "organization_id": 901031, "owner_id": 52351}
         "422":
           application/json: {}
   delete_tile_api_v1_tiles__tile_id__delete:
@@ -1293,7 +1293,7 @@ examples:
           dashboard_id: 381200
       responses:
         "200":
-          application/json: [{"id": 107201, "name": "<value>", "description": "when scarper aside", "type": "CHART", "config": {}, "product_name": "<value>", "product_urn": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 569263, "owner_id": 20128}]
+          application/json: [{"id": 107201, "name": "<value>", "description": "when scarper aside", "type": "REFERENCE_METRICS", "config": {}, "product_name": "<value>", "product_urn": "<value>", "tile_metadata": {}, "tags": [], "organization_id": 569263, "owner_id": 20128}]
         "422":
           application/json: {}
   get_products_by_organization_api_v1_products_organization__organization_id__get:

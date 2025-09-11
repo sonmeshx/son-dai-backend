@@ -1,6 +1,6 @@
 {
   "name": "@meshxdata/dai",
-  "version": "0.10.40",
+  "version": "0.10.41",
   "author": "Speakeasy",
   "type": "module",
   "bin": {

@@ -11,11 +11,11 @@ let value: TileCreate = {
   name: "<value>",
   description:
     "monthly omelet recommendation huzzah gosh yahoo whoever until hollow",
-  type: "MAP",
+  type: "REFERENCE_METRICS",
   productName: "<value>",
   productUrn: "<value>",
-  organizationId: 156391,
-  ownerId: 430916,
+  organizationId: 921507,
+  ownerId: 156391,
 };
 ```
 

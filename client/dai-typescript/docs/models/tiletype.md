@@ -7,11 +7,11 @@ Enum for tile types
 ```typescript
 import { TileType } from "@meshxdata/dai/models";
 
-let value: TileType = "MAP";
+let value: TileType = "REFERENCE_METRICS";
 ```
 
 ## Values
 
 ```typescript
-"REFERENCE_METRICS" | "CHART" | "SIMPLE_METRIC" | "MAP"
+"REFERENCE_METRICS"
 ```

@@ -10,9 +10,6 @@ import { ClosedEnum } from "../types/enums.js";
  */
 export const TileType = {
   ReferenceMetrics: "REFERENCE_METRICS",
-  Chart: "CHART",
-  SimpleMetric: "SIMPLE_METRIC",
-  Map: "MAP",
 } as const;
 /**
  * Enum for tile types

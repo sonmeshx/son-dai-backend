@@ -16,9 +16,6 @@ class TileType(str, Enum):
     """Enum for tile types"""
 
     REFERENCE_METRICS = "REFERENCE_METRICS"
-    CHART = "CHART"
-    SIMPLE_METRIC = "SIMPLE_METRIC"
-    MAP = "MAP"
 
 
 class TileBase(SQLModel):
