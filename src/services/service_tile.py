@@ -304,13 +304,15 @@ class TileService:
                 return True
             else:
                 logger.warning(
-                    f"No association found between metric {metric_id} and tile {tile_id}"
+                    f"No association found between metric {metric_id} and tile "
+                    f"{tile_id}"
                 )
                 return False
         except Exception as e:
             await self.session.rollback()
             logger.error(
-                f"Failed to remove association between metric {metric_id} and tile {tile_id}: {e}"
+                f"Failed to remove association between metric {metric_id} and tile "
+                f"{tile_id}: {e}"
             )
             raise
 

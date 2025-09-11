@@ -240,7 +240,8 @@ class MCP:
             if organization_ids and dashboard.organization_id:
                 if dashboard.organization_id not in organization_ids:
                     raise ValueError(
-                        f"Access denied - dashboard belongs to organization {dashboard.organization_id}"
+                        f"Access denied - dashboard belongs to organization "
+                        f"{dashboard.organization_id}"
                     )
 
             # Get populated dashboard with tiles
@@ -365,7 +366,8 @@ class MCP:
                 if organization_ids and dashboard.organization_id:
                     if dashboard.organization_id not in organization_ids:
                         raise ValueError(
-                            f"Access denied - dashboard belongs to organization {dashboard.organization_id}"
+                            f"Access denied - dashboard belongs to organization "
+                            f"{dashboard.organization_id}"
                         )
 
                 # Get all tiles for the dashboard

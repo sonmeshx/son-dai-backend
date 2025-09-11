@@ -3,6 +3,8 @@
 Start the NATS Query Processor
 """
 
+from config import BrokerConfig
+from processor import NATSQueryProcessor
 import asyncio
 import logging
 import os
@@ -15,10 +17,6 @@ parent_dir = current_dir.parent
 sys.path.insert(0, str(current_dir))
 sys.path.insert(0, str(parent_dir))
 
-
-from processor import NATSQueryProcessor
-
-from config import BrokerConfig
 
 # Set up logging
 logging.basicConfig(

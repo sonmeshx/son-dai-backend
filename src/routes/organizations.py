@@ -4,6 +4,7 @@ from ..db.database import DbSessionDep
 from ..models.common import PaginatedResponse
 from ..models.sql_organisations import Organization, OrganizationCreate
 from ..models.sql_users import AuthenticatedUser
+from ..models.sql_users_organizations import OrganizationRole
 from ..services.service_organisation import OrganizationService
 from ..services.service_user import UserService
 from ..utils.auth import get_current_user

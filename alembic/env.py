@@ -6,12 +6,10 @@ from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
 from alembic import context
+from config import config
 
 # Add the src directory to the Python path
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", "src"))
-
-# Import the SQLModel metadata from our models package
-from config import config
 
 # Import all models to register them with SQLModel metadata
 from models import __all__  # noqa: F401

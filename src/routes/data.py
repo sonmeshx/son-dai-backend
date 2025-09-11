@@ -1,16 +1,14 @@
 import logging
-from datetime import UTC, datetime
 from typing import Union, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.sql_task_registry import TaskResponse
-from src.services.service_metric import MetricService
 from src.sources.nats import NATSClient, NATSService
 
 from ..db.database import get_async_session
-from ..models.data_query import DataQueryRequest, MetricQueryRequest
+from ..models.data_query import DataQueryRequest
 from ..models.sql_metric_value import MetricValue
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_cache import CacheService

@@ -120,7 +120,9 @@ async def get_owners(
 
     except Exception as e:
         logger.error(
-            f"Error fetching dashboard owners for organization {organization_id}: {str(e)}"
+            f"Error fetching dashboard owners for organization {organization_id}: {
+                str(e)
+            }"
         )
         raise HTTPException(
             status_code=500,
@@ -204,7 +206,9 @@ async def get_tags(
 
     except Exception as e:
         logger.error(
-            f"Error fetching dashboard tags for organization {organization_id}: {str(e)}"
+            f"Error fetching dashboard tags for organization {organization_id}: {
+                str(e)
+            }"
         )
         raise HTTPException(
             status_code=500,
@@ -377,7 +381,8 @@ async def list_dashboards(
                 detail="Invalid owners parameter format. Use comma-separated integers.",
             )
 
-    # # #  # TODO: this can be better done - the UI requests a list of pinned dashboards and
+    # # #  # TODO: this can be better done - the UI requests a list of pinned
+    # dashboards and
     # the
     # if pinned is not None:
     #     # Join with user preferences to check pinned status
@@ -479,110 +484,6 @@ async def list_dashboards(
     )
     return response
 
-    # #TODO: ? this should be part of the dashboard, not the user preferences
-    #     logger.info(f"Getting share statuses for {len(all_dashboards)} dashboards")
-    #     share_statuses = {}
-    #     for dashboard in all_dashboards:
-
-
-#   #  share = await user_preference_service.get_dashboard_share(str(dashboard.id))
-#         if share:
-#             base_url = config.app_base_url or "https://app.domain.com"
-#             share_statuses[str(dashboard.id)] = DashboardShareStatus(
-#                 is_shared=True,
-#                 share_url=f"{base_url}/shared/dashboards/{share.share_token}",
-#                 expires_at=share.expires_at,
-#             )
-#     logger.info(f"Found {len(share_statuses)} shared dashboards")
-
-# TODO: this can be improved by querying with the owner id
-#     # Helper function to enhance dashboard with metadata
-#     async def enhance_dashboard(dashboard: Dashboard) -> EnhancedDashboard:
-#         logger.debug(f"Enhancing dashboard {dashboard.id}: {dashboard.name}")
-#         # Get owner info
-#         owner_info = DashboardOwner(
-#             id=dashboard.created_by or "unknown",
-#             name="Unknown",
-#             email="",
-#             initials="?",
-#         )
-# TODO: this can be improved by querying with the owner id
-#         # Get user preference for this dashboard
-#         pref = user_preferences.get(str(dashboard.id))
-#         is_pinned = pref.is_pinned if pref else False
-#         pinned_at = pref.pinned_at if pref else None
-#         user_color = pref.color if pref else None
-#         display_order = pref.display_order if pref else None
-
-#     # Enhance all dashboards
-#     logger.info(f"Starting enhancement of {len(all_dashboards)} dashboards")
-#     enhanced_dashboards = []
-#     for i, dashboard in enumerate(all_dashboards):
-#         logger.debug(
-#             f"Enhancing dashboard {i + 1}/{len(all_dashboards)}: {dashboard.id}"
-#         )
-#         try:
-#             enhanced = await enhance_dashboard(dashboard)
-#             enhanced_dashboards.append(enhanced)
-#             logger.debug(f"Successfully enhanced dashboard {dashboard.id}")
-#         except Exception as e:
-#             logger.error(
-#                 f"Failed to enhance dashboard {dashboard.id}: {e}", exc_info=True
-#             )
-#     logger.info(f"Enhanced {len(enhanced_dashboards)} dashboards successfully")
-
-#     # Sort dashboards
-#     logger.info(f"Sorting {len(enhanced_dashboards)} dashboards by: {sort_by}")
-#     if sort_by == DashboardSortOption.MANUAL:
-#         enhanced_dashboards.sort(
-#             key=lambda d: (d.display_order or float("inf"), d.created_at),
-#             reverse=True,
-#         )
-#     elif sort_by == DashboardSortOption.CREATED_DATE:
-#         enhanced_dashboards.sort(key=lambda d: d.created_at, reverse=True)
-#     elif sort_by == DashboardSortOption.UPDATED_DATE:
-#         enhanced_dashboards.sort(key=lambda d: d.updated_at, reverse=True)
-#     elif sort_by == DashboardSortOption.NAME:
-#         enhanced_dashboards.sort(key=lambda d: d.name.lower())
-#     elif sort_by == DashboardSortOption.OWNER:
-#         enhanced_dashboards.sort(key=lambda d: d.owner.name.lower())
-
-#     # Build sections
-#     logger.info(f"Building dashboard sections for user {user_id}")
-#     pinned = [d for d in enhanced_dashboards if d.is_pinned]
-#     created_by_me = [d for d in enhanced_dashboards if d.owner.id == user_id]
-#     all_dashboards_list = enhanced_dashboards
-#     logger.info(
-#         f"Sections - Pinned: {len(pinned)}, Created by me: {len(created_by_me)}, All: {len(all_dashboards_list)}"
-#     )
-
-#     # Apply filter if specified
-#     if filter == "pinned":
-#         all_dashboards_list = pinned
-#         logger.info(
-#             f"Applied 'pinned' filter, showing {len(all_dashboards_list)} dashboards"
-#         )
-#     elif filter == "created_by_me":
-#         all_dashboards_list = created_by_me
-#         logger.info(
-#             f"Applied 'created_by_me' filter, showing {len(all_dashboards_list)} dashboards"
-#         )
-
-#     response = DashboardListResponse(
-#         sections={
-#             "pinned": pinned,
-#             "created_by_me": created_by_me,
-#             "all": all_dashboards_list,
-#         },
-#         total_count=len(enhanced_dashboards),
-#         metadata={"sort_by": sort_by, "filter": filter},
-#     )
-#     logger.info(f"Returning response with {response.total_count} total dashboards")
-#     return response
-# except Exception as e:
-#     logger.error(f"Error listing dashboards: {str(e)}")
-#     raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
-
 
 @router.put("/{dashboard_id}")
 async def update_dashboard(
@@ -616,7 +517,8 @@ async def update_dashboard(
         if not is_user_in_organization:
             raise HTTPException(
                 status_code=403,
-                detail="Access denied. You don't belong to the organization this dashboard belongs to.",
+                detail="Access denied. You don't belong to the organization "
+                "this dashboard belongs to.",
             )
 
     # Update only the fields that are provided
@@ -674,7 +576,9 @@ async def delete_dashboard(
     # Only the owner can delete the dashboard
     if existing_dashboard.owner_id != user.id:
         logger.warning(
-            f"User {user.id} attempted to delete dashboard {dashboard_id} owned by {existing_dashboard.owner_id}"
+            f"User {user.id} attempted to delete dashboard {dashboard_id} owned by {
+                existing_dashboard.owner_id
+            }"
         )
         raise HTTPException(
             status_code=403, detail="Only the dashboard owner can delete the dashboard"
@@ -687,18 +591,22 @@ async def delete_dashboard(
         )
         if not is_user_in_organization:
             logger.warning(
-                f"User {user.id} denied access to delete dashboard {dashboard_id}"
-                f" in organization {existing_dashboard.organization_id}"
+                f"User {user.id} denied access to delete dashboard "
+                f"{dashboard_id} in organization "
+                f"{existing_dashboard.organization_id}"
             )
             raise HTTPException(
                 status_code=403,
-                detail="Access denied. You don't belong to the organization this dashboard belongs to.",
+                detail="Access denied. You don't belong to the organization "
+                "this dashboard belongs to.",
             )
 
     # Log what will be affected
     tile_count = len(existing_dashboard.tiles) if existing_dashboard.tiles else 0
     logger.info(
-        f"Deleting dashboard {dashboard_id} '{existing_dashboard.name}' with {tile_count} tile associations"
+        f"Deleting dashboard {dashboard_id} '{existing_dashboard.name}' with {
+            tile_count
+        } tile associations"
     )
 
     if tile_count > 0:
@@ -707,7 +615,9 @@ async def delete_dashboard(
         )
         for tile_assoc in existing_dashboard.tiles:
             logger.debug(
-                f"Will remove tile association: dashboard_id={tile_assoc.dashboard_id}, tile_id={tile_assoc.tile_id}"
+                f"Will remove tile association: dashboard_id={
+                    tile_assoc.dashboard_id
+                }, tile_id={tile_assoc.tile_id}"
             )
 
     try:
@@ -765,7 +675,8 @@ async def delete_dashboard(
             # Delete tiles that are only associated with this dashboard
             if tiles_to_delete:
                 logger.info(
-                    f"Deleting {len(tiles_to_delete)} tiles that are only in this dashboard"
+                    f"Deleting {len(tiles_to_delete)} tiles that are only "
+                    "in this dashboard"
                 )
 
                 for tile_id in tiles_to_delete:
@@ -778,7 +689,8 @@ async def delete_dashboard(
                     for metric_tile in metric_tiles:
                         await session.delete(metric_tile)
                         logger.debug(
-                            f"Deleted metric-tile association: metric_id={metric_tile.metric_id}, "
+                            f"Deleted metric-tile association: "
+                            f"metric_id={metric_tile.metric_id}, "
                             f"tile_id={metric_tile.tile_id}"
                         )
 
@@ -797,8 +709,12 @@ async def delete_dashboard(
         await session.commit()
 
         logger.info(
-            f"Successfully deleted dashboard {dashboard_id}, {len(tiles_to_delete)} tiles, "
-            f"and {tile_count} tile associations. Preserved {len(tiles_to_preserve)} tiles."
+            f"Successfully deleted dashboard {dashboard_id}, {
+                len(tiles_to_delete)
+            } tiles, "
+            f"and {tile_count} tile associations. Preserved {
+                len(tiles_to_preserve)
+            } tiles."
         )
 
         return {
@@ -856,7 +772,8 @@ async def get_dashboard(
         if not is_user_in_organization:
             raise HTTPException(
                 status_code=403,
-                detail="Access denied. Dashboard is not public and you don't belong to the organization.",
+                detail="Access denied. Dashboard is not public and you don't "
+                "belong to the organization.",
             )
 
     # If user is the owner, allow access
@@ -935,7 +852,9 @@ async def add_tile_to_dashboard(
     )
     if not is_user_in_dashboard_org:
         logger.warning(
-            f"User {user.id} denied access to dashboard {dashboard_id} - not in organization {dashboard.organization_id}"
+            f"User {user.id} denied access to dashboard {
+                dashboard_id
+            } - not in organization {dashboard.organization_id}"
         )
         raise HTTPException(
             status_code=403,
@@ -1072,7 +991,9 @@ async def update_dashboard_tiles(
     )
     if not is_user_in_organization:
         logger.warning(
-            f"User {user.id} denied access to dashboard {dashboard_id} in organization {dashboard.organization_id}"
+            f"User {user.id} denied access to dashboard {dashboard_id} in organization {
+                dashboard.organization_id
+            }"
         )
         raise HTTPException(
             status_code=403,
@@ -1098,7 +1019,9 @@ async def update_dashboard_tiles(
             )
             raise HTTPException(
                 status_code=400,
-                detail=f"Tiles {list(missing_tiles)} are not associated with this dashboard",
+                detail=f"Tiles {
+                    list(missing_tiles)
+                } are not associated with this dashboard",
             )
 
         # Update each tile

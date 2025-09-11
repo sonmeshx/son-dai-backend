@@ -41,6 +41,7 @@ from .sql_task_registry import (
     TaskRegistryCreate,
     TaskRegistryResponse,
     TaskRegistryUpdate,
+    TaskResponse,
 )
 from .sql_tiles import Tile, TileCreate, TileList, TileResponse, TileUpdate
 from .sql_users import User, UserUpdate

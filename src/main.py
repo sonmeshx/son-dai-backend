@@ -78,12 +78,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include additional routers as needed
-# app.include_router(dashboard_router)
-# app.include_router(text2sql_router)
-# app.include_router(llm_conversation_router)
-# app.include_router(mcp_text2sql_router)
-
 app.include_router(me_router)
 app.include_router(organization_router)
 app.include_router(dashboard_router)
@@ -91,53 +85,6 @@ app.include_router(metrics_router)
 app.include_router(products_router)
 app.include_router(tiles_router)
 app.include_router(data_router)
-# Semantic search functionality can be added here when needed
-# semantic_router = APIRouter()
-
-# @semantic_router.get("/search")
-# async def unified_semantic_search(
-#     query: str = Query(..., description="Natural language search query"),
-#     entity_type: Optional[str] = Query(None, description="Optional filter by entity type (dashboard, tile, product)")
-# ):
-#     """
-#     Unified semantic search across all entities.
-#     Authentication is handled at the router level.
-#     """
-#     try:
-#         llm_service = get_llm_query_service()
-#         results = {}
-
-#         # Search based on entity type filter
-#         if entity_type:
-#             if entity_type.lower() == "dashboard":
-#                 results["dashboards"] = await llm_service.search_dashboards(query)
-#             elif entity_type.lower() == "tile":
-#                 results["tiles"] = await llm_service.search_tiles(query)
-#             elif entity_type.lower() == "product":
-#                 results["products"] = await llm_service.search_data_products(query)
-#             else:
-#                 raise HTTPException(
-#                     status_code=400, detail=f"Invalid entity_type: {entity_type}"
-#                 )
-#         else:
-#             # Search all entity types
-#             results = {}
-#             if query:
-#                 results["dashboards"] = await llm_service.search_dashboards(query)
-#                 results["tiles"] = await llm_service.search_tiles(query)
-#                 results["products"] = await llm_service.search_data_products(query)
-#         return results
-#     except Exception as e:
-#         logger.error(f"Error performing unified search: {e}")
-#         raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
-
-# # Include the semantic router with JWT authentication
-# app.include_router(
-#     semantic_router,
-#     prefix="/api/v1/semantic",
-#     tags=["semantic-search"],
-#     dependencies=[Depends(get_current_user)]
-# )
 
 
 @app.websocket("/ws")

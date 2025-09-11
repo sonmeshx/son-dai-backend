@@ -1,6 +1,5 @@
 import logging
 import os
-import traceback
 from contextlib import contextmanager
 from typing import Annotated, AsyncGenerator, Generator
 
