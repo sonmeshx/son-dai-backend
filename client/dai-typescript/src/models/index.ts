@@ -24,8 +24,6 @@ export * from "./metriclist.js";
 export * from "./metricorderresponse.js";
 export * from "./metricorderupdate.js";
 export * from "./metricorderupdaterequest.js";
-export * from "./metricqueryparams.js";
-export * from "./metricqueryrequest.js";
 export * from "./metricresponse.js";
 export * from "./metricsource.js";
 export * from "./metrictype.js";

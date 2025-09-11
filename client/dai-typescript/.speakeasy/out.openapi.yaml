@@ -1060,6 +1060,15 @@ paths:
           schema:
             type: "string"
             title: "Product Uuid"
+        - name: "organization_id"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            description: "Organization ID"
+            default: "root"
+            title: "Organization Id"
+          description: "Organization ID"
       responses:
         "200":
           description: "Successful Response"
@@ -1559,8 +1568,8 @@ paths:
     post:
       tags:
         - "data"
-      summary: "Get Metric Query"
-      operationId: "get_metric_query_data_query_post"
+      summary: "Query"
+      operationId: "query_data_query_post"
       requestBody:
         content:
           "application/json":
@@ -1575,7 +1584,7 @@ paths:
                 anyOf:
                   - {"$ref": "#/components/schemas/TaskResponse"}
                   - {"$ref": "#/components/schemas/MetricValue"}
-                title: "Response Get Metric Query Data Query Post"
+                title: "Response Query Data Query Post"
         "422":
           description: "Validation Error"
           content:
@@ -1584,35 +1593,6 @@ paths:
       security:
         - HTTPBearer: []
       x-speakeasy-name-override: "getMetricQuery"
-  "/data/value":
-    post:
-      tags:
-        - "data"
-      summary: "Get Metric Value"
-      operationId: "get_metric_value_data_value_post"
-      requestBody:
-        content:
-          "application/json":
-            schema: {"$ref": "#/components/schemas/MetricQueryRequest"}
-        required: true
-      responses:
-        "200":
-          description: "Successful Response"
-          content:
-            "application/json":
-              schema:
-                anyOf:
-                  - {"$ref": "#/components/schemas/TaskResponse"}
-                  - {"$ref": "#/components/schemas/MetricValue"}
-                title: "Response Get Metric Value Data Value Post"
-        "422":
-          description: "Validation Error"
-          content:
-            "application/json":
-              schema: {"$ref": "#/components/schemas/HTTPValidationError"}
-      security:
-        - HTTPBearer: []
-      x-speakeasy-name-override: "getMetricValue"
   "/data/task/{task_id}":
     get:
       tags:
@@ -2405,49 +2385,6 @@ components:
         - "metric_orders"
       title: "MetricOrderUpdateRequest"
       description: "Request model for updating multiple metric orders in a tile"
-    "MetricQueryParams":
-      properties:
-        "cached":
-          type: "boolean"
-          title: "Cached"
-          description: "Whether to use cached results"
-          default: true
-        "end_date":
-          anyOf:
-            - type: "string"
-              format: "date-time"
-            - type: "null"
-          title: "End Date"
-          description: "End date for the query"
-        "filters":
-          anyOf:
-            - additionalProperties: true
-              type: "object"
-            - type: "null"
-          title: "Filters"
-          description: "Additional filters for the query"
-        "aggregation":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Aggregation"
-          description: "Aggregation method to apply"
-      type: "object"
-      title: "MetricQueryParams"
-      description: "Parameters for metric data queries"
-    "MetricQueryRequest":
-      properties:
-        "metric_id":
-          type: "integer"
-          title: "Metric Id"
-          description: "ID of the metric to query"
-        "params": {"$ref": "#/components/schemas/MetricQueryParams", "description": "Query parameters"}
-      type: "object"
-      required:
-        - "metric_id"
-        - "params"
-      title: "MetricQueryRequest"
-      description: "Request for querying metric data"
     "MetricResponse":
       properties:
         "name":

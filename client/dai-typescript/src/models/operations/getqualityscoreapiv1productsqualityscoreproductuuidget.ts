@@ -10,6 +10,10 @@ import { SDKValidationError } from "../errors/sdkvalidationerror.js";
 
 export type GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest = {
   productUuid: string;
+  /**
+   * Organization ID
+   */
+  organizationId?: string | undefined;
 };
 
 /** @internal */
@@ -20,9 +24,11 @@ export const GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest$inbou
     unknown
   > = z.object({
     product_uuid: z.string(),
+    organization_id: z.string().default("root"),
   }).transform((v) => {
     return remap$(v, {
       "product_uuid": "productUuid",
+      "organization_id": "organizationId",
     });
   });
 
@@ -30,6 +36,7 @@ export const GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest$inbou
 export type GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest$Outbound =
   {
     product_uuid: string;
+    organization_id: string;
   };
 
 /** @internal */
@@ -40,9 +47,11 @@ export const GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest$outbo
     GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest
   > = z.object({
     productUuid: z.string(),
+    organizationId: z.string().default("root"),
   }).transform((v) => {
     return remap$(v, {
       productUuid: "product_uuid",
+      organizationId: "organization_id",
     });
   });
 

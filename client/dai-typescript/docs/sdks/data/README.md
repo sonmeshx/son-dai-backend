@@ -5,17 +5,16 @@
 
 ### Available Operations
 
-* [getMetricQuery](#getmetricquery) - Get Metric Query
-* [getMetricValue](#getmetricvalue) - Get Metric Value
+* [getMetricQuery](#getmetricquery) - Query
 * [getTaskResult](#gettaskresult) - Get Task Result
 
 ## getMetricQuery
 
-Get Metric Query
+Query
 
 ### Example Usage
 
-<!-- UsageSnippet language="typescript" operationID="get_metric_query_data_query_post" method="post" path="/data/query" -->
+<!-- UsageSnippet language="typescript" operationID="query_data_query_post" method="post" path="/data/query" -->
 ```typescript
 import { Dai } from "@meshxdata/dai";
 
@@ -25,7 +24,7 @@ const dai = new Dai({
 
 async function run() {
   const result = await dai.data.getMetricQuery({
-    metricId: 696523,
+    metricId: 115369,
     sqlQuery: "<value>",
   });
 
@@ -51,7 +50,7 @@ const dai = new DaiCore({
 
 async function run() {
   const res = await dataGetMetricQuery(dai, {
-    metricId: 696523,
+    metricId: 115369,
     sqlQuery: "<value>",
   });
   if (res.ok) {
@@ -76,83 +75,7 @@ run();
 
 ### Response
 
-**Promise\<[operations.ResponseGetMetricQueryDataQueryPost](../../models/operations/responsegetmetricquerydataquerypost.md)\>**
-
-### Errors
-
-| Error Type                 | Status Code                | Content Type               |
-| -------------------------- | -------------------------- | -------------------------- |
-| errors.HTTPValidationError | 422                        | application/json           |
-| errors.DaiDefaultError     | 4XX, 5XX                   | \*/\*                      |
-
-## getMetricValue
-
-Get Metric Value
-
-### Example Usage
-
-<!-- UsageSnippet language="typescript" operationID="get_metric_value_data_value_post" method="post" path="/data/value" -->
-```typescript
-import { Dai } from "@meshxdata/dai";
-
-const dai = new Dai({
-  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
-});
-
-async function run() {
-  const result = await dai.data.getMetricValue({
-    metricId: 928309,
-    params: {},
-  });
-
-  console.log(result);
-}
-
-run();
-```
-
-### Standalone function
-
-The standalone function version of this method:
-
-```typescript
-import { DaiCore } from "@meshxdata/dai/core.js";
-import { dataGetMetricValue } from "@meshxdata/dai/funcs/dataGetMetricValue.js";
-
-// Use `DaiCore` for best tree-shaking performance.
-// You can create one instance of it to use across an application.
-const dai = new DaiCore({
-  httpBearer: process.env["DAI_HTTP_BEARER"] ?? "",
-});
-
-async function run() {
-  const res = await dataGetMetricValue(dai, {
-    metricId: 928309,
-    params: {},
-  });
-  if (res.ok) {
-    const { value: result } = res;
-    console.log(result);
-  } else {
-    console.log("dataGetMetricValue failed:", res.error);
-  }
-}
-
-run();
-```
-
-### Parameters
-
-| Parameter                                                                                                                                                                      | Type                                                                                                                                                                           | Required                                                                                                                                                                       | Description                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`                                                                                                                                                                      | [models.MetricQueryRequest](../../models/metricqueryrequest.md)                                                                                                                | :heavy_check_mark:                                                                                                                                                             | The request object to use for the request.                                                                                                                                     |
-| `options`                                                                                                                                                                      | RequestOptions                                                                                                                                                                 | :heavy_minus_sign:                                                                                                                                                             | Used to set various options for making HTTP requests.                                                                                                                          |
-| `options.fetchOptions`                                                                                                                                                         | [RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/Request/Request#options)                                                                                        | :heavy_minus_sign:                                                                                                                                                             | Options that are passed to the underlying HTTP request. This can be used to inject extra headers for examples. All `Request` options, except `method` and `body`, are allowed. |
-| `options.retries`                                                                                                                                                              | [RetryConfig](../../lib/utils/retryconfig.md)                                                                                                                                  | :heavy_minus_sign:                                                                                                                                                             | Enables retrying HTTP requests under certain failure conditions.                                                                                                               |
-
-### Response
-
-**Promise\<[operations.ResponseGetMetricValueDataValuePost](../../models/operations/responsegetmetricvaluedatavaluepost.md)\>**
+**Promise\<[operations.ResponseQueryDataQueryPost](../../models/operations/responsequerydataquerypost.md)\>**
 
 ### Errors
 

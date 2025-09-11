@@ -108,7 +108,6 @@ class ProductMetadataHandler(
         """Publish the product metadata response to the callback topic"""
         try:
             response_data = response.model_dump_json()
-            logger.info(f"Response data: {response_data}")
             if self.nc and response.task_id != "unknown":
                 await self.nc.publish(
                     f"product_metadata.responses.{response.task_id}",

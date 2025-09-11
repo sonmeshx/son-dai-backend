@@ -40,7 +40,7 @@ def get_nats_service(
 
 # Execute a query
 @router.post("/query")
-async def get_metric_query(
+async def query(
     request: DataQueryRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
@@ -60,60 +60,6 @@ async def get_metric_query(
 
     data_service = DataQueryService(session, nats_service)
     task = await data_service.query(user=current_user, sql_query=request.sql_query)
-    return task
-
-
-@router.post("/value")
-async def get_metric_value(
-    request: MetricQueryRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_async_session),
-    nats_service: NATSService = Depends(get_nats_service),
-) -> Union[TaskResponse, MetricValue]:
-    cache_service = CacheService(session)
-    metricService = MetricService(session)
-    cache_key = request.model_dump_json()
-    if request.params.cached:
-        cached_result = await cache_service.get_cached_data(current_user.id, cache_key)
-        if cached_result:
-            logger.debug(
-                f"Cache hit for metric {request.metric_id}, returning cached result"
-            )
-            # cached_result should be a MetricValue object
-            return cast(Union[TaskResponse, MetricValue], cached_result)
-
-    metric = await metricService.get_by_id(request.metric_id)
-    logger.info(f"Metric: {metric}")
-    if not metric:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Metric not found: {request.metric_id}",
-        )
-    if metric.owner_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not allowed to access this metric",
-        )
-
-    data_service = DataQueryService(session, nats_service)
-    filters = request.params.filters or metric.filters
-    aggregation = request.params.aggregation or metric.aggregation
-    end_date = request.params.end_date or datetime.now(UTC)
-    task = await data_service.get_metric_value(
-        user=current_user,
-        metric_name=metric.name,
-        metric_type=metric.type,
-        catalog=metric.catalog,
-        db_schema=metric.db_schema,
-        table_name=metric.table_name,
-        date_column=metric.date_column,
-        value_column=metric.value_column,
-        aggregation=aggregation,
-        end_date=end_date,
-        metric=metric,  # TODO: remove this
-        time_resolution=metric.time_resolution,
-        filters=filters,
-    )
     return task
 
 
@@ -143,38 +89,6 @@ async def get_task_result(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error retrieving task result: {str(e)}",
         )
-
-
-# @router.put("/task/{task_id}/result", response_model=UpdateResponse)
-# async def update_task_result(
-#     task_id: str,
-#     result: MetricValueUpdate,
-#     current_user: AuthenticatedUser = Depends(get_current_user),
-#     session: AsyncSession = Depends(get_async_session),
-# ) -> UpdateResponse:
-#     """Endpoint 3: Update task with results"""
-
-#     try:
-#         tasksService = TasksService(session)
-#         success = await tasksService.write_task_result(
-#             task_id=task_id, user=current_user, data=result.metric_value
-#         )
-#         if not success:
-#             raise HTTPException(
-#                 status_code=status.HTTP_404_NOT_FOUND,
-#                 detail=f"Task {task_id} not found for update",
-#             )
-#         # Create data query service
-#         return UpdateResponse(
-#             success=True, message="Task result updated successfully", task_id=task_id
-#         )
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#             detail=f"Error updating task result: {str(e)}",
-#         )
 
 
 # @router.get("/cache/stats", response_model=CacheStats)
@@ -220,13 +134,3 @@ async def get_task_result(
 #             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
 #             detail=f"Error cleaning up cache: {str(e)}",
 #         )
-
-
-# # @router.get("/prediction-metadata", response_model=MetricPredictionMetadata)
-# # async def get_prediction_metadata(
-# #     metric_id: int,
-# #     current_user: AuthenticatedUser = Depends(get_current_user),
-# #     session: AsyncSession = Depends(get_async_session),
-# #     foundation_service: FoundationService = Depends(get_foundation_service),
-# # ) -> MetricPredictionMetadata:
-# #     pass

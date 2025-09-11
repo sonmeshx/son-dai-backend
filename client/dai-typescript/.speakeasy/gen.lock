@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 7069bdd6056c3f8ed09e17b2cb43bb37
+  docChecksum: 0b73b0415651ec02d040880f5450c55f
   docVersion: "2.0"
   speakeasyVersion: 1.615.1
   generationVersion: 2.698.4
-  releaseVersion: 0.10.37
-  configChecksum: 0744c5544aa97989ac0c513c0fa2104d
+  releaseVersion: 0.10.38
+  configChecksum: 8da06f8622cf5706c32a57745a88ed75
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -63,8 +63,6 @@ generatedFiles:
   - docs/models/metricorderresponse.md
   - docs/models/metricorderupdate.md
   - docs/models/metricorderupdaterequest.md
-  - docs/models/metricqueryparams.md
-  - docs/models/metricqueryrequest.md
   - docs/models/metricresponse.md
   - docs/models/metricsource.md
   - docs/models/metrictype.md
@@ -94,9 +92,8 @@ generatedFiles:
   - docs/models/operations/listorganizationsapiv1organizationsgetrequest.md
   - docs/models/operations/listtilesapiv1tilesgetrequest.md
   - docs/models/operations/removemetricfromtileapiv1tilestileidmetricsmetriciddeleterequest.md
-  - docs/models/operations/responsegetmetricquerydataquerypost.md
-  - docs/models/operations/responsegetmetricvaluedatavaluepost.md
   - docs/models/operations/responsegettaskresultdatatasktaskidget.md
+  - docs/models/operations/responsequerydataquerypost.md
   - docs/models/operations/searchmetricsbynameapiv1metricssearchnamegetrequest.md
   - docs/models/operations/searchmetricsbytypeapiv1metricssearchtypegetrequest.md
   - docs/models/operations/searchproductsbynameapiv1productssearchgetrequest.md
@@ -159,7 +156,6 @@ generatedFiles:
   - src/funcs/dashboardsUpdate.ts
   - src/funcs/dashboardsUpdateTiles.ts
   - src/funcs/dataGetMetricQuery.ts
-  - src/funcs/dataGetMetricValue.ts
   - src/funcs/dataGetTaskResult.ts
   - src/funcs/healthCheck.ts
   - src/funcs/meGetInfo.ts
@@ -233,7 +229,6 @@ generatedFiles:
   - src/mcp-server/tools/dashboardsUpdate.ts
   - src/mcp-server/tools/dashboardsUpdateTiles.ts
   - src/mcp-server/tools/dataGetMetricQuery.ts
-  - src/mcp-server/tools/dataGetMetricValue.ts
   - src/mcp-server/tools/dataGetTaskResult.ts
   - src/mcp-server/tools/healthCheck.ts
   - src/mcp-server/tools/meGetInfo.ts
@@ -294,8 +289,6 @@ generatedFiles:
   - src/models/metricorderresponse.ts
   - src/models/metricorderupdate.ts
   - src/models/metricorderupdaterequest.ts
-  - src/models/metricqueryparams.ts
-  - src/models/metricqueryrequest.ts
   - src/models/metricresponse.ts
   - src/models/metricsource.ts
   - src/models/metrictype.ts
@@ -309,8 +302,6 @@ generatedFiles:
   - src/models/operations/deletetileapiv1tilestileiddelete.ts
   - src/models/operations/getdashboardapiv1dashboardsdashboardidget.ts
   - src/models/operations/getmetricapiv1metricsmetricidget.ts
-  - src/models/operations/getmetricquerydataquerypost.ts
-  - src/models/operations/getmetricvaluedatavaluepost.ts
   - src/models/operations/getownersapiv1dashboardsownersget.ts
   - src/models/operations/getproductbyurnapiv1productsurnurnget.ts
   - src/models/operations/getproductmetadataapiv1productsmetadataproductuuidget.ts
@@ -327,6 +318,7 @@ generatedFiles:
   - src/models/operations/listmetricsapiv1metricsget.ts
   - src/models/operations/listorganizationsapiv1organizationsget.ts
   - src/models/operations/listtilesapiv1tilesget.ts
+  - src/models/operations/querydataquerypost.ts
   - src/models/operations/removemetricfromtileapiv1tilestileidmetricsmetriciddelete.ts
   - src/models/operations/searchmetricsbynameapiv1metricssearchnameget.ts
   - src/models/operations/searchmetricsbytypeapiv1metricssearchtypeget.ts
@@ -1481,6 +1473,8 @@ examples:
       parameters:
         path:
           product_uuid: "<id>"
+        query:
+          organization_id: "root"
       responses:
         "200":
           application/json: 2672.95
@@ -1496,6 +1490,15 @@ examples:
       responses:
         "200":
           application/json: {"message": "<value>", "ordered_metric_ids": [394049, 424717]}
+        "422":
+          application/json: {}
+  query_data_query_post:
+    speakeasy-default-query-data-query-post:
+      requestBody:
+        application/json: {"metric_id": 115369, "sql_query": "<value>", "cached": true}
+      responses:
+        "200":
+          application/json: {"task_id": "<id>", "user_id": 750020, "status": "RUNNING", "created_at": "1710940963368", "updated_at": "1735687949060", "completed_at": "2024-08-23T15:11:33.098Z", "error_message": "<value>", "expires_at": "1739887396379"}
         "422":
           application/json: {}
 examplesVersion: 1.0.2

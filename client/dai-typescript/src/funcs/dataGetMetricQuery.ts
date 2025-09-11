@@ -27,7 +27,7 @@ import { APICall, APIPromise } from "../types/async.js";
 import { Result } from "../types/fp.js";
 
 /**
- * Get Metric Query
+ * Query
  */
 export function dataGetMetricQuery(
   client: DaiCore,
@@ -35,7 +35,7 @@ export function dataGetMetricQuery(
   options?: RequestOptions,
 ): APIPromise<
   Result<
-    operations.ResponseGetMetricQueryDataQueryPost,
+    operations.ResponseQueryDataQueryPost,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -61,7 +61,7 @@ async function $do(
 ): Promise<
   [
     Result<
-      operations.ResponseGetMetricQueryDataQueryPost,
+      operations.ResponseQueryDataQueryPost,
       | errors.HTTPValidationError
       | DaiError
       | ResponseValidationError
@@ -100,7 +100,7 @@ async function $do(
   const context = {
     options: client._options,
     baseURL: options?.serverURL ?? client._baseURL ?? "",
-    operationID: "get_metric_query_data_query_post",
+    operationID: "query_data_query_post",
     oAuth2Scopes: [],
 
     resolvedSecurity: requestSecurity,
@@ -143,7 +143,7 @@ async function $do(
   };
 
   const [result] = await M.match<
-    operations.ResponseGetMetricQueryDataQueryPost,
+    operations.ResponseQueryDataQueryPost,
     | errors.HTTPValidationError
     | DaiError
     | ResponseValidationError
@@ -154,7 +154,7 @@ async function $do(
     | UnexpectedClientError
     | SDKValidationError
   >(
-    M.json(200, operations.ResponseGetMetricQueryDataQueryPost$inboundSchema),
+    M.json(200, operations.ResponseQueryDataQueryPost$inboundSchema),
     M.jsonErr(422, errors.HTTPValidationError$inboundSchema),
     M.fail("4XX"),
     M.fail("5XX"),

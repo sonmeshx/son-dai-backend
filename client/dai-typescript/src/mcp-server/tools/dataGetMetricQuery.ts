@@ -12,7 +12,7 @@ const args = {
 
 export const tool$dataGetMetricQuery: ToolDefinition<typeof args> = {
   name: "data-get-metric-query",
-  description: `Get Metric Query`,
+  description: `Query`,
   args,
   tool: async (client, args, ctx) => {
     const [result, apiCall] = await dataGetMetricQuery(

@@ -3,7 +3,6 @@
  */
 
 import { dataGetMetricQuery } from "../funcs/dataGetMetricQuery.js";
-import { dataGetMetricValue } from "../funcs/dataGetMetricValue.js";
 import { dataGetTaskResult } from "../funcs/dataGetTaskResult.js";
 import { ClientSDK, RequestOptions } from "../lib/sdks.js";
 import * as models from "../models/index.js";
@@ -12,27 +11,13 @@ import { unwrapAsync } from "../types/fp.js";
 
 export class Data extends ClientSDK {
   /**
-   * Get Metric Query
+   * Query
    */
   async getMetricQuery(
     request: models.DataQueryRequest,
     options?: RequestOptions,
-  ): Promise<operations.ResponseGetMetricQueryDataQueryPost> {
+  ): Promise<operations.ResponseQueryDataQueryPost> {
     return unwrapAsync(dataGetMetricQuery(
-      this,
-      request,
-      options,
-    ));
-  }
-
-  /**
-   * Get Metric Value
-   */
-  async getMetricValue(
-    request: models.MetricQueryRequest,
-    options?: RequestOptions,
-  ): Promise<operations.ResponseGetMetricValueDataValuePost> {
-    return unwrapAsync(dataGetMetricValue(
       this,
       request,
       options,

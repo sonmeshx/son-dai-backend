@@ -15,3 +15,4 @@ let value: GetQualityScoreApiV1ProductsQualityScoreProductUuidGetRequest = {
 | Field              | Type               | Required           | Description        |
 | ------------------ | ------------------ | ------------------ | ------------------ |
 | `productUuid`      | *string*           | :heavy_check_mark: | N/A                |
+| `organizationId`   | *string*           | :heavy_minus_sign: | Organization ID    |

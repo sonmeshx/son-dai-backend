@@ -2,7 +2,7 @@
 
 {
   "name": "@meshxdata/dai",
-  "version": "0.10.37",
+  "version": "0.10.38",
   "exports": {
     ".": "./src/index.ts",    
     "./models/errors": "./src/models/errors/index.ts",    

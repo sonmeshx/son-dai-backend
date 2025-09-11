@@ -245,8 +245,7 @@ run();
 
 ### [data](docs/sdks/data/README.md)
 
-* [getMetricQuery](docs/sdks/data/README.md#getmetricquery) - Get Metric Query
-* [getMetricValue](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
+* [getMetricQuery](docs/sdks/data/README.md#getmetricquery) - Query
 * [getTaskResult](docs/sdks/data/README.md#gettaskresult) - Get Task Result
 
 ### [health](docs/sdks/health/README.md)
@@ -323,8 +322,7 @@ To read more about standalone functions, check [FUNCTIONS.md](./FUNCTIONS.md).
 - [`dashboardsList`](docs/sdks/dashboards/README.md#list) - List Dashboards
 - [`dashboardsUpdate`](docs/sdks/dashboards/README.md#update) - Update Dashboard
 - [`dashboardsUpdateTiles`](docs/sdks/dashboards/README.md#updatetiles) - Update Dashboard Tiles
-- [`dataGetMetricQuery`](docs/sdks/data/README.md#getmetricquery) - Get Metric Query
-- [`dataGetMetricValue`](docs/sdks/data/README.md#getmetricvalue) - Get Metric Value
+- [`dataGetMetricQuery`](docs/sdks/data/README.md#getmetricquery) - Query
 - [`dataGetTaskResult`](docs/sdks/data/README.md#gettaskresult) - Get Task Result
 - [`healthCheck`](docs/sdks/health/README.md#check) - Health Check
 - [`meGetInfo`](docs/sdks/me/README.md#getinfo) - Get User Info
