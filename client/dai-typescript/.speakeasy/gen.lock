@@ -1,12 +1,12 @@
 lockVersion: 2.0.0
 id: 8482bedc-6618-45fc-85ed-773750bd7c21
 management:
-  docChecksum: 0b73b0415651ec02d040880f5450c55f
+  docChecksum: 569d33140a5d7a349b463b96cd83ae7a
   docVersion: "2.0"
-  speakeasyVersion: 1.615.1
+  speakeasyVersion: 1.615.2
   generationVersion: 2.698.4
-  releaseVersion: 0.10.38
-  configChecksum: 8da06f8622cf5706c32a57745a88ed75
+  releaseVersion: 0.10.40
+  configChecksum: ed1023246d44b3ef3b9625c5c6abbb8d
 features:
   typescript:
     additionalDependencies: 0.1.0
@@ -39,11 +39,8 @@ generatedFiles:
   - RUNTIMES.md
   - USAGE.md
   - docs/lib/utils/retryconfig.md
-  - docs/models/aggregation.md
   - docs/models/authenticateduser.md
   - docs/models/backenddataschemacommonentitystate.md
-  - docs/models/changedirection.md
-  - docs/models/customparams.md
   - docs/models/dashboard.md
   - docs/models/dashboardcreate.md
   - docs/models/dashboardlist.md
@@ -56,7 +53,6 @@ generatedFiles:
   - docs/models/dashboardupdate.md
   - docs/models/dataqueryrequest.md
   - docs/models/errors/httpvalidationerror.md
-  - docs/models/hyperparameters.md
   - docs/models/loc.md
   - docs/models/metriccreate.md
   - docs/models/metriclist.md
@@ -64,11 +60,8 @@ generatedFiles:
   - docs/models/metricorderupdate.md
   - docs/models/metricorderupdaterequest.md
   - docs/models/metricresponse.md
-  - docs/models/metricsource.md
-  - docs/models/metrictype.md
   - docs/models/metricupdate.md
   - docs/models/metricvalue.md
-  - docs/models/movingaverageparams.md
   - docs/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpostrequest.md
   - docs/models/operations/associatemetricwithtileapiv1tilestileidmetricsmetricidpostrequest.md
   - docs/models/operations/deletedashboardapiv1dashboardsdashboardiddeleterequest.md
@@ -108,14 +101,11 @@ generatedFiles:
   - docs/models/organizationcreate.md
   - docs/models/paginatedresponseorganization.md
   - docs/models/paginationinfo.md
-  - docs/models/predictionmetadatatable.md
-  - docs/models/predictionparams.md
   - docs/models/product.md
   - docs/models/productmetadata.md
   - docs/models/productpaginatedresponse.md
   - docs/models/security.md
   - docs/models/table.md
-  - docs/models/targetparams.md
   - docs/models/taskresponse.md
   - docs/models/taskstatus.md
   - docs/models/tilecreate.md
@@ -124,7 +114,6 @@ generatedFiles:
   - docs/models/tiletype.md
   - docs/models/tileupdate.md
   - docs/models/tilewithmetricsresponse.md
-  - docs/models/timeresolution.md
   - docs/models/unset.md
   - docs/models/user.md
   - docs/models/userupdate.md
@@ -259,11 +248,8 @@ generatedFiles:
   - src/mcp-server/tools/tilesRemoveMetric.ts
   - src/mcp-server/tools/tilesUpdate.ts
   - src/mcp-server/tools/tilesUpdateMetricOrder.ts
-  - src/models/aggregation.ts
   - src/models/authenticateduser.ts
   - src/models/backenddataschemacommonentitystate.ts
-  - src/models/changedirection.ts
-  - src/models/customparams.ts
   - src/models/dashboard.ts
   - src/models/dashboardcreate.ts
   - src/models/dashboardlist.ts
@@ -282,7 +268,6 @@ generatedFiles:
   - src/models/errors/index.ts
   - src/models/errors/responsevalidationerror.ts
   - src/models/errors/sdkvalidationerror.ts
-  - src/models/hyperparameters.ts
   - src/models/index.ts
   - src/models/metriccreate.ts
   - src/models/metriclist.ts
@@ -290,11 +275,8 @@ generatedFiles:
   - src/models/metricorderupdate.ts
   - src/models/metricorderupdaterequest.ts
   - src/models/metricresponse.ts
-  - src/models/metricsource.ts
-  - src/models/metrictype.ts
   - src/models/metricupdate.ts
   - src/models/metricvalue.ts
-  - src/models/movingaverageparams.ts
   - src/models/operations/addtiletodashboardapiv1dashboardsdashboardidtilestileidpost.ts
   - src/models/operations/associatemetricwithtileapiv1tilestileidmetricsmetricidpost.ts
   - src/models/operations/deletedashboardapiv1dashboardsdashboardiddelete.ts
@@ -334,14 +316,11 @@ generatedFiles:
   - src/models/organizationcreate.ts
   - src/models/paginatedresponseorganization.ts
   - src/models/paginationinfo.ts
-  - src/models/predictionmetadatatable.ts
-  - src/models/predictionparams.ts
   - src/models/product.ts
   - src/models/productmetadata.ts
   - src/models/productpaginatedresponse.ts
   - src/models/security.ts
   - src/models/table.ts
-  - src/models/targetparams.ts
   - src/models/taskresponse.ts
   - src/models/taskstatus.ts
   - src/models/tilecreate.ts
@@ -350,7 +329,6 @@ generatedFiles:
   - src/models/tiletype.ts
   - src/models/tileupdate.ts
   - src/models/tilewithmetricsresponse.ts
-  - src/models/timeresolution.ts
   - src/models/unset.ts
   - src/models/user.ts
   - src/models/userupdate.ts
@@ -1175,10 +1153,10 @@ examples:
   create_metric_api_v1_metrics__post:
     speakeasy-default-create-metric-api-v1-metrics-post:
       requestBody:
-        application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 729288, "owner_id": 236153}
+        application/json: {"name": "<value>", "type": "TARGET", "source": "FOUNDATION_API", "refresh_interval": 729288, "owner_id": 236153}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "TARGET", "refresh_interval": 252898, "id": 924485, "owner_id": 717209}
+          application/json: {"name": "<value>", "type": "TARGET", "source": "FOUNDATION_API", "refresh_interval": 252898, "id": 924485, "owner_id": 717209}
         "422":
           application/json: {}
   list_metrics_api_v1_metrics__get:
@@ -1199,7 +1177,7 @@ examples:
           metric_id: 474824
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 985812, "id": 547359, "owner_id": 486859}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "source": "FOUNDATION_API", "refresh_interval": 985812, "id": 547359, "owner_id": 486859}
         "422":
           application/json: {}
   update_metric_api_v1_metrics__metric_id__put:
@@ -1211,7 +1189,7 @@ examples:
         application/json: {}
       responses:
         "200":
-          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "refresh_interval": 409610, "id": 319325, "owner_id": 419799}
+          application/json: {"name": "<value>", "type": "PREVIOUS_WEEK", "source": "FOUNDATION_API", "refresh_interval": 409610, "id": 319325, "owner_id": 419799}
         "422":
           application/json: {}
   delete_metric_api_v1_metrics__metric_id__delete:
@@ -1231,7 +1209,7 @@ examples:
           name: "<value>"
       responses:
         "200":
-          application/json: [{"name": "<value>", "type": "PREDICTION", "refresh_interval": 442082, "aggregation": "MAX", "date_column": "<value>", "filters": {"key": "<value>"}, "table_name": "<value>", "time_resolution": "WEEK", "unit": "sievert", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 488692, "owner_id": 957511}]
+          application/json: [{"name": "<value>", "type": "PREDICTION", "source": "FOUNDATION_API", "refresh_interval": 442082, "id": 488692, "owner_id": 957511}]
         "422":
           application/json: {}
   search_metrics_by_type_api_v1_metrics_search_type_get:
@@ -1241,7 +1219,7 @@ examples:
           metric_type: "<value>"
       responses:
         "200":
-          application/json: [{"name": "<value>", "type": "TARGET", "refresh_interval": 22717, "aggregation": "MAX", "date_column": "<value>", "filters": {}, "table_name": "<value>", "time_resolution": "DAY", "unit": "farad", "catalog": "<value>", "db_schema": "<value>", "value_column": "<value>", "quality_table_suffix": "<value>", "id": 342403, "owner_id": 831020}]
+          application/json: [{"name": "<value>", "type": "TARGET", "source": "FOUNDATION_API", "refresh_interval": 22717, "id": 342403, "owner_id": 831020}]
         "422":
           application/json: {}
   create_tile_api_v1_tiles__post:

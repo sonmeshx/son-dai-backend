@@ -64,7 +64,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Dai",
-    version: "0.10.38",
+    version: "0.10.40",
   });
 
   const client = new DaiCore({

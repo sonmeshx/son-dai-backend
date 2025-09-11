@@ -11,10 +11,10 @@ let value: MetricList = {
   data: [
     {
       name: "<value>",
-      type: "PREVIOUS_DAY",
-      refreshInterval: 383367,
-      id: 78659,
-      ownerId: 296282,
+      type: "<value>",
+      refreshInterval: 94203,
+      id: 383367,
+      ownerId: 78659,
     },
   ],
   pagination: {

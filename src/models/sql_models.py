@@ -14,14 +14,6 @@
 #     NEGATIVE = "NEGATIVE"
 
 
-# class ChangeDirection(str, Enum):
-#     """Direction of change for metrics"""
-
-#     POSITIVE = "POSITIVE"  # Higher values are better (e.g., sales)
-#     NEGATIVE = "NEGATIVE"  # Lower values are better (e.g., incidents)
-#     NEUTRAL = "NEUTRAL"  # Direction doesn't matter
-
-
 # class FilterOperator(str, Enum):
 #     """Operators available for filtering data"""
 

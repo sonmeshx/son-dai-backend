@@ -6,96 +6,21 @@ import * as z from "zod";
 import { remap as remap$ } from "../lib/primitives.js";
 import { safeParse } from "../lib/schemas.js";
 import { Result as SafeParseResult } from "../types/fp.js";
-import {
-  Aggregation,
-  Aggregation$inboundSchema,
-  Aggregation$outboundSchema,
-} from "./aggregation.js";
-import {
-  ChangeDirection,
-  ChangeDirection$inboundSchema,
-  ChangeDirection$outboundSchema,
-} from "./changedirection.js";
-import {
-  CustomParams,
-  CustomParams$inboundSchema,
-  CustomParams$Outbound,
-  CustomParams$outboundSchema,
-} from "./customparams.js";
 import { SDKValidationError } from "./errors/sdkvalidationerror.js";
-import {
-  MetricSource,
-  MetricSource$inboundSchema,
-  MetricSource$outboundSchema,
-} from "./metricsource.js";
-import {
-  MetricType,
-  MetricType$inboundSchema,
-  MetricType$outboundSchema,
-} from "./metrictype.js";
-import {
-  MovingAverageParams,
-  MovingAverageParams$inboundSchema,
-  MovingAverageParams$Outbound,
-  MovingAverageParams$outboundSchema,
-} from "./movingaverageparams.js";
-import {
-  PredictionMetadataTable,
-  PredictionMetadataTable$inboundSchema,
-  PredictionMetadataTable$Outbound,
-  PredictionMetadataTable$outboundSchema,
-} from "./predictionmetadatatable.js";
-import {
-  PredictionParams,
-  PredictionParams$inboundSchema,
-  PredictionParams$Outbound,
-  PredictionParams$outboundSchema,
-} from "./predictionparams.js";
-import {
-  TargetParams,
-  TargetParams$inboundSchema,
-  TargetParams$Outbound,
-  TargetParams$outboundSchema,
-} from "./targetparams.js";
-import {
-  TimeResolution,
-  TimeResolution$inboundSchema,
-  TimeResolution$outboundSchema,
-} from "./timeresolution.js";
 
 /**
  * Model for metric response with relationships
  */
 export type MetricResponse = {
   name: string;
-  type: MetricType;
+  type: string;
   /**
-   * Source of metric
+   * Source of metric data
    */
-  source?: MetricSource | undefined;
+  source?: string | undefined;
   refreshInterval: number;
   sqlQueryTemplate?: string | null | undefined;
   parameters?: { [k: string]: any } | null | undefined;
-  changeDirection?: ChangeDirection | null | undefined;
-  targetValue?: number | null | undefined;
-  paramsPrediction?: PredictionParams | null | undefined;
-  paramsTarget?: TargetParams | null | undefined;
-  paramsMovingAverage?: MovingAverageParams | null | undefined;
-  paramsCustom?: CustomParams | null | undefined;
-  predictionMetadata?: PredictionMetadataTable | null | undefined;
-  aggregation?: Aggregation | null | undefined;
-  dateColumn?: string | null | undefined;
-  filters?: { [k: string]: string } | null | undefined;
-  tableName?: string | null | undefined;
-  timeResolution?: TimeResolution | null | undefined;
-  unit?: string | null | undefined;
-  catalog?: string | null | undefined;
-  dbSchema?: string | null | undefined;
-  valueColumn?: string | null | undefined;
-  qualityTableSuffix?: string | null | undefined;
-  secondaryDimension?: string | null | undefined;
-  derivedValues?: Array<string> | null | undefined;
-  format?: number | null | undefined;
   id: number;
   ownerId: number;
 };
@@ -107,54 +32,17 @@ export const MetricResponse$inboundSchema: z.ZodType<
   unknown
 > = z.object({
   name: z.string(),
-  type: MetricType$inboundSchema,
-  source: MetricSource$inboundSchema.optional(),
+  type: z.string(),
+  source: z.string().default("FOUNDATION_API"),
   refresh_interval: z.number().int(),
   sql_query_template: z.nullable(z.string()).optional(),
   parameters: z.nullable(z.record(z.any())).optional(),
-  change_direction: z.nullable(ChangeDirection$inboundSchema).optional(),
-  target_value: z.nullable(z.number()).optional(),
-  params_prediction: z.nullable(PredictionParams$inboundSchema).optional(),
-  params_target: z.nullable(TargetParams$inboundSchema).optional(),
-  params_moving_average: z.nullable(MovingAverageParams$inboundSchema)
-    .optional(),
-  params_custom: z.nullable(CustomParams$inboundSchema).optional(),
-  prediction_metadata: z.nullable(PredictionMetadataTable$inboundSchema)
-    .optional(),
-  aggregation: z.nullable(Aggregation$inboundSchema).optional(),
-  date_column: z.nullable(z.string()).optional(),
-  filters: z.nullable(z.record(z.string())).optional(),
-  table_name: z.nullable(z.string()).optional(),
-  time_resolution: z.nullable(TimeResolution$inboundSchema).optional(),
-  unit: z.nullable(z.string()).optional(),
-  catalog: z.nullable(z.string()).optional(),
-  db_schema: z.nullable(z.string()).optional(),
-  value_column: z.nullable(z.string()).optional(),
-  quality_table_suffix: z.nullable(z.string()).optional(),
-  secondary_dimension: z.nullable(z.string()).optional(),
-  derived_values: z.nullable(z.array(z.string())).optional(),
-  format: z.nullable(z.number()).optional(),
   id: z.number().int(),
   owner_id: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     "refresh_interval": "refreshInterval",
     "sql_query_template": "sqlQueryTemplate",
-    "change_direction": "changeDirection",
-    "target_value": "targetValue",
-    "params_prediction": "paramsPrediction",
-    "params_target": "paramsTarget",
-    "params_moving_average": "paramsMovingAverage",
-    "params_custom": "paramsCustom",
-    "prediction_metadata": "predictionMetadata",
-    "date_column": "dateColumn",
-    "table_name": "tableName",
-    "time_resolution": "timeResolution",
-    "db_schema": "dbSchema",
-    "value_column": "valueColumn",
-    "quality_table_suffix": "qualityTableSuffix",
-    "secondary_dimension": "secondaryDimension",
-    "derived_values": "derivedValues",
     "owner_id": "ownerId",
   });
 });
@@ -163,30 +51,10 @@ export const MetricResponse$inboundSchema: z.ZodType<
 export type MetricResponse$Outbound = {
   name: string;
   type: string;
-  source?: string | undefined;
+  source: string;
   refresh_interval: number;
   sql_query_template?: string | null | undefined;
   parameters?: { [k: string]: any } | null | undefined;
-  change_direction?: string | null | undefined;
-  target_value?: number | null | undefined;
-  params_prediction?: PredictionParams$Outbound | null | undefined;
-  params_target?: TargetParams$Outbound | null | undefined;
-  params_moving_average?: MovingAverageParams$Outbound | null | undefined;
-  params_custom?: CustomParams$Outbound | null | undefined;
-  prediction_metadata?: PredictionMetadataTable$Outbound | null | undefined;
-  aggregation?: string | null | undefined;
-  date_column?: string | null | undefined;
-  filters?: { [k: string]: string } | null | undefined;
-  table_name?: string | null | undefined;
-  time_resolution?: string | null | undefined;
-  unit?: string | null | undefined;
-  catalog?: string | null | undefined;
-  db_schema?: string | null | undefined;
-  value_column?: string | null | undefined;
-  quality_table_suffix?: string | null | undefined;
-  secondary_dimension?: string | null | undefined;
-  derived_values?: Array<string> | null | undefined;
-  format?: number | null | undefined;
   id: number;
   owner_id: number;
 };
@@ -198,54 +66,17 @@ export const MetricResponse$outboundSchema: z.ZodType<
   MetricResponse
 > = z.object({
   name: z.string(),
-  type: MetricType$outboundSchema,
-  source: MetricSource$outboundSchema.optional(),
+  type: z.string(),
+  source: z.string().default("FOUNDATION_API"),
   refreshInterval: z.number().int(),
   sqlQueryTemplate: z.nullable(z.string()).optional(),
   parameters: z.nullable(z.record(z.any())).optional(),
-  changeDirection: z.nullable(ChangeDirection$outboundSchema).optional(),
-  targetValue: z.nullable(z.number()).optional(),
-  paramsPrediction: z.nullable(PredictionParams$outboundSchema).optional(),
-  paramsTarget: z.nullable(TargetParams$outboundSchema).optional(),
-  paramsMovingAverage: z.nullable(MovingAverageParams$outboundSchema)
-    .optional(),
-  paramsCustom: z.nullable(CustomParams$outboundSchema).optional(),
-  predictionMetadata: z.nullable(PredictionMetadataTable$outboundSchema)
-    .optional(),
-  aggregation: z.nullable(Aggregation$outboundSchema).optional(),
-  dateColumn: z.nullable(z.string()).optional(),
-  filters: z.nullable(z.record(z.string())).optional(),
-  tableName: z.nullable(z.string()).optional(),
-  timeResolution: z.nullable(TimeResolution$outboundSchema).optional(),
-  unit: z.nullable(z.string()).optional(),
-  catalog: z.nullable(z.string()).optional(),
-  dbSchema: z.nullable(z.string()).optional(),
-  valueColumn: z.nullable(z.string()).optional(),
-  qualityTableSuffix: z.nullable(z.string()).optional(),
-  secondaryDimension: z.nullable(z.string()).optional(),
-  derivedValues: z.nullable(z.array(z.string())).optional(),
-  format: z.nullable(z.number()).optional(),
   id: z.number().int(),
   ownerId: z.number().int(),
 }).transform((v) => {
   return remap$(v, {
     refreshInterval: "refresh_interval",
     sqlQueryTemplate: "sql_query_template",
-    changeDirection: "change_direction",
-    targetValue: "target_value",
-    paramsPrediction: "params_prediction",
-    paramsTarget: "params_target",
-    paramsMovingAverage: "params_moving_average",
-    paramsCustom: "params_custom",
-    predictionMetadata: "prediction_metadata",
-    dateColumn: "date_column",
-    tableName: "table_name",
-    timeResolution: "time_resolution",
-    dbSchema: "db_schema",
-    valueColumn: "value_column",
-    qualityTableSuffix: "quality_table_suffix",
-    secondaryDimension: "secondary_dimension",
-    derivedValues: "derived_values",
     ownerId: "owner_id",
   });
 });

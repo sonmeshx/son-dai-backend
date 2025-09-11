@@ -1639,16 +1639,6 @@ paths:
       x-speakeasy-name-override: "check"
 components:
   schemas:
-    "Aggregation":
-      type: "string"
-      enum:
-        - "SUM"
-        - "AVG"
-        - "MIN"
-        - "MAX"
-        - "COUNT"
-      title: "Aggregation"
-      description: "Type of aggregation to perform"
     "AuthenticatedUser":
       properties:
         "id":
@@ -1711,22 +1701,6 @@ components:
         - "healthy"
       title: "BackendDataSchemaCommonEntityState"
       description: "Entity state."
-    "ChangeDirection":
-      type: "string"
-      enum:
-        - "INCREASE"
-        - "DECREASE"
-      title: "ChangeDirection"
-    "CustomParams":
-      properties:
-        "query":
-          type: "string"
-          title: "Query"
-      type: "object"
-      required:
-        - "query"
-      title: "CustomParams"
-      description: "For CUSTOM, params must contain `query` (str)."
     "Dashboard":
       properties:
         "created_at":
@@ -2140,74 +2114,19 @@ components:
           title: "Detail"
       type: "object"
       title: "HTTPValidationError"
-    "Hyperparameters":
-      properties:
-        "objective":
-          type: "string"
-          title: "Objective"
-        "metric":
-          type: "string"
-          title: "Metric"
-        "boostingType":
-          type: "string"
-          title: "Boostingtype"
-        "numLeaves":
-          type: "integer"
-          title: "Numleaves"
-        "maxDepth":
-          type: "integer"
-          title: "Maxdepth"
-        "learningRate":
-          type: "number"
-          title: "Learningrate"
-        "numIterations":
-          type: "integer"
-          title: "Numiterations"
-        "lambdaL1":
-          type: "number"
-          title: "Lambdal1"
-        "lambdaL2":
-          type: "number"
-          title: "Lambdal2"
-        "featureFraction":
-          type: "number"
-          title: "Featurefraction"
-        "baggingFraction":
-          type: "number"
-          title: "Baggingfraction"
-        "baggingFreq":
-          type: "integer"
-          title: "Baggingfreq"
-        "verbosity":
-          type: "integer"
-          title: "Verbosity"
-        "seed":
-          type: "integer"
-          title: "Seed"
-      type: "object"
-      required:
-        - "objective"
-        - "metric"
-        - "boostingType"
-        - "numLeaves"
-        - "maxDepth"
-        - "learningRate"
-        - "numIterations"
-        - "lambdaL1"
-        - "lambdaL2"
-        - "featureFraction"
-        - "baggingFraction"
-        - "baggingFreq"
-        - "verbosity"
-        - "seed"
-      title: "Hyperparameters"
     "MetricCreate":
       properties:
         "name":
           type: "string"
           title: "Name"
-        "type": {"$ref": "#/components/schemas/MetricType"}
-        "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
+        "type":
+          type: "string"
+          title: "Type"
+        "source":
+          type: "string"
+          title: "Source"
+          description: "Source of metric data"
+          default: "FOUNDATION_API"
         "refresh_interval":
           type: "integer"
           title: "Refresh Interval"
@@ -2222,102 +2141,6 @@ components:
               type: "object"
             - type: "null"
           title: "Parameters"
-        "change_direction":
-          anyOf:
-            - {"$ref": "#/components/schemas/ChangeDirection"}
-            - type: "null"
-        "target_value":
-          anyOf:
-            - type: "number"
-            - type: "null"
-          title: "Target Value"
-        "params_prediction":
-          anyOf:
-            - {"$ref": "#/components/schemas/PredictionParams"}
-            - type: "null"
-        "params_target":
-          anyOf:
-            - {"$ref": "#/components/schemas/TargetParams"}
-            - type: "null"
-        "params_moving_average":
-          anyOf:
-            - {"$ref": "#/components/schemas/MovingAverageParams"}
-            - type: "null"
-        "params_custom":
-          anyOf:
-            - {"$ref": "#/components/schemas/CustomParams"}
-            - type: "null"
-        "prediction_metadata":
-          anyOf:
-            - {"$ref": "#/components/schemas/PredictionMetadataTable"}
-            - type: "null"
-        "aggregation":
-          anyOf:
-            - {"$ref": "#/components/schemas/Aggregation"}
-            - type: "null"
-        "date_column":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Date Column"
-        "filters":
-          anyOf:
-            - additionalProperties:
-                type: "string"
-              type: "object"
-            - type: "null"
-          title: "Filters"
-        "table_name":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Table Name"
-        "time_resolution":
-          anyOf:
-            - {"$ref": "#/components/schemas/TimeResolution"}
-            - type: "null"
-        "unit":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Unit"
-        "catalog":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Catalog"
-        "db_schema":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Db Schema"
-        "value_column":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Value Column"
-        "quality_table_suffix":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Quality Table Suffix"
-        "secondary_dimension":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Secondary Dimension"
-        "derived_values":
-          anyOf:
-            - items:
-                type: "string"
-              type: "array"
-            - type: "null"
-          title: "Derived Values"
-        "format":
-          anyOf:
-            - type: "number"
-            - type: "null"
-          title: "Format"
         "owner_id":
           type: "integer"
           exclusiveMinimum: 0
@@ -2390,8 +2213,14 @@ components:
         "name":
           type: "string"
           title: "Name"
-        "type": {"$ref": "#/components/schemas/MetricType"}
-        "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
+        "type":
+          type: "string"
+          title: "Type"
+        "source":
+          type: "string"
+          title: "Source"
+          description: "Source of metric data"
+          default: "FOUNDATION_API"
         "refresh_interval":
           type: "integer"
           title: "Refresh Interval"
@@ -2406,102 +2235,6 @@ components:
               type: "object"
             - type: "null"
           title: "Parameters"
-        "change_direction":
-          anyOf:
-            - {"$ref": "#/components/schemas/ChangeDirection"}
-            - type: "null"
-        "target_value":
-          anyOf:
-            - type: "number"
-            - type: "null"
-          title: "Target Value"
-        "params_prediction":
-          anyOf:
-            - {"$ref": "#/components/schemas/PredictionParams"}
-            - type: "null"
-        "params_target":
-          anyOf:
-            - {"$ref": "#/components/schemas/TargetParams"}
-            - type: "null"
-        "params_moving_average":
-          anyOf:
-            - {"$ref": "#/components/schemas/MovingAverageParams"}
-            - type: "null"
-        "params_custom":
-          anyOf:
-            - {"$ref": "#/components/schemas/CustomParams"}
-            - type: "null"
-        "prediction_metadata":
-          anyOf:
-            - {"$ref": "#/components/schemas/PredictionMetadataTable"}
-            - type: "null"
-        "aggregation":
-          anyOf:
-            - {"$ref": "#/components/schemas/Aggregation"}
-            - type: "null"
-        "date_column":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Date Column"
-        "filters":
-          anyOf:
-            - additionalProperties:
-                type: "string"
-              type: "object"
-            - type: "null"
-          title: "Filters"
-        "table_name":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Table Name"
-        "time_resolution":
-          anyOf:
-            - {"$ref": "#/components/schemas/TimeResolution"}
-            - type: "null"
-        "unit":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Unit"
-        "catalog":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Catalog"
-        "db_schema":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Db Schema"
-        "value_column":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Value Column"
-        "quality_table_suffix":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Quality Table Suffix"
-        "secondary_dimension":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Secondary Dimension"
-        "derived_values":
-          anyOf:
-            - items:
-                type: "string"
-              type: "array"
-            - type: "null"
-          title: "Derived Values"
-        "format":
-          anyOf:
-            - type: "number"
-            - type: "null"
-          title: "Format"
         "id":
           type: "integer"
           title: "Id"
@@ -2517,47 +2250,28 @@ components:
         - "owner_id"
       title: "MetricResponse"
       description: "Model for metric response with relationships"
-    "MetricSource":
-      type: "string"
-      enum:
-        - "FOUNDATION_API"
-        - "WEBSOCKET"
-      title: "MetricSource"
-      description: "Source of metric"
-    "MetricType":
-      type: "string"
-      enum:
-        - "PREVIOUS_DAY"
-        - "PREVIOUS_WEEK"
-        - "PREVIOUS_MONTH"
-        - "MOVING_AVERAGE"
-        - "TARGET"
-        - "PREDICTION"
-        - "VALUE"
-        - "REFERENCE"
-        - "CUSTOM"
-      title: "MetricType"
     "MetricUpdate":
       properties:
         "name":
           anyOf:
             - type: "string"
-              minLength: 1
             - type: "null"
           title: "Name"
-          description: "Metric name"
         "type":
           anyOf:
-            - {"$ref": "#/components/schemas/MetricType"}
+            - type: "string"
             - type: "null"
-        "source": {"$ref": "#/components/schemas/MetricSource", "description": "Source of metric data", "default": "FOUNDATION_API"}
+          title: "Type"
+        "source":
+          anyOf:
+            - type: "string"
+            - type: "null"
+          title: "Source"
         "refresh_interval":
           anyOf:
             - type: "integer"
-              exclusiveMinimum: 0
             - type: "null"
           title: "Refresh Interval"
-          description: "Refresh interval must be positive"
         "sql_query_template":
           anyOf:
             - type: "string"
@@ -2569,104 +2283,6 @@ components:
               type: "object"
             - type: "null"
           title: "Parameters"
-        "change_direction":
-          anyOf:
-            - {"$ref": "#/components/schemas/ChangeDirection"}
-            - type: "null"
-        "target_value":
-          anyOf:
-            - type: "number"
-            - type: "null"
-          title: "Target Value"
-        "params_prediction":
-          anyOf:
-            - {"$ref": "#/components/schemas/PredictionParams"}
-            - type: "null"
-        "params_target":
-          anyOf:
-            - {"$ref": "#/components/schemas/TargetParams"}
-            - type: "null"
-        "params_moving_average":
-          anyOf:
-            - {"$ref": "#/components/schemas/MovingAverageParams"}
-            - type: "null"
-        "params_custom":
-          anyOf:
-            - {"$ref": "#/components/schemas/CustomParams"}
-            - type: "null"
-        "prediction_metadata":
-          anyOf:
-            - {"$ref": "#/components/schemas/PredictionMetadataTable"}
-            - type: "null"
-        "aggregation":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Aggregation"
-        "date_column":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Date Column"
-        "filters":
-          anyOf:
-            - additionalProperties:
-                type: "string"
-              type: "object"
-            - type: "null"
-          title: "Filters"
-        "table_name":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Table Name"
-        "time_resolution":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Time Resolution"
-        "unit":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Unit"
-        "catalog":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Catalog"
-        "db_schema":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Db Schema"
-        "value_column":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Value Column"
-        "quality_table_suffix":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Quality Table Suffix"
-        "secondary_dimension":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Secondary Dimension"
-        "derived_values":
-          anyOf:
-            - items:
-                type: "string"
-              type: "array"
-            - type: "null"
-          title: "Derived Values"
-        "format":
-          anyOf:
-            - type: "number"
-            - type: "null"
-          title: "Format"
       type: "object"
       title: "MetricUpdate"
       description: "Model for updating a metric - all fields optional"
@@ -2680,17 +2296,6 @@ components:
           description: "The reference value"
       type: "object"
       title: "MetricValue"
-    "MovingAverageParams":
-      properties:
-        "window_size":
-          type: "integer"
-          exclusiveMinimum: 0
-          title: "Window Size"
-          description: "Window size in DAYS for moving average. Must be greater than 0"
-          default: 7
-      type: "object"
-      title: "MovingAverageParams"
-      description: "For MOVING_AVERAGE, params must contain `window_size` (int)."
     "Nullable_Table_":
       anyOf:
         - {"$ref": "#/components/schemas/Table"}
@@ -2834,97 +2439,6 @@ components:
         - "end_index"
       title: "PaginationInfo"
       description: "Standard pagination information for API responses"
-    "PredictionMetadataTable":
-      properties:
-        "run_id":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Run Id"
-        "model_name":
-          type: "string"
-          title: "Model Name"
-        "model_type":
-          anyOf:
-            - type: "string"
-            - type: "null"
-          title: "Model Type"
-        "version":
-          type: "string"
-          title: "Version"
-        "training_date":
-          type: "string"
-          title: "Training Date"
-        "target_column":
-          type: "string"
-          title: "Target Column"
-        "timestamp_column":
-          type: "string"
-          title: "Timestamp Column"
-        "feature_columns":
-          items:
-            type: "string"
-          type: "array"
-          title: "Feature Columns"
-        "metrics":
-          additionalProperties:
-            type: "number"
-          type: "object"
-          title: "Metrics"
-        "hyperparameters": {"$ref": "#/components/schemas/Hyperparameters"}
-        "training_samples":
-          type: "integer"
-          title: "Training Samples"
-        "test_samples":
-          type: "integer"
-          title: "Test Samples"
-        "model_path":
-          type: "string"
-          title: "Model Path"
-        "metadata_path":
-          type: "string"
-          title: "Metadata Path"
-      type: "object"
-      required:
-        - "model_name"
-        - "version"
-        - "training_date"
-        - "target_column"
-        - "timestamp_column"
-        - "feature_columns"
-        - "metrics"
-        - "hyperparameters"
-        - "training_samples"
-        - "test_samples"
-        - "model_path"
-        - "metadata_path"
-      title: "PredictionMetadataTable"
-    "PredictionParams":
-      properties:
-        "prediction_table_name":
-          type: "string"
-          title: "Prediction Table Name"
-        "prediction_date_column":
-          type: "string"
-          title: "Prediction Date Column"
-        "prediction_value_column":
-          type: "string"
-          title: "Prediction Value Column"
-        "metadata_table":
-          type: "string"
-          title: "Metadata Table"
-      type: "object"
-      required:
-        - "prediction_table_name"
-        - "prediction_date_column"
-        - "prediction_value_column"
-        - "metadata_table"
-      title: "PredictionParams"
-      description: |-
-        For PREDICTION, params must contain `prediction_table_name` (str),
-        `prediction_date_column` (str), `prediction_value_column` (str),
-        and optionally `days_ahead` (int, default 1).
-        Optionally `metadata_table` (str) can be provided to fetch model.
     "Product":
       properties:
         "identifier":
@@ -3139,16 +2653,6 @@ components:
         - "table_name"
       title: "Table"
       description: "Table."
-    "TargetParams":
-      properties:
-        "value":
-          type: "number"
-          title: "Value"
-      type: "object"
-      required:
-        - "value"
-      title: "TargetParams"
-      description: "For TARGET, params must contain `value` (float)."
     "TaskResponse":
       properties:
         "task_id":
@@ -3441,14 +2945,6 @@ components:
         - "metrics"
       title: "TileWithMetricsResponse"
       description: "Model for tile response with associated metrics details"
-    "TimeResolution":
-      type: "string"
-      enum:
-        - "DAY"
-        - "WEEK"
-        - "MONTH"
-      title: "TimeResolution"
-      description: "Time resolution for metrics"
     "Unset":
       type: "object"
       title: "Unset"
