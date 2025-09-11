@@ -117,7 +117,6 @@ class FoundationService:
                 x_org=organization_id,
                 query=sql_query,
             )
-            logger.info(f"Response: {response}")
 
             # Write result to task registry if tasks service is available
             if self.tasks_service:

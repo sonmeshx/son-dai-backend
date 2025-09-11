@@ -144,3 +144,24 @@ class ProductMetadataResponse(BaseModel):
     status: str  # "success" or "error"
     data: Optional[ProductMetadata] = None  # Product metadata data
     error_message: Optional[str] = None  # Error message if status is "error"
+
+
+class ProductDataQualityRequest(BaseModel):
+    """Request model for product data quality retrieval via NATS"""
+
+    task_id: str
+    user_id: int
+    product_uuid: str
+    organization_id: str = "root"  # Default organization
+    callback_topic: str  # Topic to send response to
+    access_token: str  # Access token for Foundation API authentication
+
+
+class ProductDataQualityResponse(BaseModel):
+    """Response model for product data quality retrieval results"""
+
+    task_id: str
+    user_id: int
+    status: str  # "success" or "error"
+    data: Optional[Any] = None  # Validation results data
+    error_message: Optional[str] = None  # Error message if status is "error"

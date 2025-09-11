@@ -85,14 +85,12 @@ class NATSService:
     async def get_quality_score(
         self,
         user: AuthenticatedUser,
-        catalog: str,
-        db_schema: str,
-        table_name: str,
-        quality_table_suffix: str = "_validations",
+        product_uuid: str,
+        organization_id: str = "root",
     ) -> float:
-        """Get the quality score for a table via NATS"""
+        """Get the quality score for a product via NATS"""
         return await self.quality_score_handler.get_quality_score(
-            user, catalog, db_schema, table_name, quality_table_suffix
+            user, product_uuid, organization_id
         )
 
     async def get_products_by_organization(

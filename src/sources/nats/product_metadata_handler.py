@@ -107,7 +107,6 @@ class ProductMetadataHandler:
                     f"Successfully retrieved product metadata for product "
                     f"{product_uuid}"
                 )
-                logger.info(f"Response: {response.data}")
                 if response.data is None:
                     raise ValueError("No data returned from product metadata request")
                 return response.data

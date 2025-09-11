@@ -913,19 +913,16 @@ class DataQueryService:
     async def get_quality_score(
         self,
         user: AuthenticatedUser,
-        catalog: str,
-        db_schema: str,
-        table_name: str,
-        quality_table_suffix: str = "_validations",
+        product_uuid: str,
+        organization_id: str = "root",
     ) -> float:
         """
-        Get the quality score for a table using NATS service
+        Get the quality score for a product using NATS service
 
         Args:
-            catalog: The catalog name (e.g., 'iceberg')
-            db_schema: The database schema name
-            table_name: The table name
-            quality_table_suffix: The suffix for the quality table name
+            user: The authenticated user
+            product_uuid: The product UUID
+            organization_id: The organization ID (default: "root")
 
         Returns:
             The quality score as a float between 0 and 100
@@ -935,8 +932,6 @@ class DataQueryService:
 
         return await self.nats_service.get_quality_score(
             user=user,
-            catalog=catalog,
-            db_schema=db_schema,
-            table_name=table_name,
-            quality_table_suffix=quality_table_suffix,
+            product_uuid=product_uuid,
+            organization_id=organization_id,
         )

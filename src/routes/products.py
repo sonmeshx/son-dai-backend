@@ -247,20 +247,14 @@ async def get_quality_score(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     nats_service: NATSService = Depends(get_nats_service),
+    organization_id: str = Query("root", description="Organization ID"),
 ) -> float:
     """Get quality score for a data product using NATS service"""
     try:
-        # For now, we'll use hardcoded values for the quality table structure
-        # In a real implementation, you'd look up the product metadata
-        catalog = "iceberg"
-        db_schema = "foundation"
-        table_name = product_uuid  # Assuming product_uuid is the table name
-
         quality_score = await nats_service.get_quality_score(
             user=current_user,
-            catalog=catalog,
-            db_schema=db_schema,
-            table_name=table_name,
+            product_uuid=product_uuid,
+            organization_id=organization_id,
         )
 
         return quality_score

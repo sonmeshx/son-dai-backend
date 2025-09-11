@@ -121,7 +121,8 @@ class FoundationClient:
         """
         try:
             logger.info(
-                f"Getting product metadata for product: {product_uuid} and organization: {organization_id}"
+                f"Getting product metadata for product: {product_uuid} "
+                f"and organization: {organization_id}"
             )
 
             # Create Foundation client with the access token for this request
@@ -134,7 +135,8 @@ class FoundationClient:
             )
 
             logger.info(
-                f"Retrieved product metadata for product {product_uuid} and organization: {organization_id}"
+                f"Retrieved product metadata for product {product_uuid} "
+                f"and organization: {organization_id}"
             )
             logger.info(f"Result: {result}")
 
@@ -142,6 +144,51 @@ class FoundationClient:
 
         except Exception as e:
             error_msg = f"Foundation API error getting product metadata: {str(e)}"
+            logger.error(error_msg)
+            raise Exception(error_msg)
+
+    async def get_validation_results(
+        self, access_token: str, product_uuid: str, organization_id: str = "root"
+    ) -> Any:
+        """
+        Get validation results for a specific product
+
+        Args:
+            access_token: Access token for authentication
+            product_uuid: Product UUID to get validation results for
+            organization_id: Organization ID (default: "root")
+
+        Returns:
+            Validation results data
+
+        Raises:
+            Exception: If the validation results retrieval fails
+        """
+        try:
+            logger.info(
+                f"Getting validation results for product: {product_uuid} "
+                f"and organization: {organization_id}"
+            )
+
+            # Create Foundation client with the access token for this request
+            client = Foundation(server_url=self.base_url, bearer=access_token)
+
+            # Use the Foundation SDK to get validation results
+            result = await client.data_product.get_validation_results_api_data_data_product_quality_validations_get_async(  # noqa: E501
+                identifier=product_uuid,
+                x_org=organization_id,
+            )
+
+            logger.info(
+                f"Retrieved validation results for product {product_uuid} "
+                f"and organization: {organization_id}"
+            )
+            logger.info(f"Result: {result}")
+
+            return result
+
+        except Exception as e:
+            error_msg = f"Foundation API error getting validation results: {str(e)}"
             logger.error(error_msg)
             raise Exception(error_msg)
 

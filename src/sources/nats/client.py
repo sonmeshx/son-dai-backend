@@ -61,6 +61,8 @@ class NATSClient:
                     "products.responses",
                     "product_metadata.requests",
                     "product_metadata.responses",
+                    "product_data_quality.requests",
+                    "product_data_quality.responses",
                 ],
                 retention=RetentionPolicy.LIMITS,
                 max_age=3600,  # 1 hour
