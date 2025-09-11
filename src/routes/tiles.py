@@ -75,55 +75,6 @@ async def create_tile(
         raise HTTPException(status_code=500, detail="Failed to create tile")
 
 
-# @router.get("/{tile_id}", response_model=TileResponse)
-# async def get_tile(
-#     tile_id: int,
-#     session: DbSessionDep,
-#     user: AuthenticatedUser = CurrentUser,
-# ) -> TileResponse:
-#     """
-#     Get a tile by ID.
-
-#     Args:
-#         tile_id: ID of the tile to retrieve
-#         session: Database session dependency
-#         user: Current authenticated user
-
-#     Returns:
-#         Tile response
-
-#     Raises:
-#         HTTPException: 404 if tile not found, 403 if access denied
-#     """
-#     logger.info(f"User {user.id} requesting tile {tile_id}")
-
-#     try:
-#         tile_service = TileService(session)
-#         tile = await tile_service.get_by_id(tile_id)
-
-#         if not tile:
-#             raise HTTPException(status_code=404, detail="Tile not found")
-
-#         # Check if user has access to the tile's organization
-#         user_service = UserService(session)
-#         is_user_in_organization = await user_service.is_user_in_organization(
-#             user.id, tile.organization_id
-#         )
-#         if not is_user_in_organization:
-#             logger.warning(f"User {user.id} denied access to tile {tile_id}")
-#             raise HTTPException(
-#                 status_code=403,
-#                 detail="Access denied. You don't have access to this tile.",
-#             )
-
-#         return TileResponse.model_validate(tile)
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         logger.error(f"Failed to get tile {tile_id}: {e}")
-#         raise HTTPException(status_code=500, detail="Failed to retrieve tile")
-
-
 @router.get("/{tile_id}", response_model=TileWithMetricsResponse)
 async def get_tile_with_metrics(
     tile_id: int,
