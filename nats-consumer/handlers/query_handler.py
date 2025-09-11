@@ -5,9 +5,15 @@ This module handles SQL query requests via NATS.
 """
 
 import logging
+import sys
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from nats.aio.client import Client as NATS
+
+# Add parent directory to path to import nats_models
+parent_dir = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(parent_dir))
 from nats_models import QueryRequest, QueryResponse
 
 from .base_handler import BaseHandler
