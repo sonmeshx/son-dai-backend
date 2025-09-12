@@ -1,8 +1,6 @@
 # Import all models to ensure they are registered with SQLModel metadata
 # This is required for Alembic to detect table changes
 
-from .data_query import MetricQueryParams, MetricValueUpdate
-
 # Import existing models
 from .sql_dashboards import (
     Dashboard,
@@ -80,8 +78,6 @@ __all__ = [
     "DataCacheCreate",
     "DataCacheUpdate",
     "DataCacheResponse",
-    "MetricQueryParams",
     "TaskResponse",
-    "MetricValueUpdate",
     "UpdateResponse",
 ]

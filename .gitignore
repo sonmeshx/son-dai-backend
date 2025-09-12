@@ -9,3 +9,4 @@ uploads
 pretrained-models
 .env.*
 dai-backend/
+ttyd/
