@@ -45,7 +45,6 @@ WORKDIR $PROJECT_LOCATION
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 
 # Copy application code
-COPY --chown=app:app migrations/ /app/migrations/
 COPY --chown=app:app src/ /app/
 
 # Install only runtime tools
