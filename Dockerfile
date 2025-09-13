@@ -48,6 +48,7 @@ COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --chown=app:app src/ /app/src/
 COPY --chown=app:app alembic/ /app/alembic/
 COPY --chown=app:app alembic.ini /app/alembic.ini
+COPY --chown=app:app nats_models.py /app/nats_models.py
 
 # Install only runtime tools
 # (no additional runtime tools required; uvicorn is installed via project dependencies)
