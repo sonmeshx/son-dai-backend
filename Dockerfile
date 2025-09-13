@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 FROM python:3.13-alpine3.20 AS builder
 
 # Install build dependencies
@@ -18,8 +19,7 @@ RUN pip install --no-cache-dir uv
 
 # Create virtual environment and install dependencies with uv
 RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
-    uv venv .venv && \
-    uv pip install -r pyproject.toml
+    uv sync --frozen --no-dev
 
 # Final stage - minimal runtime image
 FROM python:3.13-alpine3.20
@@ -48,11 +48,10 @@ COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --chown=app:app src/ /app/
 
 # Install only runtime tools
-RUN pip install --no-cache-dir uvicorn && \
-    rm -rf /root/.cache
+# (no additional runtime tools required; uvicorn is installed via project dependencies)
 
 # Switch to non-root user
 USER app
 
 # Use exec form for better signal handling
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
