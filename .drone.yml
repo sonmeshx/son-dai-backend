@@ -75,10 +75,6 @@ steps:
       from_secret: ECR_USER
     AWS_SECRET_ACCESS_KEY:
       from_secret: ECR_TOKEN
-    ACR_USERNAME:
-      from_secret: ACR_USERNAME
-    ACR_PASSWORD:
-      from_secret: ACR_PASSWORD
   settings:
     secret: id=netrc,src=/drone/src/.netrc
     registry: 676206939231.dkr.ecr.me-central-1.amazonaws.com
@@ -96,12 +92,6 @@ steps:
     - aws ecr get-login-password --region me-central-1 | docker login --username AWS --password-stdin 676206939231.dkr.ecr.me-central-1.amazonaws.com
     - docker pull "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}"
     - slim build --http-probe=false --include-bin="/bin/bash" --include-bin="/usr/bin/python" --include-path="/lib/" --include-path="/usr/lib" --include-path="/app/" --include-path="/usr/local/bin" --include-path="/usr/local/lib" --include-path="/usr/local/lib/python3.11/site-packages" --tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}" "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}"
-    # Tag and push to ACR
-    - docker login meshxregistry.azurecr.io -u $ACR_USERNAME -p $ACR_PASSWORD
-    - docker tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}" "meshxregistry.azurecr.io/cached/ecr-meshx/dai/backend:${DRONE_COMMIT_SHA:0:8}"
-    - docker push "meshxregistry.azurecr.io/cached/ecr-meshx/dai/backend:${DRONE_COMMIT_SHA:0:8}"
-    - docker tag "676206939231.dkr.ecr.me-central-1.amazonaws.com/dai/backend:${DRONE_COMMIT_SHA:0:8}" "meshxregistry.azurecr.io/cached/ecr-meshx/dai/backend:latest"
-    - docker push "meshxregistry.azurecr.io/cached/ecr-meshx/dai/backend:latest"
 
 trigger:
   event:
