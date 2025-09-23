@@ -28,7 +28,7 @@ class TasksService:
         self.cache_service = CacheService(session)
 
     async def create_task(
-        self, task_id: TaskId, user: AuthenticatedUser, cache_key: Optional[str] = None
+        self, task_id: TaskId, user: AuthenticatedUser, request_id: str, cache_key: Optional[str] = None
     ) -> TaskResponse:
         """Create a new task registry entry"""
         try:
@@ -40,6 +40,7 @@ class TasksService:
                 user_id=user.id,
                 cache_key=cache_key,
                 expires_at=expires_at,
+                request_id=request_id,
             )
 
             task = TaskRegistry(task_id=task_id, **task_data.model_dump())
@@ -262,3 +263,25 @@ class TasksService:
             await self.session.rollback()
             logger.error(f"Error updating task status for task {task_id}: {e}")
             return False
+
+    async def get_task_by_request_id(
+        self, request_id: str, user: AuthenticatedUser
+    ) -> Optional[TaskRegistry]:
+        """Get task by NATS request ID"""
+        try:
+            statement = select(TaskRegistry).where(
+                TaskRegistry.request_id == request_id,  # type: ignore
+                TaskRegistry.user_id == user.id,  # type: ignore
+            )
+            result = await self.session.execute(statement)
+            task = result.scalar_one_or_none()
+
+            if not task:
+                logger.warning(f"Task with request_id {request_id} not found")
+                return None
+
+            return task
+
+        except Exception as e:
+            logger.error(f"Error getting task by request_id {request_id}: {e}")
+            return None

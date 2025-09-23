@@ -35,14 +35,14 @@ class ProductMetadataHandler:
     ) -> ProductMetadata:
         """Get product metadata for a specific product UUID via NATS"""
         try:
-            # Generate task ID for tracking
-            task_id = str(uuid.uuid4())
+            # Generate request ID for tracking
+            request_id = str(uuid.uuid4())
             # Ensure NATS client is connected
             await self.nats_service.nats_client.connect()
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic for this specific request
-            callback_topic = f"product_metadata.responses.{task_id}"
+            callback_topic = f"product_metadata.responses.{request_id}"
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductMetadataResponse] = asyncio.Future()
 
@@ -53,15 +53,15 @@ class ProductMetadataHandler:
                     response = ProductMetadataResponse(**response_data)
 
                     logger.info(
-                        f"Received product metadata response for task {task_id}: "
+                        f"Received product metadata response for request {request_id}: "
                         f"{response.status}"
                     )
                     if not response_future.done():
                         response_future.set_result(response)
                 except Exception as e:
                     logger.error(
-                        f"Error handling product metadata response for task "
-                        f"{task_id}: {e}"
+                        f"Error handling product metadata response for request "
+                        f"{request_id}: {e}"
                     )
                     if not response_future.done():
                         response_future.set_exception(e)
@@ -78,10 +78,10 @@ class ProductMetadataHandler:
 
                 # Create product metadata request
                 product_metadata_request = ProductMetadataRequest(
-                    task_id=task_id,
+                    request_id=request_id,
                     user_id=user.id,
                     product_uuid=product_uuid,
-                    organization_id=organization_id,
+                    organization=organization_id,
                     callback_topic=callback_topic,
                     access_token=user.access_token,
                 )
@@ -91,7 +91,7 @@ class ProductMetadataHandler:
                 await nc.publish("product_metadata.requests", request_data.encode())
 
                 logger.info(
-                    f"Published product metadata request for task {task_id}: "
+                    f"Published product metadata request for request {request_id}: "
                     f"product_uuid {product_uuid}"
                 )
 

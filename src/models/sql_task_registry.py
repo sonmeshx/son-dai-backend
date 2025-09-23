@@ -34,6 +34,9 @@ class TaskRegistry(SQLModel, TimestampMixin, table=True):
     task_id: TaskId = Field(
         unique=True, index=True, description="UUID for task identification"
     )
+    request_id: str = Field(
+        index=True, description="NATS request ID for correlation"
+    )
     user_id: int = Field(
         foreign_key="user.id", description="ID of the user who initiated the query"
     )
@@ -89,6 +92,7 @@ class TaskRegistryCreate(SQLModel):
     user_id: int
     cache_key: str
     expires_at: datetime
+    request_id: str
 
 
 class TaskRegistryUpdate(SQLModel):

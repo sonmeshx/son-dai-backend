@@ -48,7 +48,7 @@ class QueryHandler(BaseHandler[QueryRequest, QueryResponse]):
                 and "success_percent" in request.sql_query
             ):
                 logger.info(
-                    f"Processing quality score query for task {request.task_id}"
+                    f"Processing quality score query for request {request.request_id}"
                 )
 
             # Create Foundation client
@@ -57,9 +57,9 @@ class QueryHandler(BaseHandler[QueryRequest, QueryResponse]):
                     request.sql_query, request.access_token
                 )
 
-            logger.info(f"Query executed successfully for task {request.task_id}")
+            logger.info(f"Query executed successfully for request {request.request_id}")
             return QueryResponse(
-                task_id=request.task_id,
+                request_id=request.request_id,
                 user_id=request.user_id,
                 status="success",
                 data=result,
@@ -68,10 +68,10 @@ class QueryHandler(BaseHandler[QueryRequest, QueryResponse]):
 
         except Exception as query_error:
             logger.error(
-                f"Error executing query for task {request.task_id}: {query_error}"
+                f"Error executing query for request {request.request_id}: {query_error}"
             )
             return QueryResponse(
-                task_id=request.task_id,
+                request_id=request.request_id,
                 user_id=request.user_id,
                 status="error",
                 data=None,
@@ -84,7 +84,7 @@ class QueryHandler(BaseHandler[QueryRequest, QueryResponse]):
         """Create an error response for query requests"""
         if request:
             return QueryResponse(
-                task_id=request.task_id,
+                request_id=request.request_id,
                 user_id=request.user_id,
                 status="error",
                 data=None,
@@ -93,7 +93,7 @@ class QueryHandler(BaseHandler[QueryRequest, QueryResponse]):
         else:
             # Fallback for unparseable requests
             return QueryResponse(
-                task_id="unknown",
+                request_id="unknown",
                 user_id=0,
                 status="error",
                 data=None,
@@ -104,10 +104,10 @@ class QueryHandler(BaseHandler[QueryRequest, QueryResponse]):
         """Publish the query response to the callback topic"""
         try:
             response_data = response.model_dump_json()
-            if self.nc and response.task_id != "unknown":
+            if self.nc and response.request_id != "unknown":
                 await self.nc.publish(
-                    f"query.responses.{response.task_id}", response_data.encode()
+                    f"query.responses.{response.request_id}", response_data.encode()
                 )
-                logger.info(f"Published response for task {response.task_id}")
+                logger.info(f"Published response for request {response.request_id}")
         except Exception as e:
-            logger.error(f"Failed to publish response for task {response.task_id}: {e}")
+            logger.error(f"Failed to publish response for request {response.request_id}: {e}")

@@ -2,68 +2,131 @@
 Shared NATS Models
 
 This module defines the request and response models used for
-NATS-based communication between services.
+NATS-based communication between services following foundation schema.
 """
+
+from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from foundation.types import UNSET
 from pydantic import BaseModel
+from typing_extensions import NotRequired, TypedDict
 
 
-class QueryRequest(BaseModel):
+class FieldDataTypePayload(TypedDict):
+    meta: dict[str, str]
+    column_type: str
+
+
+class FieldDefinitionPayload(TypedDict):
+    name: str
+    description: NotRequired[str | None]
+    primary: bool
+    optional: bool
+    data_type: FieldDataTypePayload
+    classification: NotRequired[str | int | None]
+    sensitivities: NotRequired[list[str | int] | None]
+    tags: list[str]
+
+
+class SchemaPayload(TypedDict):
+    fields: list[FieldDefinitionPayload]
+    iceberg_table_properties: NotRequired[dict | None]
+
+
+class BaseBrokerRequest(BaseModel):
+    """Base broker request fields common to all messages."""
+
+    request_id: str
+    access_token: str | None = None
+    callback_topic: str | None = None
+    organization: str | None = None
+
+
+class BaseBrokerResponse(BaseModel):
+    """Base broker response shape for all handlers."""
+
+    request_id: str
+    status: str  # "success" or "error"
+    data: dict[str, Any] | None = None
+    error_message: str | None = None
+
+    @classmethod
+    def success(
+        cls,
+        request_id: str,
+        data: dict[str, Any] | None = None,
+    ) -> BaseBrokerResponse:
+        return cls(request_id=request_id, status="success", data=data or {})
+
+    @classmethod
+    def error(cls, request_id: str, error_message: str) -> BaseBrokerResponse:
+        return cls(request_id=request_id, status="error", error_message=error_message)
+
+
+class QueryRequest(BaseBrokerRequest):
     """Request model for SQL query execution via NATS"""
 
-    task_id: str
-    user_id: int
     sql_query: str
-    organization_id: str = "root"  # Default organization
-    callback_topic: str  # Topic to send response to
-    access_token: str  # Access token for Foundation API authentication
+    user_id: int  # Keep for backward compatibility
 
 
-class QueryResponse(BaseModel):
+class QueryResponse(BaseBrokerResponse):
     """Response model for SQL query execution results"""
 
-    task_id: str
-    user_id: int
-    status: str  # "success" or "error"
-    data: Optional[Any] = None  # Query result data
-    error_message: Optional[str] = None  # Error message if status is "error"
+    user_id: int  # Keep for backward compatibility
+
+    @classmethod
+    def success(
+        cls,
+        request_id: str,
+        user_id: int,
+        data: dict[str, Any] | None = None,
+    ) -> QueryResponse:
+        return cls(request_id=request_id, user_id=user_id, status="success", data=data or {})
+
+    @classmethod
+    def error(cls, request_id: str, user_id: int, error_message: str) -> QueryResponse:
+        return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
 
 
-class ProductsRequest(BaseModel):
+class ProductsRequest(BaseBrokerRequest):
     """Request model for products retrieval via NATS"""
 
-    task_id: str
-    user_id: int
-    organization_id: str = "root"  # Default organization
-    callback_topic: str  # Topic to send response to
-    access_token: str  # Access token for Foundation API authentication
+    user_id: int  # Keep for backward compatibility
 
 
-class ProductsResponse(BaseModel):
+class ProductsResponse(BaseBrokerResponse):
     """Response model for products retrieval results"""
 
-    task_id: str
-    user_id: int
-    status: str  # "success" or "error"
-    data: Optional[List[DataProductEntityWithOwner]] = None  # Products data
-    error_message: Optional[str] = None  # Error message if status is "error"
+    user_id: int  # Keep for backward compatibility
+
+    @classmethod
+    def success(
+        cls,
+        request_id: str,
+        user_id: int,
+        data: List[DataProductEntityWithOwner] | None = None,
+    ) -> ProductsResponse:
+        # Convert list to dict format for transport
+        data_dict = {"products": data} if data else {}
+        return cls(request_id=request_id, user_id=user_id, status="success", data=data_dict)
+
+    @classmethod
+    def error(cls, request_id: str, user_id: int, error_message: str) -> ProductsResponse:
+        return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
 
 
-class ProductMetadataRequest(BaseModel):
+class ProductMetadataRequest(BaseBrokerRequest):
     """Request model for product metadata retrieval via NATS"""
 
-    task_id: str
-    user_id: int
     product_uuid: str
-    organization_id: str = "root"  # Default organization
-    callback_topic: str  # Topic to send response to
-    access_token: str  # Access token for Foundation API authentication
+    user_id: int  # Keep for backward compatibility
 
 
 class ProductMetadata(BaseModel):
@@ -136,32 +199,78 @@ class ProductMetadata(BaseModel):
         )
 
 
-class ProductMetadataResponse(BaseModel):
+class ProductMetadataResponse(BaseBrokerResponse):
     """Response model for product metadata retrieval results"""
 
-    task_id: str
-    user_id: int
-    status: str  # "success" or "error"
-    data: Optional[ProductMetadata] = None  # Product metadata data
-    error_message: Optional[str] = None  # Error message if status is "error"
+    user_id: int  # Keep for backward compatibility
+
+    @classmethod
+    def success(
+        cls,
+        request_id: str,
+        user_id: int,
+        data: ProductMetadata | None = None,
+    ) -> ProductMetadataResponse:
+        # Convert ProductMetadata to dict format for transport
+        data_dict = data.model_dump() if data else {}
+        return cls(request_id=request_id, user_id=user_id, status="success", data=data_dict)
+
+    @classmethod
+    def error(cls, request_id: str, user_id: int, error_message: str) -> ProductMetadataResponse:
+        return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
 
 
-class ProductDataQualityRequest(BaseModel):
+class ProductDataQualityRequest(BaseBrokerRequest):
     """Request model for product data quality retrieval via NATS"""
 
-    task_id: str
-    user_id: int
     product_uuid: str
-    organization_id: str = "root"  # Default organization
-    callback_topic: str  # Topic to send response to
-    access_token: str  # Access token for Foundation API authentication
+    user_id: int  # Keep for backward compatibility
 
 
-class ProductDataQualityResponse(BaseModel):
+class ProductDataQualityResponse(BaseBrokerResponse):
     """Response model for product data quality retrieval results"""
 
-    task_id: str
-    user_id: int
-    status: str  # "success" or "error"
-    data: Optional[Any] = None  # Validation results data
-    error_message: Optional[str] = None  # Error message if status is "error"
+    user_id: int  # Keep for backward compatibility
+
+    @classmethod
+    def success(
+        cls,
+        request_id: str,
+        user_id: int,
+        data: Any | None = None,
+    ) -> ProductDataQualityResponse:
+        # Ensure data is in dict format for transport
+        data_dict = data if isinstance(data, dict) else {"quality_data": data} if data else {}
+        return cls(request_id=request_id, user_id=user_id, status="success", data=data_dict)
+
+    @classmethod
+    def error(cls, request_id: str, user_id: int, error_message: str) -> ProductDataQualityResponse:
+        return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
+
+
+class DataProductSchemaRequest(BaseBrokerRequest):
+    """Data product schema request message."""
+
+    identifier: UUID  # Data product identifier (UUID)
+
+
+class DataProductSchemaResponse(BaseBrokerResponse):
+    """Data product schema response message."""
+
+    # Narrow the base type to a structured dict for this response
+    data: SchemaPayload | None = None
+
+    @classmethod
+    def success(
+        cls,
+        request_id: str,
+        data: Any | dict[str, Any] | None = None,
+    ) -> DataProductSchemaResponse:
+        # Normalize pydantic Schema to dict for transport and tests
+        if hasattr(data, "model_dump"):
+            data = data.model_dump(mode="json")
+        return cls(request_id=request_id, status="success", data=data or {})
+
+    @classmethod
+    def error(cls, request_id: str, error_message: str) -> DataProductSchemaResponse:
+        return cls(request_id=request_id, status="error", error_message=error_message)

@@ -34,14 +34,14 @@ class ProductsHandler:
     ) -> Any:
         """Get all products for a specific organization via NATS"""
         try:
-            # Generate task ID for tracking
-            task_id = str(uuid.uuid4())
+            # Generate request ID for tracking
+            request_id = str(uuid.uuid4())
             # Ensure NATS client is connected
             await self.nats_service.nats_client.connect()
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic for this specific request
-            callback_topic = f"products.responses.{task_id}"
+            callback_topic = f"products.responses.{request_id}"
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductsResponse] = asyncio.Future()
 
@@ -52,14 +52,14 @@ class ProductsHandler:
                     response = ProductsResponse(**response_data)
 
                     logger.info(
-                        f"Received products response for task {task_id}: "
+                        f"Received products response for request {request_id}: "
                         f"{response.status}"
                     )
                     if not response_future.done():
                         response_future.set_result(response)
                 except Exception as e:
                     logger.error(
-                        f"Error handling products response for task {task_id}: {e}"
+                        f"Error handling products response for request {request_id}: {e}"
                     )
                     if not response_future.done():
                         response_future.set_exception(e)
@@ -74,9 +74,9 @@ class ProductsHandler:
 
                 # Create products request
                 products_request = ProductsRequest(
-                    task_id=task_id,
+                    request_id=request_id,
                     user_id=user.id,
-                    organization_id=organization_id,
+                    organization=organization_id,
                     callback_topic=callback_topic,
                     access_token=user.access_token,
                 )
@@ -86,7 +86,7 @@ class ProductsHandler:
                 await nc.publish("products.requests", request_data.encode())
 
                 logger.info(
-                    f"Published products request for task {task_id}: "
+                    f"Published products request for request {request_id}: "
                     f"organization {organization_id}"
                 )
 

@@ -35,15 +35,15 @@ class QualityScoreHandler:
     ) -> float:
         """Get the quality score for a product via NATS using validation results API"""
         try:
-            # Generate a unique task ID for this request
-            task_id = str(uuid.uuid4())
+            # Generate a unique request ID for this request
+            request_id = str(uuid.uuid4())
 
             # Ensure NATS client is connected
             await self.nats_service.nats_client.connect()
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic for this specific request
-            callback_topic = f"product_data_quality.responses.{task_id}"
+            callback_topic = f"product_data_quality.responses.{request_id}"
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductDataQualityResponse] = (
                 asyncio.Future()
@@ -56,14 +56,14 @@ class QualityScoreHandler:
                     response = ProductDataQualityResponse(**response_data)
 
                     logger.info(
-                        f"Received quality score response for task {task_id}: "
+                        f"Received quality score response for request {request_id}: "
                         f"{response.status}"
                     )
                     if not response_future.done():
                         response_future.set_result(response)
                 except Exception as e:
                     logger.error(
-                        f"Error handling quality score response for task {task_id}: {e}"
+                        f"Error handling quality score response for request {request_id}: {e}"
                     )
                     if not response_future.done():
                         response_future.set_exception(e)
@@ -78,10 +78,10 @@ class QualityScoreHandler:
 
                 # Create product data quality request
                 request = ProductDataQualityRequest(
-                    task_id=task_id,
+                    request_id=request_id,
                     user_id=user.id,
                     product_uuid=product_uuid,
-                    organization_id=organization_id,
+                    organization=organization_id,
                     callback_topic=callback_topic,
                     access_token=user.access_token,
                 )
@@ -91,7 +91,7 @@ class QualityScoreHandler:
                 await nc.publish("product_data_quality.requests", request_data.encode())
 
                 logger.info(
-                    f"Published quality score request for task {task_id}: "
+                    f"Published quality score request for request {request_id}: "
                     f"product {product_uuid}"
                 )
 
