@@ -27,9 +27,9 @@ test:
 	uv run pytest
 
 development:
-	cat ./flux/infrastructure/dev/dai-${APP}.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
+	cat ./flux/infrastructure/customers/velora-dev/dai-backend.yaml | awk -F"[ ',]+" '/tag:/{print $$3}' | tr -d '"' | uniq > VERSION
 	git fetch --tags; echo `git describe --tags --abbrev=0` > NEWVERSION
-	sed -i "s/${VERSION}/${NEWVERSION}/g" flux/infrastructure/dev/dai-${APP}.yaml
+	sed -i "s/${VERSION}/${NEWVERSION}/g" flux/infrastructure/customers/velora-dev/dai-backend.yaml
 	sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
 
 staging:
