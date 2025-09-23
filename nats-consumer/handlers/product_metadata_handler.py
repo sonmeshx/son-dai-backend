@@ -47,42 +47,38 @@ class ProductMetadataHandler(
                 "Executing product metadata request using Foundation service..."
             )
             logger.debug(f"Product UUID: {request.product_uuid}")
-            logger.debug(f"Organization: {request.organization_id}")
+            logger.debug(f"Organization: {request.organization}")
 
             # Create Foundation client
             async with self.get_foundation_client() as foundation_client:
                 result = await foundation_client.get_product_metadata(
                     access_token=request.access_token,
                     product_uuid=request.product_uuid,
-                    organization_id=request.organization_id,
+                    organization_id=request.organization,
                 )
 
             logger.info(
-                f"Product metadata request executed successfully for task "
-                f"{request.task_id}"
+                f"Product metadata request executed successfully for request "
+                f"{request.request_id}"
             )
 
             product_metadata = ProductMetadata.from_dp_metadata_view_data(result)
 
-            return ProductMetadataResponse(
-                task_id=request.task_id,
+            return ProductMetadataResponse.success(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="success",
                 data=product_metadata,
-                error_message=None,
             )
 
         except Exception as metadata_error:
             logger.error(
-                f"Error executing product metadata request for task "
-                f"{request.task_id}: "
+                f"Error executing product metadata request for request "
+                f"{request.request_id}: "
                 f"{metadata_error}"
             )
-            return ProductMetadataResponse(
-                task_id=request.task_id,
+            return ProductMetadataResponse.error(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="error",
-                data=None,
                 error_message=str(metadata_error),
             )
 
@@ -91,39 +87,33 @@ class ProductMetadataHandler(
     ) -> ProductMetadataResponse:
         """Create an error response for product metadata requests"""
         if request:
-            return ProductMetadataResponse(
-                task_id=request.task_id,
+            return ProductMetadataResponse.error(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="error",
-                data=None,
                 error_message=f"Internal error: {error_message}",
             )
         else:
             # Fallback for unparseable requests
-            return ProductMetadataResponse(
-                task_id="unknown",
+            return ProductMetadataResponse.error(
+                request_id="unknown",
                 user_id=0,
-                status="error",
-                data=None,
-                error_message=(
-                    f"Failed to parse product metadata request: {error_message}"
-                ),
+                error_message=f"Failed to parse product metadata request: {error_message}",
             )
 
     async def publish_response(self, response: ProductMetadataResponse) -> None:
         """Publish the product metadata response to the callback topic"""
         try:
             response_data = response.model_dump_json()
-            if self.nc and response.task_id != "unknown":
+            if self.nc and response.request_id != "unknown":
                 await self.nc.publish(
-                    f"product_metadata.responses.{response.task_id}",
+                    f"product_metadata.responses.{response.request_id}",
                     response_data.encode(),
                 )
                 logger.info(
-                    f"Published product metadata response for task {response.task_id}"
+                    f"Published product metadata response for request {response.request_id}"
                 )
         except Exception as e:
             logger.error(
-                f"Failed to publish product metadata response for task "
-                f"{response.task_id}: {e}"
+                f"Failed to publish product metadata response for request "
+                f"{response.request_id}: {e}"
             )

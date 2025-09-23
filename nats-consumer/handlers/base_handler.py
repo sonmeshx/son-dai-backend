@@ -62,7 +62,7 @@ class BaseHandler(ABC, Generic[RequestType, ResponseType]):
             request = self.parse_request(request_data)
 
             logger.info(
-                f"Received {self.__class__.__name__} request for task {request.task_id}"
+                f"Received {self.__class__.__name__} request for request {request.request_id}"
             )
 
             # Validate request

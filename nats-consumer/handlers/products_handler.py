@@ -40,35 +40,31 @@ class ProductsHandler(BaseHandler[ProductsRequest, ProductsResponse]):
         """Execute the products retrieval using Foundation service"""
         try:
             logger.info("Executing products request using Foundation service...")
-            logger.debug(f"Organization: {request.organization_id}")
+            logger.debug(f"Organization: {request.organization}")
 
             # Create Foundation client
             async with self.get_foundation_client() as foundation_client:
                 result = await foundation_client.get_products_by_organization(
-                    request.access_token, request.organization_id
+                    request.access_token, request.organization
                 )
 
             logger.info(
-                f"Products request executed successfully for task {request.task_id}"
+                f"Products request executed successfully for request {request.request_id}"
             )
-            return ProductsResponse(
-                task_id=request.task_id,
+            return ProductsResponse.success(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="success",
                 data=result,
-                error_message=None,
             )
 
         except Exception as products_error:
             logger.error(
-                f"Error executing products request for task {request.task_id}: "
+                f"Error executing products request for request {request.request_id}: "
                 f"{products_error}"
             )
-            return ProductsResponse(
-                task_id=request.task_id,
+            return ProductsResponse.error(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="error",
-                data=None,
                 error_message=str(products_error),
             )
 
@@ -77,20 +73,16 @@ class ProductsHandler(BaseHandler[ProductsRequest, ProductsResponse]):
     ) -> ProductsResponse:
         """Create an error response for products requests"""
         if request:
-            return ProductsResponse(
-                task_id=request.task_id,
+            return ProductsResponse.error(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="error",
-                data=None,
                 error_message=f"Internal error: {error_message}",
             )
         else:
             # Fallback for unparseable requests
-            return ProductsResponse(
-                task_id="unknown",
+            return ProductsResponse.error(
+                request_id="unknown",
                 user_id=0,
-                status="error",
-                data=None,
                 error_message=f"Failed to parse products request: {error_message}",
             )
 
@@ -98,12 +90,12 @@ class ProductsHandler(BaseHandler[ProductsRequest, ProductsResponse]):
         """Publish the products response to the callback topic"""
         try:
             response_data = response.model_dump_json()
-            if self.nc and response.task_id != "unknown":
+            if self.nc and response.request_id != "unknown":
                 await self.nc.publish(
-                    f"products.responses.{response.task_id}", response_data.encode()
+                    f"products.responses.{response.request_id}", response_data.encode()
                 )
-                logger.info(f"Published products response for task {response.task_id}")
+                logger.info(f"Published products response for request {response.request_id}")
         except Exception as e:
             logger.error(
-                f"Failed to publish products response for task {response.task_id}: {e}"
+                f"Failed to publish products response for request {response.request_id}: {e}"
             )

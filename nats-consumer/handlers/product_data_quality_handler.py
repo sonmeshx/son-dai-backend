@@ -47,40 +47,36 @@ class ProductDataQualityHandler(
                 "Executing product data quality request using Foundation service..."
             )
             logger.debug(f"Product UUID: {request.product_uuid}")
-            logger.debug(f"Organization: {request.organization_id}")
+            logger.debug(f"Organization: {request.organization}")
 
             # Create Foundation client
             async with self.get_foundation_client() as foundation_client:
                 result = await foundation_client.get_validation_results(
                     access_token=request.access_token,
                     product_uuid=request.product_uuid,
-                    organization_id=request.organization_id,
+                    organization_id=request.organization,
                 )
 
             logger.info(
-                f"Product data quality request executed successfully for task "
-                f"{request.task_id}"
+                f"Product data quality request executed successfully for request "
+                f"{request.request_id}"
             )
 
-            return ProductDataQualityResponse(
-                task_id=request.task_id,
+            return ProductDataQualityResponse.success(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="success",
                 data=result,
-                error_message=None,
             )
 
         except Exception as quality_error:
             logger.error(
-                f"Error executing product data quality request for task "
-                f"{request.task_id}: "
+                f"Error executing product data quality request for request "
+                f"{request.request_id}: "
                 f"{quality_error}"
             )
-            return ProductDataQualityResponse(
-                task_id=request.task_id,
+            return ProductDataQualityResponse.error(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="error",
-                data=None,
                 error_message=str(quality_error),
             )
 
@@ -89,39 +85,33 @@ class ProductDataQualityHandler(
     ) -> ProductDataQualityResponse:
         """Create an error response for product data quality requests"""
         if request:
-            return ProductDataQualityResponse(
-                task_id=request.task_id,
+            return ProductDataQualityResponse.error(
+                request_id=request.request_id,
                 user_id=request.user_id,
-                status="error",
-                data=None,
                 error_message=f"Internal error: {error_message}",
             )
         else:
             # Fallback for unparseable requests
-            return ProductDataQualityResponse(
-                task_id="unknown",
+            return ProductDataQualityResponse.error(
+                request_id="unknown",
                 user_id=0,
-                status="error",
-                data=None,
-                error_message=(
-                    f"Failed to parse product data quality request: {error_message}"
-                ),
+                error_message=f"Failed to parse product data quality request: {error_message}",
             )
 
     async def publish_response(self, response: ProductDataQualityResponse) -> None:
         """Publish the product data quality response to the callback topic"""
         try:
             response_data = response.model_dump_json()
-            if self.nc and response.task_id != "unknown":
+            if self.nc and response.request_id != "unknown":
                 await self.nc.publish(
-                    f"product_data_quality.responses.{response.task_id}",
+                    f"product_data_quality.responses.{response.request_id}",
                     response_data.encode(),
                 )
-            logger.info(
-                f"Published product data quality response for task {response.task_id}"
-            )
+                logger.info(
+                    f"Published product data quality response for request {response.request_id}"
+                )
         except Exception as e:
             logger.error(
-                f"Failed to publish product data quality response for task "
-                f"{response.task_id}: {e}"
+                f"Failed to publish product data quality response for request "
+                f"{response.request_id}: {e}"
             )
