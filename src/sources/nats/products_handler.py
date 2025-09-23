@@ -36,12 +36,18 @@ class ProductsHandler:
         try:
             # Generate request ID for tracking
             request_id = str(uuid.uuid4())
+            logger.info(f"Starting products request for organization '{organization_id}' with request_id: {request_id}")
+
             # Ensure NATS client is connected
+            logger.debug(f"Connecting to NATS client...")
             await self.nats_service.nats_client.connect()
             nc = self.nats_service.nats_client._ensure_connected()
+            logger.info(f"NATS client connected successfully")
 
             # Create callback topic for this specific request
             callback_topic = f"products.responses.{request_id}"
+            logger.info(f"Created callback topic: {callback_topic}")
+
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductsResponse] = asyncio.Future()
 
@@ -83,6 +89,9 @@ class ProductsHandler:
 
                 # Publish products request
                 request_data = products_request.model_dump_json()
+                logger.info(f"Publishing products request to 'products.requests' topic...")
+                logger.debug(f"Request payload: {request_data}")
+
                 await nc.publish("products.requests", request_data.encode())
 
                 logger.info(
@@ -91,7 +100,9 @@ class ProductsHandler:
                 )
 
                 # Wait for response with timeout
+                logger.info(f"Waiting for response on topic '{callback_topic}' (timeout: {timeout}s)...")
                 response = await asyncio.wait_for(response_future, timeout=timeout)
+                logger.info(f"Received response for request {request_id}")
                 if response.status != "success":
                     raise ValueError(
                         f"Products query failed for organization {organization_id}: "
@@ -113,8 +124,9 @@ class ProductsHandler:
 
         except asyncio.TimeoutError:
             logger.error(
-                f"Products request timed out for organization {organization_id}"
+                f"TIMEOUT: Products request timed out for organization {organization_id} after {timeout}s"
             )
+            logger.error(f"No response received on topic: {callback_topic if 'callback_topic' in locals() else 'unknown'}")
             raise TimeoutError(
                 f"Products request timed out for organization {organization_id}"
             )

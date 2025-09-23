@@ -69,10 +69,13 @@ async def get_products_by_organization(
     # TODO: fix this to use organization_id
     organization = "root"
     try:
+        logger.info(f"API: Getting products for organization '{organization}' (user_id: {user.id})")
+
         # Get products for the organization using ProductService with NATS
         products = await product_service.get_products_by_organization(
             user, organization
         )
+        logger.info(f"API: Successfully received {len(products)} products from service")
 
         total_count = len(products)
         # Apply pagination
@@ -88,6 +91,8 @@ async def get_products_by_organization(
         )
 
     except Exception as e:
+        logger.error(f"API: Failed to retrieve products for organization '{organization}': {str(e)}")
+        logger.error(f"Exception type: {type(e).__name__}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve products: {str(e)}",

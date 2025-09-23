@@ -21,16 +21,22 @@ class ProductService:
     ) -> List[Product]:
         """Get all products for a specific organization using Foundation API"""
         try:
+            logger.info(f"ProductService: Requesting products for organization '{organization_id}' via NATS...")
             products = await self.nats_service.get_products_by_organization(
                 user, organization_id
             )
-            return [
+            logger.info(f"ProductService: Received {len(products) if products else 0} products from NATS service")
+
+            result = [
                 Product.model_validate(product.model_dump()) for product in products
             ]
+            logger.info(f"ProductService: Successfully converted to {len(result)} Product objects")
+            return result
         except Exception as e:
             logger.error(
-                f"Error getting products for organization {organization_id}: {e}"
+                f"ProductService: Error getting products for organization {organization_id}: {e}"
             )
+            logger.error(f"ProductService: Exception type: {type(e).__name__}")
             raise
 
     async def search_products_by_name(

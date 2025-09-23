@@ -32,26 +32,32 @@ class NATSClient:
         """Connect to NATS server"""
         try:
             if self._connected:
+                logger.debug(f"NATS client already connected to {self.server_url}")
                 return
 
+            logger.info(f"Attempting to connect to NATS server at {self.server_url}")
             if self.server_url:
                 self.nc = await nats.connect(self.server_url)
+                logger.info(f"Successfully connected to NATS server")
+
             if self.nc:
                 self.js = self.nc.jetstream()
+                logger.debug(f"JetStream context created")
 
             # Create stream for query requests if it doesn't exist
             await self._ensure_stream_exists()
 
             self._connected = True
-            logger.info(f"Connected to NATS server at {self.server_url}")
+            logger.info(f"NATS client fully initialized and connected to {self.server_url}")
 
         except Exception as e:
-            logger.error(f"Failed to connect to NATS server: {e}")
+            logger.error(f"Failed to connect to NATS server {self.server_url}: {e}")
             raise
 
     async def _ensure_stream_exists(self) -> None:
         """Ensure the query stream exists"""
         try:
+            logger.debug(f"Ensuring QUERY_STREAM exists with required subjects")
             stream_config = StreamConfig(
                 name="QUERY_STREAM",
                 subjects=[
@@ -71,7 +77,7 @@ class NATSClient:
             )
             if self.js:
                 await self.js.add_stream(stream_config)
-            logger.info("Query stream ensured to exist")
+            logger.info("QUERY_STREAM ensured to exist with all required subjects")
         except Exception as e:
             logger.warning(f"Could not ensure stream exists: {e}")
 
