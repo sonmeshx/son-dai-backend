@@ -1,0 +1,106 @@
+"""Add pinned dashboard features
+
+Revision ID: 001_pinned_dashboards
+Revises:
+Create Date: 2025-01-17 21:00:00.000000
+
+"""
+from alembic import op
+import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
+
+# revision identifiers, used by Alembic.
+revision = '001_pinned_dashboards'
+down_revision = None
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    # Create user_dashboard_preference table
+    op.create_table(
+        'user_dashboard_preference',
+        sa.Column('id', sa.Integer(), nullable=False),
+        sa.Column('user_id', sa.Integer(), nullable=False),
+        sa.Column('dashboard_id', sa.Integer(), nullable=False),
+        sa.Column('is_pinned', sa.Boolean(), nullable=True, default=False),
+        sa.Column('pinned_at', sa.DateTime(timezone=True), nullable=True),
+        sa.Column('display_order', sa.Integer(), nullable=True),
+        sa.Column('color', sa.String(length=7), nullable=True),
+        sa.Column('created_at', sa.DateTime(timezone=True), nullable=True, default=sa.func.now()),
+        sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True, default=sa.func.now()),
+        sa.ForeignKeyConstraint(['dashboard_id'], ['dashboard.id'], ondelete='CASCADE'),
+        sa.ForeignKeyConstraint(['user_id'], ['user.id'], ondelete='CASCADE'),
+        sa.PrimaryKeyConstraint('id'),
+        sa.UniqueConstraint('user_id', 'dashboard_id'),
+        sa.CheckConstraint("color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'", name='valid_hex_color')
+    )
+
+    # Create user_preferences table
+    op.create_table(
+        'user_preferences',
+        sa.Column('id', sa.Integer(), nullable=False),
+        sa.Column('user_id', sa.Integer(), nullable=False),
+        sa.Column('default_sort', sa.String(length=20), nullable=True, default='CREATED_DATE'),
+        sa.Column('default_view', sa.String(length=10), nullable=True, default='GRID'),
+        sa.Column('show_thumbnails', sa.Boolean(), nullable=True, default=True),
+        sa.Column('created_at', sa.DateTime(timezone=True), nullable=True, default=sa.func.now()),
+        sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True, default=sa.func.now()),
+        sa.ForeignKeyConstraint(['user_id'], ['user.id'], ondelete='CASCADE'),
+        sa.PrimaryKeyConstraint('id'),
+        sa.UniqueConstraint('user_id'),
+        sa.CheckConstraint("default_sort IN ('MANUAL', 'CREATED_DATE', 'UPDATED_DATE', 'NAME', 'OWNER')", name='valid_sort_option'),
+        sa.CheckConstraint("default_view IN ('GRID', 'LIST')", name='valid_view_mode')
+    )
+
+    # Create dashboard_share table
+    op.create_table(
+        'dashboard_share',
+        sa.Column('id', sa.Integer(), nullable=False),
+        sa.Column('dashboard_id', sa.Integer(), nullable=False),
+        sa.Column('share_token', sa.String(length=255), nullable=False),
+        sa.Column('created_by', sa.Integer(), nullable=False),
+        sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
+        sa.Column('is_active', sa.Boolean(), nullable=True, default=True),
+        sa.Column('access_count', sa.Integer(), nullable=True, default=0),
+        sa.Column('created_at', sa.DateTime(timezone=True), nullable=True, default=sa.func.now()),
+        sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True, default=sa.func.now()),
+        sa.ForeignKeyConstraint(['created_by'], ['user.id'], ondelete='CASCADE'),
+        sa.ForeignKeyConstraint(['dashboard_id'], ['dashboard.id'], ondelete='CASCADE'),
+        sa.PrimaryKeyConstraint('id'),
+        sa.UniqueConstraint('share_token')
+    )
+
+    # Create indexes
+    op.create_index('idx_user_dashboard_preference_user_id', 'user_dashboard_preference', ['user_id'])
+    op.create_index('idx_user_dashboard_preference_dashboard_id', 'user_dashboard_preference', ['dashboard_id'])
+    op.create_index('idx_user_dashboard_preference_pinned', 'user_dashboard_preference', ['user_id', 'is_pinned', 'pinned_at'],
+                   postgresql_where=sa.text('is_pinned = true'))
+
+    op.create_index('idx_user_preferences_user_id', 'user_preferences', ['user_id'])
+
+    op.create_index('idx_dashboard_share_token', 'dashboard_share', ['share_token'])
+    op.create_index('idx_dashboard_share_dashboard_id', 'dashboard_share', ['dashboard_id'])
+    op.create_index('idx_dashboard_share_expires_at', 'dashboard_share', ['expires_at'],
+                   postgresql_where=sa.text('expires_at IS NOT NULL'))
+    op.create_index('idx_dashboard_share_active', 'dashboard_share', ['dashboard_id', 'is_active'],
+                   postgresql_where=sa.text('is_active = true'))
+
+
+def downgrade() -> None:
+    # Drop indexes first
+    op.drop_index('idx_dashboard_share_active', table_name='dashboard_share')
+    op.drop_index('idx_dashboard_share_expires_at', table_name='dashboard_share')
+    op.drop_index('idx_dashboard_share_dashboard_id', table_name='dashboard_share')
+    op.drop_index('idx_dashboard_share_token', table_name='dashboard_share')
+
+    op.drop_index('idx_user_preferences_user_id', table_name='user_preferences')
+
+    op.drop_index('idx_user_dashboard_preference_pinned', table_name='user_dashboard_preference')
+    op.drop_index('idx_user_dashboard_preference_dashboard_id', table_name='user_dashboard_preference')
+    op.drop_index('idx_user_dashboard_preference_user_id', table_name='user_dashboard_preference')
+
+    # Drop tables
+    op.drop_table('dashboard_share')
+    op.drop_table('user_preferences')
+    op.drop_table('user_dashboard_preference')

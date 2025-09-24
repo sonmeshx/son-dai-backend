@@ -14,6 +14,7 @@ from ..models.sql_dashboards import (
     Dashboard,
     DashboardCreate,
     DashboardList,
+    DashboardListResponse,
     DashboardOwnerInfo,
     DashboardResponse,
     DashboardSortOption,
@@ -23,7 +24,21 @@ from ..models.sql_dashboards_tiles import DashboardTile, DashboardTilesUpdateReq
 from ..models.sql_metrics_tile import MetricTile
 from ..models.sql_tiles import Tile
 from ..models.sql_users import AuthenticatedUser, User
+from ..models.sql_user_dashboard_preferences import (
+    UserDashboardPreferenceUpdate,
+    UserDashboardPreferenceResponse,
+)
+from ..models.sql_user_preferences import (
+    UserPreferencesUpdate,
+    UserPreferencesResponse,
+)
+from ..models.sql_dashboard_shares import (
+    DashboardShareCreate,
+    DashboardShareResponse,
+)
 from ..services.service_user import UserService
+from ..services.service_user_preferences import UserPreferencesService
+from ..services.service_dashboard_enhanced import EnhancedDashboardService
 from ..utils.auth import CurrentUser
 from ..utils.utils import serialize_datetime
 
@@ -264,6 +279,81 @@ async def create_dashboard(
     await session.commit()
     await session.refresh(new_dashboard)
     return new_dashboard
+
+
+@router.get("/enhanced")
+async def list_dashboards_enhanced(
+    session: DbSessionDep,
+    sort_by: DashboardSortOption = DashboardSortOption.CREATED_DATE,
+    filter_type: Optional[str] = "all",  # "all" | "created_by_me" | "pinned"
+    organizations: Optional[str] = None,  # comma-separated values
+    user: AuthenticatedUser = CurrentUser,
+) -> DashboardListResponse:
+    """
+    Enhanced dashboard list with sections and metadata
+
+    Returns dashboards organized in sections: pinned, created_by_me, and all
+    """
+
+    user_id = user.id
+    logger.info(
+        f"list_dashboards_enhanced called for user: {user_id}, "
+        f"sort_by: {sort_by}, filter: {filter_type}"
+    )
+
+    user_repo = UserService(session)
+    # Get all user's organization IDs
+    user_orgs = await user_repo.get_user_organizations(user.id)
+    user_org_ids = [org.id for org in user_orgs]
+    logger.info(f"User {user_id} belongs to organizations: {user_org_ids}")
+
+    if not user_org_ids:
+        logger.warning(f"No organizations found for user {user_id}")
+        from ..models.sql_dashboards import DashboardSections
+        return DashboardListResponse(
+            sections=DashboardSections(pinned=[], created_by_me=[], all=[]),
+            total_count=0,
+            metadata={"sort_by": sort_by, "filter": filter_type}
+        )
+
+    # Parse organizations parameter
+    selected_orgs = user_org_ids
+    if organizations:
+        try:
+            org_ids = [
+                int(org_id.strip())
+                for org_id in organizations.split(",")
+                if org_id.strip()
+            ]
+            # Ensure all provided organization_ids are accessible by the user
+            if not all(org_id in user_org_ids for org_id in org_ids):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Organizations are not accessible by the user",
+                )
+            selected_orgs = org_ids
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid organizations. Use comma-separated integers.",
+            )
+
+    try:
+        # Get enhanced dashboard list
+        dashboard_list = await EnhancedDashboardService.get_enhanced_dashboard_list(
+            session=session,
+            user_id=user_id,
+            organization_ids=selected_orgs,
+            sort_by=sort_by,
+            filter_type=filter_type,
+        )
+
+        logger.info(f"Returning response with {dashboard_list.total_count} total dashboards")
+        return dashboard_list
+
+    except Exception as e:
+        logger.error(f"Error listing enhanced dashboards: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
 @router.get("/")
@@ -1074,3 +1164,414 @@ def get_dashboard_color(id: int) -> str:
         "#9633FF",
     ]
     return colors[id % len(colors)]
+
+
+# Dashboard pinning endpoints
+@router.post("/{dashboard_id}/pin")
+async def pin_dashboard(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> UserDashboardPreferenceResponse:
+    """
+    Pin a dashboard for the current user
+    """
+    try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        user_repo = UserService(session)
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403, detail="You don't have access to this dashboard"
+            )
+
+        # Pin the dashboard
+        pref = await UserPreferencesService.pin_dashboard(session, user.id, dashboard_id)
+
+        logger.info(f"User {user.id} pinned dashboard {dashboard_id}")
+        return pref
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error pinning dashboard {dashboard_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to pin dashboard")
+
+
+@router.delete("/{dashboard_id}/pin")
+async def unpin_dashboard(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> dict:
+    """
+    Unpin a dashboard for the current user
+    """
+    try:
+        success = await UserPreferencesService.unpin_dashboard(
+            session, user.id, dashboard_id
+        )
+
+        logger.info(f"User {user.id} unpinned dashboard {dashboard_id}")
+        return {"success": success}
+
+    except Exception as e:
+        logger.error(f"Error unpinning dashboard {dashboard_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to unpin dashboard")
+
+
+# Dashboard ordering endpoints
+@router.put("/order")
+async def update_dashboard_order(
+    dashboard_ids: List[int],
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> dict:
+    """
+    Update the display order for multiple dashboards
+    """
+    try:
+        user_repo = UserService(session)
+
+        # Validate that user has access to all dashboards
+        user_orgs = await user_repo.get_user_organizations(user.id)
+        user_org_ids = [org.id for org in user_orgs]
+
+        for dashboard_id in dashboard_ids:
+            dashboard = await session.execute(
+                select(Dashboard).where(Dashboard.id == dashboard_id)
+            )
+            dashboard = dashboard.scalar_one_or_none()
+
+            if not dashboard or dashboard.organization_id not in user_org_ids:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"You don't have access to dashboard {dashboard_id}",
+                )
+
+        # Update the order
+        success = await UserPreferencesService.update_dashboard_order(
+            session, user.id, dashboard_ids
+        )
+
+        logger.info(f"User {user.id} updated dashboard order")
+        return {"success": success}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating dashboard order: {e}")
+        raise HTTPException(status_code=500, detail="Failed to update dashboard order")
+
+
+# Dashboard sharing endpoints
+@router.post("/{dashboard_id}/share")
+async def share_dashboard(
+    dashboard_id: int,
+    request: DashboardShareCreate,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> DashboardShareResponse:
+    """
+    Create a shareable link for a dashboard
+    """
+    try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        user_repo = UserService(session)
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403, detail="You don't have access to this dashboard"
+            )
+
+        # Check if already shared
+        existing_share = await UserPreferencesService.get_dashboard_share(
+            session, dashboard_id
+        )
+        if existing_share:
+            # Return existing share
+            base_url = "https://app.domain.com"  # Configure this
+            share_url = f"{base_url}/shared/dashboards/{existing_share.share_token}"
+            return DashboardShareResponse(
+                id=existing_share.id,
+                dashboard_id=existing_share.dashboard_id,
+                share_token=existing_share.share_token,
+                created_by=existing_share.created_by,
+                expires_at=existing_share.expires_at,
+                is_active=existing_share.is_active,
+                access_count=existing_share.access_count,
+                share_url=share_url,
+                created_at=serialize_datetime(existing_share.created_at),
+                updated_at=serialize_datetime(existing_share.updated_at),
+            )
+
+        # Create new share
+        share = await UserPreferencesService.create_dashboard_share(
+            session=session,
+            dashboard_id=dashboard_id,
+            created_by=user.id,
+            expires_in_days=request.expires_in_days,
+        )
+
+        logger.info(f"User {user.id} shared dashboard {dashboard_id}")
+        return share
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error sharing dashboard {dashboard_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to share dashboard")
+
+
+@router.delete("/{dashboard_id}/share")
+async def revoke_dashboard_share(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> dict:
+    """
+    Revoke sharing for a dashboard
+    """
+    try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        user_repo = UserService(session)
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403, detail="You don't have access to this dashboard"
+            )
+
+        # Revoke share
+        success = await UserPreferencesService.revoke_dashboard_share(
+            session, dashboard_id
+        )
+
+        logger.info(f"User {user.id} revoked share for dashboard {dashboard_id}")
+        return {"success": success}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error revoking dashboard share {dashboard_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to revoke dashboard share")
+
+
+# User preferences endpoints
+@router.get("/user/preferences")
+async def get_user_dashboard_preferences(
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> UserPreferencesResponse:
+    """
+    Get user's global dashboard preferences
+    """
+    try:
+        prefs = await UserPreferencesService.get_user_preferences(session, user.id)
+        return prefs
+
+    except Exception as e:
+        logger.error(f"Error getting user preferences: {e}")
+        raise HTTPException(status_code=500, detail="Failed to get user preferences")
+
+
+@router.put("/user/preferences")
+async def update_user_dashboard_preferences(
+    request: UserPreferencesUpdate,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> UserPreferencesResponse:
+    """
+    Update user's global dashboard preferences
+    """
+    try:
+        prefs = await UserPreferencesService.update_user_preferences(
+            session=session,
+            user_id=user.id,
+            default_sort=request.default_sort,
+            default_view=request.default_view,
+            show_thumbnails=request.show_thumbnails,
+        )
+
+        logger.info(f"User {user.id} updated dashboard preferences")
+        return prefs
+
+    except Exception as e:
+        logger.error(f"Error updating user preferences: {e}")
+        raise HTTPException(status_code=500, detail="Failed to update user preferences")
+
+
+@router.patch("/{dashboard_id}/preferences")
+async def update_dashboard_preferences(
+    dashboard_id: int,
+    request: UserDashboardPreferenceUpdate,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> UserDashboardPreferenceResponse:
+    """
+    Update dashboard display preferences (color, order)
+    """
+    try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        user_repo = UserService(session)
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403, detail="You don't have access to this dashboard"
+            )
+
+        # Update dashboard preferences
+        pref = await UserPreferencesService.update_dashboard_preferences(
+            session=session,
+            user_id=user.id,
+            dashboard_id=dashboard_id,
+            color=request.color,
+            display_order=request.display_order,
+        )
+
+        logger.info(f"User {user.id} updated preferences for dashboard {dashboard_id}")
+        return pref
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating dashboard preferences: {e}")
+        raise HTTPException(
+            status_code=500, detail="Failed to update dashboard preferences"
+        )
+
+
+# Dashboard image/thumbnail endpoints
+@router.post("/{dashboard_id}/image")
+async def upload_dashboard_image(
+    dashboard_id: int,
+    image_url: str,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> dict:
+    """
+    Set a thumbnail image URL for a dashboard
+    """
+    try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        user_repo = UserService(session)
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403, detail="You don't have access to this dashboard"
+            )
+
+        # Update dashboard with thumbnail URL
+        dashboard.thumbnail_url = image_url
+        session.add(dashboard)
+        await session.commit()
+
+        logger.info(f"User {user.id} set image for dashboard {dashboard_id}")
+        return {"thumbnail_url": dashboard.thumbnail_url}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error setting dashboard image: {e}")
+        raise HTTPException(status_code=500, detail="Failed to set dashboard image")
+
+
+@router.delete("/{dashboard_id}/image")
+async def delete_dashboard_image(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> dict:
+    """
+    Remove the thumbnail image for a dashboard
+    """
+    try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        user_repo = UserService(session)
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403, detail="You don't have access to this dashboard"
+            )
+
+        if not dashboard.thumbnail_url:
+            return {"success": False, "message": "No image to delete"}
+
+        # Remove thumbnail URL
+        dashboard.thumbnail_url = None
+        session.add(dashboard)
+        await session.commit()
+
+        logger.info(f"User {user.id} removed image from dashboard {dashboard_id}")
+        return {"success": True, "message": "Image removed successfully"}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error deleting dashboard image: {e}")
+        raise HTTPException(status_code=500, detail="Failed to delete dashboard image")

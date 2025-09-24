@@ -37,6 +37,22 @@ from .sql_task_registry import (
 from .sql_tiles import Tile, TileCreate, TileList, TileResponse, TileUpdate
 from .sql_users import User, UserUpdate
 from .sql_users_organizations import UsersOrganizations
+from .sql_user_dashboard_preferences import (
+    UserDashboardPreference,
+    UserDashboardPreferenceCreate,
+    UserDashboardPreferenceUpdate,
+    UserDashboardPreferenceResponse,
+)
+from .sql_user_preferences import (
+    UserPreferences,
+    UserPreferencesUpdate,
+    UserPreferencesResponse,
+)
+from .sql_dashboard_shares import (
+    DashboardShare,
+    DashboardShareCreate,
+    DashboardShareResponse,
+)
 
 # Export all models
 __all__ = [
@@ -79,5 +95,14 @@ __all__ = [
     "DataCacheUpdate",
     "DataCacheResponse",
     "TaskResponse",
-    "UpdateResponse",
+    "UserDashboardPreference",
+    "UserDashboardPreferenceCreate",
+    "UserDashboardPreferenceUpdate",
+    "UserDashboardPreferenceResponse",
+    "UserPreferences",
+    "UserPreferencesUpdate",
+    "UserPreferencesResponse",
+    "DashboardShare",
+    "DashboardShareCreate",
+    "DashboardShareResponse",
 ]

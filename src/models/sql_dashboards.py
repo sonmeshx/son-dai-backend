@@ -12,6 +12,8 @@ from src.models.sql_users import User
 
 if TYPE_CHECKING:
     from src.models.sql_organisations import Organization
+    from src.models.sql_dashboard_shares import DashboardShare
+    from src.models.sql_user_dashboard_preferences import UserDashboardPreference
 
 
 class DashboardOwnerInfo(BaseModel):
@@ -66,6 +68,8 @@ class Dashboard(DashboardBase, TimestampMixin, table=True):
     organization_id: int = Field(foreign_key="organization.id")
     organization: "Organization" = Relationship(back_populates="dashboards")
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
+    user_preferences: List["UserDashboardPreference"] = Relationship(back_populates="dashboard")
+    shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
 
 
 class DashboardCreate(SQLModel):
@@ -119,19 +123,33 @@ class DashboardResponse(DashboardBase):
         """Computed field for the number of tiles in this dashboard"""
         return len(self.tiles) if self.tiles else 0
 
-    # @computed_field
-    # @property
-    # def tile_count(self) -> int:
-    #     """Computed field for the number of tiles in this dashboard"""
-    #     return len(self.tiles) if self.tiles else 0
 
-    # user_dashboard_preferences: List["UserDashboardPreference"] = Relationship(
-    #     back_populates="dashboard"
-    # )
-    # dashboard_shares: List["DashboardShare"] = Relationship(
-    #     back_populates="dashboard"
-    # )
-    # conversations: List["Conversation"] = Relationship(back_populates="dashboard")
+
+class EnhancedDashboardResponse(DashboardResponse):
+    """Enhanced dashboard response with pinning and sharing info"""
+
+    is_pinned: bool = Field(default=False)
+    pinned_at: Optional[str] = None
+    display_order: Optional[int] = None
+    is_shared: bool = Field(default=False)
+    share_url: Optional[str] = None
+    share_expires_at: Optional[str] = None
+
+
+class DashboardSections(BaseModel):
+    """Dashboard sections for organized display"""
+
+    pinned: List[EnhancedDashboardResponse] = Field(description="Pinned dashboards")
+    created_by_me: List[EnhancedDashboardResponse] = Field(description="Dashboards created by current user")
+    all: List[EnhancedDashboardResponse] = Field(description="All accessible dashboards")
+
+
+class DashboardListResponse(BaseModel):
+    """Enhanced dashboard list response with sections"""
+
+    sections: DashboardSections
+    total_count: int
+    metadata: Dict[str, Any] = Field(description="Additional metadata like sort options")
 
 
 class DashboardList(SQLModel):
