@@ -6,13 +6,14 @@ from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
 from alembic import context
-from config import config
 
 # Add the src directory to the Python path
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from config import config
+
 # Import all models to register them with SQLModel metadata
-from models import __all__  # noqa: F401
+from src.models import __all__  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
