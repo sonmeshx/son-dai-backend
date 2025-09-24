@@ -1,0 +1,67 @@
+name: managed-service-deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy-velora-np:
+        type: boolean
+        default: false
+        description: "Deploy to velora-np"
+      deploy-velora-prd:
+        type: boolean
+        default: false
+        description: "Deploy to velora-prd"
+      release-tag:
+        required: true
+        type: string
+
+jobs:
+  prepare:
+    name: Prepare targets
+    runs-on: self-hosted
+    outputs:
+      targets: ${{ steps.prepare.outputs.targets }}
+    steps:
+      - id: prepare
+        run: |
+          targets=()
+          if [ "${{ inputs.deploy-velora-live }}" == "true" ]; then
+            targets+=("\"velora-live\"")
+          fi
+          if [ "${{ inputs.deploy-velora-np }}" == "true" ]; then
+            targets+=("\"velora-np\"")
+          fi
+          if [ "${{ inputs.deploy-velora-prd }}" == "true" ]; then
+            targets+=("\"velora-prd\"")
+          fi
+
+          if [ ${#targets[@]} -eq 0 ]; then
+            echo "No targets selected. Exiting..."
+            # produce valid empty JSON array
+            echo "targets=[]" >> $GITHUB_OUTPUT
+            exit 1
+          else
+            json="[$(IFS=,; echo "${targets[*]}")]"
+            echo "targets=$json" >> $GITHUB_OUTPUT
+            echo "Prepared targets: $json"
+          fi
+
+  deploy-managed-service:
+    name: Deploy to managed service environment
+    needs: prepare
+    uses: meshxdata/github-actions-templates/.github/workflows/python-deploy-production.yml@main
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.prepare.outputs.targets) }}
+    with:
+      application-name: "dai-backend"
+      ecr-repository: "dai/backend"
+      aws-region: "me-central-1"
+      manifest-path-template: "infrastructure/customers/${{ matrix.target }}/dai-backend.yaml"
+      release-tag: "${{ inputs.release-tag }}"
+      flux-repo: "meshxdata/flux"
+      flux-branch: "main"
+      require-approval: false
+      version-key: "tag:"
+      runner-labels: "self-hosted"
+    secrets: inherit

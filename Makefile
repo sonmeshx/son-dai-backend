@@ -12,8 +12,11 @@ all: setup
 setup: update pip_install dev_setup test
 
 update:
-	apt update -y && apt install -y curl cmake g++ gcc git librdkafka-dev python3-dev openssh-client coreutils bash libpq-dev
-
+	if command -v sudo >/dev/null 2>&1; then
+		sudo apt update -y && sudo apt install -y curl cmake g++ gcc git librdkafka-dev python3-dev openssh-client coreutils bash libpq-dev;
+	else
+		apt update -y && apt install -y curl cmake g++ gcc git librdkafka-dev python3-dev openssh-client coreutils bash libpq-dev;
+	fi
 pip_install:
 	pip install invoke uv
 
