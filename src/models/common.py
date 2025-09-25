@@ -24,11 +24,11 @@ class TimestampMixin:
     )
 
     @field_serializer("created_at")
-    def serialize_created_at(self, value: datetime) -> str:
+    def serialize_created_at(self, value) -> str:
         return serialize_datetime(value)
 
     @field_serializer("updated_at")
-    def serialize_updated_at(self, value: datetime) -> str:
+    def serialize_updated_at(self, value) -> str:
         return serialize_datetime(value)
 
 
