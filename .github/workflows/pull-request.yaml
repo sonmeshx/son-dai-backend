@@ -2,7 +2,7 @@ name: pull-request-validation
 
 on:
   pull_request:
-    branches: [master, dev]
+    branches: [dev]
     types: [opened, synchronize, reopened]
 
 jobs:

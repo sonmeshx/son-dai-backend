@@ -2,7 +2,7 @@ name: dev-deploy
 
 on:
   push:
-    branches: [master, dev]
+    branches: [dev]
 
 jobs:
   deploy-dev:
@@ -17,7 +17,7 @@ jobs:
           - name: azure-dev
             manifest_path: infrastructure/customers/velora-dev/dai-backend.yaml
             enabled: true
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     with:
       application-name: "dai-backend"
       python-version: "3.11"
