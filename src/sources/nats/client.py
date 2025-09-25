@@ -59,29 +59,45 @@ class NATSClient:
             raise
 
     async def _ensure_stream_exists(self) -> None:
-        """Ensure the query stream exists"""
+        """Ensure the stream exists"""
         try:
-            logger.debug(f"Ensuring QUERY_STREAM exists with required subjects")
-            stream_config = StreamConfig(
-                name="QUERY_STREAM",
-                subjects=[
-                    "query.requests",
-                    "query.responses",
-                    "foundation.events.data_product.list.request",
-                    "foundation.events.data_product.list.response",
-                    "foundation.events.data_product.schema.request",
-                    "foundation.events.data_product.schema.response",
-                    "product_data_quality.requests",
-                    "product_data_quality.responses",
-                ],
-                retention=RetentionPolicy.LIMITS,
-                max_age=3600,  # 1 hour
-                max_msgs=10000,
-                max_bytes=100 * 1024 * 1024,  # 100MB
-            )
+            stream_name = os.getenv("MX_NATS_STREAM_NAME", "foundation-broker")
+
+            # Check if stream already exists
             if self.js:
-                await self.js.add_stream(stream_config)
-            logger.info("QUERY_STREAM ensured to exist with all required subjects")
+                try:
+                    stream_info = await self.js.stream_info(stream_name)
+                    logger.info(f"Stream '{stream_name}' already exists with subjects: {stream_info.config.subjects}")
+                    return
+                except Exception:
+                    # Stream doesn't exist, create it
+                    pass
+
+            # Only create stream if it doesn't exist and we're in local development
+            if stream_name == "QUERY_STREAM":
+                logger.debug(f"Creating {stream_name} with required subjects")
+                stream_config = StreamConfig(
+                    name=stream_name,
+                    subjects=[
+                        "query.requests",
+                        "query.responses",
+                        "foundation.events.data_product.list.request",
+                        "foundation.events.data_product.list.response",
+                        "foundation.events.data_product.schema.request",
+                        "foundation.events.data_product.schema.response",
+                        "product_data_quality.requests",
+                        "product_data_quality.responses",
+                    ],
+                    retention=RetentionPolicy.LIMITS,
+                    max_age=3600,  # 1 hour
+                    max_msgs=10000,
+                    max_bytes=100 * 1024 * 1024,  # 100MB
+                )
+                if self.js:
+                    await self.js.add_stream(stream_config)
+                logger.info(f"Stream '{stream_name}' created successfully")
+            else:
+                logger.info(f"Using existing stream '{stream_name}' (managed externally)")
         except Exception as e:
             logger.warning(f"Could not ensure stream exists: {e}")
 
