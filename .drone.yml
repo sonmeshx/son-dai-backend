@@ -151,7 +151,7 @@ steps:
     force: true
     commit: true
     path: flux/
-    commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
+    commit_message: "${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
 
 - name: push commit helm
   image: meshxdev/drone-git-push
@@ -162,7 +162,7 @@ steps:
     force: true
     commit: true
     path: dai-charts/
-    commit_message: "[skip ci] - ${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
+    commit_message: "${DRONE_BRANCH} - ${DRONE_COMMIT_SHA}"
 
 trigger:
   event:
