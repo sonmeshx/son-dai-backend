@@ -75,9 +75,16 @@ class ProductsHandler:
                     if not response_future.done():
                         response_future.set_exception(e)
 
-            # Subscribe to response topic
+            # Subscribe to response topic (try both core NATS and JetStream)
             subscription = await nc.subscribe(callback_topic, cb=response_handler)
             logger.info(f"Subscribed to products response topic: {callback_topic}")
+
+            # Also try subscribing to wildcard to see any foundation responses
+            async def debug_handler(msg):
+                logger.info(f"DEBUG: Received message on {msg.subject}: {msg.data.decode()[:200]}...")
+
+            debug_sub = await nc.subscribe("foundation.events.data_product.list.>", cb=debug_handler)
+            logger.info("Subscribed to debug wildcard: foundation.events.data_product.list.>")
 
             try:
                 if not user.access_token:
@@ -95,11 +102,12 @@ class ProductsHandler:
                 # Publish products request
                 request_data = products_request.model_dump_json()
                 logger.info(f"Publishing products request to 'foundation.events.data_product.list.request' topic...")
-                logger.debug(f"Request payload: {request_data}")
+                logger.info(f"Request payload: {request_data}")
 
                 # Try using JetStream publish instead of core NATS
                 js = nc.jetstream()
                 await js.publish("foundation.events.data_product.list.request", request_data.encode())
+                logger.info("JetStream publish completed successfully")
 
                 logger.info(
                     f"Published products request for request {request_id}: "
@@ -123,8 +131,9 @@ class ProductsHandler:
                 return response.data
 
             finally:
-                # Clean up subscription
+                # Clean up subscriptions
                 await subscription.unsubscribe()
+                await debug_sub.unsubscribe()
                 logger.info(
                     f"Unsubscribed from products response topic: {callback_topic}"
                 )
