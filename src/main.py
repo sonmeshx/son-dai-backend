@@ -67,7 +67,6 @@ app = FastAPI(
     title="DAI API",
     version="2.0",
     lifespan=lifespan,
-    servers=[{"url": "http://localhost:8000"}],
     **docs_config,
     # Add global dependencies for authentication
     # dependencies=[Depends(get_current_user)],
