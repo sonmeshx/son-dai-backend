@@ -44,9 +44,9 @@ class ProductsHandler:
             nc = self.nats_service.nats_client._ensure_connected()
             logger.info(f"NATS client connected successfully")
 
-            # Create callback topic for this specific request
-            callback_topic = f"foundation.events.data_product.list.response.{request_id}"
-            logger.info(f"Created callback topic: {callback_topic}")
+            # Create callback topic - try fixed topic first
+            callback_topic = "foundation.events.data_product.list.response"
+            logger.info(f"Using fixed callback topic: {callback_topic}")
 
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductsResponse] = asyncio.Future()
@@ -56,6 +56,11 @@ class ProductsHandler:
                     # Parse response
                     response_data = json.loads(msg.data.decode())
                     response = ProductsResponse(**response_data)
+
+                    # Check if this response is for our request
+                    if hasattr(response, 'request_id') and response.request_id != request_id:
+                        logger.debug(f"Ignoring response for different request: {response.request_id}")
+                        return
 
                     logger.info(
                         f"Received products response for request {request_id}: "

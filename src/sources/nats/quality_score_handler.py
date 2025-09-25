@@ -42,8 +42,8 @@ class QualityScoreHandler:
             await self.nats_service.nats_client.connect()
             nc = self.nats_service.nats_client._ensure_connected()
 
-            # Create callback topic for this specific request
-            callback_topic = f"foundation.events.data_product.query.response.{request_id}"
+            # Create callback topic - use fixed topic
+            callback_topic = "foundation.events.data_product.query.response"
             
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductDataQualityResponse] = (
@@ -55,6 +55,11 @@ class QualityScoreHandler:
                     # Parse response
                     response_data = json.loads(msg.data.decode())
                     response = ProductDataQualityResponse(**response_data)
+
+                    # Check if this response is for our request
+                    if hasattr(response, 'request_id') and response.request_id != request_id:
+                        logger.debug(f"Ignoring response for different request: {response.request_id}")
+                        return
 
                     logger.info(
                         f"Received quality score response for request {request_id}: "
