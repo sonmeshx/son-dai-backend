@@ -35,6 +35,9 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 logging.getLogger("httpcore.connection").setLevel(logging.WARNING)
 logging.getLogger("httpcore.http11").setLevel(logging.WARNING)
 
+# Disable asyncpg verbose DEBUG logs
+logging.getLogger("asyncpg").setLevel(logging.WARNING)
+
 logger = logging.getLogger(__name__)
 
 

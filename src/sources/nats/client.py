@@ -8,10 +8,11 @@ import logging
 import os
 from typing import Optional
 
-import nats
 from nats.aio.client import Client as NATS
 from nats.js.api import RetentionPolicy, StreamConfig
 from nats.js.client import JetStreamContext
+
+import nats
 
 # Set up logger
 logger = logging.getLogger(__name__)
@@ -21,12 +22,13 @@ class NATSClient:
     """NATS client configuration and connection management"""
 
     def __init__(self, server_url: Optional[str] = None):
-        self.server_url = server_url or os.getenv(
-            "NATS_SERVER_URL", "nats://localhost:4222"
-        )
         self.nc: Optional[NATS] = None
         self.js: Optional[JetStreamContext] = None
         self._connected = False
+
+        self.server_url = server_url or os.getenv("NATS_SERVER_URL")
+        if self.server_url is None:
+            raise ValueError("NATS_SERVER_URL is not set")
 
     async def connect(self) -> None:
         """Connect to NATS server"""
@@ -48,7 +50,9 @@ class NATSClient:
             await self._ensure_stream_exists()
 
             self._connected = True
-            logger.info(f"NATS client fully initialized and connected to {self.server_url}")
+            logger.info(
+                f"NATS client fully initialized and connected to {self.server_url}"
+            )
 
         except Exception as e:
             logger.error(f"Failed to connect to NATS server {self.server_url}: {e}")
