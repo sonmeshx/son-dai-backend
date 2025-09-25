@@ -45,7 +45,7 @@ class ProductsHandler:
             logger.info(f"NATS client connected successfully")
 
             # Create callback topic for this specific request
-            callback_topic = f"products.responses.{request_id}"
+            callback_topic = f"foundation.events.data_product.list.response.{request_id}"
             logger.info(f"Created callback topic: {callback_topic}")
 
             # Create a future to wait for the response
