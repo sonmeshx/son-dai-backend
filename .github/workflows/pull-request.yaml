@@ -2,7 +2,7 @@ name: pull-request-validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [master, dev]
     types: [opened, synchronize, reopened]
 
 jobs:
@@ -30,19 +30,17 @@ jobs:
       enable-postgres: true
       postgres-version: "15-alpine"
       postgres-database: "dai"
-      postgres-username: "scheduler"
-      postgres-password: "scheduler"
+      postgres-username: "postgres"
+      postgres-password: "postgres"
       environment-variables: |
         MX_POSTGRES_HOST=localhost
         MX_POSTGRES_PORT=5432
-        MX_POSTGRES_USER=scheduler
-        MX_POSTGRES_PASSWORD=scheduler
-        MX_POSTGRES_DATABASE=foundation_scheduler
+        MX_POSTGRES_USER=postgres
+        MX_POSTGRES_PASSWORD=postgres
+        MX_POSTGRES_DATABASE=dai
         MX_ENV=test
         MX_RELEASE_TAG=v0.0.0
         MX_SECRET_KEY=test-secret-key
-        MX_SCHEDULER_HOST=localhost
-        MX_SCHEDULER_PORT=65434
         ACCESS_KEY_ID=test-access-key-id
         SECRET_ACCESS_KEY=test-secret-access-key
         BACKEND_ALB=http://127.0.0.1:8000
