@@ -44,6 +44,7 @@ class QualityScoreHandler:
 
             # Create callback topic for this specific request
             callback_topic = f"product_data_quality.responses.{request_id}"
+            
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductDataQualityResponse] = (
                 asyncio.Future()
