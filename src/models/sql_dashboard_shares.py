@@ -45,5 +45,3 @@ class DashboardShareResponse(DashboardShareBase):
 
     id: int
     share_url: str
-    created_at: str
-    updated_at: Optional[str] = None

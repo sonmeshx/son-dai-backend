@@ -900,6 +900,8 @@ async def get_dashboard(
     # Check if user has access to this dashboard
     await validate_dashboard_access(dashboard, user, session, "view")
 
+    return dashboard
+
 
 @router.post("/{dashboard_id}/tiles/{tile_id}")
 async def add_tile_to_dashboard(

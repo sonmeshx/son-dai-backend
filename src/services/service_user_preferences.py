@@ -24,7 +24,6 @@ from ..models.sql_user_preferences import (
     UserPreferencesUpdate,
     UserPreferencesResponse,
 )
-from ..utils.utils import serialize_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -74,8 +73,8 @@ class UserPreferencesService:
             pinned_at=existing.pinned_at,
             display_order=existing.display_order,
             color=existing.color,
-            created_at=serialize_datetime(existing.created_at),
-            updated_at=serialize_datetime(existing.updated_at),
+            created_at=existing.created_at,
+            updated_at=existing.updated_at,
         )
 
     @staticmethod
@@ -176,8 +175,8 @@ class UserPreferencesService:
             pinned_at=existing.pinned_at,
             display_order=existing.display_order,
             color=existing.color,
-            created_at=serialize_datetime(existing.created_at),
-            updated_at=serialize_datetime(existing.updated_at),
+            created_at=existing.created_at,
+            updated_at=existing.updated_at,
         )
 
     @staticmethod
@@ -232,8 +231,8 @@ class UserPreferencesService:
             default_sort=prefs.default_sort,
             default_view=prefs.default_view,
             show_thumbnails=prefs.show_thumbnails,
-            created_at=serialize_datetime(prefs.created_at),
-            updated_at=serialize_datetime(prefs.updated_at),
+            created_at=prefs.created_at,
+            updated_at=prefs.updated_at,
         )
 
     @staticmethod
@@ -270,8 +269,8 @@ class UserPreferencesService:
             default_sort=prefs.default_sort,
             default_view=prefs.default_view,
             show_thumbnails=prefs.show_thumbnails,
-            created_at=serialize_datetime(prefs.created_at),
-            updated_at=serialize_datetime(prefs.updated_at),
+            created_at=prefs.created_at,
+            updated_at=prefs.updated_at,
         )
 
     @staticmethod
@@ -312,8 +311,8 @@ class UserPreferencesService:
             is_active=share.is_active,
             access_count=share.access_count,
             share_url=share_url,
-            created_at=serialize_datetime(share.created_at),
-            updated_at=serialize_datetime(share.updated_at),
+            created_at=share.created_at,
+            updated_at=share.updated_at,
         )
 
     @staticmethod

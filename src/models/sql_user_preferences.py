@@ -41,5 +41,3 @@ class UserPreferencesResponse(UserPreferencesBase):
     """Model for user preferences API responses"""
 
     id: int
-    created_at: str
-    updated_at: Optional[str] = None

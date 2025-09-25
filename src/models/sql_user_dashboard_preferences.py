@@ -55,5 +55,3 @@ class UserDashboardPreferenceResponse(UserDashboardPreferenceBase):
     """Model for user dashboard preference API responses"""
 
     id: int
-    created_at: str
-    updated_at: Optional[str] = None
