@@ -55,6 +55,7 @@ async def validate_dashboard_access(
 ) -> None:
     """
     Validate if user has access to a dashboard.
+    Users in the same organization can access any dashboard in that organization.
 
     Args:
         dashboard: The dashboard to check access for
@@ -75,12 +76,13 @@ async def validate_dashboard_access(
     if dashboard.owner_id == user.id:
         return
 
-    # If dashboard is not public, check if user belongs to the organization
+    # Check if user belongs to the same organization as the dashboard
     if dashboard.organization_id:
         is_user_in_organization = await user_repo.is_user_in_organization(
             user.id, dashboard.organization_id
         )
         if is_user_in_organization:
+            # Users in the same organization can access any dashboard in that org
             return
 
         raise HTTPException(
@@ -88,6 +90,7 @@ async def validate_dashboard_access(
             detail=f"Access denied. You don't have permission to {action} this dashboard.",
         )
 
+    # If no organization, only owner can access
     raise HTTPException(
         status_code=403,
         detail=f"Access denied. Dashboard is not public and you don't have permission to {action} it.",
