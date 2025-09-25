@@ -89,10 +89,10 @@ class ProductsHandler:
 
                 # Publish products request
                 request_data = products_request.model_dump_json()
-                logger.info(f"Publishing products request to 'products.requests' topic...")
+                logger.info(f"Publishing products request to 'foundation.events.data_product.list.request' topic...")
                 logger.debug(f"Request payload: {request_data}")
 
-                await nc.publish("products.requests", request_data.encode())
+                await nc.publish("foundation.events.data_product.list.request", request_data.encode())
 
                 logger.info(
                     f"Published products request for request {request_id}: "
