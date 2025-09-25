@@ -47,6 +47,53 @@ router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 logger = logging.getLogger(__name__)
 
 
+async def validate_dashboard_access(
+    dashboard: Dashboard,
+    user: AuthenticatedUser,
+    session: DbSessionDep,
+    action: str = "access"
+) -> None:
+    """
+    Validate if user has access to a dashboard.
+
+    Args:
+        dashboard: The dashboard to check access for
+        user: The authenticated user
+        session: Database session
+        action: Description of the action being performed (for error messages)
+
+    Raises:
+        HTTPException: If user doesn't have access to the dashboard
+    """
+    user_repo = UserService(session)
+
+    # If dashboard is public, allow access
+    if dashboard.is_public:
+        return
+
+    # If user is the owner, allow access
+    if dashboard.owner_id == user.id:
+        return
+
+    # If dashboard is not public, check if user belongs to the organization
+    if dashboard.organization_id:
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if is_user_in_organization:
+            return
+
+        raise HTTPException(
+            status_code=403,
+            detail=f"Access denied. You don't have permission to {action} this dashboard.",
+        )
+
+    raise HTTPException(
+        status_code=403,
+        detail=f"Access denied. Dashboard is not public and you don't have permission to {action} it.",
+    )
+
+
 @router.get("/owners")
 async def get_owners(
     organization_id: int,
@@ -848,32 +895,7 @@ async def get_dashboard(
         raise HTTPException(status_code=404, detail="Dashboard not found")
 
     # Check if user has access to this dashboard
-    user_repo = UserService(session)
-
-    # If dashboard is public, allow access
-    if dashboard.is_public:
-        return dashboard
-
-    # If dashboard is not public, check if user belongs to the organization
-    if dashboard.organization_id:
-        is_user_in_organization = await user_repo.is_user_in_organization(
-            user.id, dashboard.organization_id
-        )
-        if not is_user_in_organization:
-            raise HTTPException(
-                status_code=403,
-                detail="Access denied. Dashboard is not public and you don't "
-                "belong to the organization.",
-            )
-
-    # If user is the owner, allow access
-    if dashboard.owner_id == user.id:
-        return dashboard
-
-    raise HTTPException(
-        status_code=403,
-        detail="Access denied. Dashboard is not public and you don't have permission to view it.",
-    )
+    await validate_dashboard_access(dashboard, user, session, "view")
 
 
 @router.post("/{dashboard_id}/tiles/{tile_id}")
@@ -1187,14 +1209,7 @@ async def pin_dashboard(
             raise HTTPException(status_code=404, detail="Dashboard not found")
 
         # Check if user has access to this dashboard
-        user_repo = UserService(session)
-        is_user_in_organization = await user_repo.is_user_in_organization(
-            user.id, dashboard.organization_id
-        )
-        if not is_user_in_organization:
-            raise HTTPException(
-                status_code=403, detail="You don't have access to this dashboard"
-            )
+        await validate_dashboard_access(dashboard, user, session, "pin")
 
         # Pin the dashboard
         pref = await UserPreferencesService.pin_dashboard(session, user.id, dashboard_id)
@@ -1219,6 +1234,18 @@ async def unpin_dashboard(
     Unpin a dashboard for the current user
     """
     try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        await validate_dashboard_access(dashboard, user, session, "unpin")
+
         success = await UserPreferencesService.unpin_dashboard(
             session, user.id, dashboard_id
         )
@@ -1226,6 +1253,8 @@ async def unpin_dashboard(
         logger.info(f"User {user.id} unpinned dashboard {dashboard_id}")
         return {"success": success}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error unpinning dashboard {dashboard_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to unpin dashboard")
