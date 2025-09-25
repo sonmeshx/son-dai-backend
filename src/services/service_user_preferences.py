@@ -51,7 +51,7 @@ class UserPreferencesService:
         if existing:
             # Update existing preference
             existing.is_pinned = True
-            existing.pinned_at = datetime.now(UTC)
+            existing.pinned_at = datetime.now(UTC).replace(tzinfo=None)
             session.add(existing)
         else:
             # Create new preference
@@ -59,7 +59,7 @@ class UserPreferencesService:
                 user_id=user_id,
                 dashboard_id=dashboard_id,
                 is_pinned=True,
-                pinned_at=datetime.now(UTC),
+                pinned_at=datetime.now(UTC).replace(tzinfo=None),
             )
             session.add(existing)
 

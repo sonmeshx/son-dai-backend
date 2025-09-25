@@ -10,8 +10,8 @@ T = TypeVar("T")
 
 
 def get_current_datetime() -> datetime:
-    """Get current datetime for default values (UTC timezone-aware for consistency)"""
-    return datetime.now(UTC)
+    """Get current datetime for default values (UTC timezone-naive for DB compatibility)"""
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class TimestampMixin:
