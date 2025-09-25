@@ -97,7 +97,9 @@ class ProductsHandler:
                 logger.info(f"Publishing products request to 'foundation.events.data_product.list.request' topic...")
                 logger.debug(f"Request payload: {request_data}")
 
-                await nc.publish("foundation.events.data_product.list.request", request_data.encode())
+                # Try using JetStream publish instead of core NATS
+                js = nc.jetstream()
+                await js.publish("foundation.events.data_product.list.request", request_data.encode())
 
                 logger.info(
                     f"Published products request for request {request_id}: "

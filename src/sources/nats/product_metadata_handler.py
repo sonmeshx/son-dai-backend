@@ -93,7 +93,9 @@ class ProductMetadataHandler:
 
                 # Publish product metadata request
                 request_data = product_metadata_request.model_dump_json()
-                await nc.publish("foundation.events.data_product.schema.request", request_data.encode())
+                # Use JetStream publish
+                js = nc.jetstream()
+                await js.publish("foundation.events.data_product.schema.request", request_data.encode())
 
                 logger.info(
                     f"Published product metadata request for request {request_id}: "
