@@ -1,0 +1,49 @@
+name: staging-deploy
+
+on:
+  push:
+    tags:
+      - "RELEASE-*"
+      - "v*"
+      - "release-*"
+
+jobs:
+  deploy-staging:
+    name: Deploy to staging environment
+    uses: meshxdata/github-actions-templates/.github/workflows/python-deploy-staging.yml@main
+    strategy:
+      matrix:
+        include:
+          - name: aws-staging
+            manifest_path: infrastructure/staging/dai-backend.yaml
+            enabled: true
+          - name: azure-demo
+            manifest_path: infrastructure/customers/velora-demo/dai-backend.yaml
+            enabled: true
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    with:
+      application-name: "dai-backend"
+      python-version: "3.11"
+      create-release: "false"
+      push-to-ecr: "true"
+      ecr-registry: "676206939231.dkr.ecr.me-central-1.amazonaws.com"
+      ecr-repository: "dai/backend"
+      aws-region: "me-central-1"
+      build-args: |
+        PYTHON_VERSION=3.11
+        ENVIRONMENT=staging
+        BUILD_NUMBER=${{ github.run_number }}
+        GITHUB_TOKEN=${{ github.token }}
+      push-to-acr: "true"
+      acr-registry: "meshxregistry.azurecr.io"
+      acr-repository: "cached/ecr-meshx/dai/backend"
+      flux-repo: "meshxdata/flux"
+      flux-branch: "main"
+      aws-manifest-path-template: "${{ matrix.manifest_path }}"
+      azure-manifest-path-template: "${{ matrix.manifest_path }}"
+      version-key: "tag:"
+      deploy-to-aws: "${{ matrix.enabled }}"
+      deploy-to-azure: "${{ matrix.enabled }}"
+      staging-url: ""
+      runner-labels: "self-hosted"
+    secrets: inherit
