@@ -98,7 +98,7 @@ class QueryResponse(BaseBrokerResponse):
 class ProductsRequest(BaseBrokerRequest):
     """Request model for products retrieval via NATS"""
 
-    user_id: int  # Keep for backward compatibility
+    user_id: str  # Auth0 subject ID
 
 
 class ProductsResponse(BaseBrokerResponse):
@@ -126,7 +126,7 @@ class ProductMetadataRequest(BaseBrokerRequest):
     """Request model for product metadata retrieval via NATS"""
 
     product_uuid: str
-    user_id: int  # Keep for backward compatibility
+    user_id: str  # Auth0 subject ID
 
 
 class ProductMetadata(BaseModel):
@@ -224,7 +224,7 @@ class ProductDataQualityRequest(BaseBrokerRequest):
     """Request model for product data quality retrieval via NATS"""
 
     product_uuid: str
-    user_id: int  # Keep for backward compatibility
+    user_id: str  # Auth0 subject ID
 
 
 class ProductDataQualityResponse(BaseBrokerResponse):

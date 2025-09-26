@@ -6,6 +6,7 @@ This module handles products retrieval via NATS.
 
 import asyncio
 import json
+import jwt
 import logging
 import uuid
 from typing import TYPE_CHECKING, Any
@@ -90,13 +91,22 @@ class ProductsHandler:
                 if not user.access_token:
                     raise ValueError("Access token is required")
 
-                # Create products request
+                # Extract Auth0 subject to use as user_id
+                try:
+                    decoded = jwt.decode(user.access_token, options={"verify_signature": False})
+                    auth0_subject = decoded.get('sub', '')
+                    logger.info(f"Using Auth0 subject as user_id: {auth0_subject}")
+                except Exception as e:
+                    logger.error(f"Failed to extract Auth0 subject: {e}")
+                    auth0_subject = str(user.id)  # Fallback to integer ID as string
+
+                # Create products request with Auth0 subject as user_id
                 products_request = ProductsRequest(
                     request_id=request_id,
-                    user_id=user.id,
+                    user_id=auth0_subject,  # Send Auth0 subject as user_id
                     organization=organization_id,
                     callback_topic=callback_topic,
-                    access_token=user.access_token,
+                    access_token=user.access_token,  # Send original token
                 )
 
                 # Publish products request

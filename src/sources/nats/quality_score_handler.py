@@ -6,6 +6,7 @@ This module handles quality score retrieval via NATS.
 
 import asyncio
 import json
+import jwt
 import logging
 import uuid
 from typing import TYPE_CHECKING, Any
@@ -82,10 +83,19 @@ class QualityScoreHandler:
                 if not user.access_token:
                     raise ValueError("Access token is required")
 
+                # Extract Auth0 subject to use as user_id
+                try:
+                    decoded = jwt.decode(user.access_token, options={"verify_signature": False})
+                    auth0_subject = decoded.get('sub', '')
+                    logger.info(f"Using Auth0 subject as user_id: {auth0_subject}")
+                except Exception as e:
+                    logger.error(f"Failed to extract Auth0 subject: {e}")
+                    auth0_subject = str(user.id)  # Fallback to integer ID as string
+
                 # Create product data quality request
                 request = ProductDataQualityRequest(
                     request_id=request_id,
-                    user_id=user.id,
+                    user_id=auth0_subject,  # Send Auth0 subject as user_id
                     product_uuid=product_uuid,
                     organization=organization_id,
                     callback_topic=callback_topic,
