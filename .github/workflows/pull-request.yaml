@@ -8,42 +8,28 @@ on:
 jobs:
   validate-pull-request:
     name: Validate pull request
-    if: github.event_name == 'pull_request'
     uses: meshxdata/github-actions-templates/.github/workflows/python-pr-validation.yml@main
     with:
       python-version: "3.11"
-      coverage-threshold: 85
-      enable-integration-tests: "false"
+      enable-lint: "true"
+      enable-security: "true"
+      enable-trivy-scan: "true"
       continue-on-lint-error: "true"
-      continue-on-test-error: "true"
       continue-on-security-error: "true"
-      continue-on-docker-error: "true"
-      continue-on-coverage-error: "true"
-      push-docker-image: "false"
-      push-to-ecr: "true"
-      ecr-registry: "676206939231.dkr.ecr.me-central-1.amazonaws.com"
-      aws-region: "me-central-1"
-      push-to-acr: "true"
-      acr-registry: "meshxregistry.azurecr.io"
-      runner-labels: "self-hosted"
-      enable-kafka: false
+      continue-on-docker-error: "false"
+      continue-on-trivy-scan-error: "true"
+      continue-on-test-error: "false"
       enable-postgres: true
-      postgres-version: "15-alpine"
       postgres-database: "dai"
       postgres-username: "postgres"
       postgres-password: "postgres"
+      enable-kafka: true
+      kafka-port: 29092
       environment-variables: |
         MX_POSTGRES_HOST=localhost
         MX_POSTGRES_PORT=5432
-        MX_POSTGRES_USER=postgres
-        MX_POSTGRES_PASSWORD=postgres
-        MX_POSTGRES_DATABASE=dai
-        MX_ENV=test
-        MX_RELEASE_TAG=v0.0.0
-        MX_SECRET_KEY=test-secret-key
-        ACCESS_KEY_ID=test-access-key-id
-        SECRET_ACCESS_KEY=test-secret-access-key
-        BACKEND_ALB=http://127.0.0.1:8000
+        MX_KAFKA_CLUSTER_HOST=localhost:29092
       test-command: |
         make setup
+      runner-labels: "self-hosted"
     secrets: inherit

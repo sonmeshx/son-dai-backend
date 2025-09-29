@@ -6,6 +6,7 @@ on:
       release-tag:
         required: true
         type: string
+        description: "Release tag"
 
 jobs:
   deploy-live:
@@ -13,13 +14,11 @@ jobs:
     uses: meshxdata/github-actions-templates/.github/workflows/python-deploy-production.yml@main
     with:
       application-name: "dai-backend"
-      ecr-repository: "dai/backend"
       aws-region: "me-central-1"
-      manifest-path-template: "infrastructure/customers/velora-live/dai-backend.yaml"
-      release-tag: "${{ inputs.release-tag }}"
+      ecr-repository: "dai/backend"
       flux-repo: "meshxdata/flux"
       flux-branch: "main"
-      require-approval: false
-      version-key: "tag:"
+      manifest-path-template: "infrastructure/customers/velora-live/dai-backend.yaml"
+      release-tag: "${{ inputs.release-tag }}"
       runner-labels: "self-hosted"
     secrets: inherit

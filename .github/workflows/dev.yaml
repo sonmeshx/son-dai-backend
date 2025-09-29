@@ -17,30 +17,26 @@ jobs:
           - name: azure-dev
             manifest_path: infrastructure/customers/velora-dev/dai-backend.yaml
             enabled: true
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     with:
       application-name: "dai-backend"
       python-version: "3.11"
-      dockerfile-path: "./Dockerfile"
       push-to-ecr: "true"
-      ecr-registry: "676206939231.dkr.ecr.me-central-1.amazonaws.com"
-      ecr-repository: "dai/backend"
       aws-region: "me-central-1"
+      ecr-registry: "676206939231.dkr.ecr.me-central-1.amazonaws.com"
+      push-to-acr: "true"
+      ecr-repository: "dai/backend"
+      acr-registry: "meshxregistry.azurecr.io"
+      acr-repository: "cached/ecr-meshx/dai/backend"
       build-args: |
         PYTHON_VERSION=3.11
         ENVIRONMENT=development
         BUILD_NUMBER=${{ github.run_number }}
         GITHUB_TOKEN=${{ github.token }}
-      push-to-acr: "true"
-      acr-registry: "meshxregistry.azurecr.io"
-      acr-repository: "cached/ecr-meshx/dai/backend"
       flux-repo: "meshxdata/flux"
       flux-branch: "main"
       aws-manifest-path-template: "${{ matrix.manifest_path }}"
       azure-manifest-path-template: "${{ matrix.manifest_path }}"
-      version-key: "tag:"
       deploy-to-aws: "${{ matrix.enabled }}"
       deploy-to-azure: "${{ matrix.enabled }}"
-      dev-url: ""
       runner-labels: "self-hosted"
     secrets: inherit
