@@ -14,6 +14,7 @@ on:
       release-tag:
         required: true
         type: string
+        description: "Release tag"
 
 jobs:
   prepare:
@@ -25,9 +26,6 @@ jobs:
       - id: prepare
         run: |
           targets=()
-          if [ "${{ inputs.deploy-velora-live }}" == "true" ]; then
-            targets+=("\"velora-live\"")
-          fi
           if [ "${{ inputs.deploy-velora-np }}" == "true" ]; then
             targets+=("\"velora-np\"")
           fi
@@ -55,13 +53,11 @@ jobs:
         target: ${{ fromJSON(needs.prepare.outputs.targets) }}
     with:
       application-name: "dai-backend"
-      ecr-repository: "dai/backend"
       aws-region: "me-central-1"
-      manifest-path-template: "infrastructure/customers/${{ matrix.target }}/dai-backend.yaml"
-      release-tag: "${{ inputs.release-tag }}"
+      ecr-repository: "dai/backend"
       flux-repo: "meshxdata/flux"
       flux-branch: "main"
-      require-approval: false
-      version-key: "tag:"
+      manifest-path-template: "infrastructure/customers/${{ matrix.target }}/dai-backend.yaml"
+      release-tag: "${{ inputs.release-tag }}"
       runner-labels: "self-hosted"
     secrets: inherit
