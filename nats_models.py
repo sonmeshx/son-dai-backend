@@ -73,25 +73,25 @@ class QueryRequest(BaseBrokerRequest):
     """Request model for SQL query execution via NATS"""
 
     sql_query: str
-    user_id: int  # Keep for backward compatibility
+    user_id: Optional[int] = None  # Keep for backward compatibility
 
 
 class QueryResponse(BaseBrokerResponse):
     """Response model for SQL query execution results"""
 
-    user_id: int  # Keep for backward compatibility
+    user_id: Optional[int] = None  # Keep for backward compatibility
 
     @classmethod
     def success(
         cls,
         request_id: str,
-        user_id: int,
+        user_id: Optional[int] = None,
         data: dict[str, Any] | None = None,
     ) -> QueryResponse:
         return cls(request_id=request_id, user_id=user_id, status="success", data=data or {})
 
     @classmethod
-    def error(cls, request_id: str, user_id: int, error_message: str) -> QueryResponse:
+    def error(cls, request_id: str, user_id: Optional[int] = None, error_message: str = None) -> QueryResponse:
         return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
 
 
@@ -104,13 +104,13 @@ class ProductsRequest(BaseBrokerRequest):
 class ProductsResponse(BaseBrokerResponse):
     """Response model for products retrieval results"""
 
-    user_id: int  # Keep for backward compatibility
+    user_id: Optional[int] = None  # Keep for backward compatibility
 
     @classmethod
     def success(
         cls,
         request_id: str,
-        user_id: int,
+        user_id: Optional[int] = None,
         data: List[DataProductEntityWithOwner] | None = None,
     ) -> ProductsResponse:
         # Convert list to dict format for transport
@@ -118,7 +118,7 @@ class ProductsResponse(BaseBrokerResponse):
         return cls(request_id=request_id, user_id=user_id, status="success", data=data_dict)
 
     @classmethod
-    def error(cls, request_id: str, user_id: int, error_message: str) -> ProductsResponse:
+    def error(cls, request_id: str, user_id: Optional[int] = None, error_message: str = None) -> ProductsResponse:
         return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
 
 
@@ -202,13 +202,13 @@ class ProductMetadata(BaseModel):
 class ProductMetadataResponse(BaseBrokerResponse):
     """Response model for product metadata retrieval results"""
 
-    user_id: int  # Keep for backward compatibility
+    user_id: Optional[int] = None  # Keep for backward compatibility
 
     @classmethod
     def success(
         cls,
         request_id: str,
-        user_id: int,
+        user_id: Optional[int] = None,
         data: ProductMetadata | None = None,
     ) -> ProductMetadataResponse:
         # Convert ProductMetadata to dict format for transport
@@ -216,7 +216,7 @@ class ProductMetadataResponse(BaseBrokerResponse):
         return cls(request_id=request_id, user_id=user_id, status="success", data=data_dict)
 
     @classmethod
-    def error(cls, request_id: str, user_id: int, error_message: str) -> ProductMetadataResponse:
+    def error(cls, request_id: str, user_id: Optional[int] = None, error_message: str = None) -> ProductMetadataResponse:
         return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
 
 
@@ -230,13 +230,13 @@ class ProductDataQualityRequest(BaseBrokerRequest):
 class ProductDataQualityResponse(BaseBrokerResponse):
     """Response model for product data quality retrieval results"""
 
-    user_id: int  # Keep for backward compatibility
+    user_id: Optional[int] = None  # Keep for backward compatibility
 
     @classmethod
     def success(
         cls,
         request_id: str,
-        user_id: int,
+        user_id: Optional[int] = None,
         data: Any | None = None,
     ) -> ProductDataQualityResponse:
         # Ensure data is in dict format for transport
@@ -244,7 +244,7 @@ class ProductDataQualityResponse(BaseBrokerResponse):
         return cls(request_id=request_id, user_id=user_id, status="success", data=data_dict)
 
     @classmethod
-    def error(cls, request_id: str, user_id: int, error_message: str) -> ProductDataQualityResponse:
+    def error(cls, request_id: str, user_id: Optional[int] = None, error_message: str = None) -> ProductDataQualityResponse:
         return cls(request_id=request_id, user_id=user_id, status="error", error_message=error_message)
 
 

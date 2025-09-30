@@ -44,7 +44,7 @@ class QualityScoreHandler:
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic - use fixed topic
-            callback_topic = "foundation.events.data_product.query.response"
+            callback_topic = "foundation.events.data_product.quality.response"
             
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductDataQualityResponse] = (
@@ -53,19 +53,33 @@ class QualityScoreHandler:
 
             async def response_handler(msg):
                 try:
-                    # Parse response
-                    response_data = json.loads(msg.data.decode())
-                    response = ProductDataQualityResponse(**response_data)
+                    # Parse Foundation's raw response
+                    foundation_response = json.loads(msg.data.decode())
 
                     # Check if this response is for our request
-                    if hasattr(response, 'request_id') and response.request_id != request_id:
-                        logger.debug(f"Ignoring response for different request: {response.request_id}")
+                    if foundation_response.get('request_id') != request_id:
+                        logger.debug(f"Ignoring response for different request: {foundation_response.get('request_id')}")
                         return
 
                     logger.info(
                         f"Received quality score response for request {request_id}: "
-                        f"{response.status}"
+                        f"{foundation_response.get('status')}"
                     )
+
+                    # Create our response object from Foundation's response
+                    if foundation_response.get('status') == 'error':
+                        response = ProductDataQualityResponse.error(
+                            request_id=request_id,
+                            error_message=foundation_response.get('error_message', 'Unknown error')
+                        )
+                    else:
+                        # Handle success response
+                        quality_data = foundation_response.get('data')
+                        response = ProductDataQualityResponse.success(
+                            request_id=request_id,
+                            data=quality_data
+                        )
+
                     if not response_future.done():
                         response_future.set_result(response)
                 except Exception as e:
@@ -106,7 +120,7 @@ class QualityScoreHandler:
                 request_data = request.model_dump_json()
                 # Use JetStream publish
                 js = nc.jetstream()
-                await js.publish("foundation.events.data_product.query.request", request_data.encode())
+                await js.publish("foundation.events.data_product.quality.request", request_data.encode())
 
                 logger.info(
                     f"Published quality score request for request {request_id}: "

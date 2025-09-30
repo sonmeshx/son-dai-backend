@@ -85,6 +85,8 @@ class NATSClient:
                         "foundation.events.data_product.list.response",
                         "foundation.events.data_product.schema.request",
                         "foundation.events.data_product.schema.response",
+                        "foundation.events.data_product.quality.request",
+                        "foundation.events.data_product.quality.response",
                         "product_data_quality.requests",
                         "product_data_quality.responses",
                     ],

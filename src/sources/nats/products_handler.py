@@ -54,19 +54,33 @@ class ProductsHandler:
 
             async def response_handler(msg):
                 try:
-                    # Parse response
-                    response_data = json.loads(msg.data.decode())
-                    response = ProductsResponse(**response_data)
+                    # Parse Foundation's raw response
+                    foundation_response = json.loads(msg.data.decode())
 
                     # Check if this response is for our request
-                    if hasattr(response, 'request_id') and response.request_id != request_id:
-                        logger.debug(f"Ignoring response for different request: {response.request_id}")
+                    if foundation_response.get('request_id') != request_id:
+                        logger.debug(f"Ignoring response for different request: {foundation_response.get('request_id')}")
                         return
 
                     logger.info(
                         f"Received products response for request {request_id}: "
-                        f"{response.status}"
+                        f"{foundation_response.get('status')}"
                     )
+
+                    # Create our response object from Foundation's response
+                    if foundation_response.get('status') == 'error':
+                        response = ProductsResponse.error(
+                            request_id=request_id,
+                            error_message=foundation_response.get('error_message', 'Unknown error')
+                        )
+                    else:
+                        # Handle success response
+                        products_data = foundation_response.get('data', {}).get('products', [])
+                        response = ProductsResponse.success(
+                            request_id=request_id,
+                            data=products_data
+                        )
+
                     if not response_future.done():
                         response_future.set_result(response)
                 except Exception as e:
