@@ -11,9 +11,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - name: aws-dev
-            manifest_path: infrastructure/dev/dai-backend.yaml
-            enabled: false
+          # - name: aws-dev
+          #   manifest_path: infrastructure/dev/dai-backend.yaml
+          #   enabled: false
           - name: azure-dev
             manifest_path: infrastructure/customers/velora-dev/dai-backend.yaml
             enabled: true
@@ -36,7 +36,7 @@ jobs:
       flux-branch: "main"
       aws-manifest-path-template: "${{ matrix.manifest_path }}"
       azure-manifest-path-template: "${{ matrix.manifest_path }}"
-      deploy-to-aws: "${{ matrix.enabled }}"
+      deploy-to-aws: "false"
       deploy-to-azure: "${{ matrix.enabled }}"
       runner-labels: "self-hosted"
     secrets: inherit
