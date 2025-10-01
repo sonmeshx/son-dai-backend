@@ -11,9 +11,6 @@ jobs:
     strategy:
       matrix:
         include:
-          # - name: aws-dev
-          #   manifest_path: infrastructure/dev/dai-backend.yaml
-          #   enabled: false
           - name: azure-dev
             manifest_path: infrastructure/customers/velora-dev/dai-backend.yaml
             enabled: true
