@@ -14,9 +14,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - name: aws-staging
-            manifest_path: infrastructure/staging/dai-backend.yaml
-            enabled: false
           - name: azure-demo
             manifest_path: infrastructure/customers/velora-demo/dai-backend.yaml
             enabled: true
