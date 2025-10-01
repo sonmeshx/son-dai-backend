@@ -270,16 +270,16 @@ class TestFoundationTopicPatterns:
     def test_foundation_topics_consistency(self):
         """Test that Foundation topics follow consistent pattern"""
         # Products topics
-        products_request = "foundation.events.data_product.list.request"
-        products_response = "foundation.events.data_product.list.response"
+        products_request = "foundation.events.data_product.request.list"
+        products_response = "foundation.events.data_product.response.list"
 
         # Metadata topics
-        metadata_request = "foundation.events.data_product.schema.request"
-        metadata_response = "foundation.events.data_product.schema.response"
+        metadata_request = "foundation.events.data_product.request.schema"
+        metadata_response = "foundation.events.data_product.response.schema"
 
         # Quality topics
-        quality_request = "foundation.events.data_product.quality.request"
-        quality_response = "foundation.events.data_product.quality.response"
+        quality_request = "foundation.events.data_product.request.quality"
+        quality_response = "foundation.events.data_product.response.quality"
 
         all_topics = [
             products_request, products_response,
@@ -290,7 +290,8 @@ class TestFoundationTopicPatterns:
         # Verify pattern consistency
         for topic in all_topics:
             assert topic.startswith("foundation.events.data_product.")
-            assert topic.endswith((".request", ".response"))
+            parts = topic.split(".")
+            assert parts[3] in ["request", "response"]  # Direction comes before operation
 
         # Verify unique operation names
         assert "list" in products_request
@@ -305,22 +306,22 @@ class TestFoundationTopicPatterns:
         operations = ["list", "schema", "quality"]
 
         for operation in operations:
-            request_topic = f"foundation.events.data_product.{operation}.request"
-            response_topic = f"foundation.events.data_product.{operation}.response"
+            request_topic = f"foundation.events.data_product.request.{operation}"
+            response_topic = f"foundation.events.data_product.response.{operation}"
 
             # Verify topics are properly paired
-            assert request_topic.replace(".request", ".response") == response_topic
-            assert response_topic.replace(".response", ".request") == request_topic
+            assert request_topic.replace(".request.", ".response.") == response_topic
+            assert response_topic.replace(".response.", ".request.") == request_topic
 
     def test_topic_operation_uniqueness(self):
         """Test that each operation has a unique identifier"""
         topics = [
-            "foundation.events.data_product.list.request",
-            "foundation.events.data_product.schema.request",
-            "foundation.events.data_product.quality.request"
+            "foundation.events.data_product.request.list",
+            "foundation.events.data_product.request.schema",
+            "foundation.events.data_product.request.quality"
         ]
 
-        operations = [topic.split(".")[3] for topic in topics]
+        operations = [topic.split(".")[4] for topic in topics]  # Operation is now at index 4
         assert len(operations) == len(set(operations))  # All operations should be unique
         assert "list" in operations
         assert "schema" in operations

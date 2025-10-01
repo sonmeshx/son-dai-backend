@@ -175,29 +175,26 @@ class TestNATSTopics:
     def test_foundation_topics_consistency(self):
         """Test that Foundation topics follow consistent pattern"""
         # Products topics
-        products_request = "foundation.events.data_product.list.request"
-        products_response = "foundation.events.data_product.list.response"
+        products_request = "foundation.events.data_product.request.list"
+        products_response = "foundation.events.data_product.response.list"
 
         # Metadata topics
-        metadata_request = "foundation.events.data_product.schema.request"
-        metadata_response = "foundation.events.data_product.schema.response"
+        metadata_request = "foundation.events.data_product.request.schema"
+        metadata_response = "foundation.events.data_product.response.schema"
 
         # Quality topics
-        quality_request = "foundation.events.data_product.quality.request"
-        quality_response = "foundation.events.data_product.quality.response"
+        quality_request = "foundation.events.data_product.request.quality"
+        quality_response = "foundation.events.data_product.response.quality"
 
         # Verify pattern consistency
-        assert products_request.startswith("foundation.events.data_product.")
-        assert products_request.endswith(".request")
-        assert products_response.endswith(".response")
+        assert products_request.startswith("foundation.events.data_product.request.")
+        assert products_response.startswith("foundation.events.data_product.response.")
 
-        assert metadata_request.startswith("foundation.events.data_product.")
-        assert metadata_request.endswith(".request")
-        assert metadata_response.endswith(".response")
+        assert metadata_request.startswith("foundation.events.data_product.request.")
+        assert metadata_response.startswith("foundation.events.data_product.response.")
 
-        assert quality_request.startswith("foundation.events.data_product.")
-        assert quality_request.endswith(".request")
-        assert quality_response.endswith(".response")
+        assert quality_request.startswith("foundation.events.data_product.request.")
+        assert quality_response.startswith("foundation.events.data_product.response.")
 
         # Verify unique operation names
         assert "list" in products_request

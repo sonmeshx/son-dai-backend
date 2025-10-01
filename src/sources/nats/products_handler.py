@@ -46,7 +46,7 @@ class ProductsHandler:
             logger.info(f"NATS client connected successfully")
 
             # Create callback topic - try fixed topic first
-            callback_topic = "foundation.events.data_product.list.response"
+            callback_topic = "foundation.events.data_product.response.list"
             logger.info(f"Using fixed callback topic: {callback_topic}")
 
             # Create a future to wait for the response
@@ -98,8 +98,8 @@ class ProductsHandler:
             async def debug_handler(msg):
                 logger.info(f"DEBUG: Received message on {msg.subject}: {msg.data.decode()[:200]}...")
 
-            debug_sub = await nc.subscribe("foundation.events.data_product.list.>", cb=debug_handler)
-            logger.info("Subscribed to debug wildcard: foundation.events.data_product.list.>")
+            debug_sub = await nc.subscribe("foundation.events.data_product.>.list", cb=debug_handler)
+            logger.info("Subscribed to debug wildcard: foundation.events.data_product.>.list")
 
             try:
                 if not user.access_token:
@@ -125,12 +125,12 @@ class ProductsHandler:
 
                 # Publish products request
                 request_data = products_request.model_dump_json()
-                logger.info(f"Publishing products request to 'foundation.events.data_product.list.request' topic...")
+                logger.info(f"Publishing products request to 'foundation.events.data_product.request.list' topic...")
                 logger.info(f"Request payload: {request_data}")
 
                 # Try using JetStream publish instead of core NATS
                 js = nc.jetstream()
-                await js.publish("foundation.events.data_product.list.request", request_data.encode())
+                await js.publish("foundation.events.data_product.request.list", request_data.encode())
                 logger.info("JetStream publish completed successfully")
 
                 logger.info(

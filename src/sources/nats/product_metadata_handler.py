@@ -43,7 +43,7 @@ class ProductMetadataHandler:
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic - use fixed topic
-            callback_topic = "foundation.events.data_product.schema.response"
+            callback_topic = "foundation.events.data_product.response.schema"
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductMetadataResponse] = asyncio.Future()
 
@@ -130,7 +130,7 @@ class ProductMetadataHandler:
                 request_data = product_metadata_request.model_dump_json()
                 # Use JetStream publish
                 js = nc.jetstream()
-                await js.publish("foundation.events.data_product.schema.request", request_data.encode())
+                await js.publish("foundation.events.data_product.request.schema", request_data.encode())
 
                 logger.info(
                     f"Published product metadata request for request {request_id}: "
