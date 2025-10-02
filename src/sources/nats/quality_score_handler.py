@@ -91,13 +91,11 @@ class QualityScoreHandler:
 
             # Subscribe to response topic using JetStream (ephemeral, deliver new only)
             js = nc.jetstream()
-            from nats.js.api import DeliverPolicy
+            from nats.js.api import DeliverPolicy, ConsumerConfig
             subscription = await js.subscribe(
                 callback_topic,
                 cb=response_handler,
-                config={
-                    "deliver_policy": DeliverPolicy.NEW,
-                }
+                config=ConsumerConfig(deliver_policy=DeliverPolicy.NEW)
             )
             logger.info(f"Subscribed to quality score response topic (JetStream): {callback_topic}")
 
