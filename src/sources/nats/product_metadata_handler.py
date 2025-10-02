@@ -97,10 +97,18 @@ class ProductMetadataHandler:
                     if not response_future.done():
                         response_future.set_exception(e)
 
-            # Subscribe to response topic
-            subscription = await nc.subscribe(callback_topic, cb=response_handler)
+            # Subscribe to response topic using JetStream (ephemeral, deliver new only)
+            js = nc.jetstream()
+            from nats.js.api import DeliverPolicy
+            subscription = await js.subscribe(
+                callback_topic,
+                cb=response_handler,
+                config={
+                    "deliver_policy": DeliverPolicy.NEW,
+                }
+            )
             logger.info(
-                f"Subscribed to product metadata response topic: {callback_topic}"
+                f"Subscribed to product metadata response topic (JetStream): {callback_topic}"
             )
 
             try:
@@ -128,8 +136,7 @@ class ProductMetadataHandler:
 
                 # Publish product metadata request
                 request_data = product_metadata_request.model_dump_json()
-                # Use JetStream publish
-                js = nc.jetstream()
+                # Publish using JetStream
                 await js.publish("foundation.events.data_product.request.schema", request_data.encode())
 
                 logger.info(

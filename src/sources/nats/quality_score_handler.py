@@ -89,9 +89,17 @@ class QualityScoreHandler:
                     if not response_future.done():
                         response_future.set_exception(e)
 
-            # Subscribe to response topic
-            subscription = await nc.subscribe(callback_topic, cb=response_handler)
-            logger.info(f"Subscribed to quality score response topic: {callback_topic}")
+            # Subscribe to response topic using JetStream (ephemeral, deliver new only)
+            js = nc.jetstream()
+            from nats.js.api import DeliverPolicy
+            subscription = await js.subscribe(
+                callback_topic,
+                cb=response_handler,
+                config={
+                    "deliver_policy": DeliverPolicy.NEW,
+                }
+            )
+            logger.info(f"Subscribed to quality score response topic (JetStream): {callback_topic}")
 
             try:
                 if not user.access_token:
@@ -118,8 +126,7 @@ class QualityScoreHandler:
 
                 # Publish product data quality request
                 request_data = request.model_dump_json()
-                # Use JetStream publish
-                js = nc.jetstream()
+                # Publish using JetStream
                 await js.publish("foundation.events.data_product.request.quality", request_data.encode())
 
                 logger.info(
