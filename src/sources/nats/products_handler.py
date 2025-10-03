@@ -9,8 +9,9 @@ import json
 import jwt
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, List
 
+from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
 from nats_models import ProductsRequest, ProductsResponse
 from src.models.sql_users import AuthenticatedUser
 
@@ -32,7 +33,7 @@ class ProductsHandler:
         user: AuthenticatedUser,
         organization_id: str = "root",
         timeout: float = 10.0,
-    ) -> Any:
+    ) -> List[DataProductEntityWithOwner]:
         """Get all products for a specific organization via NATS"""
         try:
             # Generate request ID for tracking
@@ -54,12 +55,8 @@ class ProductsHandler:
 
             async def response_handler(msg):
                 try:
-                    # Log raw bytes for debugging
-                    raw_data = msg.data.decode()
-                    logger.info(f"Raw message data: {raw_data[:500]}...")  # First 500 chars
-
                     # Parse Foundation's raw response
-                    foundation_response = json.loads(raw_data)
+                    foundation_response = json.loads(msg.data.decode())
 
                     logger.info(f"Raw response for request {request_id}: {json.dumps(foundation_response, indent=2)}")
 
@@ -80,26 +77,18 @@ class ProductsHandler:
                             error_message=foundation_response.get('error_message', 'Unknown error')
                         )
                     else:
-                        # Handle success response - convert to JSON-compatible format
+                        # Handle success response - convert dicts to Pydantic models
                         raw_products = foundation_response.get('data', {}).get('entities', [])
 
-                        # Convert UUIDs and datetimes to strings for JSON serialization
-                        products_data = []
-                        for product in raw_products:
-                            # Create a copy with converted types
-                            converted = product.copy()
-                            for key, value in product.items():
-                                # Convert UUID to string
-                                if hasattr(value, 'hex'):  # UUID objects have hex attribute
-                                    converted[key] = str(value)
-                                # Convert datetime to ISO format string
-                                elif hasattr(value, 'isoformat'):  # datetime objects
-                                    converted[key] = value.isoformat()
-                            products_data.append(converted)
+                        # Convert dict data to DataProductEntityWithOwner models
+                        product_models = [
+                            DataProductEntityWithOwner.model_validate(product)
+                            for product in raw_products
+                        ]
 
                         response = ProductsResponse.success(
                             request_id=request_id,
-                            data=products_data
+                            data=product_models
                         )
 
                     if not response_future.done():
@@ -171,7 +160,8 @@ class ProductsHandler:
                     f"Successfully retrieved products for organization "
                     f"{organization_id}"
                 )
-                return response.data
+                # Return the products list from response.data
+                return response.data.get("products", [])
 
             finally:
                 # Clean up subscription
