@@ -119,6 +119,9 @@ class QueryHandler:
             try:
                 # Parse response
                 response_data = json.loads(msg.data.decode())
+
+                logger.info(f"Raw response for request {request_id}: {json.dumps(response_data, indent=2)}")
+
                 response = QueryResponse(**response_data)
 
                 logger.info(f"Received response for request {request_id}: {response.status}")
