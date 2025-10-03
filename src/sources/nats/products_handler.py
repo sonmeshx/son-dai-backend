@@ -76,8 +76,23 @@ class ProductsHandler:
                             error_message=foundation_response.get('error_message', 'Unknown error')
                         )
                     else:
-                        # Handle success response
-                        products_data = foundation_response.get('data', {}).get('products', [])
+                        # Handle success response - convert to JSON-compatible format
+                        raw_products = foundation_response.get('data', {}).get('entities', [])
+
+                        # Convert UUIDs and datetimes to strings for JSON serialization
+                        products_data = []
+                        for product in raw_products:
+                            # Create a copy with converted types
+                            converted = product.copy()
+                            for key, value in product.items():
+                                # Convert UUID to string
+                                if hasattr(value, 'hex'):  # UUID objects have hex attribute
+                                    converted[key] = str(value)
+                                # Convert datetime to ISO format string
+                                elif hasattr(value, 'isoformat'):  # datetime objects
+                                    converted[key] = value.isoformat()
+                            products_data.append(converted)
+
                         response = ProductsResponse.success(
                             request_id=request_id,
                             data=products_data
