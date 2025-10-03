@@ -7,7 +7,7 @@ NATS-based communication between services following foundation schema.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -139,10 +139,10 @@ class ProductMetadata(BaseModel):
 
     identifier: str = ""
     sanitized_name: str = ""
-    created: datetime = datetime.now()
-    last_updated: datetime = datetime.now()
+    created: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    last_updated: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     is_active: bool = True
-    tags: List[Any] = []
+    tags: List[Any] = Field(default_factory=list)
     name: Optional[str] = None
     description: Optional[str] = None
     owner: Optional[str] = None
