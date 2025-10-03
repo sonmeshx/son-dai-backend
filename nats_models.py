@@ -14,7 +14,7 @@ from uuid import UUID
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
 from foundation.models.dpmetadataviewdata import DPMetadataViewData
 from foundation.types import UNSET
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing_extensions import NotRequired, TypedDict
 
 
@@ -132,12 +132,12 @@ class ProductMetadataRequest(BaseBrokerRequest):
 class ProductMetadata(BaseModel):
     """Product metadata interface based on DPMetadataViewData"""
 
-    identifier: Optional[str] = None
-    sanitized_name: Optional[str] = None
-    created: Optional[datetime] = None
-    last_updated: Optional[datetime] = None
-    is_active: Optional[bool] = None
-    tags: Optional[List[Any]] = None
+    identifier: str = ""
+    sanitized_name: str = ""
+    created: datetime = datetime.now()
+    last_updated: datetime = datetime.now()
+    is_active: bool = True
+    tags: List[Any] = []
     name: Optional[str] = None
     description: Optional[str] = None
     owner: Optional[str] = None
