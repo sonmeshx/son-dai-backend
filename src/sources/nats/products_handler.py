@@ -54,8 +54,12 @@ class ProductsHandler:
 
             async def response_handler(msg):
                 try:
+                    # Log raw bytes for debugging
+                    raw_data = msg.data.decode()
+                    logger.info(f"Raw message data: {raw_data[:500]}...")  # First 500 chars
+
                     # Parse Foundation's raw response
-                    foundation_response = json.loads(msg.data.decode())
+                    foundation_response = json.loads(raw_data)
 
                     logger.info(f"Raw response for request {request_id}: {json.dumps(foundation_response, indent=2)}")
 
