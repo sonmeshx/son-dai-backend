@@ -90,6 +90,8 @@ class QueryHandler:
 
             # Publish query request
             request_data = query_request.model_dump_json()
+            logger.info(f"Request payload: {request_data}")
+
             await nc.publish("foundation.events.data_product.request.query", request_data.encode())
 
             logger.info(f"Published query request for task {request_id}: {sql_query}")

@@ -252,6 +252,7 @@ class DataProductSchemaRequest(BaseBrokerRequest):
     """Data product schema request message."""
 
     identifier: UUID  # Data product identifier (UUID)
+    user_id: str | None = None  # Auth0 subject ID for authorization
 
 
 class DataProductSchemaResponse(BaseBrokerResponse):

@@ -126,6 +126,8 @@ class QualityScoreHandler:
 
                 # Publish product data quality request
                 request_data = request.model_dump_json()
+                logger.info(f"Request payload: {request_data}")
+
                 # Publish using JetStream
                 await js.publish("foundation.events.data_product.request.quality", request_data.encode())
 

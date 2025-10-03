@@ -11,7 +11,12 @@ import logging
 import uuid
 from typing import TYPE_CHECKING
 
-from nats_models import ProductMetadata, ProductMetadataRequest, ProductMetadataResponse
+from nats_models import (
+    DataProductSchemaRequest,
+    ProductMetadata,
+    ProductMetadataRequest,
+    ProductMetadataResponse,
+)
 from src.models.sql_users import AuthenticatedUser
 
 if TYPE_CHECKING:
@@ -124,11 +129,12 @@ class ProductMetadataHandler:
                     logger.error(f"Failed to extract Auth0 subject: {e}")
                     auth0_subject = str(user.id)  # Fallback to integer ID as string
 
-                # Create product metadata request
-                product_metadata_request = ProductMetadataRequest(
+                # Create product metadata request using DataProductSchemaRequest
+                # Foundation expects 'identifier' field as UUID, not 'product_uuid'
+                product_metadata_request = DataProductSchemaRequest(
                     request_id=request_id,
+                    identifier=uuid.UUID(product_uuid),  # Convert string to UUID
                     user_id=auth0_subject,  # Send Auth0 subject as user_id
-                    product_uuid=product_uuid,
                     organization=organization_id,
                     callback_topic=callback_topic,
                     access_token=user.access_token,
@@ -136,6 +142,9 @@ class ProductMetadataHandler:
 
                 # Publish product metadata request
                 request_data = product_metadata_request.model_dump_json()
+                logger.info(f"Request model: {product_metadata_request.model_dump()}")
+                logger.info(f"Request payload: {request_data}")
+
                 # Publish using JetStream
                 await js.publish("foundation.events.data_product.request.schema", request_data.encode())
 
