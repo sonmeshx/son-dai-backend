@@ -9,10 +9,12 @@ import json
 import jwt
 import logging
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from nats_models import (
     DataProductSchemaRequest,
+    DataProductSchemaResponse,
     ProductMetadata,
     ProductMetadataRequest,
     ProductMetadataResponse,
@@ -50,7 +52,7 @@ class ProductMetadataHandler:
             # Create callback topic - use fixed topic
             callback_topic = "foundation.events.data_product.response.schema"
             # Create a future to wait for the response
-            response_future: asyncio.Future[ProductMetadataResponse] = asyncio.Future()
+            response_future: asyncio.Future[DataProductSchemaResponse] = asyncio.Future()
 
             async def response_handler(msg):
                 try:
@@ -71,27 +73,22 @@ class ProductMetadataHandler:
 
                     # Create our response object from Foundation's response
                     if foundation_response.get('status') == 'error':
-                        response = ProductMetadataResponse.error(
+                        response = DataProductSchemaResponse.error(
                             request_id=request_id,
                             error_message=foundation_response.get('error_message', 'Unknown error')
                         )
                     else:
-                        # Handle success response - Foundation should send metadata directly
-                        metadata_data = foundation_response.get('data')
-                        if metadata_data:
-                            # Convert to ProductMetadata if it's a dict
-                            if isinstance(metadata_data, dict):
-                                metadata_obj = ProductMetadata(**metadata_data)
-                            else:
-                                metadata_obj = metadata_data
-                            response = ProductMetadataResponse.success(
+                        # Handle success response - Foundation sends schema data
+                        schema_data = foundation_response.get('data')
+                        if schema_data:
+                            response = DataProductSchemaResponse.success(
                                 request_id=request_id,
-                                data=metadata_obj
+                                data=schema_data
                             )
                         else:
-                            response = ProductMetadataResponse.error(
+                            response = DataProductSchemaResponse.error(
                                 request_id=request_id,
-                                error_message="No metadata data returned"
+                                error_message="No schema data returned"
                             )
 
                     if not response_future.done():
@@ -162,12 +159,17 @@ class ProductMetadataHandler:
                     )
 
                 logger.info(
-                    f"Successfully retrieved product metadata for product "
+                    f"Successfully retrieved product schema for product "
                     f"{product_uuid}"
                 )
                 if response.data is None:
-                    raise ValueError("No data returned from product metadata request")
-                return response.data
+                    raise ValueError("No data returned from product schema request")
+
+                # Convert schema response to ProductMetadata format
+                schema_data = response.data
+                return ProductMetadata(
+                    schema_data=schema_data.get('fields', []) if isinstance(schema_data, dict) else []
+                )
 
             finally:
                 # Clean up subscription

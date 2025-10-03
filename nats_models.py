@@ -132,12 +132,12 @@ class ProductMetadataRequest(BaseBrokerRequest):
 class ProductMetadata(BaseModel):
     """Product metadata interface based on DPMetadataViewData"""
 
-    identifier: str
-    sanitized_name: str
-    created: datetime
-    last_updated: datetime
-    is_active: bool
-    tags: List[Any]
+    identifier: Optional[str] = None
+    sanitized_name: Optional[str] = None
+    created: Optional[datetime] = None
+    last_updated: Optional[datetime] = None
+    is_active: Optional[bool] = None
+    tags: Optional[List[Any]] = None
     name: Optional[str] = None
     description: Optional[str] = None
     owner: Optional[str] = None
