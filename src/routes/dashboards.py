@@ -882,7 +882,7 @@ async def get_dashboard(
     dashboard_id: int,
     session: DbSessionDep,
     user: AuthenticatedUser = CurrentUser,
-) -> Dashboard:
+) -> DashboardResponse:
     """
     Get a specific dashboard by ID
     """
@@ -900,7 +900,37 @@ async def get_dashboard(
     # Check if user has access to this dashboard
     await validate_dashboard_access(dashboard, user, session, "view")
 
-    return dashboard
+    # Convert to DashboardResponse with owner info
+    if not dashboard.owner:
+        raise HTTPException(
+            status_code=500,
+            detail="Owner not loaded",
+        )
+
+    return DashboardResponse(
+        id=dashboard.id,
+        name=dashboard.name,
+        description=dashboard.description,
+        is_draft=dashboard.is_draft,
+        is_public=dashboard.is_public,
+        image_url=dashboard.image_url,
+        thumbnail_url=dashboard.thumbnail_url,
+        color=dashboard.color,
+        tags=dashboard.tags,
+        meta=dashboard.meta,
+        owner_id=dashboard.owner_id,
+        organization_id=dashboard.organization_id,
+        tiles=dashboard.tiles,
+        created_at=serialize_datetime(dashboard.created_at),
+        updated_at=serialize_datetime(dashboard.updated_at),
+        owner=DashboardOwnerInfo(
+            id=dashboard.owner.id,
+            name=dashboard.owner.name,
+            email=dashboard.owner.email,
+            username=dashboard.owner.username,
+            picture=dashboard.owner.picture,
+        ),
+    )
 
 
 @router.post("/{dashboard_id}/tiles/{tile_id}")
