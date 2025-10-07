@@ -33,6 +33,12 @@ RUN apk add --no-cache \
     postgresql-libs && \
     rm -rf /var/cache/apk/*
 
+RUN apk add --no-cache curl sudo
+
+RUN curl -fsSL https://go.speakeasy.com/cli-install.sh | sh
+
+RUN apk del sudo 
+
 # Set environment
 ENV PROJECT_LOCATION="/app" \
     PATH="/app/.venv/bin:$PATH" \
