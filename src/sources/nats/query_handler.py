@@ -63,7 +63,8 @@ class QueryHandler:
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic for this specific request
-            callback_topic = f"foundation.events.data_product.response.query.{request_id}"
+            callback_topic_base = f"foundation.events.data_product.response.query.{request_id}"
+            callback_topic = self.nats_service.nats_client.build_subject(callback_topic_base)
 
             # Store callback handler if provided
             self.nats_service._response_handlers[request_id] = callback
@@ -102,7 +103,9 @@ class QueryHandler:
             request_data = query_request.model_dump_json()
             logger.info(f"Request payload: {request_data}")
 
-            await nc.publish("foundation.events.data_product.request.query", request_data.encode())
+            # Publish to request topic with prefix
+            request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.query")
+            await nc.publish(request_topic, request_data.encode())
 
             logger.info(f"Published query request for task {request_id}: {sql_query}")
 

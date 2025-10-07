@@ -47,7 +47,8 @@ class ProductsHandler:
             logger.info(f"NATS client connected successfully")
 
             # Create callback topic - try fixed topic first
-            callback_topic = "foundation.events.data_product.response.list"
+            callback_topic_base = "foundation.events.data_product.response.list"
+            callback_topic = self.nats_service.nats_client.build_subject(callback_topic_base)
             logger.info(f"Using fixed callback topic: {callback_topic}")
 
             # Create a future to wait for the response
@@ -137,8 +138,9 @@ class ProductsHandler:
                 logger.info(f"Publishing products request to 'foundation.events.data_product.request.list' topic...")
                 logger.info(f"Request payload: {request_data}")
 
-                # Publish using JetStream
-                await js.publish("foundation.events.data_product.request.list", request_data.encode())
+                # Publish using JetStream with prefix
+                request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.list")
+                await js.publish(request_topic, request_data.encode())
                 logger.info("JetStream publish completed successfully")
 
                 logger.info(

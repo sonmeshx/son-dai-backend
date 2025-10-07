@@ -44,8 +44,9 @@ class QualityScoreHandler:
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic - use fixed topic
-            callback_topic = "foundation.events.data_product.response.quality"
-            
+            callback_topic_base = "foundation.events.data_product.response.quality"
+            callback_topic = self.nats_service.nats_client.build_subject(callback_topic_base)
+
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductDataQualityResponse] = (
                 asyncio.Future()
@@ -128,8 +129,9 @@ class QualityScoreHandler:
                 request_data = request.model_dump_json()
                 logger.info(f"Request payload: {request_data}")
 
-                # Publish using JetStream
-                await js.publish("foundation.events.data_product.request.quality", request_data.encode())
+                # Publish using JetStream with prefix
+                request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.quality")
+                await js.publish(request_topic, request_data.encode())
 
                 logger.info(
                     f"Published quality score request for request {request_id}: "

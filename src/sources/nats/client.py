@@ -30,6 +30,15 @@ class NATSClient:
         if self.server_url is None:
             raise ValueError("NATS_SERVER_URL is not set")
 
+        # Get subject prefix from environment (e.g., "dev", "demo", "prod")
+        self.subject_prefix = os.getenv("MX_NATS_SUBJECT_PREFIX")
+
+    def build_subject(self, subject: str) -> str:
+        """Build subject with prefix if configured"""
+        if self.subject_prefix:
+            return f"{self.subject_prefix}.{subject}"
+        return subject
+
     async def connect(self) -> None:
         """Connect to NATS server"""
         try:
