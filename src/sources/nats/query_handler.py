@@ -78,11 +78,21 @@ class QueryHandler:
             if not user.access_token:
                 raise ValueError("Access token is required")
 
+            # Extract Auth0 subject to use as user_id
+            try:
+                import jwt
+                decoded = jwt.decode(user.access_token, options={"verify_signature": False})
+                auth0_subject = decoded.get('sub', '')
+                logger.info(f"Using Auth0 subject as user_id: {auth0_subject}")
+            except Exception as e:
+                logger.error(f"Failed to extract Auth0 subject: {e}")
+                auth0_subject = str(user.id)  # Fallback to integer ID as string
+
             # Create query request
             query_request = QueryRequest(
                 request_id=request_id,
                 sql_query=sql_query,
-                user_id=user.id,
+                user_id=auth0_subject,  # Send Auth0 subject as user_id
                 organization="root",  # TODO: use user.organization_id
                 callback_topic=callback_topic,
                 access_token=user.access_token,
