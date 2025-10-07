@@ -2,6 +2,7 @@ import typing as t
 
 import pydantic
 import pydantic_settings
+from pydantic import AliasChoices
 
 
 class Config(pydantic_settings.BaseSettings):
@@ -45,6 +46,22 @@ class Config(pydantic_settings.BaseSettings):
 
     postgres_pool_min_size: int = pydantic.Field(default=5)
     postgres_pool_max_size: int = pydantic.Field(default=20)
+
+    # -- FILE STORAGE --
+
+    storage_bucket_name: str = pydantic.Field(default="dashboard-images")
+    storage_base_url: str = pydantic.Field(default="https://storage.meshx.com")
+    storage_region: str = pydantic.Field(default="us-east-1")
+
+    # AWS credentials (supports both AWS_* and storage_* env vars)
+    # Note: validation_alias takes precedence over env_prefix, so we use explicit env var names
+    storage_access_key: str = pydantic.Field(default="", validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "storage_access_key"))
+    storage_secret_key: str = pydantic.Field(default="", validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "storage_secret_key"))
+    storage_endpoint_url: str = pydantic.Field(default="", validation_alias=AliasChoices("AWS_ENDPOINT_URL", "storage_endpoint_url"))
+
+    # File upload limits
+    max_file_size_mb: int = pydantic.Field(default=5)
+    allowed_image_types: list[str] = pydantic.Field(default=["image/jpeg", "image/png", "image/gif", "image/webp"])
 
     @classmethod
     def load(cls: "type[Config]") -> "Config":

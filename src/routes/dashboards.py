@@ -2,7 +2,7 @@ import hashlib
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, File, UploadFile, Form, Body
 
 # Use direct SQL delete instead of ORM delete to avoid relationship issues
 from sqlalchemy import delete, or_, select
@@ -1550,14 +1550,14 @@ async def update_dashboard_preferences(
 
 # Dashboard image/thumbnail endpoints
 @router.post("/{dashboard_id}/image")
-async def upload_dashboard_image(
+async def set_dashboard_image_url(
     dashboard_id: int,
-    image_url: str,
-    session: DbSessionDep,
+    image_url: str = Body(..., embed=True),
+    session: DbSessionDep = None,
     user: AuthenticatedUser = CurrentUser,
 ) -> dict:
     """
-    Set a thumbnail image URL for a dashboard
+    Set a thumbnail image URL for a dashboard (URL-based)
     """
     try:
         # Verify dashboard exists and user has access
@@ -1639,3 +1639,80 @@ async def delete_dashboard_image(
     except Exception as e:
         logger.error(f"Error deleting dashboard image: {e}")
         raise HTTPException(status_code=500, detail="Failed to delete dashboard image")
+
+
+@router.post("/{dashboard_id}/upload-image")
+async def upload_dashboard_image_file(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+    file: UploadFile = File(...),
+) -> dict:
+    """
+    Upload a local image file as a dashboard thumbnail
+    """
+    from ..utils.file_storage import storage_service, FileValidationError
+
+    try:
+        # Verify dashboard exists and user has access
+        dashboard = await session.execute(
+            select(Dashboard).where(Dashboard.id == dashboard_id)
+        )
+        dashboard = dashboard.scalar_one_or_none()
+
+        if not dashboard:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        # Check if user has access to this dashboard
+        user_repo = UserService(session)
+        is_user_in_organization = await user_repo.is_user_in_organization(
+            user.id, dashboard.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403, detail="You don't have access to this dashboard"
+            )
+
+        # Read file content
+        file_content = await file.read()
+        content_type = file.content_type or "application/octet-stream"
+
+        # Upload file and get URLs
+        try:
+            image_url, thumbnail_url = await storage_service.upload_file(
+                file_content=file_content,
+                filename=file.filename or "upload",
+                content_type=content_type,
+                folder=f"dashboard-{dashboard_id}"
+            )
+        except FileValidationError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        # Store old URLs for cleanup after commit
+        old_thumbnail_url = dashboard.thumbnail_url
+        old_image_url = dashboard.image_url
+
+        # Update dashboard with new URLs
+        dashboard.image_url = image_url
+        dashboard.thumbnail_url = thumbnail_url
+        session.add(dashboard)
+        await session.commit()
+
+        # Delete old images after successful database commit
+        if old_thumbnail_url:
+            await storage_service.delete_file(old_thumbnail_url)
+        if old_image_url:
+            await storage_service.delete_file(old_image_url)
+
+        logger.info(f"User {user.id} uploaded image for dashboard {dashboard_id}")
+        return {
+            "image_url": dashboard.image_url,
+            "thumbnail_url": dashboard.thumbnail_url,
+            "message": "Image uploaded successfully"
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error uploading dashboard image: {e}")
+        raise HTTPException(status_code=500, detail="Failed to upload dashboard image")
