@@ -73,7 +73,7 @@ class QueryRequest(BaseBrokerRequest):
     """Request model for SQL query execution via NATS"""
 
     sql_query: str
-    user_id: Optional[int] = None  # Keep for backward compatibility
+    user_id: str  # Auth0 subject ID
 
 
 class QueryResponse(BaseBrokerResponse):
