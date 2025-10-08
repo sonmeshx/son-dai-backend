@@ -31,5 +31,5 @@ jobs:
         MX_KAFKA_CLUSTER_HOST=localhost:29092
       test-command: |
         make setup
-      runner-labels: "self-hosted"
+      runner-labels: "ubuntu-latest"
     secrets: inherit
