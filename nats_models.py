@@ -223,10 +223,15 @@ class ProductMetadataResponse(BaseBrokerResponse):
         cls,
         request_id: str,
         user_id: Optional[int] = None,
-        data: ProductMetadata | None = None,
+        data: ProductMetadata | dict | None = None,
     ) -> ProductMetadataResponse:
         # Convert ProductMetadata to dict format for transport
-        data_dict = data.model_dump() if data else {}
+        if data is None:
+            data_dict = {}
+        elif isinstance(data, dict):
+            data_dict = data
+        else:
+            data_dict = data.model_dump()
         return cls(request_id=request_id, user_id=user_id, status="success", data=data_dict)
 
     @classmethod
