@@ -161,7 +161,7 @@ class ProductMetadata(BaseModel):
     data_quality: Optional[List[Dict[str, Any]]] = None
     data_quality_score: Optional[float] = None
     data_quality_score_percentage: Optional[float] = None  # Foundation adds this
-    data_quality_scores_by_dimension: Optional[Dict[str, float]] = None
+    data_quality_scores_by_dimension: Optional[Dict[str, Any]] = None  # Contains dict objects with 'success_expectations' and 'score'
     consumers: Optional[List[Dict[str, Any]]] = None
     label: Optional[str] = None
     state: Optional[str] = None
