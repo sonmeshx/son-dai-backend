@@ -170,9 +170,26 @@ class ProductMetadataHandler:
 
                 # Convert schema response to ProductMetadata format
                 schema_data = response.data
-                return ProductMetadata(
-                    schema_data=schema_data.get('fields', []) if isinstance(schema_data, dict) else []
-                )
+                if isinstance(schema_data, dict):
+                    # Extract all fields from the response
+                    return ProductMetadata(
+                        identifier=schema_data.get('identifier', ''),
+                        sanitized_name=schema_data.get('sanitized_name', ''),
+                        created=schema_data.get('created'),
+                        last_updated=schema_data.get('last_updated'),
+                        is_active=schema_data.get('is_active', True),
+                        tags=schema_data.get('tags', []),
+                        name=schema_data.get('name'),
+                        description=schema_data.get('description'),
+                        owner=schema_data.get('owner'),
+                        update_frequency=schema_data.get('update_frequency'),
+                        quality=schema_data.get('quality'),
+                        schema_data=schema_data.get('fields', []),
+                        relates_to=schema_data.get('relates_to'),
+                    )
+                else:
+                    # Fallback for unexpected data format
+                    return ProductMetadata(schema_data=[])
 
             finally:
                 # Clean up subscription
