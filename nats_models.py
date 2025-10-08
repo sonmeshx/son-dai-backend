@@ -125,7 +125,7 @@ class ProductsResponse(BaseBrokerResponse):
 class ProductMetadataRequest(BaseBrokerRequest):
     """Request model for product metadata retrieval via NATS"""
 
-    product_uuid: str
+    identifier: UUID
     user_id: str  # Auth0 subject ID
 
 
