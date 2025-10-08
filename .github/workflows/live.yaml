@@ -20,5 +20,5 @@ jobs:
       flux-branch: "main"
       manifest-path-template: "infrastructure/customers/velora-live/dai-backend.yaml"
       release-tag: "${{ inputs.release-tag }}"
-      runner-labels: "self-hosted"
+      runner-labels: "ubuntu-latest"
     secrets: inherit
