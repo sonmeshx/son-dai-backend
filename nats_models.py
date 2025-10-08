@@ -7,7 +7,7 @@ NATS-based communication between services following foundation schema.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -137,18 +137,21 @@ class ProductMetadata(BaseModel):
         ser_json_timedelta='iso8601'
     )
 
+    # Required fields (matching Foundation's response)
     identifier: str = ""
     sanitized_name: str = ""
-    created: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    last_updated: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created: str = ""  # ISO datetime string from Foundation
     is_active: bool = True
     tags: List[Any] = Field(default_factory=list)
+
+    # Optional fields (matching Foundation's response)
     name: Optional[str] = None
     description: Optional[str] = None
     owner: Optional[str] = None
+    last_updated: Optional[str] = None  # ISO datetime string from Foundation
     update_frequency: Optional[str] = None
     quality: Optional[str] = None
-    schema_data: Optional[List[Dict[str, Any]]] = None  # Schema data
+    schema: Optional[List[Dict[str, Any]]] = None  # Schema data (Foundation uses 'schema', not 'schema_data')
     relates_to: Optional[List[Any]] = None
     lineage: Optional[Dict[str, Any]] = None
     rows: Optional[int] = None
@@ -157,11 +160,17 @@ class ProductMetadata(BaseModel):
     data_profiling: Optional[Dict[str, Any]] = None
     data_quality: Optional[List[Dict[str, Any]]] = None
     data_quality_score: Optional[float] = None
+    data_quality_score_percentage: Optional[float] = None  # Foundation adds this
     data_quality_scores_by_dimension: Optional[Dict[str, float]] = None
     consumers: Optional[List[Dict[str, Any]]] = None
     label: Optional[str] = None
     state: Optional[str] = None
     host_mesh_id: Optional[int] = None
+    classification: Optional[str] = None  # Foundation adds this
+    sensitivities: Optional[List[Any]] = None  # Foundation adds this
+
+    # Legacy field for backward compatibility
+    schema_data: Optional[List[Dict[str, Any]]] = None  # Deprecated: use 'schema' instead
 
     @classmethod
     def from_dp_metadata_view_data(

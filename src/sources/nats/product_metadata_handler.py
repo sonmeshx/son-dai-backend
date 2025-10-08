@@ -129,7 +129,7 @@ class ProductMetadataHandler:
                 # Create product metadata request using ProductMetadataRequest
                 product_metadata_request = ProductMetadataRequest(
                     request_id=request_id,
-                    product_uuid=product_uuid,
+                    identifier=product_uuid,
                     user_id=auth0_subject,  # Send Auth0 subject as user_id
                     organization=organization_id or config.foundation_organization,
                     callback_topic=callback_topic,
