@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from nats_models import ProductMetadata
 
+from ..config import config
 from ..db.database import DbSessionDep, get_async_session
 from ..models.sql_product import Product, ProductPaginatedResponse
 from ..models.sql_users import AuthenticatedUser
@@ -66,8 +67,7 @@ async def get_products_by_organization(
             detail=("You don't have permission to access this organization"),
         )
 
-    # TODO: fix this to use organization_id
-    organization = "root"
+    organization = config.foundation_organization
     try:
         logger.info(f"API: Getting products for organization '{organization}' (user_id: {user.id})")
 
@@ -111,9 +111,8 @@ async def get_product_metadata(
     Get product metadata by product UUID.
     """
     try:
-        # TODO: change to use organization_id
         res = await product_service.get_product_metadata(
-            user=user, product_uuid=product_uuid, organization_id="root"
+            user=user, product_uuid=product_uuid, organization_id=config.foundation_organization
         )
 
         # Validate the response using Pydantic model validation
@@ -166,8 +165,7 @@ async def get_product_by_urn(
                 detail=("You don't have permission to access this organization"),
             )
 
-    # TODO: fix this to use organization_id
-    organization = "root"
+    organization = config.foundation_organization
     try:
         # Get product by exact URN match using ProductService with NATS
         product = await product_service.get_product_by_urn(user, urn, organization)
@@ -217,8 +215,7 @@ async def search_products_by_name(
                 detail=("You don't have permission to access this organization"),
             )
 
-    # TODO: fix this to use organization_id
-    organization = "root"
+    organization = config.foundation_organization
     try:
         # Search products by name using ProductService with NATS
         products = await product_service.search_products_by_name(
@@ -252,7 +249,7 @@ async def get_quality_score(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     nats_service: NATSService = Depends(get_nats_service),
-    organization_id: str = Query("root", description="Organization ID"),
+    organization_id: str = Query(config.foundation_organization, description="Organization ID"),
 ) -> float:
     """Get quality score for a data product using NATS service"""
     try:

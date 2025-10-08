@@ -13,12 +13,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from nats_models import (
-    DataProductSchemaRequest,
-    DataProductSchemaResponse,
     ProductMetadata,
     ProductMetadataRequest,
     ProductMetadataResponse,
 )
+from src.config import config
 from src.models.sql_users import AuthenticatedUser
 
 if TYPE_CHECKING:
@@ -38,7 +37,7 @@ class ProductMetadataHandler:
         self,
         user: AuthenticatedUser,
         product_uuid: str,
-        organization_id: str = "root",
+        organization_id: str | None = None,
         timeout: float = 10.0,
     ) -> ProductMetadata:
         """Get product metadata for a specific product UUID via NATS"""
@@ -50,10 +49,10 @@ class ProductMetadataHandler:
             nc = self.nats_service.nats_client._ensure_connected()
 
             # Create callback topic - use fixed topic
-            callback_topic_base = "foundation.events.data_product.response.schema"
+            callback_topic_base = "foundation.events.data_product.response.metadata"
             callback_topic = self.nats_service.nats_client.build_subject(callback_topic_base)
             # Create a future to wait for the response
-            response_future: asyncio.Future[DataProductSchemaResponse] = asyncio.Future()
+            response_future: asyncio.Future[ProductMetadataResponse] = asyncio.Future()
 
             async def response_handler(msg):
                 try:
@@ -74,22 +73,22 @@ class ProductMetadataHandler:
 
                     # Create our response object from Foundation's response
                     if foundation_response.get('status') == 'error':
-                        response = DataProductSchemaResponse.error(
+                        response = ProductMetadataResponse.error(
                             request_id=request_id,
                             error_message=foundation_response.get('error_message', 'Unknown error')
                         )
                     else:
-                        # Handle success response - Foundation sends schema data
-                        schema_data = foundation_response.get('data')
-                        if schema_data:
-                            response = DataProductSchemaResponse.success(
+                        # Handle success response - Foundation sends metadata
+                        metadata = foundation_response.get('data')
+                        if metadata:
+                            response = ProductMetadataResponse.success(
                                 request_id=request_id,
-                                data=schema_data
+                                data=metadata
                             )
                         else:
-                            response = DataProductSchemaResponse.error(
+                            response = ProductMetadataResponse.error(
                                 request_id=request_id,
-                                error_message="No schema data returned"
+                                error_message="No metadata returned"
                             )
 
                     if not response_future.done():
@@ -127,13 +126,12 @@ class ProductMetadataHandler:
                     logger.error(f"Failed to extract Auth0 subject: {e}")
                     auth0_subject = str(user.id)  # Fallback to integer ID as string
 
-                # Create product metadata request using DataProductSchemaRequest
-                # Foundation expects 'identifier' field as UUID, not 'product_uuid'
-                product_metadata_request = DataProductSchemaRequest(
+                # Create product metadata request using ProductMetadataRequest
+                product_metadata_request = ProductMetadataRequest(
                     request_id=request_id,
-                    identifier=uuid.UUID(product_uuid),  # Convert string to UUID
+                    identifier=product_uuid, # Foundation expects 'identifier' field as UUID
                     user_id=auth0_subject,  # Send Auth0 subject as user_id
-                    organization=organization_id,
+                    organization=organization_id or config.foundation_organization,
                     callback_topic=callback_topic,
                     access_token=user.access_token,
                 )
@@ -144,7 +142,7 @@ class ProductMetadataHandler:
                 logger.info(f"Request payload: {request_data}")
 
                 # Publish using JetStream with prefix
-                request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.schema")
+                request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.metadata")
                 await js.publish(request_topic, request_data.encode())
 
                 logger.info(
@@ -161,17 +159,20 @@ class ProductMetadataHandler:
                     )
 
                 logger.info(
-                    f"Successfully retrieved product schema for product "
+                    f"Successfully retrieved product metadata for product "
                     f"{product_uuid}"
                 )
                 if response.data is None:
-                    raise ValueError("No data returned from product schema request")
+                    raise ValueError("No data returned from product metadata request")
 
-                # Convert schema response to ProductMetadata format
-                schema_data = response.data
-                return ProductMetadata(
-                    schema_data=schema_data.get('fields', []) if isinstance(schema_data, dict) else []
-                )
+                # Convert metadata response to ProductMetadata format
+                metadata = response.data
+                if isinstance(metadata, dict):
+                    # Foundation returns ProductMetadata directly, validate it
+                    return ProductMetadata.model_validate(metadata)
+                else:
+                    # Fallback for unexpected data format
+                    return ProductMetadata()
 
             finally:
                 # Clean up subscription

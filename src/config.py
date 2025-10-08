@@ -63,6 +63,9 @@ class Config(pydantic_settings.BaseSettings):
     max_file_size_mb: int = pydantic.Field(default=5)
     allowed_image_types: list[str] = pydantic.Field(default=["image/jpeg", "image/png", "image/gif", "image/webp"])
 
+    # -- Foundation/Organization Configuration --
+    foundation_organization: str = pydantic.Field(default="demo")
+
     @classmethod
     def load(cls: "type[Config]") -> "Config":
         return cls()

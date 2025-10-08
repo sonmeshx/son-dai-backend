@@ -3,6 +3,7 @@ import logging
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from ..config import config
 from ..db.database import DbSessionDep
 from ..models.sql_organisations import Organization
 from ..models.sql_users import AuthenticatedUser, User
@@ -109,17 +110,18 @@ class UserAuthentication:
                     raise add_error
 
         # TODO this is temporary
-        # Add user to organisation root by default
-        logger.debug(f"Adding user {user.id} to organisation root by default")
+        # Add user to default organisation
+        default_org_name = config.foundation_organization
+        logger.debug(f"Adding user {user.id} to organisation {default_org_name} by default")
         organization_service = OrganizationService(session)
         organization = await organization_service.get_by_name(
             Organization,
-            "root",
+            default_org_name,
         )
 
         if not organization:
             org_service = OrganizationService(session)
-            new_org = Organization(name="root")
+            new_org = Organization(name=default_org_name)
             organization = await org_service.create(new_org)
         is_user_in_organization = await user_service.is_user_in_organization(
             user.id, organization.id
