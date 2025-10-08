@@ -19,6 +19,7 @@ from nats_models import (
     ProductMetadataRequest,
     ProductMetadataResponse,
 )
+from src.config import config
 from src.models.sql_users import AuthenticatedUser
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ class ProductMetadataHandler:
         self,
         user: AuthenticatedUser,
         product_uuid: str,
-        organization_id: str = "root",
+        organization_id: str | None = None,
         timeout: float = 10.0,
     ) -> ProductMetadata:
         """Get product metadata for a specific product UUID via NATS"""
@@ -133,7 +134,7 @@ class ProductMetadataHandler:
                     request_id=request_id,
                     identifier=uuid.UUID(product_uuid),  # Convert string to UUID
                     user_id=auth0_subject,  # Send Auth0 subject as user_id
-                    organization=organization_id,
+                    organization=organization_id or config.foundation_organization,
                     callback_topic=callback_topic,
                     access_token=user.access_token,
                 )

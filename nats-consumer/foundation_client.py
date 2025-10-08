@@ -22,7 +22,7 @@ class FoundationClient:
         self.base_url = base_url.rstrip("/")
 
     async def execute_query(
-        self, sql_query: str, access_token: str, organization_id: str = "root"
+        self, sql_query: str, access_token: str, organization_id: str = "demo"
     ) -> Any:
         """
         Execute a SQL query against the Foundation API
@@ -30,7 +30,7 @@ class FoundationClient:
         Args:
             sql_query: The SQL query to execute
             access_token: Access token for authentication
-            organization_id: Organization ID (default: "root")
+            organization_id: Organization ID (default: "demo")
 
         Returns:
             Query result data
@@ -61,14 +61,14 @@ class FoundationClient:
             raise Exception(error_msg)
 
     async def get_products_by_organization(
-        self, access_token: str, organization_id: str = "root"
+        self, access_token: str, organization_id: str = "demo"
     ) -> List[DataProductEntityWithOwner]:
         """
         Get all products for a specific organization
 
         Args:
             access_token: Access token for authentication
-            organization_id: Organization ID (default: "root")
+            organization_id: Organization ID (default: "demo")
 
         Returns:
             List of products for the organization
@@ -103,7 +103,7 @@ class FoundationClient:
             raise Exception(error_msg)
 
     async def get_product_metadata(
-        self, access_token: str, product_uuid: str, organization_id: str = "root"
+        self, access_token: str, product_uuid: str, organization_id: str = "demo"
     ) -> DPMetadataViewData:
         """
         Get product metadata by product UUID
@@ -111,7 +111,7 @@ class FoundationClient:
         Args:
             access_token: Access token for authentication
             product_uuid: Product UUID to get metadata for
-            organization_id: Organization ID (default: "root")
+            organization_id: Organization ID (default: "demo")
 
         Returns:
             Product metadata data
@@ -148,7 +148,7 @@ class FoundationClient:
             raise Exception(error_msg)
 
     async def get_validation_results(
-        self, access_token: str, product_uuid: str, organization_id: str = "root"
+        self, access_token: str, product_uuid: str, organization_id: str = "demo"
     ) -> Any:
         """
         Get validation results for a specific product
@@ -156,7 +156,7 @@ class FoundationClient:
         Args:
             access_token: Access token for authentication
             product_uuid: Product UUID to get validation results for
-            organization_id: Organization ID (default: "root")
+            organization_id: Organization ID (default: "demo")
 
         Returns:
             Validation results data

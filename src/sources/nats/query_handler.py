@@ -10,6 +10,7 @@ import uuid
 from typing import TYPE_CHECKING, Any, Callable
 
 from nats_models import QueryRequest, QueryResponse
+from src.config import config
 from src.models.sql_task_registry import TaskResponse, TaskStatus
 from src.models.sql_users import AuthenticatedUser
 
@@ -94,7 +95,7 @@ class QueryHandler:
                 request_id=request_id,
                 sql_query=sql_query,
                 user_id=auth0_subject,  # Send Auth0 subject as user_id
-                organization="root",  # TODO: use user.organization_id
+                organization=config.foundation_organization,
                 callback_topic=callback_topic,
                 access_token=user.access_token,
             )

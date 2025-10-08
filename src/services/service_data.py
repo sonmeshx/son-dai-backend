@@ -3,6 +3,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nats_models import QueryResponse
+from src.config import config
 from src.models.sql_metric_value import MetricValue
 from src.models.sql_task_registry import TaskResponse
 from src.models.sql_users import AuthenticatedUser
@@ -91,7 +92,7 @@ class DataQueryService:
         self,
         user: AuthenticatedUser,
         product_uuid: str,
-        organization_id: str = "root",
+        organization_id: str | None = None,
     ) -> float:
         """
         Get the quality score for a product using NATS service
@@ -99,7 +100,7 @@ class DataQueryService:
         Args:
             user: The authenticated user
             product_uuid: The product UUID
-            organization_id: The organization ID (default: "root")
+            organization_id: The organization ID (default: from config)
 
         Returns:
             The quality score as a float between 0 and 100
@@ -110,5 +111,5 @@ class DataQueryService:
         return await self.nats_service.get_quality_score(
             user=user,
             product_uuid=product_uuid,
-            organization_id=organization_id,
+            organization_id=organization_id or config.foundation_organization,
         )

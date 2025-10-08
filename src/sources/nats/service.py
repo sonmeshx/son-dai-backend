@@ -86,7 +86,7 @@ class NATSService:
         self,
         user: AuthenticatedUser,
         product_uuid: str,
-        organization_id: str = "root",
+        organization_id: str | None = None,
     ) -> float:
         """Get the quality score for a product via NATS"""
         return await self.quality_score_handler.get_quality_score(
@@ -96,7 +96,7 @@ class NATSService:
     async def get_products_by_organization(
         self,
         user: AuthenticatedUser,
-        organization_id: str = "root",
+        organization_id: str | None = None,
         timeout: float = 10.0,
     ) -> Any:
         """Get all products for a specific organization via NATS"""
@@ -108,7 +108,7 @@ class NATSService:
         self,
         user: AuthenticatedUser,
         product_uuid: str,
-        organization_id: str = "root",
+        organization_id: str | None = None,
         timeout: float = 10.0,
     ) -> ProductMetadata:
         """Get product metadata for a specific product UUID via NATS"""

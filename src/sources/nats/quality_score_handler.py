@@ -12,6 +12,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from nats_models import ProductDataQualityRequest, ProductDataQualityResponse
+from src.config import config
 from src.models.sql_users import AuthenticatedUser
 
 if TYPE_CHECKING:
@@ -31,7 +32,7 @@ class QualityScoreHandler:
         self,
         user: AuthenticatedUser,
         product_uuid: str,
-        organization_id: str = "root",
+        organization_id: str | None = None,
         timeout: float = 30.0,
     ) -> float:
         """Get the quality score for a product via NATS using validation results API"""
@@ -120,7 +121,7 @@ class QualityScoreHandler:
                     request_id=request_id,
                     user_id=auth0_subject,  # Send Auth0 subject as user_id
                     product_uuid=product_uuid,
-                    organization=organization_id,
+                    organization=organization_id or config.foundation_organization,
                     callback_topic=callback_topic,
                     access_token=user.access_token,
                 )
