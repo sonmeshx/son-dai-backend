@@ -1,7 +1,7 @@
 import logging
 from typing import Dict, List, Optional
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import selectinload
 
 from ..db.database import DbSessionDep
@@ -40,10 +40,11 @@ class EnhancedDashboardService:
         Returns dashboards organized in sections: pinned, created_by_me, and all
         """
 
-        # Get all accessible dashboards with owner info
+        # Get all accessible dashboards with owner info and tiles
         stmt = (
             select(Dashboard)
             .options(selectinload(Dashboard.owner))
+            .options(selectinload(Dashboard.tiles))
             .where(Dashboard.organization_id.in_(organization_ids))
         )
         result = await session.execute(stmt)
@@ -169,7 +170,7 @@ class EnhancedDashboardService:
             organization_id=dashboard.organization_id,
             created_at=serialize_datetime(dashboard.created_at),
             updated_at=serialize_datetime(dashboard.updated_at),
-            tiles=None,  # Load separately if needed
+            tiles=dashboard.tiles,  # Include tiles for tile_count property
             owner=owner_info,
             is_pinned=is_pinned,
             pinned_at=pinned_at,
