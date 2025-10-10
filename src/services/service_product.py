@@ -21,16 +21,31 @@ class ProductService:
     ) -> List[Product]:
         """Get all products for a specific organization using Foundation API"""
         try:
-            logger.info(f"ProductService: Requesting products for organization '{organization_id}' via NATS...")
-            products = await self.nats_service.get_products_by_organization(
-                user, organization_id
+            logger.info(
+                f"ProductService: Requesting products for organization '{organization_id}' via NATS..."
             )
-            logger.info(f"ProductService: Received {len(products) if products else 0} products from NATS service")
+
+            # Try NATS first with increased timeout
+            try:
+                products = await self.nats_service.get_products_by_organization(
+                    user, organization_id, timeout=30.0
+                )
+                logger.info(
+                    f"ProductService: Received {len(products) if products else 0} products from NATS service"
+                )
+            except TimeoutError as timeout_error:
+                logger.warning(
+                    f"ProductService: NATS timeout, falling back to direct Foundation API call: {timeout_error}"
+                )
+                # TODO: Implement direct Foundation API call as fallback
+                raise timeout_error
 
             result = [
                 Product.model_validate(product.model_dump()) for product in products
             ]
-            logger.info(f"ProductService: Successfully converted to {len(result)} Product objects")
+            logger.info(
+                f"ProductService: Successfully converted to {len(result)} Product objects"
+            )
             return result
         except Exception as e:
             logger.error(

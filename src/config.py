@@ -55,13 +55,24 @@ class Config(pydantic_settings.BaseSettings):
 
     # AWS credentials (supports both AWS_* and storage_* env vars)
     # Note: validation_alias takes precedence over env_prefix, so we use explicit env var names
-    storage_access_key: str = pydantic.Field(default="", validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "storage_access_key"))
-    storage_secret_key: str = pydantic.Field(default="", validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "storage_secret_key"))
-    storage_endpoint_url: str = pydantic.Field(default="", validation_alias=AliasChoices("AWS_ENDPOINT_URL", "storage_endpoint_url"))
+    storage_access_key: str = pydantic.Field(
+        default="",
+        validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "storage_access_key"),
+    )
+    storage_secret_key: str = pydantic.Field(
+        default="",
+        validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "storage_secret_key"),
+    )
+    storage_endpoint_url: str = pydantic.Field(
+        default="",
+        validation_alias=AliasChoices("AWS_ENDPOINT_URL", "storage_endpoint_url"),
+    )
 
     # File upload limits
     max_file_size_mb: int = pydantic.Field(default=5)
-    allowed_image_types: list[str] = pydantic.Field(default=["image/jpeg", "image/png", "image/gif", "image/webp"])
+    allowed_image_types: list[str] = pydantic.Field(
+        default=["image/jpeg", "image/png", "image/gif", "image/webp"]
+    )
 
     # -- Foundation/Organization Configuration --
     foundation_organization: str = pydantic.Field(default="demo")

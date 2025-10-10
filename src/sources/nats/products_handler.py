@@ -6,12 +6,13 @@ This module handles products retrieval via NATS.
 
 import asyncio
 import json
-import jwt
 import logging
 import uuid
 from typing import TYPE_CHECKING, Any, List
 
+import jwt
 from foundation.models.dataproductentitywithowner import DataProductEntityWithOwner
+
 from nats_models import ProductsRequest, ProductsResponse
 from src.config import config
 from src.models.sql_users import AuthenticatedUser
@@ -33,13 +34,15 @@ class ProductsHandler:
         self,
         user: AuthenticatedUser,
         organization_id: str | None = None,
-        timeout: float = 10.0,
+        timeout: float = 30.0,
     ) -> List[DataProductEntityWithOwner]:
         """Get all products for a specific organization via NATS"""
         try:
             # Generate request ID for tracking
             request_id = str(uuid.uuid4())
-            logger.info(f"Starting products request for organization '{organization_id}' with request_id: {request_id}")
+            logger.info(
+                f"Starting products request for organization '{organization_id}' with request_id: {request_id}"
+            )
 
             # Ensure NATS client is connected
             logger.debug(f"Connecting to NATS client...")
@@ -49,7 +52,9 @@ class ProductsHandler:
 
             # Create callback topic - try fixed topic first
             callback_topic_base = "foundation.events.data_product.response.list"
-            callback_topic = self.nats_service.nats_client.build_subject(callback_topic_base)
+            callback_topic = self.nats_service.nats_client.build_subject(
+                callback_topic_base
+            )
             logger.info(f"Using fixed callback topic: {callback_topic}")
 
             # Create a future to wait for the response
@@ -60,11 +65,15 @@ class ProductsHandler:
                     # Parse Foundation's raw response
                     foundation_response = json.loads(msg.data.decode())
 
-                    logger.info(f"Raw response for request {request_id}: {json.dumps(foundation_response, indent=2)}")
+                    logger.info(
+                        f"Raw response for request {request_id}: {json.dumps(foundation_response, indent=2)}"
+                    )
 
                     # Check if this response is for our request
-                    if foundation_response.get('request_id') != request_id:
-                        logger.debug(f"Ignoring response for different request: {foundation_response.get('request_id')}")
+                    if foundation_response.get("request_id") != request_id:
+                        logger.debug(
+                            f"Ignoring response for different request: {foundation_response.get('request_id')}"
+                        )
                         return
 
                     logger.info(
@@ -73,14 +82,18 @@ class ProductsHandler:
                     )
 
                     # Create our response object from Foundation's response
-                    if foundation_response.get('status') == 'error':
+                    if foundation_response.get("status") == "error":
                         response = ProductsResponse.error(
                             request_id=request_id,
-                            error_message=foundation_response.get('error_message', 'Unknown error')
+                            error_message=foundation_response.get(
+                                "error_message", "Unknown error"
+                            ),
                         )
                     else:
                         # Handle success response - convert dicts to Pydantic models
-                        raw_products = foundation_response.get('data', {}).get('entities', [])
+                        raw_products = foundation_response.get("data", {}).get(
+                            "entities", []
+                        )
 
                         # Convert dict data to DataProductEntityWithOwner models
                         product_models = [
@@ -89,8 +102,7 @@ class ProductsHandler:
                         ]
 
                         response = ProductsResponse.success(
-                            request_id=request_id,
-                            data=product_models
+                            request_id=request_id, data=product_models
                         )
 
                     if not response_future.done():
@@ -104,13 +116,16 @@ class ProductsHandler:
 
             # Subscribe to response topic using JetStream (ephemeral, deliver new only)
             js = nc.jetstream()
-            from nats.js.api import DeliverPolicy, ConsumerConfig
+            from nats.js.api import ConsumerConfig, DeliverPolicy
+
             subscription = await js.subscribe(
                 callback_topic,
                 cb=response_handler,
-                config=ConsumerConfig(deliver_policy=DeliverPolicy.NEW)
+                config=ConsumerConfig(deliver_policy=DeliverPolicy.NEW),
             )
-            logger.info(f"Subscribed to products response topic (JetStream): {callback_topic}")
+            logger.info(
+                f"Subscribed to products response topic (JetStream): {callback_topic}"
+            )
 
             try:
                 if not user.access_token:
@@ -118,8 +133,10 @@ class ProductsHandler:
 
                 # Extract Auth0 subject to use as user_id
                 try:
-                    decoded = jwt.decode(user.access_token, options={"verify_signature": False})
-                    auth0_subject = decoded.get('sub', '')
+                    decoded = jwt.decode(
+                        user.access_token, options={"verify_signature": False}
+                    )
+                    auth0_subject = decoded.get("sub", "")
                     logger.info(f"Using Auth0 subject as user_id: {auth0_subject}")
                 except Exception as e:
                     logger.error(f"Failed to extract Auth0 subject: {e}")
@@ -136,11 +153,15 @@ class ProductsHandler:
 
                 # Publish products request
                 request_data = products_request.model_dump_json()
-                logger.info(f"Publishing products request to 'foundation.events.data_product.request.list' topic...")
+                logger.info(
+                    f"Publishing products request to 'foundation.events.data_product.request.list' topic..."
+                )
                 logger.info(f"Request payload: {request_data}")
 
                 # Publish using JetStream with prefix
-                request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.list")
+                request_topic = self.nats_service.nats_client.build_subject(
+                    "foundation.events.data_product.request.list"
+                )
                 await js.publish(request_topic, request_data.encode())
                 logger.info("JetStream publish completed successfully")
 
@@ -150,7 +171,9 @@ class ProductsHandler:
                 )
 
                 # Wait for response with timeout
-                logger.info(f"Waiting for response on topic '{callback_topic}' (timeout: {timeout}s)...")
+                logger.info(
+                    f"Waiting for response on topic '{callback_topic}' (timeout: {timeout}s)..."
+                )
                 response = await asyncio.wait_for(response_future, timeout=timeout)
                 logger.info(f"Received response for request {request_id}")
                 if response.status != "success":
@@ -177,7 +200,16 @@ class ProductsHandler:
             logger.error(
                 f"TIMEOUT: Products request timed out for organization {organization_id} after {timeout}s"
             )
-            logger.error(f"No response received on topic: {callback_topic if 'callback_topic' in locals() else 'unknown'}")
+            logger.error(
+                f"No response received on topic: {callback_topic if 'callback_topic' in locals() else 'unknown'}"
+            )
+            logger.error(f"Request ID: {request_id}")
+            logger.error(
+                f"Published to topic: foundation.events.data_product.request.list"
+            )
+            logger.error(
+                f"Expected response topic: {callback_topic if 'callback_topic' in locals() else 'unknown'}"
+            )
             raise TimeoutError(
                 f"Products request timed out for organization {organization_id}"
             )
