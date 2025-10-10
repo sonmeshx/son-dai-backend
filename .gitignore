@@ -10,3 +10,7 @@ pretrained-models
 .env.*
 dai-backend/
 ttyd/
+client/mesh-x-mcp-typescript/
+foundation-backend/
+ai-liner/
+nats_monitor.py

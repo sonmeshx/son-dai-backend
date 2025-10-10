@@ -55,7 +55,7 @@ class ProductsHandler:
             callback_topic = self.nats_service.nats_client.build_subject(
                 callback_topic_base
             )
-            logger.info(f"Using fixed callback topic: {callback_topic}")
+            logger.info(f"Using unique callback topic: {callback_topic}")
 
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductsResponse] = asyncio.Future()
@@ -71,7 +71,8 @@ class ProductsHandler:
 
                     # Check if this response is for our request
                     if foundation_response.get("request_id") != request_id:
-                        logger.debug(
+                        # this must never happen
+                        logger.error(
                             f"Ignoring response for different request: {foundation_response.get('request_id')}"
                         )
                         return

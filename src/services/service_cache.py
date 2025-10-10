@@ -130,6 +130,7 @@ class CacheService:
                     )
                 )
                 await self.session.execute(update_statement)
+                cache_entry = existing_entry
             else:
                 # Create new entry
                 cache_entry = DataCache(

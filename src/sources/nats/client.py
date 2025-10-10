@@ -5,14 +5,13 @@ This module provides the NATS client configuration and connection management.
 """
 
 import logging
-import os
 from typing import Optional
 
+import nats
 from nats.aio.client import Client as NATS
 from nats.js.api import RetentionPolicy, StreamConfig
 from nats.js.client import JetStreamContext
-
-import nats
+from src.config import config
 
 # Set up logger
 logger = logging.getLogger(__name__)
@@ -25,13 +24,13 @@ class NATSClient:
         self.nc: Optional[NATS] = None
         self.js: Optional[JetStreamContext] = None
         self._connected = False
-
-        self.server_url = server_url or os.getenv("NATS_SERVER_URL")
+        # TODO: this is wrong, use contructor
+        self.server_url = config.nats_server_url
         if self.server_url is None:
             raise ValueError("NATS_SERVER_URL is not set")
 
         # Get subject prefix from environment (e.g., "dev", "demo", "prod")
-        self.subject_prefix = os.getenv("MX_NATS_SUBJECT_PREFIX")
+        self.subject_prefix = config.nats_subject_prefix
 
     def build_subject(self, subject: str) -> str:
         """Build subject with prefix if configured"""
@@ -70,13 +69,15 @@ class NATSClient:
     async def _ensure_stream_exists(self) -> None:
         """Ensure the stream exists"""
         try:
-            stream_name = os.getenv("MX_NATS_STREAM_NAME", "foundation-broker")
+            stream_name = config.nats_stream_name
 
             # Check if stream already exists
             if self.js:
                 try:
                     stream_info = await self.js.stream_info(stream_name)
-                    logger.info(f"Stream '{stream_name}' already exists with subjects: {stream_info.config.subjects}")
+                    logger.info(
+                        f"Stream '{stream_name}' already exists with subjects: {stream_info.config.subjects}"
+                    )
                     return
                 except Exception:
                     # Stream doesn't exist, create it
@@ -110,7 +111,9 @@ class NATSClient:
                     await self.js.add_stream(stream_config)
                 logger.info(f"Stream '{stream_name}' created successfully")
             else:
-                logger.info(f"Using existing stream '{stream_name}' (managed externally)")
+                logger.info(
+                    f"Using existing stream '{stream_name}' (managed externally)"
+                )
         except Exception as e:
             logger.warning(f"Could not ensure stream exists: {e}")
 

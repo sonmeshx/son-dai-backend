@@ -47,22 +47,21 @@ services:
       retries: 5
     networks:
       - dai-network
-
-  nats:
-    image: nats:2.10-alpine
-    container_name: dai-frontend-nats
-    restart: unless-stopped
-    ports:
-      - "4222:4222" # Client connections
-      - "8222:8222" # HTTP management port
-    command: [ "-js", "-m", "8222" ] # Enable JetStream and monitoring
-    healthcheck:
-      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8222/healthz || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-    networks:
-      - dai-network
+  # nats:
+  #   image: nats:2.10-alpine
+  #   container_name: dai-frontend-nats
+  #   restart: unless-stopped
+  #   ports:
+  #     - "4222:4222" # Client connections
+  #     - "8222:8222" # HTTP management port
+  #   command: [ "-js", "-m", "8222" ] # Enable JetStream and monitoring
+  #   healthcheck:
+  #     test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8222/healthz || exit 1" ]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 3
+  #   networks:
+  #     - dai-network
 
 volumes:
   postgres_data:
