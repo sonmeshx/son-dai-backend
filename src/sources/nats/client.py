@@ -16,6 +16,9 @@ from src.config import config
 # Set up logger
 logger = logging.getLogger(__name__)
 
+# Global singleton instance
+_nats_client_instance: Optional["NATSClient"] = None
+
 
 class NATSClient:
     """NATS client configuration and connection management"""
@@ -129,3 +132,11 @@ class NATSClient:
         if not self._connected or not self.nc:
             raise ConnectionError("NATS client is not connected")
         return self.nc
+
+
+def get_nats_client() -> NATSClient:
+    """Get or create the singleton NATS client instance"""
+    global _nats_client_instance
+    if _nats_client_instance is None:
+        _nats_client_instance = NATSClient()
+    return _nats_client_instance

@@ -165,6 +165,7 @@ class NATSService:
 
 # Factory function for creating NATS service
 def create_nats_service(session: Optional[AsyncSession] = None) -> NATSService:
-    """Create a NATS service instance"""
-    nats_client = NATSClient()
+    """Create a NATS service instance with singleton client"""
+    from .client import get_nats_client
+    nats_client = get_nats_client()
     return NATSService(nats_client, session)
