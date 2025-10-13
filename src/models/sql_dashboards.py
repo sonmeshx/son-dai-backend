@@ -67,9 +67,18 @@ class Dashboard(DashboardBase, TimestampMixin, table=True):
     owner: "User" = Relationship(back_populates="dashboards")
     organization_id: int = Field(foreign_key="organization.id")
     organization: "Organization" = Relationship(back_populates="dashboards")
-    tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
-    user_preferences: List["UserDashboardPreference"] = Relationship(back_populates="dashboard")
-    shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
+    tiles: List["DashboardTile"] = Relationship(
+        back_populates="dashboard",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
+    user_preferences: List["UserDashboardPreference"] = Relationship(
+        back_populates="dashboard",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
+    shares: List["DashboardShare"] = Relationship(
+        back_populates="dashboard",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
 
 
 class DashboardCreate(SQLModel):
