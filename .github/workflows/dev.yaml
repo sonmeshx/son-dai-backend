@@ -35,5 +35,5 @@ jobs:
       azure-manifest-path-template: "${{ matrix.manifest_path }}"
       deploy-to-aws: "false"
       deploy-to-azure: "${{ matrix.enabled }}"
-      runner-labels: "ubuntu-latest"
+      runner-labels: "self-hosted"
     secrets: inherit
