@@ -32,9 +32,7 @@ class NATSBrokerClient:
             foundation_url: Foundation service URL (defaults to env var or dev)
             auto_start: Whether to automatically start the processor
         """
-        self.nats_url = nats_url or os.getenv(
-            "NATS_SERVER_URL", "nats://localhost:4222"
-        )
+        self.nats_url = nats_url or os.getenv("NATS_URL", "nats://localhost:4222")
         self.foundation_url = foundation_url or os.getenv(
             "FOUNDATION_SERVER_URL", "https://dev.meshx.dev"
         )

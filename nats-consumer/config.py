@@ -8,7 +8,7 @@ from typing import Optional
 
 def get_nats_url() -> str:
     """Get NATS server URL from environment"""
-    return os.getenv("NATS_SERVER_URL", "nats://localhost:4222")
+    return os.getenv("NATS_URL", "nats://localhost:4222")
 
 
 def get_foundation_url() -> str:
