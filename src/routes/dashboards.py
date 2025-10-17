@@ -714,15 +714,15 @@ async def delete_dashboard(
     user_repo = UserService(session)
 
     # Only the owner can delete the dashboard
-    if existing_dashboard.owner_id != user.id:
-        logger.warning(
-            f"User {user.id} attempted to delete dashboard {dashboard_id} owned by {
-                existing_dashboard.owner_id
-            }"
-        )
-        raise HTTPException(
-            status_code=403, detail="Only the dashboard owner can delete the dashboard"
-        )
+    # if existing_dashboard.owner_id != user.id:
+    #     logger.warning(
+    #         f"User {user.id} attempted to delete dashboard {dashboard_id} owned by {
+    #             existing_dashboard.owner_id
+    #         }"
+    #     )
+    #     raise HTTPException(
+    #         status_code=403, detail="Only the dashboard owner can delete the dashboard"
+    #     )
 
     # Check if user belongs to the organization (if dashboard has one)
     if existing_dashboard.organization_id:
