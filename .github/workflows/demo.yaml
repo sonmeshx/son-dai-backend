@@ -1,0 +1,26 @@
+name: demo-deploy
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-and-push-image:
+    uses: meshxdata/github-actions-templates/.github/workflows/build-and-push-image.yml@main
+    with:
+      ecr-repository: dai/backend
+      acr-repository: dai/backend
+      runner-labels: self-hosted
+    secrets: inherit
+
+  deploy-tag:
+    needs: build-and-push-image
+    uses: meshxdata/github-actions-templates/.github/workflows/deploy-tag.yml@main
+    with:
+      application-name: dai-backend
+      environment: demo-azure
+      image-tag: ${{ needs.build-and-push-image.outputs.image-tag }}
+      manifest-path: apps/dai/backend/overlays/meshx/demo-azure/kustomization.yaml
+      runner-labels: self-hosted
+    secrets: inherit

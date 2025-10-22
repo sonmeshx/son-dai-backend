@@ -2,38 +2,24 @@ name: dev-deploy
 
 on:
   push:
-    branches: [dev]
+    branches: [main]
 
 jobs:
-  deploy-dev:
-    name: Deploy to dev environment
-    uses: meshxdata/github-actions-templates/.github/workflows/python-deploy-dev.yml@main
-    strategy:
-      matrix:
-        include:
-          - name: azure-dev
-            manifest_path: infrastructure/customers/velora-dev/dai-backend.yaml
-            enabled: true
+  build-and-push-image:
+    uses: meshxdata/github-actions-templates/.github/workflows/build-and-push-image.yml@main
     with:
-      application-name: "dai-backend"
-      python-version: "3.11"
-      push-to-ecr: "false"
-      aws-region: "me-central-1"
-      ecr-registry: "676206939231.dkr.ecr.me-central-1.amazonaws.com"
-      push-to-acr: "true"
-      ecr-repository: "dai/backend"
-      acr-registry: "meshxregistry.azurecr.io"
-      acr-repository: "cached/ecr-meshx/dai/backend"
-      build-args: |
-        PYTHON_VERSION=3.11
-        ENVIRONMENT=development
-        BUILD_NUMBER=${{ github.run_number }}
-        GITHUB_TOKEN=${{ github.token }}
-      flux-repo: "meshxdata/flux"
-      flux-branch: "main"
-      aws-manifest-path-template: "${{ matrix.manifest_path }}"
-      azure-manifest-path-template: "${{ matrix.manifest_path }}"
-      deploy-to-aws: "false"
-      deploy-to-azure: "${{ matrix.enabled }}"
-      runner-labels: "self-hosted"
+      ecr-repository: dai/backend
+      acr-repository: dai/backend
+      runner-labels: self-hosted
+    secrets: inherit
+
+  deploy-tag:
+    needs: build-and-push-image
+    uses: meshxdata/github-actions-templates/.github/workflows/deploy-tag.yml@main
+    with:
+      application-name: dai-backend
+      environment: dev-azure
+      image-tag: ${{ needs.build-and-push-image.outputs.image-tag }}
+      manifest-path: apps/dai/backend/overlays/meshx/dev-azure/kustomization.yaml
+      runner-labels: self-hosted
     secrets: inherit
