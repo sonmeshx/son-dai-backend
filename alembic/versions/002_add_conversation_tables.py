@@ -23,35 +23,37 @@ def upgrade() -> None:
     conn = op.get_bind()
     inspector = sa.inspect(conn)
 
-    # Get existing dashboard_tile structure
-    dashboard_tile_cols = {col['name'] for col in inspector.get_columns('dashboard_tile')}
+    # Check if dashboard_tile table exists
+    if 'dashboard_tile' in inspector.get_table_names():
+        # Get existing dashboard_tile structure
+        dashboard_tile_cols = {col['name'] for col in inspector.get_columns('dashboard_tile')}
 
-    # If 'id' column doesn't exist, we need to restructure the table
-    if 'id' not in dashboard_tile_cols:
-        # Add id column as primary key
-        op.add_column('dashboard_tile', sa.Column('id', sa.Integer(), nullable=False))
+        # If 'id' column doesn't exist, we need to restructure the table
+        if 'id' not in dashboard_tile_cols:
+            # Add id column as primary key
+            op.add_column('dashboard_tile', sa.Column('id', sa.Integer(), nullable=False))
 
-        # Since we're changing primary key structure, we'll need to:
-        # 1. Drop existing primary key constraint
-        # 2. Add the new primary key on id
-        # 3. Change dashboard_id and tile_id to regular indexed columns
+            # Since we're changing primary key structure, we'll need to:
+            # 1. Drop existing primary key constraint
+            # 2. Add the new primary key on id
+            # 3. Change dashboard_id and tile_id to regular indexed columns
 
-        # Get the constraint name
-        pk_constraint = inspector.get_pk_constraint('dashboard_tile')
-        if pk_constraint and pk_constraint['constrained_columns']:
-            op.drop_constraint(pk_constraint['name'], 'dashboard_tile', type_='primary')
+            # Get the constraint name
+            pk_constraint = inspector.get_pk_constraint('dashboard_tile')
+            if pk_constraint and pk_constraint['constrained_columns']:
+                op.drop_constraint(pk_constraint['name'], 'dashboard_tile', type_='primary')
 
-        # Create sequence for id column
-        op.execute("CREATE SEQUENCE dashboard_tile_id_seq")
-        op.execute("ALTER TABLE dashboard_tile ALTER COLUMN id SET DEFAULT nextval('dashboard_tile_id_seq')")
-        op.execute("SELECT setval('dashboard_tile_id_seq', COALESCE((SELECT MAX(id) FROM dashboard_tile), 0) + 1)")
+            # Create sequence for id column
+            op.execute("CREATE SEQUENCE dashboard_tile_id_seq")
+            op.execute("ALTER TABLE dashboard_tile ALTER COLUMN id SET DEFAULT nextval('dashboard_tile_id_seq')")
+            op.execute("SELECT setval('dashboard_tile_id_seq', COALESCE((SELECT MAX(id) FROM dashboard_tile), 0) + 1)")
 
-        # Add new primary key
-        op.create_primary_key('dashboard_tile_pkey', 'dashboard_tile', ['id'])
+            # Add new primary key
+            op.create_primary_key('dashboard_tile_pkey', 'dashboard_tile', ['id'])
 
-        # Create indexes on foreign keys
-        op.create_index('ix_dashboard_tile_dashboard_id', 'dashboard_tile', ['dashboard_id'])
-        op.create_index('ix_dashboard_tile_tile_id', 'dashboard_tile', ['tile_id'])
+            # Create indexes on foreign keys
+            op.create_index('ix_dashboard_tile_dashboard_id', 'dashboard_tile', ['dashboard_id'])
+            op.create_index('ix_dashboard_tile_tile_id', 'dashboard_tile', ['tile_id'])
 
     # Create conversation table
     op.create_table(
