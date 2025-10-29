@@ -23,37 +23,50 @@ def upgrade() -> None:
     conn = op.get_bind()
     inspector = sa.inspect(conn)
 
-    # Check if dashboard_tile table exists
+    # Check if dashboard_tile or dashboardtile table exists
+    # (table name varies depending on when it was created)
+    table_name = None
     if 'dashboard_tile' in inspector.get_table_names():
-        # Get existing dashboard_tile structure
-        dashboard_tile_cols = {col['name'] for col in inspector.get_columns('dashboard_tile')}
+        table_name = 'dashboard_tile'
+    elif 'dashboardtile' in inspector.get_table_names():
+        table_name = 'dashboardtile'
+
+    if table_name:
+        # Get existing table structure
+        dashboard_tile_cols = {col['name'] for col in inspector.get_columns(table_name)}
 
         # If 'id' column doesn't exist, we need to restructure the table
         if 'id' not in dashboard_tile_cols:
             # Add id column as primary key
-            op.add_column('dashboard_tile', sa.Column('id', sa.Integer(), nullable=False))
+            op.add_column(table_name, sa.Column('id', sa.Integer(), nullable=False))
 
             # Since we're changing primary key structure, we'll need to:
             # 1. Drop existing primary key constraint
             # 2. Add the new primary key on id
             # 3. Change dashboard_id and tile_id to regular indexed columns
+            # 4. Add unique constraint on (dashboard_id, tile_id)
 
             # Get the constraint name
-            pk_constraint = inspector.get_pk_constraint('dashboard_tile')
+            pk_constraint = inspector.get_pk_constraint(table_name)
             if pk_constraint and pk_constraint['constrained_columns']:
-                op.drop_constraint(pk_constraint['name'], 'dashboard_tile', type_='primary')
+                op.drop_constraint(pk_constraint['name'], table_name, type_='primary')
 
-            # Create sequence for id column
-            op.execute("CREATE SEQUENCE dashboard_tile_id_seq")
-            op.execute("ALTER TABLE dashboard_tile ALTER COLUMN id SET DEFAULT nextval('dashboard_tile_id_seq')")
-            op.execute("SELECT setval('dashboard_tile_id_seq', COALESCE((SELECT MAX(id) FROM dashboard_tile), 0) + 1)")
+            # Create sequence for id column (use table name in sequence)
+            seq_name = f"{table_name}_id_seq"
+            op.execute(f"CREATE SEQUENCE IF NOT EXISTS {seq_name}")
+            op.execute(f"ALTER TABLE {table_name} ALTER COLUMN id SET DEFAULT nextval('{seq_name}')")
+            op.execute(f"SELECT setval('{seq_name}', COALESCE((SELECT MAX(id) FROM {table_name}), 0) + 1)")
 
             # Add new primary key
-            op.create_primary_key('dashboard_tile_pkey', 'dashboard_tile', ['id'])
+            pk_name = f"{table_name}_pkey"
+            op.create_primary_key(pk_name, table_name, ['id'])
 
             # Create indexes on foreign keys
-            op.create_index('ix_dashboard_tile_dashboard_id', 'dashboard_tile', ['dashboard_id'])
-            op.create_index('ix_dashboard_tile_tile_id', 'dashboard_tile', ['tile_id'])
+            op.create_index(f'ix_{table_name}_dashboard_id', table_name, ['dashboard_id'])
+            op.create_index(f'ix_{table_name}_tile_id', table_name, ['tile_id'])
+
+            # Add unique constraint to prevent duplicate (dashboard_id, tile_id) combinations
+            op.create_unique_constraint(f'uq_{table_name}_dashboard_tile', table_name, ['dashboard_id', 'tile_id'])
 
     # Create conversation table
     op.create_table(
