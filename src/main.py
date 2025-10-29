@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import config
 from .db.database import create_db_and_tables_async
+from .routes.conversations import router as conversation_router
 from .routes.dashboards import router as dashboard_router
 from .routes.data import router as data_router
 from .routes.me import router as me_router
@@ -89,6 +90,7 @@ app.include_router(metrics_router)
 app.include_router(products_router)
 app.include_router(tiles_router)
 app.include_router(data_router)
+app.include_router(conversation_router)
 
 
 @app.websocket("/ws")

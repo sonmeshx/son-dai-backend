@@ -2,6 +2,25 @@
 # This is required for Alembic to detect table changes
 
 # Import existing models
+from .sql_conversations import (
+    Conversation,
+    ConversationCreate,
+    ConversationUpdate,
+    ConversationResponse,
+    ConversationDetailResponse,
+)
+from .sql_conversation_messages import (
+    ConversationMessage,
+    ConversationMessageCreate,
+    ConversationMessageResponse,
+    MessageRole,
+)
+from .sql_conversation_artifacts import (
+    ConversationArtifact,
+    ConversationArtifactCreate,
+    ConversationArtifactResponse,
+    ArtifactType,
+)
 from .sql_dashboards import (
     Dashboard,
     DashboardCreate,
@@ -56,6 +75,20 @@ from .sql_dashboard_shares import (
 
 # Export all models
 __all__ = [
+    # Conversation models
+    "Conversation",
+    "ConversationCreate",
+    "ConversationUpdate",
+    "ConversationResponse",
+    "ConversationDetailResponse",
+    "ConversationMessage",
+    "ConversationMessageCreate",
+    "ConversationMessageResponse",
+    "MessageRole",
+    "ConversationArtifact",
+    "ConversationArtifactCreate",
+    "ConversationArtifactResponse",
+    "ArtifactType",
     # Existing models
     "Dashboard",
     "DashboardCreate",
