@@ -34,12 +34,19 @@ def upgrade() -> None:
 
     # Helper function to create index if it doesn't exist
     def create_index_if_not_exists(index_name, table_name, columns, **kwargs):
-        """Create index only if it doesn't already exist"""
+        """Create index only if table and index don't already exist"""
+        # Check if table exists
+        table_check = connection.execute(sa.text(
+            f"SELECT 1 FROM information_schema.tables WHERE table_name = '{table_name}'"
+        ))
+        if not table_check.fetchone():
+            return  # Skip if table doesn't exist
+
         # Check if index exists
-        result = connection.execute(sa.text(
+        index_check = connection.execute(sa.text(
             f"SELECT 1 FROM pg_indexes WHERE indexname = '{index_name}'"
         ))
-        if not result.fetchone():
+        if not index_check.fetchone():
             op.create_index(index_name, table_name, columns, **kwargs)
 
     # ====================
