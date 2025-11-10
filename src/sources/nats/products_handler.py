@@ -34,7 +34,7 @@ class ProductsHandler:
         self,
         user: AuthenticatedUser,
         organization_id: str | None = None,
-        timeout: float = 30.0,
+        timeout: float = 60.0,
     ) -> List[DataProductEntityWithOwner]:
         """Get all products for a specific organization via NATS"""
         try:

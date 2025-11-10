@@ -38,7 +38,7 @@ class ProductMetadataHandler:
         user: AuthenticatedUser,
         product_uuid: str,
         organization_id: str | None = None,
-        timeout: float = 10.0,
+        timeout: float = 30.0,
     ) -> ProductMetadata:
         """Get product metadata for a specific product UUID via NATS"""
         try:
