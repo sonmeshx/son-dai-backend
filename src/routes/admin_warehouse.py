@@ -53,8 +53,8 @@ async def trigger_warehouse_sync(
 
         org_id = organization_id or config.foundation_organization
 
-        # Run the sync job
-        results = await run_full_warehouse_sync(organization_id=org_id)
+        # Run the sync job with the authenticated user
+        results = await run_full_warehouse_sync(organization_id=org_id, user=user)
 
         if "error" in results:
             return WarehouseSyncResponse(

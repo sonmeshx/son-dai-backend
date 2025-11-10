@@ -274,7 +274,9 @@ class ProductWarehouseSyncJob:
             raise
 
 
-async def run_full_warehouse_sync(organization_id: str = None) -> Dict:
+async def run_full_warehouse_sync(
+    organization_id: str = None, user: "AuthenticatedUser" = None
+) -> Dict:
     """
     Run full warehouse sync for an organization
 
@@ -282,6 +284,7 @@ async def run_full_warehouse_sync(organization_id: str = None) -> Dict:
 
     Args:
         organization_id: Organization to sync (defaults to foundation_organization)
+        user: Authenticated user with access token (optional, will get from DB if not provided)
 
     Returns:
         Overall sync statistics
@@ -303,20 +306,42 @@ async def run_full_warehouse_sync(organization_id: str = None) -> Dict:
     async with get_async_session_context() as session:
         sync_job = ProductWarehouseSyncJob(session)
 
-        # Get a user with valid access token
-        # TODO: Use a service account or system user
-        from sqlalchemy import select
-        from src.models.sql_users import User
+        # Get user for NATS requests
+        if not user:
+            # TODO: Use a service account or system user
+            from sqlalchemy import select
+            from src.models.sql_users import User, AuthenticatedUser
 
-        statement = select(User).where(User.is_active == True).limit(1)
-        result = await session.execute(statement)
-        user = result.scalar_one_or_none()
+            statement = select(User).limit(1)
+            result = await session.execute(statement)
+            db_user = result.scalar_one_or_none()
 
-        if not user or not user.access_token:
-            logger.error("SYNC: No active user with access token found")
+            if not db_user:
+                logger.error("SYNC: No user found in database")
+                return {
+                    **results,
+                    "error": "No user found in database",
+                    "completed_at": datetime.now().isoformat(),
+                }
+
+            # Create an AuthenticatedUser (without token - will need to be provided by caller)
+            user = AuthenticatedUser(
+                id=db_user.id,
+                username=db_user.username,
+                email=db_user.email,
+                name=db_user.name,
+                theme=db_user.theme,
+                language=db_user.language,
+                timezone=db_user.timezone,
+                picture=db_user.picture,
+                access_token=None,
+            )
+
+        if not user.access_token:
+            logger.error("SYNC: User has no access token")
             return {
                 **results,
-                "error": "No active user with access token found",
+                "error": "User has no access token - please provide authenticated user",
                 "completed_at": datetime.now().isoformat(),
             }
 
