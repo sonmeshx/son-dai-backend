@@ -1,6 +1,6 @@
 import logging
 import os
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Annotated, AsyncGenerator, Generator
 
 from fastapi import Depends
@@ -103,6 +103,18 @@ def get_session_context():
             session.commit()
         except Exception:
             session.rollback()
+            raise
+
+
+@asynccontextmanager
+async def get_async_session_context():
+    """Async context manager for database sessions"""
+    async with async_session() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
             raise
 
 
