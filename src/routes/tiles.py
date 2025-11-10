@@ -101,8 +101,7 @@ async def get_tile_with_metrics(
 
     try:
         tile_service = TileService(session)
-        # Pass user_id for cache isolation
-        tile = await tile_service.get_by_id_with_metrics(tile_id, user_id=user.id)
+        tile = await tile_service.get_by_id_with_metrics(tile_id)
 
         if not tile:
             raise HTTPException(status_code=404, detail="Tile not found")

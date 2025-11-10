@@ -236,31 +236,18 @@ class TileService:
             raise
 
     async def get_by_id_with_metrics(
-        self, tile_id: int, user_id: Optional[int] = None, use_cache: bool = True
+        self, tile_id: int
     ) -> Optional[Tile]:
         """Get a tile by ID with metrics loaded, ordered by metric order
 
         Args:
             tile_id: ID of the tile to retrieve
-            user_id: Optional user ID for cache isolation
-            use_cache: Whether to use caching (default True)
         """
         start_time = time.time()
-        cache_key = f"tile_with_metrics_{tile_id}"
 
         try:
-            # Try cache first if enabled and user_id provided
-            if use_cache and self.cache_service and user_id:
-                cached_tile = await self.cache_service.get_cached_data(user_id, cache_key)
-                if cached_tile:
-                    elapsed_ms = (time.time() - start_time) * 1000
-                    logger.info(
-                        f"get_by_id_with_metrics(tile_id={tile_id}) CACHE HIT in {elapsed_ms:.2f}ms"
-                    )
-                    return cached_tile
-
-            # Cache miss or disabled - fetch from database
             # Load tile with all relationships including ordered metrics
+            # Note: Caching disabled - eager loading with indexes provides good performance
             statement = (
                 select(Tile)
                 .options(
@@ -278,17 +265,10 @@ class TileService:
                 # Sort metrics by order in Python (already loaded)
                 tile.metrics.sort(key=lambda mt: mt.order)
 
-                # Cache the result if enabled and user_id provided
-                if use_cache and self.cache_service and user_id:
-                    await self.cache_service.set_cached_data(
-                        user_id, cache_key, tile, ttl=self.tile_cache_ttl
-                    )
-
             elapsed_ms = (time.time() - start_time) * 1000
             metric_count = len(tile.metrics) if tile and tile.metrics else 0
-            cache_status = "MISS" if use_cache else "DISABLED"
             logger.info(
-                f"get_by_id_with_metrics(tile_id={tile_id}) {cache_status} took {elapsed_ms:.2f}ms, "
+                f"get_by_id_with_metrics(tile_id={tile_id}) took {elapsed_ms:.2f}ms, "
                 f"found={'yes' if tile else 'no'}, metrics={metric_count}"
             )
             return tile
