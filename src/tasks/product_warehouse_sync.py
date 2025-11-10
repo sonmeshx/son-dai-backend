@@ -275,7 +275,9 @@ class ProductWarehouseSyncJob:
 
 
 async def run_full_warehouse_sync(
-    organization_id: str = None, user: "AuthenticatedUser" = None
+    session: "AsyncSession" = None,
+    organization_id: str = None,
+    user: "AuthenticatedUser" = None,
 ) -> Dict:
     """
     Run full warehouse sync for an organization
@@ -283,6 +285,7 @@ async def run_full_warehouse_sync(
     This is the main entry point for the sync job. Call this from a cron job.
 
     Args:
+        session: Database session (optional, will create new one if not provided)
         organization_id: Organization to sync (defaults to foundation_organization)
         user: Authenticated user with access token (optional, will get from DB if not provided)
 
@@ -303,8 +306,10 @@ async def run_full_warehouse_sync(
         "metadata_sync": {},
     }
 
-    async with get_async_session_context() as session:
-        sync_job = ProductWarehouseSyncJob(session)
+    # Helper function to run the sync logic
+    async def _run_sync(sess):
+        sync_job = ProductWarehouseSyncJob(sess)
+        nonlocal user
 
         # Get user for NATS requests
         if not user:
@@ -313,7 +318,7 @@ async def run_full_warehouse_sync(
             from src.models.sql_users import User, AuthenticatedUser
 
             statement = select(User).limit(1)
-            result = await session.execute(statement)
+            result = await sess.execute(statement)
             db_user = result.scalar_one_or_none()
 
             if not db_user:
@@ -369,6 +374,15 @@ async def run_full_warehouse_sync(
         except Exception as e:
             logger.error(f"SYNC: Fatal error during sync: {e}")
             results["error"] = str(e)
+
+    # Use provided session or create a new one
+    if session:
+        # Use the provided session directly
+        await _run_sync(session)
+    else:
+        # Create a new session context for standalone execution
+        async with get_async_session_context() as new_session:
+            await _run_sync(new_session)
 
     end_time = datetime.now()
     duration = (end_time - start_time).total_seconds()
