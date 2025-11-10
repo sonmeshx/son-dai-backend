@@ -25,6 +25,10 @@ depends_on = None
 def upgrade() -> None:
     """Add performance indexes to tiles, metrics, and junction tables"""
 
+    # Disable transaction for CONCURRENTLY operations
+    connection = op.get_bind()
+    connection.execution_options(isolation_level="AUTOCOMMIT")
+
     # ====================
     # TILES TABLE INDEXES
     # ====================
