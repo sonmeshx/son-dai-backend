@@ -55,6 +55,7 @@ COPY --chown=app:app src/ /app/src/
 COPY --chown=app:app alembic/ /app/alembic/
 COPY --chown=app:app alembic.ini /app/alembic.ini
 COPY --chown=app:app nats_models.py /app/nats_models.py
+COPY --chown=app:app entrypoint.sh /app/entrypoint.sh
 
 # Install only runtime tools
 # (no additional runtime tools required; uvicorn is installed via project dependencies)
@@ -62,5 +63,5 @@ COPY --chown=app:app nats_models.py /app/nats_models.py
 # Switch to non-root user
 USER app
 
-# Use exec form for better signal handling
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Use entrypoint script to run migrations before starting the app
+ENTRYPOINT ["/app/entrypoint.sh"]
