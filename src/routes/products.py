@@ -36,9 +36,10 @@ def get_nats_service(
 
 def get_product_service(
     nats_service: NATSService = Depends(get_nats_service),
+    session: AsyncSession = Depends(get_async_session),
 ) -> ProductService:
-    """Dependency to get ProductService instance"""
-    return ProductService(nats_service)
+    """Dependency to get ProductService instance with warehouse support"""
+    return ProductService(nats_service, session)
 
 
 @router.get("/organization/{organization_id}")

@@ -6,7 +6,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import config
-from .db.database import create_db_and_tables_async
+from .db.database import create_db_and_tables_async, get_async_session_context
+from .routes.admin_warehouse import router as admin_warehouse_router
 from .routes.conversations import router as conversation_router
 from .routes.dashboards import router as dashboard_router
 from .routes.data import router as data_router
@@ -16,6 +17,8 @@ from .routes.organizations import router as organization_router
 from .routes.products import router as products_router
 from .routes.shared_dashboards import router as shared_dashboard_router
 from .routes.tiles import router as tiles_router
+from .services.service_product_warehouse import ProductWarehouseService
+from .tasks.product_warehouse_sync import run_full_warehouse_sync
 from .utils.auth import public_endpoint
 
 load_dotenv()
@@ -51,6 +54,42 @@ async def lifespan(app: FastAPI):
         logger.info("PostgreSQL tables created/verified")
     except Exception as e:
         logger.error(f"PostgreSQL initialization failed: {e}")
+
+    # Check if warehouse needs initial sync
+    try:
+        async with get_async_session_context() as session:
+            warehouse_service = ProductWarehouseService(session)
+            org_id = config.foundation_organization
+
+            # Check if warehouse is empty
+            products = await warehouse_service.get_products_by_organization(
+                org_id, include_inactive=True
+            )
+
+            if not products:
+                logger.info("=" * 80)
+                logger.info("WAREHOUSE: Empty on startup - triggering initial sync")
+                logger.info("=" * 80)
+
+                # Run initial sync (will run in background)
+                sync_result = await run_full_warehouse_sync(organization_id=org_id)
+
+                if "error" in sync_result:
+                    logger.error(
+                        f"WAREHOUSE: Initial sync failed: {sync_result['error']}"
+                    )
+                else:
+                    logger.info(
+                        f"WAREHOUSE: Initial sync completed successfully: {sync_result}"
+                    )
+            else:
+                logger.info(
+                    f"WAREHOUSE: Found {len(products)} products, skipping initial sync"
+                )
+
+    except Exception as e:
+        logger.warning(f"WAREHOUSE: Could not check/sync warehouse on startup: {e}")
+        logger.warning("WAREHOUSE: API will fall back to NATS until manual sync")
 
     yield
     logger.info("Shutting down application...")
@@ -91,6 +130,7 @@ app.include_router(products_router)
 app.include_router(tiles_router)
 app.include_router(data_router)
 app.include_router(conversation_router)
+app.include_router(admin_warehouse_router)
 
 
 @app.websocket("/ws")
