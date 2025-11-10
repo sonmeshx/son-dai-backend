@@ -260,32 +260,25 @@ class TileService:
                     return cached_tile
 
             # Cache miss or disabled - fetch from database
-            # First, get the tile with basic relationships
+            # Load tile with all relationships including ordered metrics
+            from sqlalchemy.orm import selectinload
+
             statement = (
                 select(Tile)
                 .options(
                     selectinload(Tile.organization),
                     selectinload(Tile.owner),
                     selectinload(Tile.dashboards),
+                    selectinload(Tile.metrics).selectinload(MetricTile.metric)
                 )
                 .where(Tile.id == tile_id)
             )
             result = await self.session.execute(statement)
-            tile = result.scalar_one_or_none()
+            tile = result.unique().scalar_one_or_none()
 
             if tile:
-                # Separately load metrics ordered by MetricTile.order using SQL
-                metric_tiles_statement = (
-                    select(MetricTile)
-                    .options(selectinload(MetricTile.metric))
-                    .where(MetricTile.tile_id == tile_id)
-                    .order_by(MetricTile.order.asc())  # Order in SQL, not Python
-                )
-                metric_tiles_result = await self.session.execute(metric_tiles_statement)
-                metric_tiles_list = list(metric_tiles_result.scalars().all())
-
-                # Use object.__setattr__ to avoid triggering SQLAlchemy's descriptor
-                object.__setattr__(tile, 'metrics', metric_tiles_list)
+                # Sort metrics by order in Python (already loaded)
+                tile.metrics.sort(key=lambda mt: mt.order)
 
                 # Cache the result if enabled and user_id provided
                 if use_cache and self.cache_service and user_id:
