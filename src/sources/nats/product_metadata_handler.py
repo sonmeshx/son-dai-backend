@@ -48,8 +48,8 @@ class ProductMetadataHandler:
             await self.nats_service.nats_client.connect()
             nc = self.nats_service.nats_client._ensure_connected()
 
-            # Create callback topic - use fixed topic
-            callback_topic_base = "foundation.events.data_product.response.metadata"
+            # Create callback topic with unique request ID
+            callback_topic_base = f"foundation.events.data_product.response.metadata.{request_id}"
             callback_topic = self.nats_service.nats_client.build_subject(callback_topic_base)
             # Create a future to wait for the response
             response_future: asyncio.Future[ProductMetadataResponse] = asyncio.Future()
