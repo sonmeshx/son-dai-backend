@@ -32,12 +32,22 @@ def upgrade() -> None:
         connection.commit()
     connection.execution_options(isolation_level="AUTOCOMMIT")
 
+    # Helper function to create index if it doesn't exist
+    def create_index_if_not_exists(index_name, table_name, columns, **kwargs):
+        """Create index only if it doesn't already exist"""
+        # Check if index exists
+        result = connection.execute(sa.text(
+            f"SELECT 1 FROM pg_indexes WHERE indexname = '{index_name}'"
+        ))
+        if not result.fetchone():
+            op.create_index(index_name, table_name, columns, **kwargs)
+
     # ====================
     # TILES TABLE INDEXES
     # ====================
 
     # Index for filtering tiles by organization (very common query)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_tile_organization_id',
         'tile',
         ['organization_id'],
@@ -46,7 +56,7 @@ def upgrade() -> None:
     )
 
     # Index for filtering tiles by owner
-    op.create_index(
+    create_index_if_not_exists(
         'idx_tile_owner_id',
         'tile',
         ['owner_id'],
@@ -55,7 +65,7 @@ def upgrade() -> None:
     )
 
     # Index for sorting tiles by creation date (used in get_by_organization)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_tile_created_at',
         'tile',
         ['created_at'],
@@ -64,7 +74,7 @@ def upgrade() -> None:
     )
 
     # Composite index for organization + created_at (optimizes common query pattern)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_tile_org_created',
         'tile',
         ['organization_id', 'created_at'],
@@ -75,7 +85,7 @@ def upgrade() -> None:
     # GIN index for full-text search on tile names (for ILIKE queries)
     # Note: Requires pg_trgm extension
     op.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
-    op.create_index(
+    create_index_if_not_exists(
         'idx_tile_name_trgm',
         'tile',
         ['name'],
@@ -89,7 +99,7 @@ def upgrade() -> None:
     # ====================
 
     # Index for filtering metrics by owner
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_owner_id',
         'metric',
         ['owner_id'],
@@ -98,7 +108,7 @@ def upgrade() -> None:
     )
 
     # Index for filtering metrics by type
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_type',
         'metric',
         ['type'],
@@ -107,7 +117,7 @@ def upgrade() -> None:
     )
 
     # Index for sorting metrics by creation date
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_created_at',
         'metric',
         ['created_at'],
@@ -116,7 +126,7 @@ def upgrade() -> None:
     )
 
     # Composite index for owner + created_at
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_owner_created',
         'metric',
         ['owner_id', 'created_at'],
@@ -125,7 +135,7 @@ def upgrade() -> None:
     )
 
     # GIN index for full-text search on metric names
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_name_trgm',
         'metric',
         ['name'],
@@ -139,7 +149,7 @@ def upgrade() -> None:
     # ====================
 
     # Index for finding all metrics for a tile (very common)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_tile_tile_id',
         'metric_tile',
         ['tile_id'],
@@ -148,7 +158,7 @@ def upgrade() -> None:
     )
 
     # Index for finding all tiles for a metric
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_tile_metric_id',
         'metric_tile',
         ['metric_id'],
@@ -157,7 +167,7 @@ def upgrade() -> None:
     )
 
     # Composite index for tile + order (optimizes ordered metric retrieval)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_metric_tile_tile_order',
         'metric_tile',
         ['tile_id', 'order'],
@@ -170,7 +180,7 @@ def upgrade() -> None:
     # ====================
 
     # Index for finding all tiles in a dashboard
-    op.create_index(
+    create_index_if_not_exists(
         'idx_dashboard_tile_dashboard_id',
         'dashboard_tile',
         ['dashboard_id'],
@@ -179,7 +189,7 @@ def upgrade() -> None:
     )
 
     # Index for finding all dashboards containing a tile
-    op.create_index(
+    create_index_if_not_exists(
         'idx_dashboard_tile_tile_id',
         'dashboard_tile',
         ['tile_id'],
@@ -192,7 +202,7 @@ def upgrade() -> None:
     # ====================
 
     # Index for checking user's organizations (very common)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_users_orgs_user_id',
         'users_organizations',
         ['user_id'],
@@ -201,7 +211,7 @@ def upgrade() -> None:
     )
 
     # Index for checking organization's users
-    op.create_index(
+    create_index_if_not_exists(
         'idx_users_orgs_org_id',
         'users_organizations',
         ['organization_id'],
@@ -210,7 +220,7 @@ def upgrade() -> None:
     )
 
     # Composite index for authorization checks (most critical!)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_users_orgs_user_org',
         'users_organizations',
         ['user_id', 'organization_id'],
@@ -224,7 +234,7 @@ def upgrade() -> None:
 
     # The cache_key index should already exist (defined in model with index=True)
     # But let's ensure the expires_at index exists for cleanup queries
-    op.create_index(
+    create_index_if_not_exists(
         'idx_data_cache_expires_at',
         'metric_cache',
         ['expires_at'],
@@ -233,7 +243,7 @@ def upgrade() -> None:
     )
 
     # Composite index for user + cache_key (common lookup pattern)
-    op.create_index(
+    create_index_if_not_exists(
         'idx_data_cache_user_key',
         'metric_cache',
         ['user_id', 'cache_key'],
