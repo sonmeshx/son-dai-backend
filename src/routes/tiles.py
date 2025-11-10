@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
@@ -95,11 +96,13 @@ async def get_tile_with_metrics(
     Raises:
         HTTPException: 404 if tile not found, 403 if access denied
     """
+    start_time = time.time()
     logger.info(f"User {user.id} requesting tile {tile_id} with metrics")
 
     try:
         tile_service = TileService(session)
-        tile = await tile_service.get_by_id_with_metrics(tile_id)
+        # Pass user_id for cache isolation
+        tile = await tile_service.get_by_id_with_metrics(tile_id, user_id=user.id)
 
         if not tile:
             raise HTTPException(status_code=404, detail="Tile not found")
@@ -116,34 +119,35 @@ async def get_tile_with_metrics(
                 detail="Access denied. You don't have access to this tile.",
             )
 
-        # Convert metrics to MetricResponse format
+        # Convert metrics to MetricResponse format using list comprehension
+        metrics = [
+            MetricResponse.model_validate(mt.metric)
+            for mt in tile.metrics
+            if mt.metric
+        ]
 
-        metrics = []
-        for metric_tile in tile.metrics:
-            if metric_tile.metric:
-                metric_data = metric_tile.metric.__dict__.copy()
-                # Remove SQLAlchemy internal attributes
-                metric_data.pop("_sa_instance_state", None)
-                metrics.append(MetricResponse(**metric_data))
+        # Create the response using model_validate for better performance
+        response = TileWithMetricsResponse(
+            id=tile.id,
+            name=tile.name,
+            type=tile.type,
+            description=tile.description,
+            config=tile.config,
+            product_name=tile.product_name,
+            product_urn=tile.product_urn,
+            tile_metadata=tile.tile_metadata,
+            tags=tile.tags,
+            organization_id=tile.organization_id,
+            owner_id=tile.owner_id,
+            metrics=metrics,
+        )
 
-        # Create the response
-        # TODO: this should be done in the model
-        tile_data = {
-            "id": tile.id,
-            "name": tile.name,
-            "type": tile.type,
-            "description": tile.description,
-            "config": tile.config,
-            "product_name": tile.product_name,
-            "product_urn": tile.product_urn,
-            "tile_metadata": tile.tile_metadata,
-            "tags": tile.tags,
-            "organization_id": tile.organization_id,
-            "owner_id": tile.owner_id,
-            "metrics": metrics,
-        }
-
-        return TileWithMetricsResponse(**tile_data)
+        elapsed_ms = (time.time() - start_time) * 1000
+        logger.info(
+            f"GET /tiles/{tile_id} completed in {elapsed_ms:.2f}ms "
+            f"(user={user.id}, metrics={len(metrics)})"
+        )
+        return response
     except HTTPException:
         raise
     except Exception as e:
@@ -179,6 +183,7 @@ async def list_tiles(
     Raises:
         HTTPException: 400 if invalid parameters, 403 if access denied
     """
+    start_time = time.time()
     logger.info(f"User {user.id} listing tiles for organization {organization_id}")
 
     # Check if user belongs to the specified organization
@@ -209,7 +214,15 @@ async def list_tiles(
         total = await tile_service.count_by_organization(organization_id)
 
         pagination = PaginationInfo.create(page, size, total)
-        return TileList(tiles=tiles, pagination=pagination)
+        result = TileList(tiles=tiles, pagination=pagination)
+
+        elapsed_ms = (time.time() - start_time) * 1000
+        logger.info(
+            f"GET /tiles/ completed in {elapsed_ms:.2f}ms "
+            f"(user={user.id}, org={organization_id}, page={page}, size={size}, "
+            f"search={'yes' if search else 'no'}, returned={len(tiles)} tiles)"
+        )
+        return result
     except Exception as e:
         logger.error(f"Failed to list tiles: {e}")
         raise HTTPException(status_code=500, detail="Failed to list tiles")

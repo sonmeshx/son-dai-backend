@@ -48,8 +48,18 @@ class Config(pydantic_settings.BaseSettings):
         host = f"{self.postgres_host}:{self.postgres_port}"
         return f"postgresql://{auth}@{host}/{self.postgres_database}"
 
-    postgres_pool_min_size: int = pydantic.Field(default=5)
-    postgres_pool_max_size: int = pydantic.Field(default=20)
+    # Database connection pool configuration
+    # min_size: minimum connections to keep open (increases with load)
+    # max_size: maximum total connections (min_size + max_overflow)
+    # Recommended: min=10-20, max=40-60 for production workloads
+    postgres_pool_min_size: int = pydantic.Field(
+        default=10,
+        description="Minimum number of database connections in the pool",
+    )
+    postgres_pool_max_size: int = pydantic.Field(
+        default=40,
+        description="Maximum total database connections (pool_size + max_overflow)",
+    )
 
     # -- FILE STORAGE --
 

@@ -1,7 +1,8 @@
 import logging
+import time
 from typing import List, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -32,6 +33,7 @@ class MetricService:
 
     async def get_by_id(self, metric_id: int) -> Optional[Metric]:
         """Get a metric by ID with relationships loaded"""
+        start_time = time.time()
         try:
             statement = (
                 select(Metric)
@@ -43,7 +45,12 @@ class MetricService:
             )
             result = await self.session.execute(statement)
             metric = result.scalar_one_or_none()
-            logger.info(f"Metric: {metric}")
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.info(
+                f"get_by_id(metric_id={metric_id}) took {elapsed_ms:.2f}ms, "
+                f"found={'yes' if metric else 'no'}"
+            )
             return metric
         except Exception as e:
             logger.error(f"Failed to get metric {metric_id}: {e}")
@@ -53,6 +60,7 @@ class MetricService:
         self, owner_id: int, skip: int = 0, limit: int = 100
     ) -> List[Metric]:
         """Get metrics by owner with pagination"""
+        start_time = time.time()
         try:
             statement = (
                 select(Metric)
@@ -66,19 +74,33 @@ class MetricService:
                 .order_by(Metric.created_at.desc())  # type: ignore
             )
             result = await self.session.execute(statement)
-            return list(result.scalars().all())
+            metrics = list(result.scalars().all())
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.info(
+                f"get_by_owner(owner_id={owner_id}, skip={skip}, limit={limit}) "
+                f"took {elapsed_ms:.2f}ms, returned {len(metrics)} metrics"
+            )
+            return metrics
         except Exception as e:
             logger.error(f"Failed to get metrics for owner {owner_id}: {e}")
             raise
 
     async def count_by_owner(self, owner_id: int) -> int:
         """Count metrics for an owner"""
+        start_time = time.time()
         try:
-            statement = select(Metric).where(
+            statement = select(func.count(Metric.id)).where(
                 Metric.owner_id == owner_id  # type: ignore
             )
             result = await self.session.execute(statement)
-            return len(result.scalars().all())
+            count = result.scalar_one()
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.info(
+                f"count_by_owner(owner_id={owner_id}) took {elapsed_ms:.2f}ms, count={count}"
+            )
+            return count
         except Exception as e:
             logger.error(f"Failed to count metrics for owner {owner_id}: {e}")
             raise
@@ -156,10 +178,15 @@ class MetricService:
 
     async def count_all(self) -> int:
         """Count all metrics"""
+        start_time = time.time()
         try:
-            statement = select(Metric)
+            statement = select(func.count(Metric.id))
             result = await self.session.execute(statement)
-            return len(result.scalars().all())
+            count = result.scalar_one()
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.info(f"count_all() took {elapsed_ms:.2f}ms, count={count}")
+            return count
         except Exception as e:
             logger.error(f"Failed to count all metrics: {e}")
             raise
