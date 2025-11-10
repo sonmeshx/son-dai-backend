@@ -27,6 +27,9 @@ def upgrade() -> None:
 
     # Disable transaction for CONCURRENTLY operations
     connection = op.get_bind()
+    # Commit any existing transaction before setting AUTOCOMMIT
+    if connection.in_transaction():
+        connection.commit()
     connection.execution_options(isolation_level="AUTOCOMMIT")
 
     # ====================
