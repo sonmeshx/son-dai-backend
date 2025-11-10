@@ -9,6 +9,8 @@ Endpoints for managing the product warehouse:
 
 import logging
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
@@ -53,8 +55,11 @@ async def trigger_warehouse_sync(
 
         org_id = organization_id or config.foundation_organization
 
-        # Run the sync job with the authenticated user
-        results = await run_full_warehouse_sync(organization_id=org_id, user=user)
+        # Run the sync job with the authenticated user in a new event loop context
+        # This prevents async session conflicts
+        results = await asyncio.create_task(
+            run_full_warehouse_sync(organization_id=org_id, user=user)
+        )
 
         if "error" in results:
             return WarehouseSyncResponse(
