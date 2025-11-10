@@ -261,8 +261,6 @@ class TileService:
 
             # Cache miss or disabled - fetch from database
             # Load tile with all relationships including ordered metrics
-            from sqlalchemy.orm import selectinload
-
             statement = (
                 select(Tile)
                 .options(
