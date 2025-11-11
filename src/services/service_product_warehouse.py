@@ -207,7 +207,7 @@ class ProductWarehouseService:
                 existing.sync_error = None
                 existing.updated_at = datetime.now()
 
-                await self.session.commit()
+                await self.session.flush()
                 await self.session.refresh(existing)
 
                 elapsed_ms = (time.time() - start_time) * 1000
@@ -233,7 +233,7 @@ class ProductWarehouseService:
                 )
 
                 self.session.add(new_product)
-                await self.session.commit()
+                await self.session.flush()
                 await self.session.refresh(new_product)
 
                 elapsed_ms = (time.time() - start_time) * 1000
@@ -322,7 +322,7 @@ class ProductWarehouseService:
                 existing.sync_error = None
                 existing.updated_at = datetime.now()
 
-                await self.session.commit()
+                await self.session.flush()
                 await self.session.refresh(existing)
 
                 elapsed_ms = (time.time() - start_time) * 1000
@@ -347,7 +347,7 @@ class ProductWarehouseService:
                 )
 
                 self.session.add(new_metadata)
-                await self.session.commit()
+                await self.session.flush()
                 await self.session.refresh(new_metadata)
 
                 elapsed_ms = (time.time() - start_time) * 1000
@@ -446,7 +446,7 @@ class ProductWarehouseService:
                 existing.sync_error = None
                 existing.updated_at = datetime.now()
 
-                await self.session.commit()
+                await self.session.flush()
                 await self.session.refresh(existing)
 
                 elapsed_ms = (time.time() - start_time) * 1000
@@ -470,7 +470,7 @@ class ProductWarehouseService:
                 )
 
                 self.session.add(new_quality)
-                await self.session.commit()
+                await self.session.flush()
                 await self.session.refresh(new_quality)
 
                 elapsed_ms = (time.time() - start_time) * 1000
@@ -503,7 +503,7 @@ class ProductWarehouseService:
             )
 
             self.session.add(sync_log)
-            await self.session.commit()
+            await self.session.flush()
             await self.session.refresh(sync_log)
 
             logger.info(
@@ -532,7 +532,7 @@ class ProductWarehouseService:
 
             sync_log.updated_at = datetime.now()
 
-            await self.session.commit()
+            await self.session.flush()
             await self.session.refresh(sync_log)
 
             logger.info(f"SYNC LOG: Updated sync log id={sync_log_id} status={sync_log.status}")

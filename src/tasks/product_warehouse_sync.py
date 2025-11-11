@@ -130,6 +130,9 @@ class ProductWarehouseSyncJob:
                 },
             )
 
+            # Commit all changes
+            await self.session.commit()
+
             logger.info(
                 f"SYNC: Completed products sync for org '{organization_id}' "
                 f"in {duration:.2f}s: {stats}"
@@ -155,6 +158,9 @@ class ProductWarehouseSyncJob:
                     "products_failed": stats["products_failed"],
                 },
             )
+
+            # Commit error state
+            await self.session.commit()
 
             logger.error(f"SYNC: Failed to sync products for org '{organization_id}': {e}")
             raise
@@ -252,6 +258,9 @@ class ProductWarehouseSyncJob:
                 },
             )
 
+            # Commit all changes
+            await self.session.commit()
+
             logger.info(f"SYNC: Completed metadata sync in {duration:.2f}s: {stats}")
 
             return stats
@@ -269,6 +278,9 @@ class ProductWarehouseSyncJob:
                     "error_message": str(e),
                 },
             )
+
+            # Commit error state
+            await self.session.commit()
 
             logger.error(f"SYNC: Failed to sync metadata: {e}")
             raise

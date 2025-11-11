@@ -7,6 +7,7 @@ Endpoints for managing the product warehouse:
 - Warehouse statistics
 """
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -16,7 +17,6 @@ from src.config import config
 from src.db.database import DbSessionDep
 from src.models.sql_users import AuthenticatedUser
 from src.services.service_product_warehouse import ProductWarehouseService
-from src.tasks.product_warehouse_sync import run_full_warehouse_sync
 from src.utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -34,49 +34,51 @@ class WarehouseSyncResponse(BaseModel):
 
 @router.post("/sync", response_model=WarehouseSyncResponse)
 async def trigger_warehouse_sync(
-    session: DbSessionDep,
     user: AuthenticatedUser = Depends(get_current_user),
     organization_id: str = Query(
         None, description="Organization ID (default: foundation_organization)"
     ),
 ) -> WarehouseSyncResponse:
     """
-    Trigger manual warehouse sync from NATS
+    Trigger manual warehouse sync
 
-    This will:
-    1. Fetch all products from NATS
-    2. Update warehouse with latest data
-    3. Fetch metadata for all products
-    4. Return sync statistics
+    Runs the sync script in the background. The sync fetches all products
+    from NATS and updates the warehouse.
     """
     try:
-        logger.info(f"ADMIN: Manual warehouse sync triggered by user_id={user.id}")
-
         org_id = organization_id or config.foundation_organization
+        logger.info(f"ADMIN: Warehouse sync triggered by user_id={user.id} for org='{org_id}'")
 
-        # Run the sync job with the authenticated user and session
-        results = await run_full_warehouse_sync(
-            session=session, organization_id=org_id, user=user
+        # Trigger the sync script in the background
+        script_args = ["python", "scripts/sync_warehouse.py"]
+        if organization_id:
+            script_args.extend(["--organization-id", organization_id])
+
+        # Run in background without waiting
+        process = await asyncio.create_subprocess_exec(
+            *script_args,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
         )
 
-        if "error" in results:
-            return WarehouseSyncResponse(
-                status="error",
-                message=f"Warehouse sync failed: {results['error']}",
-                details=results,
-            )
+        logger.info(f"ADMIN: Warehouse sync started with PID={process.pid}")
 
         return WarehouseSyncResponse(
-            status="success",
-            message="Warehouse sync completed successfully",
-            details=results,
+            status="started",
+            message=f"Warehouse sync started in background for org '{org_id}'. "
+            "Check /api/v1/admin/warehouse/sync-history for status.",
+            details={
+                "organization_id": org_id,
+                "script_path": "scripts/sync_warehouse.py",
+                "pid": process.pid,
+            },
         )
 
     except Exception as e:
-        logger.error(f"ADMIN: Error during manual warehouse sync: {e}")
+        logger.error(f"ADMIN: Error triggering warehouse sync: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Warehouse sync failed: {str(e)}",
+            detail=f"Failed to trigger warehouse sync: {str(e)}",
         )
 
 
