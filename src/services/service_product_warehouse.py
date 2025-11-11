@@ -27,6 +27,18 @@ from src.models.sql_product_warehouse import (
 logger = logging.getLogger(__name__)
 
 
+def _serialize_datetime_objects(data: Any) -> Any:
+    """Recursively serialize datetime objects in nested dicts/lists to ISO format strings"""
+    if isinstance(data, datetime):
+        return data.isoformat()
+    elif isinstance(data, dict):
+        return {key: _serialize_datetime_objects(value) for key, value in data.items()}
+    elif isinstance(data, (list, tuple)):
+        return [_serialize_datetime_objects(item) for item in data]
+    else:
+        return data
+
+
 class ProductWarehouseService:
     """Service for product warehouse operations"""
 
@@ -184,6 +196,9 @@ class ProductWarehouseService:
             # Check if product exists
             existing = await self.get_product_by_uuid(product_uuid)
 
+            # Serialize datetime objects in product_data to ISO format strings
+            serialized_product_data = _serialize_datetime_objects(product_data)
+
             # Extract denormalized fields from product_data
             name = product_data.get("name")
             sanitized_name = product_data.get("sanitized_name")
@@ -194,7 +209,7 @@ class ProductWarehouseService:
 
             if existing:
                 # Update existing product
-                existing.product_data = product_data
+                existing.product_data = serialized_product_data
                 existing.organization_id = organization_id
                 existing.name = name
                 existing.sanitized_name = sanitized_name
@@ -221,7 +236,7 @@ class ProductWarehouseService:
                 new_product = ProductWarehouse(
                     product_uuid=product_uuid,
                     organization_id=organization_id,
-                    product_data=product_data,
+                    product_data=serialized_product_data,
                     name=name,
                     sanitized_name=sanitized_name,
                     urn=urn,
@@ -299,6 +314,9 @@ class ProductWarehouseService:
             result = await self.session.execute(statement)
             existing = result.scalar_one_or_none()
 
+            # Serialize datetime objects
+            serialized_metadata_data = _serialize_datetime_objects(metadata_data)
+
             # Extract denormalized fields
             schema_data = metadata_data.get("schema") or metadata_data.get(
                 "schema_data"
@@ -310,7 +328,7 @@ class ProductWarehouseService:
 
             if existing:
                 # Update existing metadata
-                existing.metadata_data = metadata_data
+                existing.metadata_data = serialized_metadata_data
                 existing.organization_id = organization_id
                 existing.schema_data = schema_data
                 existing.quality = quality
@@ -336,7 +354,7 @@ class ProductWarehouseService:
                 new_metadata = ProductMetadataWarehouse(
                     product_uuid=product_uuid,
                     organization_id=organization_id,
-                    metadata_data=metadata_data,
+                    metadata_data=serialized_metadata_data,
                     schema_data=schema_data,
                     quality=quality,
                     rows=rows,
@@ -420,6 +438,9 @@ class ProductWarehouseService:
             result = await self.session.execute(statement)
             existing = result.scalar_one_or_none()
 
+            # Serialize datetime objects in quality_data
+            serialized_quality_data = _serialize_datetime_objects(quality_data) if quality_data else None
+
             # Extract denormalized fields
             quality_score_percentage = (
                 quality_data.get("data_quality_score_percentage")
@@ -437,7 +458,7 @@ class ProductWarehouseService:
                 existing.organization_id = organization_id
                 existing.quality_score = quality_score
                 existing.quality_score_percentage = quality_score_percentage
-                existing.quality_data = quality_data
+                existing.quality_data = serialized_quality_data
                 existing.data_quality_scores_by_dimension = (
                     data_quality_scores_by_dimension
                 )
@@ -463,7 +484,7 @@ class ProductWarehouseService:
                     organization_id=organization_id,
                     quality_score=quality_score,
                     quality_score_percentage=quality_score_percentage,
-                    quality_data=quality_data,
+                    quality_data=serialized_quality_data,
                     data_quality_scores_by_dimension=data_quality_scores_by_dimension,
                     last_synced_at=datetime.now(),
                     sync_status="synced",
