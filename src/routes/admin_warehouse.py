@@ -10,13 +10,14 @@ Endpoints for managing the product warehouse:
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 from src.config import config
-from src.db.database import DbSessionDep
+from src.db.database import DbSessionDep, get_async_session_context
 from src.models.sql_users import AuthenticatedUser
 from src.services.service_product_warehouse import ProductWarehouseService
+from src.tasks.product_warehouse_sync import run_full_warehouse_sync
 from src.utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -32,8 +33,27 @@ class WarehouseSyncResponse(BaseModel):
     details: dict | None = None
 
 
+async def _run_warehouse_sync_background(organization_id: str, user: AuthenticatedUser):
+    """Background task to run warehouse sync"""
+    try:
+        logger.info(f"SYNC: Background task started for org '{organization_id}'")
+
+        # Create a new session for the background task
+        async with get_async_session_context() as session:
+            results = await run_full_warehouse_sync(
+                session=session,
+                organization_id=organization_id,
+                user=user,
+            )
+
+        logger.info(f"SYNC: Background task completed for org '{organization_id}': {results}")
+    except Exception as e:
+        logger.error(f"SYNC: Background task failed for org '{organization_id}': {e}", exc_info=True)
+
+
 @router.post("/sync", response_model=WarehouseSyncResponse)
 async def trigger_warehouse_sync(
+    background_tasks: BackgroundTasks,
     user: AuthenticatedUser = Depends(get_current_user),
     organization_id: str = Query(
         None, description="Organization ID (default: foundation_organization)"
@@ -42,26 +62,17 @@ async def trigger_warehouse_sync(
     """
     Trigger manual warehouse sync
 
-    Runs the sync script in the background. The sync fetches all products
+    Runs the sync in the background. The sync fetches all products
     from NATS and updates the warehouse.
     """
     try:
         org_id = organization_id or config.foundation_organization
         logger.info(f"ADMIN: Warehouse sync triggered by user_id={user.id} for org='{org_id}'")
 
-        # Trigger the sync script in the background
-        script_args = ["python", "scripts/sync_warehouse.py"]
-        if organization_id:
-            script_args.extend(["--organization-id", organization_id])
+        # Add sync task to background tasks
+        background_tasks.add_task(_run_warehouse_sync_background, org_id, user)
 
-        # Run in background without waiting
-        process = await asyncio.create_subprocess_exec(
-            *script_args,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-
-        logger.info(f"ADMIN: Warehouse sync started with PID={process.pid}")
+        logger.info(f"ADMIN: Warehouse sync queued for org '{org_id}'")
 
         return WarehouseSyncResponse(
             status="started",
@@ -69,8 +80,6 @@ async def trigger_warehouse_sync(
             "Check /api/v1/admin/warehouse/sync-history for status.",
             details={
                 "organization_id": org_id,
-                "script_path": "scripts/sync_warehouse.py",
-                "pid": process.pid,
             },
         )
 
