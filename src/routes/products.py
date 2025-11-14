@@ -11,7 +11,8 @@ from ..models.sql_product import Product, ProductPaginatedResponse
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_product import ProductService
 from ..services.service_user import UserService
-from ..sources.nats import get_nats_client, NATSService
+from ..sources.nats import NATSService
+from ..sources.nats.singleton import get_nats_client
 from ..utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -19,18 +20,18 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/products", tags=["products"])
 
 
-def get_nats_service(
+async def get_nats_service(
     user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> NATSService:
-    """Dependency to get NATS service instance with singleton client"""
+    """Dependency to get NATS service instance using singleton"""
     access_token = user.access_token
     if not access_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token is required",
         )
-    nats_client = get_nats_client()
+    nats_client = await get_nats_client()
     return NATSService(nats_client, session)
 
 

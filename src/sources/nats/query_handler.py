@@ -143,7 +143,7 @@ class QueryHandler:
                 logger.info(f"Received response for request {request_id}: {response.status}")
 
                 # 1. Invoke the callback if any
-                callback = self.nats_service._response_handlers[request_id]
+                callback = self.nats_service._response_handlers.get(request_id)
                 try:
                     if callback:
                         response.data = callback(response)
@@ -152,8 +152,9 @@ class QueryHandler:
                         f"Error in user callback for request {request_id}: {callback_error}"
                     )
                 finally:
-                    # Clean up callback handler
-                    del self.nats_service._response_handlers[request_id]
+                    # Clean up callback handler if it exists
+                    if request_id in self.nats_service._response_handlers:
+                        del self.nats_service._response_handlers[request_id]
 
                 # 2. Store the result (none or not) in the task
                 # Store result regardless of success/failure

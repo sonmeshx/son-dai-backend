@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.sql_task_registry import TaskResponse
-from src.sources.nats import get_nats_client, NATSService
+from src.sources.nats import NATSService
+from src.sources.nats.singleton import get_nats_client
 
 from ..db.database import get_async_session
 from ..models.data_query import DataQueryRequest
@@ -20,18 +21,18 @@ router = APIRouter(prefix="/data", tags=["data"])
 logger = logging.getLogger(__name__)
 
 
-def get_nats_service(
+async def get_nats_service(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> NATSService:
-    """Dependency to get NATS service instance with singleton client"""
+    """Dependency to get NATS service instance using singleton"""
     access_token = current_user.access_token
     if not access_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token is required",
         )
-    nats_client = get_nats_client()
+    nats_client = await get_nats_client()
     return NATSService(nats_client, session)
 
 
