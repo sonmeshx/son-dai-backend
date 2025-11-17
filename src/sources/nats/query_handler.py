@@ -34,6 +34,9 @@ class QueryHandler:
         callback: Callable[[QueryResponse], Any],
     ) -> TaskResponse:
         """Execute SQL query asynchronously via NATS and return task ID"""
+        subscription = None
+        request_id = None
+
         try:
             # Generate request ID
             request_id = str(uuid.uuid4())
@@ -70,10 +73,10 @@ class QueryHandler:
             # Store callback handler if provided
             self.nats_service._response_handlers[request_id] = callback
 
-            # Subscribe to response topic
-            await nc.subscribe(
+            # Subscribe to response topic - STORE SUBSCRIPTION FOR CLEANUP
+            subscription = await nc.subscribe(
                 callback_topic,
-                cb=self._create_response_handler(request_id, user),
+                cb=self._create_response_handler(request_id, user, lambda: subscription),
             )
             logger.info(f"Subscribed to response topic: {callback_topic}")
 
@@ -115,8 +118,20 @@ class QueryHandler:
         except Exception as e:
             logger.error(f"Error executing NATS query: {e}")
 
+            # Clean up subscription on error
+            if subscription:
+                try:
+                    await subscription.unsubscribe()
+                    logger.info(f"Unsubscribed from response topic for request {request_id}")
+                except Exception as unsub_error:
+                    logger.error(f"Failed to unsubscribe: {unsub_error}")
+
+            # Clean up response handler on error
+            if request_id and request_id in self.nats_service._response_handlers:
+                del self.nats_service._response_handlers[request_id]
+
             # Update task status to failed if tasks service is available
-            if self.nats_service.tasks_service and "request_id" in locals():
+            if self.nats_service.tasks_service and request_id:
                 try:
                     await self.nats_service.tasks_service.update_task_status(
                         task_id=request_id,
@@ -128,7 +143,7 @@ class QueryHandler:
                     logger.error(f"Failed to update task status: {update_error}")
             raise
 
-    def _create_response_handler(self, request_id: str, user: AuthenticatedUser):
+    def _create_response_handler(self, request_id: str, user: AuthenticatedUser, get_subscription: Callable):
         """Create a response handler for a specific task"""
 
         async def response_handler(msg):
@@ -198,5 +213,14 @@ class QueryHandler:
                         )
                     except Exception as update_error:
                         logger.error(f"Failed to update task status: {update_error}")
+            finally:
+                # CRITICAL: Unsubscribe after processing response to prevent subscription leak
+                try:
+                    subscription = get_subscription()
+                    if subscription:
+                        await subscription.unsubscribe()
+                        logger.info(f"Unsubscribed from response topic for request {request_id}")
+                except Exception as unsub_error:
+                    logger.error(f"Failed to unsubscribe in response handler: {unsub_error}")
 
         return response_handler
