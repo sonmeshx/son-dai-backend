@@ -30,6 +30,12 @@ jobs:
         MX_POSTGRES_HOST=localhost
         MX_POSTGRES_PORT=5432
         MX_KAFKA_CLUSTER_HOST=localhost:29092
+        MX_AUTH0_DOMAIN=test.auth0.com
+        MX_AUTH0_CLIENT_ID=test-client-id
+        MX_AUTH0_AUDIENCE=test-audience
+        MX_AUTH0_ISSUER=https://test.auth0.com/
+        MX_ENV=test
+        MX_RELEASE_TAG=test
       test-command: |
         make test
       runner-labels: self-hosted
