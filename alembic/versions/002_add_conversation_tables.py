@@ -77,7 +77,7 @@ def upgrade() -> None:
         sa.Column('tile_id', sa.Integer(), nullable=True),
         sa.Column('title', sa.String(), nullable=True),
         sa.Column('wren_thread_id', sa.String(), nullable=True),
-        sa.Column('deleted_at', sa.String(), nullable=True),
+        sa.Column('deleted_at', sa.DateTime(), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=True, default=sa.func.now()),
         sa.Column('updated_at', sa.DateTime(), nullable=True, default=sa.func.now()),
         sa.ForeignKeyConstraint(['dashboard_id'], ['dashboard.id'], ondelete='CASCADE'),

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional
 
 from sqlalchemy import JSON, Column
@@ -20,7 +21,7 @@ class ConversationBase(SQLModel):
     wren_thread_id: Optional[str] = Field(
         default=None, index=True, description="WrenAI thread ID for resume"
     )
-    deleted_at: Optional[str] = Field(
+    deleted_at: Optional[datetime] = Field(
         default=None, description="Soft delete timestamp"
     )
 

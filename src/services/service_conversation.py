@@ -149,7 +149,7 @@ class ConversationService(BaseRepository):
             return False
 
         # Soft delete
-        conversation.deleted_at = serialize_datetime(get_current_datetime())
+        conversation.deleted_at = get_current_datetime()
         conversation.updated_at = get_current_datetime()
 
         await self.session.commit()
