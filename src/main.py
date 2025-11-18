@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import config
 from .db.database import create_db_and_tables_async
+from .routes.admin_warehouse import router as admin_warehouse_router
+from .routes.conversations import router as conversation_router
 from .routes.dashboards import router as dashboard_router
 from .routes.data import router as data_router
 from .routes.me import router as me_router
@@ -51,6 +53,10 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"PostgreSQL initialization failed: {e}")
 
+    # Note: Warehouse sync is handled by cron job (scripts/sync_warehouse.py)
+    # API will automatically fall back to NATS if warehouse is empty
+    logger.info("WAREHOUSE: Sync is managed by cron job during non-peak hours")
+
     yield
     logger.info("Shutting down application...")
 
@@ -89,6 +95,8 @@ app.include_router(metrics_router)
 app.include_router(products_router)
 app.include_router(tiles_router)
 app.include_router(data_router)
+app.include_router(conversation_router)
+app.include_router(admin_warehouse_router)
 
 
 @app.websocket("/ws")

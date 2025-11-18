@@ -5,6 +5,7 @@ from sqlmodel import Field, Relationship, SQLModel
 from src.models.common import TimestampMixin
 
 if TYPE_CHECKING:
+    from src.models.sql_conversations import Conversation
     from src.models.sql_dashboards import Dashboard
     from src.models.sql_metrics import Metric
     from src.models.sql_task_registry import TaskRegistry
@@ -32,7 +33,7 @@ class User(UserBase, table=True):
     id: int = Field(primary_key=True)
 
     # Relationships
-    # conversations: List["Conversation"] = Relationship(back_populates="user")
+    conversations: List["Conversation"] = Relationship(back_populates="user")
     # messages: List["Message"] = Relationship(back_populates="user")
     # preferences: List["UserPreference"] = Relationship(back_populates="user")
     # feedback: List["UserFeedback"] = Relationship(back_populates="user")

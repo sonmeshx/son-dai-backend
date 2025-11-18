@@ -34,7 +34,7 @@ class ProductsHandler:
         self,
         user: AuthenticatedUser,
         organization_id: str | None = None,
-        timeout: float = 30.0,
+        timeout: float = 60.0,
     ) -> List[DataProductEntityWithOwner]:
         """Get all products for a specific organization via NATS"""
         try:
@@ -50,8 +50,8 @@ class ProductsHandler:
             nc = self.nats_service.nats_client._ensure_connected()
             logger.info(f"NATS client connected successfully")
 
-            # Create callback topic - try fixed topic first
-            callback_topic_base = "foundation.events.data_product.response.list"
+            # Create callback topic with unique request ID
+            callback_topic_base = f"foundation.events.data_product.response.list.{request_id}"
             callback_topic = self.nats_service.nats_client.build_subject(
                 callback_topic_base
             )

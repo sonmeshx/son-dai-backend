@@ -30,7 +30,7 @@ class UserDashboardPreference(UserDashboardPreferenceBase, table=True):
 
     # Relationships
     user: "User" = Relationship()
-    dashboard: "Dashboard" = Relationship()
+    dashboard: "Dashboard" = Relationship(back_populates="user_preferences")
 
 
 class UserDashboardPreferenceCreate(SQLModel):

@@ -29,7 +29,7 @@ class DashboardShare(DashboardShareBase, table=True):
     id: int = Field(primary_key=True)
 
     # Relationships
-    dashboard: "Dashboard" = Relationship()
+    dashboard: "Dashboard" = Relationship(back_populates="shares")
     created_by_user: "User" = Relationship()
 
 

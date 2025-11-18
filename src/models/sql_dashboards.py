@@ -11,6 +11,7 @@ from src.models.sql_dashboards_tiles import DashboardTile
 from src.models.sql_users import User
 
 if TYPE_CHECKING:
+    from src.models.sql_conversations import Conversation
     from src.models.sql_organisations import Organization
     from src.models.sql_dashboard_shares import DashboardShare
     from src.models.sql_user_dashboard_preferences import UserDashboardPreference
@@ -68,8 +69,18 @@ class Dashboard(DashboardBase, TimestampMixin, table=True):
     organization_id: int = Field(foreign_key="organization.id")
     organization: "Organization" = Relationship(back_populates="dashboards")
     tiles: List["DashboardTile"] = Relationship(back_populates="dashboard")
-    user_preferences: List["UserDashboardPreference"] = Relationship(back_populates="dashboard")
-    shares: List["DashboardShare"] = Relationship(back_populates="dashboard")
+    conversations: List["Conversation"] = Relationship(
+        back_populates="dashboard",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
+    user_preferences: List["UserDashboardPreference"] = Relationship(
+        back_populates="dashboard",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
+    shares: List["DashboardShare"] = Relationship(
+        back_populates="dashboard",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
 
 
 class DashboardCreate(SQLModel):

@@ -1,6 +1,6 @@
 import logging
 import os
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Annotated, AsyncGenerator, Generator
 
 from fastapi import Depends
@@ -40,11 +40,19 @@ engine = create_engine(
 async_engine = create_async_engine(
     ASYNC_DATABASE_URL,
     echo=False,  # Disabled SQL query logging
-    pool_pre_ping=True,
-    pool_recycle=300,
+    pool_pre_ping=True,  # Verify connections are alive before using
+    pool_recycle=3600,  # Recycle connections after 1 hour (was 5 min)
     future=True,
     pool_size=config.postgres_pool_min_size,
     max_overflow=config.postgres_pool_max_size - config.postgres_pool_min_size,
+    # Add connection args for better performance
+    connect_args={
+        "command_timeout": 30,  # 30 second timeout for queries
+        "server_settings": {
+            "application_name": "dai-backend",  # Show in pg_stat_activity
+            "jit": "off",  # Disable JIT for faster simple queries
+        },
+    },
 )
 
 # Create async session factory
@@ -95,6 +103,18 @@ def get_session_context():
             session.commit()
         except Exception:
             session.rollback()
+            raise
+
+
+@asynccontextmanager
+async def get_async_session_context():
+    """Async context manager for database sessions"""
+    async with async_session() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
             raise
 
 
@@ -151,13 +171,28 @@ class BaseRepository:
         await self.session.commit()
 
     async def find_by(self, model_class: type, **filters) -> list[SQLModel]:
-        """Find models by filters asynchronously"""
+        """Find models by filters asynchronously
+
+        Note: This method doesn't support eager loading relationships.
+        For queries with relationships, create a specific service method instead.
+        """
         statement = select(model_class)
         for field, value in filters.items():
             if hasattr(model_class, field):
                 statement = statement.where(getattr(model_class, field) == value)
         result = await self.session.execute(statement)
         return result.scalars().all()
+
+    async def exists(self, model_class: type, **filters) -> bool:
+        """Check if any models exist matching the filters (optimized with COUNT)"""
+        from sqlalchemy import func
+
+        statement = select(func.count()).select_from(model_class)
+        for field, value in filters.items():
+            if hasattr(model_class, field):
+                statement = statement.where(getattr(model_class, field) == value)
+        result = await self.session.execute(statement)
+        return result.scalar_one() > 0
 
     async def get_by_name(self, model_class: type, name: str) -> SQLModel | None:
         """Get a model by name asynchronously"""

@@ -1,12 +1,14 @@
 import logging
+import time
 from typing import List, Optional
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..models.sql_metrics_tile import MetricTile
 from ..models.sql_tiles import Tile, TileCreate, TileUpdate
+from .service_cache import CacheService
 
 logger = logging.getLogger(__name__)
 
@@ -14,8 +16,12 @@ logger = logging.getLogger(__name__)
 class TileService:
     """Service for managing tiles"""
 
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, enable_cache: bool = True):
         self.session = session
+        self.cache_service = CacheService(session) if enable_cache else None
+        # Cache TTL in seconds
+        self.tile_cache_ttl = 300  # 5 minutes for individual tiles
+        self.list_cache_ttl = 180  # 3 minutes for lists
 
     async def create(self, tile_data: TileCreate) -> Tile:
         """Create a new tile"""
@@ -55,6 +61,7 @@ class TileService:
         self, organization_id: int, skip: int = 0, limit: int = 100
     ) -> List[Tile]:
         """Get tiles by organization with pagination"""
+        start_time = time.time()
         try:
             statement = (
                 select(Tile)
@@ -65,17 +72,33 @@ class TileService:
                 .order_by(Tile.created_at.desc())
             )
             result = await self.session.execute(statement)
-            return result.scalars().all()
+            tiles = result.scalars().all()
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.info(
+                f"get_by_organization(org_id={organization_id}, skip={skip}, limit={limit}) "
+                f"took {elapsed_ms:.2f}ms, returned {len(tiles)} tiles"
+            )
+            return tiles
         except Exception as e:
             logger.error(f"Failed to get tiles for organization {organization_id}: {e}")
             raise
 
     async def count_by_organization(self, organization_id: int) -> int:
         """Count tiles in an organization"""
+        start_time = time.time()
         try:
-            statement = select(Tile).where(Tile.organization_id == organization_id)
+            statement = select(func.count(Tile.id)).where(
+                Tile.organization_id == organization_id
+            )
             result = await self.session.execute(statement)
-            return len(result.scalars().all())
+            count = result.scalar_one()
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.info(
+                f"count_by_organization(org_id={organization_id}) took {elapsed_ms:.2f}ms, count={count}"
+            )
+            return count
         except Exception as e:
             logger.error(
                 f"Failed to count tiles for organization {organization_id}: {e}"
@@ -212,26 +235,42 @@ class TileService:
             logger.error(f"Failed to get tiles for dashboard {dashboard_id}: {e}")
             raise
 
-    async def get_by_id_with_metrics(self, tile_id: int) -> Optional[Tile]:
-        """Get a tile by ID with metrics loaded, ordered by metric order"""
+    async def get_by_id_with_metrics(
+        self, tile_id: int
+    ) -> Optional[Tile]:
+        """Get a tile by ID with metrics loaded, ordered by metric order
+
+        Args:
+            tile_id: ID of the tile to retrieve
+        """
+        start_time = time.time()
+
         try:
+            # Load tile with all relationships including ordered metrics
+            # Note: Caching disabled - eager loading with indexes provides good performance
             statement = (
                 select(Tile)
                 .options(
                     selectinload(Tile.organization),
                     selectinload(Tile.owner),
                     selectinload(Tile.dashboards),
-                    selectinload(Tile.metrics).selectinload(MetricTile.metric),
+                    selectinload(Tile.metrics).selectinload(MetricTile.metric)
                 )
                 .where(Tile.id == tile_id)
             )
             result = await self.session.execute(statement)
-            tile = result.scalar_one_or_none()
+            tile = result.unique().scalar_one_or_none()
 
-            # Sort metrics by order if tile exists
-            if tile and tile.metrics:
-                tile.metrics = sorted(tile.metrics, key=lambda mt: mt.order)
+            if tile:
+                # Sort metrics by order in Python (already loaded)
+                tile.metrics.sort(key=lambda mt: mt.order)
 
+            elapsed_ms = (time.time() - start_time) * 1000
+            metric_count = len(tile.metrics) if tile and tile.metrics else 0
+            logger.info(
+                f"get_by_id_with_metrics(tile_id={tile_id}) took {elapsed_ms:.2f}ms, "
+                f"found={'yes' if tile else 'no'}, metrics={metric_count}"
+            )
             return tile
         except Exception as e:
             logger.error(f"Failed to get tile {tile_id} with metrics: {e}")
