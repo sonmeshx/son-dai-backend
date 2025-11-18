@@ -28,9 +28,9 @@ class NATSClient:
         self.js: Optional[JetStreamContext] = None
         self._connected = False
         # TODO: this is wrong, use contructor
-        self.server_url = config.nats_server_url
+        self.server_url = config.nats_url
         if self.server_url is None:
-            raise ValueError("NATS_SERVER_URL is not set")
+            raise ValueError("NATS_URL is not set")
 
         # Get subject prefix from environment (e.g., "dev", "demo", "prod")
         self.subject_prefix = config.nats_subject_prefix

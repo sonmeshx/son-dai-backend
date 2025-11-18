@@ -3,13 +3,15 @@
 Start the NATS Query Processor
 """
 
-from config import BrokerConfig
-from processor import NATSQueryProcessor
 import asyncio
 import logging
 import os
 import sys
 from pathlib import Path
+
+from processor import NATSQueryProcessor
+
+from config import BrokerConfig
 
 # Add current directory and parent directory to path for imports
 current_dir = Path(__file__).parent
@@ -31,7 +33,7 @@ async def main():
     logger.info("🚀 Starting NATS Query Processor Service...")
 
     # Get configuration from environment variables
-    nats_url = os.getenv("NATS_SERVER_URL", "nats://localhost:4222")
+    nats_url = os.getenv("NATS_URL", "nats://localhost:4222")
     foundation_url = os.getenv("FOUNDATION_SERVER_URL", "https://dev.meshx.dev")
 
     logger.info("📋 Configuration:")

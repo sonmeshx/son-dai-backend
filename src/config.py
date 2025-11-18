@@ -37,7 +37,7 @@ class Config(pydantic_settings.BaseSettings):
     postgres_password: str = pydantic.Field(default="")
     postgres_port: int = pydantic.Field(default=5432)
 
-    nats_server_url: str = pydantic.Field(default="")
+    nats_url: str = pydantic.Field(default="")
     nats_subject_prefix: str = pydantic.Field(default="")
     nats_stream_name: str = pydantic.Field(default="")
 

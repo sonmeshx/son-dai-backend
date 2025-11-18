@@ -9,16 +9,22 @@ on:
         description: "Release tag"
 
 jobs:
-  deploy-live:
-    name: Deploy to live environment
-    uses: meshxdata/github-actions-templates/.github/workflows/python-deploy-production.yml@main
+  verify-image-deployment:
+    uses: meshxdata/github-actions-templates/.github/workflows/verify-image-deployment.yml@main
     with:
-      application-name: "dai-backend"
-      aws-region: "me-central-1"
-      ecr-repository: "dai/backend"
-      flux-repo: "meshxdata/flux"
-      flux-branch: "main"
-      manifest-path-template: "infrastructure/customers/velora-live/dai-backend.yaml"
-      release-tag: "${{ inputs.release-tag }}"
-      runner-labels: "ubuntu-latest"
+      image-tag: ${{ inputs.release-tag }}
+      use-ecr: true
+      ecr-repository: dai/backend
+      runner-labels: self-hosted
+    secrets: inherit
+
+  deploy-tag:
+    needs: verify-image-deployment
+    uses: meshxdata/github-actions-templates/.github/workflows/deploy-tag.yml@main
+    with:
+      application-name: dai-backend
+      environment: live-azure
+      image-tag: ${{ inputs.release-tag }}
+      manifest-path: apps/dai/backend/overlays/meshx/live-azure/kustomization.yaml
+      runner-labels: self-hosted
     secrets: inherit
