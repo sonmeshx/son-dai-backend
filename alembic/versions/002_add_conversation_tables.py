@@ -11,7 +11,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = '002_conversation_tables'
-down_revision = ('001_pinned_dashboards', '17428b17ed11')
+down_revision = '17428b17ed11'
 branch_labels = None
 depends_on = None
 
@@ -68,8 +68,12 @@ def upgrade() -> None:
             # Add unique constraint to prevent duplicate (dashboard_id, tile_id) combinations
             op.create_unique_constraint(f'uq_{table_name}_dashboard_tile', table_name, ['dashboard_id', 'tile_id'])
 
+    # Get existing tables for idempotency
+    existing_tables = inspector.get_table_names()
+
     # Create conversation table
-    op.create_table(
+    if 'conversation' not in existing_tables:
+        op.create_table(
         'conversation',
         sa.Column('id', sa.Integer(), nullable=False),
         sa.Column('user_id', sa.Integer(), nullable=False),
@@ -85,10 +89,11 @@ def upgrade() -> None:
         # It's stored as an integer reference for filtering purposes
         sa.ForeignKeyConstraint(['user_id'], ['user.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id')
-    )
+        )
 
     # Create conversation_message table
-    op.create_table(
+    if 'conversation_message' not in existing_tables:
+        op.create_table(
         'conversation_message',
         sa.Column('id', sa.Integer(), nullable=False),
         sa.Column('conversation_id', sa.Integer(), nullable=False),
@@ -100,10 +105,11 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(['conversation_id'], ['conversation.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
         sa.CheckConstraint("role IN ('user', 'assistant', 'system')", name='valid_message_role')
-    )
+        )
 
     # Create conversation_artifact table
-    op.create_table(
+    if 'conversation_artifact' not in existing_tables:
+        op.create_table(
         'conversation_artifact',
         sa.Column('id', sa.Integer(), nullable=False),
         sa.Column('conversation_id', sa.Integer(), nullable=False),
@@ -122,20 +128,34 @@ def upgrade() -> None:
             "artifact_type IN ('sql_query', 'chart', 'table', 'insight', 'visualization', 'other')",
             name='valid_artifact_type'
         )
-    )
+        )
 
-    # Create indexes for better query performance
-    op.create_index('ix_conversation_user_id', 'conversation', ['user_id'])
-    op.create_index('ix_conversation_dashboard_id', 'conversation', ['dashboard_id'])
-    op.create_index('ix_conversation_tile_id', 'conversation', ['tile_id'])
-    op.create_index('ix_conversation_wren_thread_id', 'conversation', ['wren_thread_id'])
-    op.create_index('ix_conversation_created_at', 'conversation', ['created_at'])
+    # Create indexes for better query performance with idempotency checks
+    existing_indexes = set()
+    for table in ['conversation', 'conversation_message', 'conversation_artifact']:
+        if table in existing_tables:
+            existing_indexes.update([idx['name'] for idx in inspector.get_indexes(table)])
 
-    op.create_index('ix_conversation_message_conversation_id', 'conversation_message', ['conversation_id'])
-    op.create_index('ix_conversation_message_created_at', 'conversation_message', ['created_at'])
+    if 'ix_conversation_user_id' not in existing_indexes:
+        op.create_index('ix_conversation_user_id', 'conversation', ['user_id'])
+    if 'ix_conversation_dashboard_id' not in existing_indexes:
+        op.create_index('ix_conversation_dashboard_id', 'conversation', ['dashboard_id'])
+    if 'ix_conversation_tile_id' not in existing_indexes:
+        op.create_index('ix_conversation_tile_id', 'conversation', ['tile_id'])
+    if 'ix_conversation_wren_thread_id' not in existing_indexes:
+        op.create_index('ix_conversation_wren_thread_id', 'conversation', ['wren_thread_id'])
+    if 'ix_conversation_created_at' not in existing_indexes:
+        op.create_index('ix_conversation_created_at', 'conversation', ['created_at'])
 
-    op.create_index('ix_conversation_artifact_conversation_id', 'conversation_artifact', ['conversation_id'])
-    op.create_index('ix_conversation_artifact_message_id', 'conversation_artifact', ['message_id'])
+    if 'ix_conversation_message_conversation_id' not in existing_indexes:
+        op.create_index('ix_conversation_message_conversation_id', 'conversation_message', ['conversation_id'])
+    if 'ix_conversation_message_created_at' not in existing_indexes:
+        op.create_index('ix_conversation_message_created_at', 'conversation_message', ['created_at'])
+
+    if 'ix_conversation_artifact_conversation_id' not in existing_indexes:
+        op.create_index('ix_conversation_artifact_conversation_id', 'conversation_artifact', ['conversation_id'])
+    if 'ix_conversation_artifact_message_id' not in existing_indexes:
+        op.create_index('ix_conversation_artifact_message_id', 'conversation_artifact', ['message_id'])
 
 
 def downgrade() -> None:

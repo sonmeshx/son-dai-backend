@@ -13,15 +13,28 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '17428b17ed11'
-down_revision: Union[str, Sequence[str], None] = None
+down_revision: Union[str, Sequence[str], None] = '001_pinned_dashboards'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
     """Add request_id column to task_registry table."""
-    op.add_column('task_registry', sa.Column('request_id', sa.String(), nullable=False))
-    op.create_index('ix_task_registry_request_id', 'task_registry', ['request_id'])
+    # Check if column and index exist before adding (for idempotency)
+    conn = op.get_bind()
+    inspector = sa.inspect(conn)
+
+    # Check if table exists
+    if 'task_registry' in inspector.get_table_names():
+        columns = [col['name'] for col in inspector.get_columns('task_registry')]
+
+        if 'request_id' not in columns:
+            op.add_column('task_registry', sa.Column('request_id', sa.String(), nullable=False))
+
+        # Check if index exists before creating
+        indexes = [idx['name'] for idx in inspector.get_indexes('task_registry')]
+        if 'ix_task_registry_request_id' not in indexes:
+            op.create_index('ix_task_registry_request_id', 'task_registry', ['request_id'])
 
 
 def downgrade() -> None:

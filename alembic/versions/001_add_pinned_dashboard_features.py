@@ -17,8 +17,14 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Get connection and inspector for idempotency checks
+    conn = op.get_bind()
+    inspector = sa.inspect(conn)
+    existing_tables = inspector.get_table_names()
+
     # Create user_dashboard_preference table
-    op.create_table(
+    if 'user_dashboard_preference' not in existing_tables:
+        op.create_table(
         'user_dashboard_preference',
         sa.Column('id', sa.Integer(), nullable=False),
         sa.Column('user_id', sa.Integer(), nullable=False),
@@ -34,10 +40,11 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint('id'),
         sa.UniqueConstraint('user_id', 'dashboard_id'),
         sa.CheckConstraint("color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'", name='valid_hex_color')
-    )
+        )
 
     # Create user_preferences table
-    op.create_table(
+    if 'user_preferences' not in existing_tables:
+        op.create_table(
         'user_preferences',
         sa.Column('id', sa.Integer(), nullable=False),
         sa.Column('user_id', sa.Integer(), nullable=False),
@@ -51,10 +58,11 @@ def upgrade() -> None:
         sa.UniqueConstraint('user_id'),
         sa.CheckConstraint("default_sort IN ('MANUAL', 'CREATED_DATE', 'UPDATED_DATE', 'NAME', 'OWNER')", name='valid_sort_option'),
         sa.CheckConstraint("default_view IN ('GRID', 'LIST')", name='valid_view_mode')
-    )
+        )
 
     # Create dashboard_share table
-    op.create_table(
+    if 'dashboard_share' not in existing_tables:
+        op.create_table(
         'dashboard_share',
         sa.Column('id', sa.Integer(), nullable=False),
         sa.Column('dashboard_id', sa.Integer(), nullable=False),
@@ -69,22 +77,35 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(['dashboard_id'], ['dashboard.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
         sa.UniqueConstraint('share_token')
-    )
+        )
 
-    # Create indexes
-    op.create_index('idx_user_dashboard_preference_user_id', 'user_dashboard_preference', ['user_id'])
-    op.create_index('idx_user_dashboard_preference_dashboard_id', 'user_dashboard_preference', ['dashboard_id'])
-    op.create_index('idx_user_dashboard_preference_pinned', 'user_dashboard_preference', ['user_id', 'is_pinned', 'pinned_at'],
-                   postgresql_where=sa.text('is_pinned = true'))
+    # Create indexes with idempotency checks
+    existing_indexes = set()
+    for table in ['user_dashboard_preference', 'user_preferences', 'dashboard_share']:
+        if table in existing_tables:
+            existing_indexes.update([idx['name'] for idx in inspector.get_indexes(table)])
 
-    op.create_index('idx_user_preferences_user_id', 'user_preferences', ['user_id'])
+    if 'idx_user_dashboard_preference_user_id' not in existing_indexes:
+        op.create_index('idx_user_dashboard_preference_user_id', 'user_dashboard_preference', ['user_id'])
+    if 'idx_user_dashboard_preference_dashboard_id' not in existing_indexes:
+        op.create_index('idx_user_dashboard_preference_dashboard_id', 'user_dashboard_preference', ['dashboard_id'])
+    if 'idx_user_dashboard_preference_pinned' not in existing_indexes:
+        op.create_index('idx_user_dashboard_preference_pinned', 'user_dashboard_preference', ['user_id', 'is_pinned', 'pinned_at'],
+                       postgresql_where=sa.text('is_pinned = true'))
 
-    op.create_index('idx_dashboard_share_token', 'dashboard_share', ['share_token'])
-    op.create_index('idx_dashboard_share_dashboard_id', 'dashboard_share', ['dashboard_id'])
-    op.create_index('idx_dashboard_share_expires_at', 'dashboard_share', ['expires_at'],
-                   postgresql_where=sa.text('expires_at IS NOT NULL'))
-    op.create_index('idx_dashboard_share_active', 'dashboard_share', ['dashboard_id', 'is_active'],
-                   postgresql_where=sa.text('is_active = true'))
+    if 'idx_user_preferences_user_id' not in existing_indexes:
+        op.create_index('idx_user_preferences_user_id', 'user_preferences', ['user_id'])
+
+    if 'idx_dashboard_share_token' not in existing_indexes:
+        op.create_index('idx_dashboard_share_token', 'dashboard_share', ['share_token'])
+    if 'idx_dashboard_share_dashboard_id' not in existing_indexes:
+        op.create_index('idx_dashboard_share_dashboard_id', 'dashboard_share', ['dashboard_id'])
+    if 'idx_dashboard_share_expires_at' not in existing_indexes:
+        op.create_index('idx_dashboard_share_expires_at', 'dashboard_share', ['expires_at'],
+                       postgresql_where=sa.text('expires_at IS NOT NULL'))
+    if 'idx_dashboard_share_active' not in existing_indexes:
+        op.create_index('idx_dashboard_share_active', 'dashboard_share', ['dashboard_id', 'is_active'],
+                       postgresql_where=sa.text('is_active = true'))
 
 
 def downgrade() -> None:
