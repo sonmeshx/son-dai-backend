@@ -76,4 +76,4 @@ filterwarnings = [
 ]
 
 [tool.uv.sources]
-foundation = { path = "/Users/quy/work/meshx/foundation-sdk-python", editable = true }
+foundation = { git = "https://github.com/meshxdata/foundation-sdk-python.git" }
