@@ -1,7 +1,7 @@
 """Add conversation tables for TTYD
 
-Revision ID: 002_conversation_tables
-Revises: 001_pinned_dashboards, 17428b17ed11
+Revision ID: 003_add_conversation_tables
+Revises: 002_add_request_id_to_task_registry
 Create Date: 2025-01-28 10:00:00.000000
 
 """
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision = '002_conversation_tables'
-down_revision = '17428b17ed11'
+revision = '003_add_conversation_tables'
+down_revision = '002_add_request_id_to_task_registry'
 branch_labels = None
 depends_on = None
 
