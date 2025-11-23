@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 
+import colorlog
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,15 +18,37 @@ from .routes.organizations import router as organization_router
 from .routes.products import router as products_router
 from .routes.shared_dashboards import router as shared_dashboard_router
 from .routes.tiles import router as tiles_router
+from .ttyd.routes import router as ttyd_router
 from .utils.auth import public_endpoint
 
 load_dotenv()
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+# Configure colorful logging with enhanced visibility
+handler = colorlog.StreamHandler()
+handler.setFormatter(
+    colorlog.ColoredFormatter(
+        "%(log_color)s%(levelname)-8s%(reset)s│ %(cyan)s%(asctime)s%(reset)s │ %(purple)s%(name)s%(reset)s │ %(message)s",
+        datefmt="%H:%M:%S",
+        reset=True,
+        log_colors={
+            "DEBUG": "cyan",
+            "INFO": "green",
+            "WARNING": "yellow",
+            "ERROR": "red",
+            "CRITICAL": "white,bg_red",
+        },
+        style="%",
+        no_color=False,
+        force_color=False,
+    )
 )
+
+# Configure root logger
+logging.basicConfig(level=logging.INFO, handlers=[handler])
+
+# Disable colored exceptions in traceback - use plain formatting
+import sys
+sys.excepthook = sys.__excepthook__
 
 # Disable SQLAlchemy engine logging
 logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
@@ -97,6 +120,7 @@ app.include_router(tiles_router)
 app.include_router(data_router)
 app.include_router(conversation_router)
 app.include_router(admin_warehouse_router)
+app.include_router(ttyd_router)
 
 
 @app.websocket("/ws")

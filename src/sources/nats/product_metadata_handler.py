@@ -59,7 +59,7 @@ class ProductMetadataHandler:
                     # Parse Foundation's raw response
                     foundation_response = json.loads(msg.data.decode())
 
-                    logger.info(f"Raw response for request {request_id}: {json.dumps(foundation_response, indent=2)}")
+                    # logger.info(f"Raw response for request {request_id}: {json.dumps(foundation_response, indent=2)}")
 
                     # Check if this response is for our request
                     if foundation_response.get('request_id') != request_id:

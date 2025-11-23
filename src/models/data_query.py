@@ -1,3 +1,4 @@
+from typing import Optional
 from pydantic import Field
 from sqlmodel import SQLModel
 
@@ -16,6 +17,6 @@ class CacheStats(SQLModel):
 class DataQueryRequest(SQLModel):
     """Request for querying data"""
 
-    metric_id: int = Field(description="The metric ID to query")
+    metric_id: Optional[int] = Field(default=None, description="The metric ID to query")
     sql_query: str = Field(description="The SQL query to execute")
     cached: bool = Field(default=True, description="Whether to use cached results")

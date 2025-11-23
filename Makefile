@@ -54,10 +54,10 @@ live:
 	sed -i "s/${VERSION}/${NEWVERSION}/g" dai-charts/${APP}/Chart.yaml
 
 # Development commands
-dev:
+dev-src:
 	cd src && uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
-dev-root:
+dev:
 	uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 
 # Docker commands

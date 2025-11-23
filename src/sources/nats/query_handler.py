@@ -111,7 +111,7 @@ class QueryHandler:
             request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.query")
             await nc.publish(request_topic, request_data.encode())
 
-            logger.info(f"Published query request for task {request_id}: {sql_query}")
+            logger.info(f"Published query request for task {request_id}:\n{sql_query}")
 
             return task
 
@@ -151,11 +151,13 @@ class QueryHandler:
                 # Parse response
                 response_data = json.loads(msg.data.decode())
 
-                logger.info(f"Raw response for request {request_id}: {json.dumps(response_data, indent=2)}")
+                # logger.info(f"Raw response for request {request_id}: {json.dumps(response_data, indent=2)}")
 
                 response = QueryResponse(**response_data)
 
                 logger.info(f"Received response for request {request_id}: {response.status}")
+                if response.status == "error" and response.error_message:
+                    logger.error(f"Query execution error for request {request_id}: {response.error_message}")
 
                 # 1. Invoke the callback if any
                 callback = self.nats_service._response_handlers.get(request_id)
