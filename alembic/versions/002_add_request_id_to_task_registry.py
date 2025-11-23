@@ -1,7 +1,7 @@
 """add_request_id_to_task_registry
 
-Revision ID: 17428b17ed11
-Revises: 
+Revision ID: 002_add_request_id_to_task_registry
+Revises: 001_pinned_dashboards
 Create Date: 2025-09-22 20:23:56.321011
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '17428b17ed11'
+revision: str = '002_add_request_id_to_task_registry'
 down_revision: Union[str, Sequence[str], None] = '001_pinned_dashboards'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

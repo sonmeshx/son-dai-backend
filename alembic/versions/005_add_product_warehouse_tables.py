@@ -1,7 +1,7 @@
 """Add product warehouse tables for persistent NATS data storage
 
-Revision ID: 004_add_product_warehouse_tables
-Revises: 003_performance_indexes
+Revision ID: 005_add_product_warehouse_tables
+Revises: 004_add_performance_indexes
 Create Date: 2025-01-11
 
 This migration creates the product data warehouse - persistent storage for all
@@ -23,8 +23,8 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision = "004_add_product_warehouse_tables"
-down_revision = "003_performance_indexes"
+revision = "005_add_product_warehouse_tables"
+down_revision = "004_add_performance_indexes"
 branch_labels = None
 depends_on = None
 

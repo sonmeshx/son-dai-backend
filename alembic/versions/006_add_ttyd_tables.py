@@ -1,7 +1,7 @@
 """Add TTYD tables
 
-Revision ID: 005_add_ttyd_tables
-Revises: 004_add_product_warehouse_tables
+Revision ID: 006_add_ttyd_tables
+Revises: 005_add_product_warehouse_tables
 Create Date: 2025-01-21
 
 """
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic
-revision = '005_add_ttyd_tables'
-down_revision = '004_add_product_warehouse_tables'
+revision = '006_add_ttyd_tables'
+down_revision = '005_add_product_warehouse_tables'
 branch_labels = None
 depends_on = None
 

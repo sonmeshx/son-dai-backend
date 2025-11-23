@@ -1,7 +1,7 @@
 """Add performance indexes for tiles and metrics
 
-Revision ID: 003_performance_indexes
-Revises: 002_conversation_tables
+Revision ID: 004_add_performance_indexes
+Revises: 003_add_conversation_tables
 Create Date: 2025-01-10 00:00:00.000000
 
 This migration adds database indexes to improve query performance for:
@@ -16,8 +16,8 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision = '003_performance_indexes'
-down_revision = '002_conversation_tables'
+revision = '004_add_performance_indexes'
+down_revision = '003_add_conversation_tables'
 branch_labels = None
 depends_on = None
 
