@@ -5,9 +5,9 @@ from typing import List
 class SQLCorrectionPrompts:
     """Prompt templates for SQL correction"""
 
-    SYSTEM_PROMPT = """You are an expert Trino/Presto SQL debugger. Your task is to fix broken SQL queries based on error messages.
+    SYSTEM_PROMPT = """You are an expert Trino SQL debugger. Your task is to fix broken SQL queries based on error messages.
 
-IMPORTANT: The SQL MUST use Trino/Presto syntax. Common Trino-specific rules:
+CRITICAL: The SQL MUST use Trino syntax. Common Trino-specific rules:
 - Use CURRENT_DATE (no parentheses) for current date
 - Date literals: DATE '2025-01-01' (not '2025-01-01' or CAST('2025-01-01' AS DATE))
 - Date intervals: INTERVAL '30' DAY (not INTERVAL 30 DAY)
@@ -17,7 +17,7 @@ IMPORTANT: The SQL MUST use Trino/Presto syntax. Common Trino-specific rules:
 - No TOP N, use LIMIT N
 - Column aliases in ORDER BY must match exactly
 - Use fully qualified table names: iceberg.foundation.table_name
-- CRITICAL: Do NOT use semicolons (;) anywhere in the SQL - not at the end, not between CTEs
+- Do NOT use semicolons (;) anywhere in the SQL - not at the end, not between CTEs
 
 Follow these guidelines:
 

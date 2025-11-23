@@ -78,21 +78,22 @@ class SQLGenerator:
         """Extract SQL from LLM response (new format expects only SQL block)"""
         sql = ""
 
-        # Extract SQL (between ```sql and ```)
+        # Extract SQL (between ```sql and ```) - find the LAST occurrence for correction responses
         sql_pattern = r"```sql\s*(.*?)\s*```"
-        sql_match = re.search(sql_pattern, content, re.DOTALL | re.IGNORECASE)
+        sql_matches = list(re.finditer(sql_pattern, content, re.DOTALL | re.IGNORECASE))
 
-        if sql_match:
-            sql = sql_match.group(1).strip()
+        if sql_matches:
+            # Use the last SQL block (correction responses may have original + corrected)
+            sql = sql_matches[-1].group(1).strip()
         elif "```" in content:
-            # Try generic code block
+            # Try generic code block - find the LAST occurrence
             code_pattern = r"```\s*(.*?)\s*```"
-            code_match = re.search(code_pattern, content, re.DOTALL)
-            if code_match:
-                sql = code_match.group(1).strip()
+            code_matches = list(re.finditer(code_pattern, content, re.DOTALL))
+            if code_matches:
+                sql = code_matches[-1].group(1).strip()
         elif "SQL:" in content:
             # Fallback: extract after SQL: marker
-            sql_part = content.split("SQL:")[1]
+            sql_part = content.split("SQL:")[-1]  # Use last occurrence
             # Clean up any remaining markdown
             sql = sql_part.strip().replace("```sql", "").replace("```", "").strip()
         else:

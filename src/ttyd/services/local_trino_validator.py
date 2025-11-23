@@ -124,7 +124,7 @@ class LocalTrinoValidator:
         Map MDL/Foundation type to Trino type
 
         Args:
-            mdl_type: Type from MDL (e.g., 'string', 'integer', 'double')
+            mdl_type: Type from MDL (e.g., 'VARCHAR', 'INTEGER', 'TIMESTAMPTZ')
 
         Returns:
             Trino type string
@@ -132,9 +132,11 @@ class LocalTrinoValidator:
         type_lower = mdl_type.lower()
 
         # Common type mappings
+        # Note: Foundation MDL uses uppercase types, so we handle both cases
         type_map = {
             "string": "VARCHAR",
             "text": "VARCHAR",
+            "varchar": "VARCHAR",
             "integer": "INTEGER",
             "int": "INTEGER",
             "bigint": "BIGINT",
@@ -146,6 +148,8 @@ class LocalTrinoValidator:
             "bool": "BOOLEAN",
             "date": "DATE",
             "timestamp": "TIMESTAMP",
+            "timestamptz": "TIMESTAMP",  # Map TIMESTAMPTZ to TIMESTAMP for local validation
+            "timestamp with time zone": "TIMESTAMP",
             "datetime": "TIMESTAMP",
             "array": "ARRAY(VARCHAR)",
             "map": "MAP(VARCHAR, VARCHAR)",

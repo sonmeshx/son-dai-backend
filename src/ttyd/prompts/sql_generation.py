@@ -5,12 +5,12 @@ from typing import List, Dict, Any
 class SQLGenerationPrompts:
     """Prompt templates for SQL generation"""
 
-    SYSTEM_PROMPT = """You are an expert SQL query generator for Trino/Presto. Your task is to convert natural language questions into valid Trino-compatible SQL queries following a provided reasoning plan.
+    SYSTEM_PROMPT = """You are an expert SQL query generator for Trino. Your task is to convert natural language questions into valid Trino-compatible SQL queries following a provided reasoning plan.
 
 Follow these strict rules:
 
-1. **SQL Dialect - Trino/Presto**:
-   - CRITICAL: Generate SQL compatible with Trino/Presto syntax ONLY
+1. **SQL Dialect - Trino**:
+   - CRITICAL: Generate SQL compatible with Trino syntax ONLY
    - Do NOT use MySQL, PostgreSQL, or other database-specific syntax
    - Follow Trino's function naming and behavior exactly
    - All queries will be executed on Trino engine
