@@ -398,7 +398,7 @@ requires-dist = [
     { name = "fastapi", specifier = "==0.115.8" },
     { name = "fastapi-keycloak", specifier = "==1.0.11" },
     { name = "fastapi-problem", specifier = ">=0.10.6" },
-    { name = "foundation", editable = "../foundation-sdk-python" },
+    { name = "foundation", git = "https://github.com/meshxdata/foundation-sdk-python.git" },
     { name = "greenlet", specifier = ">=3.0.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "motor", specifier = "==3.7.0" },
@@ -541,24 +541,11 @@ wheels = [
 [[package]]
 name = "foundation"
 version = "0.1.0"
-source = { editable = "../foundation-sdk-python" }
+source = { git = "https://github.com/meshxdata/foundation-sdk-python.git#53f66d5f5a346c57aa6af3dcee751d969589133c" }
 dependencies = [
     { name = "httpcore" },
     { name = "httpx" },
     { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpcore", specifier = ">=1.0.9" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "pydantic", specifier = ">=2.11.2" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy", specifier = "==1.15.0" },
-    { name = "pylint", specifier = "==3.2.3" },
 ]
 
 [[package]]
