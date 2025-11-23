@@ -91,6 +91,24 @@ class Config(pydantic_settings.BaseSettings):
     # -- Foundation/Organization Configuration --
     foundation_organization: str = pydantic.Field(default="demo")
 
+    # -- TTYD Configuration --
+    openai_api_key: str = pydantic.Field(default="")
+    openai_model: str = pydantic.Field(default="gpt-4-turbo-preview")
+    openai_embedding_model: str = pydantic.Field(default="text-embedding-3-large")
+
+    # Azure OpenAI Configuration (optional, falls back to OpenAI if not set)
+    azure_openai_endpoint: str = pydantic.Field(default="")
+    azure_openai_api_version: str = pydantic.Field(default="2024-02-15-preview")
+    azure_openai_deployment_name: str = pydantic.Field(default="")
+    azure_openai_embedding_deployment_name: str = pydantic.Field(default="")
+
+    qdrant_host: str = pydantic.Field(default="localhost")
+    qdrant_port: int = pydantic.Field(default=6333)
+    qdrant_collection: str = pydantic.Field(default="table_schemas")
+
+    ttyd_max_tables: int = pydantic.Field(default=10)
+    ttyd_max_columns_per_table: int = pydantic.Field(default=50)
+
     @classmethod
     def load(cls: "type[Config]") -> "Config":
         return cls()

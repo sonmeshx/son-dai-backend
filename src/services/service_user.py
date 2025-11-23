@@ -52,10 +52,10 @@ class UserService(BaseRepository):
             count = result.scalar_one()
 
             elapsed_ms = (time.time() - start_time) * 1000
-            logger.info(
-                f"is_user_in_organization(user_id={user_id}, org_id={organization_id}) "
-                f"took {elapsed_ms:.2f}ms, result={count > 0}"
-            )
+            # logger.info(
+            #     f"is_user_in_organization(user_id={user_id}, org_id={organization_id}) "
+            #     f"took {elapsed_ms:.2f}ms, result={count > 0}"
+            # )
             return count > 0
         except Exception as e:
             logger.error(
