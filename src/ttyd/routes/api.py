@@ -2,7 +2,15 @@
 import asyncio
 import logging
 import json
+import os
+import tempfile
 from typing import Union
+
+# Fix for Alpine Linux tempfile issue with qdrant-client/portalocker
+# Force tempfile to use /tmp and create it if needed
+os.makedirs('/tmp', mode=0o1777, exist_ok=True)
+os.environ.setdefault('TMPDIR', '/tmp')
+tempfile.tempdir = '/tmp'
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
