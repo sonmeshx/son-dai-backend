@@ -13,7 +13,7 @@ from src.models.sql_task_registry import TaskStatus, TaskResponse
 from src.models.sql_metric_value import MetricValue
 from src.sources.nats import NATSService
 from src.services.service_tasks import TasksService
-from src.db.database import get_async_session
+from src.db.database import get_async_session, get_async_session_context
 from src.ttyd.prompts.sql_correction import SQLCorrectionPrompts
 from src.ttyd.services.sql_generator import SQLGenerator
 from src.ttyd.services.local_trino_validator import LocalTrinoValidator
@@ -156,7 +156,8 @@ class SQLValidator:
         """Poll for task completion"""
         logger.debug(f"Waiting for task {task_id} completion (timeout: {timeout}s)")
 
-        async for session in get_async_session():
+        # Use async context manager properly to ensure session is closed
+        async with get_async_session_context() as session:
             tasks_service = TasksService(session)
 
             for iteration in range(timeout):

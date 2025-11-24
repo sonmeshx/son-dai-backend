@@ -4,11 +4,13 @@ NATS Client for Connection Management
 This module provides the NATS client configuration and connection management.
 """
 
+import asyncio
 import logging
 from typing import Optional
 
 import nats
 from nats.aio.client import Client as NATS
+from nats.errors import TimeoutError as NATSTimeoutError
 from nats.js.api import RetentionPolicy, StreamConfig
 from nats.js.client import JetStreamContext
 from src.config import config
@@ -25,10 +27,13 @@ class NATSClient:
 
     def __init__(self, server_url: Optional[str] = None):
         self.nc: Optional[NATS] = None
-        self.js: Optional[JetStreamContext] = None
+        self._js: Optional[JetStreamContext] = None  # Cached JetStream context
         self._connected = False
-        # TODO: this is wrong, use contructor
-        self.server_url = config.nats_url
+        self._connecting_lock = asyncio.Lock()  # Prevent concurrent connection attempts
+        self._stream_checked = False  # Cache stream existence check
+
+        # Use constructor parameter or config
+        self.server_url = server_url or config.nats_url
         if self.server_url is None:
             raise ValueError("NATS_URL is not set")
 
@@ -41,50 +46,96 @@ class NATSClient:
             return f"{self.subject_prefix}.{subject}"
         return subject
 
+    async def _error_callback(self, error: Exception) -> None:
+        """Callback for NATS errors"""
+        logger.error(f"NATS error: {error}")
+
+    async def _disconnected_callback(self) -> None:
+        """Callback when disconnected from NATS"""
+        logger.warning("Disconnected from NATS server")
+        self._connected = False
+
+    async def _reconnected_callback(self) -> None:
+        """Callback when reconnected to NATS"""
+        logger.info("Reconnected to NATS server")
+        self._connected = True
+
+    async def _closed_callback(self) -> None:
+        """Callback when connection is closed"""
+        logger.info("NATS connection closed")
+        self._connected = False
+        self._js = None  # Clear cached JetStream context
+
     async def connect(self) -> None:
-        """Connect to NATS server"""
-        try:
-            if self._connected:
-                logger.debug(f"NATS client already connected to {self.server_url}")
-                return
+        """Connect to NATS server with best practices"""
+        async with self._connecting_lock:  # Prevent concurrent connection attempts
+            try:
+                # Check if already connected and healthy
+                if self._connected and self.nc and not self.nc.is_closed:
+                    logger.debug(f"NATS client already connected to {self.server_url}")
+                    return
 
-            logger.info(f"Attempting to connect to NATS server at {self.server_url}")
-            if self.server_url:
-                self.nc = await nats.connect(self.server_url)
-                logger.info(f"Successfully connected to NATS server")
+                logger.info(f"Attempting to connect to NATS server at {self.server_url}")
 
-            if self.nc:
-                self.js = self.nc.jetstream()
-                logger.debug(f"JetStream context created")
+                # Connect with proper options for reconnection and timeouts
+                self.nc = await nats.connect(
+                    servers=[self.server_url],
+                    name="dai-backend",
 
-            # Create stream for query requests if it doesn't exist
-            await self._ensure_stream_exists()
+                    # Reconnection settings - let NATS handle reconnection automatically
+                    allow_reconnect=True,
+                    max_reconnect_attempts=-1,  # Infinite retries
+                    reconnect_time_wait=2,  # 2 seconds between reconnect attempts
 
-            self._connected = True
-            logger.info(
-                f"NATS client fully initialized and connected to {self.server_url}"
-            )
+                    # Timeouts
+                    connect_timeout=10,  # 10 seconds to establish connection
+                    drain_timeout=30,  # 30 seconds to drain on shutdown
+                    ping_interval=20,  # Send ping every 20 seconds
+                    max_outstanding_pings=3,  # Allow 3 pings without response
 
-        except Exception as e:
-            logger.error(f"Failed to connect to NATS server {self.server_url}: {e}")
-            raise
+                    # Callbacks for connection lifecycle
+                    error_cb=self._error_callback,
+                    disconnected_cb=self._disconnected_callback,
+                    reconnected_cb=self._reconnected_callback,
+                    closed_cb=self._closed_callback,
+                )
+
+                logger.info(f"Successfully connected to NATS server at {self.server_url}")
+                self._connected = True
+
+                # Note: JetStream context will be created lazily on first use
+                # This avoids creating it unnecessarily and allows reuse
+
+                # Create stream for query requests if it doesn't exist (only once)
+                if not self._stream_checked:
+                    await self._ensure_stream_exists()
+                    self._stream_checked = True
+
+                logger.info(
+                    f"NATS client fully initialized and connected to {self.server_url}"
+                )
+
+            except Exception as e:
+                logger.error(f"Failed to connect to NATS server {self.server_url}: {e}")
+                self._connected = False
+                raise
 
     async def _ensure_stream_exists(self) -> None:
-        """Ensure the stream exists"""
+        """Ensure the stream exists (called only once on first connection)"""
         try:
             stream_name = config.nats_stream_name
+            js = await self.get_jetstream()
 
             # Check if stream already exists
-            if self.js:
-                try:
-                    stream_info = await self.js.stream_info(stream_name)
-                    logger.info(
-                        f"Stream '{stream_name}' already exists with subjects: {stream_info.config.subjects}"
-                    )
-                    return
-                except Exception:
-                    # Stream doesn't exist, create it
-                    pass
+            try:
+                stream_info = await js.stream_info(stream_name)
+                logger.info(
+                    f"Stream '{stream_name}' already exists with subjects: {stream_info.config.subjects}"
+                )
+                return
+            except Exception:
+                # Stream doesn't exist, create it
+                pass
 
             # Only create stream if it doesn't exist and we're in local development
             if stream_name == "QUERY_STREAM":
@@ -104,14 +155,15 @@ class NATSClient:
                         "foundation.events.data_product.response.profiling",
                         "foundation.events.data_product.request.validations",
                         "foundation.events.data_product.response.validations",
+                        "foundation.events.data_product.request.metadata",
+                        "foundation.events.data_product.response.metadata",
                     ],
                     retention=RetentionPolicy.LIMITS,
                     max_age=3600,  # 1 hour
                     max_msgs=10000,
                     max_bytes=100 * 1024 * 1024,  # 100MB
                 )
-                if self.js:
-                    await self.js.add_stream(stream_config)
+                await js.add_stream(stream_config)
                 logger.info(f"Stream '{stream_name}' created successfully")
             else:
                 logger.info(
@@ -120,17 +172,44 @@ class NATSClient:
         except Exception as e:
             logger.warning(f"Could not ensure stream exists: {e}")
 
-    async def disconnect(self) -> None:
-        """Disconnect from NATS server"""
-        if self.nc and not self.nc.is_closed:
-            await self.nc.close()
-            self._connected = False
-            logger.info("Disconnected from NATS server")
-
-    def _ensure_connected(self) -> NATS:
-        """Ensure NATS client is connected and return it"""
-        if not self._connected or not self.nc:
+    async def get_jetstream(self) -> JetStreamContext:
+        """Get or create cached JetStream context (PERFORMANCE CRITICAL)"""
+        if not self.nc or self.nc.is_closed:
             raise ConnectionError("NATS client is not connected")
+
+        # Return cached JetStream context if available
+        if self._js is not None:
+            return self._js
+
+        # Create and cache JetStream context
+        self._js = self.nc.jetstream()
+        logger.debug("Created new JetStream context (will be reused)")
+        return self._js
+
+    async def disconnect(self) -> None:
+        """Gracefully disconnect from NATS server"""
+        if self.nc and not self.nc.is_closed:
+            try:
+                # Drain is preferred over close - ensures messages are flushed
+                await self.nc.drain()
+                logger.info("Drained and disconnected from NATS server")
+            except Exception as e:
+                logger.warning(f"Error during drain, forcing close: {e}")
+                await self.nc.close()
+            finally:
+                self._connected = False
+                self._js = None
+
+    def is_connected(self) -> bool:
+        """Check if NATS client is connected"""
+        return self._connected and self.nc is not None and not self.nc.is_closed
+
+    def get_connection(self) -> NATS:
+        """Get the NATS connection (raises if not connected)"""
+        if not self.is_connected() or not self.nc:
+            raise ConnectionError(
+                "NATS client is not connected. Call connect() first or wait for auto-reconnect."
+            )
         return self.nc
 
 

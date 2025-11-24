@@ -44,11 +44,9 @@ class ProductsHandler:
                 f"Starting products request for organization '{organization_id}' with request_id: {request_id}"
             )
 
-            # Ensure NATS client is connected
-            logger.debug(f"Connecting to NATS client...")
-            await self.nats_service.nats_client.connect()
-            nc = self.nats_service.nats_client._ensure_connected()
-            logger.info(f"NATS client connected successfully")
+            # Get NATS connection - will use auto-reconnect if needed
+            nats_client = self.nats_service.nats_client
+            nc = nats_client.get_connection()
 
             # Create callback topic with unique request ID
             callback_topic_base = f"foundation.events.data_product.response.list.{request_id}"
@@ -116,7 +114,8 @@ class ProductsHandler:
                         response_future.set_exception(e)
 
             # Subscribe to response topic using JetStream (ephemeral, deliver new only)
-            js = nc.jetstream()
+            # Use cached JetStream context for better performance
+            js = await nats_client.get_jetstream()
             from nats.js.api import ConsumerConfig, DeliverPolicy
 
             subscription = await js.subscribe(

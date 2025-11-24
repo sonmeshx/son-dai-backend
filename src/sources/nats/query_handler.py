@@ -62,9 +62,9 @@ class QueryHandler:
                     expires_at=None,
                 )
 
-            # Ensure NATS client is connected
-            await self.nats_service.nats_client.connect()
-            nc = self.nats_service.nats_client._ensure_connected()
+            # Get NATS connection - will use auto-reconnect if needed
+            nats_client = self.nats_service.nats_client
+            nc = nats_client.get_connection()
 
             # Create callback topic for this specific request
             callback_topic_base = f"foundation.events.data_product.response.query.{request_id}"
