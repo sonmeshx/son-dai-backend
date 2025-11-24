@@ -7,10 +7,11 @@ import tempfile
 from typing import Union
 
 # Fix for Alpine Linux tempfile issue with qdrant-client/portalocker
-# Force tempfile to use /tmp and create it if needed
-os.makedirs('/tmp', mode=0o1777, exist_ok=True)
-os.environ.setdefault('TMPDIR', '/tmp')
-tempfile.tempdir = '/tmp'
+# Use /app/tmp which is owned by app user
+_tmp_dir = '/app/tmp'
+os.makedirs(_tmp_dir, mode=0o755, exist_ok=True)
+os.environ['TMPDIR'] = _tmp_dir
+tempfile.tempdir = _tmp_dir
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
