@@ -20,6 +20,7 @@ from src.ttyd.services.answer_generator import AnswerGenerator
 from src.ttyd.services.intent_classifier import IntentClassifier, UserIntent
 from src.ttyd.services.local_trino_validator import LocalTrinoValidator
 from src.ttyd.services.schema_assistant import SchemaAssistant
+from src.ttyd.services.sql_post_processor import SQLPostProcessor
 from src.config import config
 from src.ttyd.models.requests import AskRequest
 from src.ttyd.models.responses import AskResponse, TaskStatus
@@ -251,6 +252,13 @@ class TTYDOrchestrator:
                 reasoning_plan=reasoning_plan,
                 conversation_history=conversation_history,
             )
+
+            # Step 4.5: Post-process SQL to fix common errors
+            logger.info(f"Post-processing SQL to fix common errors")
+            sql, fixes_applied = SQLPostProcessor.process_sql(sql)
+            if fixes_applied:
+                logger.info(f"Applied automatic fixes: {fixes_applied}")
+                reasoning += f"\n\nAutomatic fixes applied: {', '.join(fixes_applied)}"
 
             # Validate SQL
             logger.info(f"Validating generated SQL")

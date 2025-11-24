@@ -15,13 +15,23 @@ _nats_client_instance: Optional[NATSClient] = None
 
 
 async def get_nats_client() -> NATSClient:
-    """Get or create the singleton NATS client instance"""
+    """Get or create the singleton NATS client instance with auto-reconnect"""
     global _nats_client_instance
 
     if _nats_client_instance is None:
         logger.info("Creating new NATS client singleton instance")
         _nats_client_instance = NATSClient()
         await _nats_client_instance.connect()
+    elif not _nats_client_instance._connected or _nats_client_instance.nc is None or _nats_client_instance.nc.is_closed:
+        # Connection was closed, attempt to reconnect
+        logger.warning("NATS connection closed, attempting to reconnect...")
+        try:
+            await _nats_client_instance.connect()
+        except Exception as e:
+            logger.error(f"Failed to reconnect NATS: {e}, creating fresh instance")
+            # Create fresh instance
+            _nats_client_instance = NATSClient()
+            await _nats_client_instance.connect()
 
     return _nats_client_instance
 

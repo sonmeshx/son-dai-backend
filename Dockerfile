@@ -28,6 +28,9 @@ FROM python:3.13-alpine3.20
 RUN addgroup -g 2000 app && \
     adduser -u 1000 -G app -D -s /bin/nologin app
 
+# Create writable tmp directory for non-root user
+RUN mkdir -p /tmp && chmod 1777 /tmp
+
 # Install only runtime dependencies
 RUN apk add --no-cache \
     postgresql-libs && \

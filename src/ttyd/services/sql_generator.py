@@ -55,21 +55,28 @@ class SQLGenerator:
         # Use Azure deployment name if configured, otherwise use model name
         model_name = config.azure_openai_deployment_name or config.openai_model
 
-        response = await self.openai.chat.completions.create(
-            model=model_name,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0,  # Deterministic SQL generation
-            max_tokens=4096,
-        )
+        try:
+            logger.info(f"Calling OpenAI API with model: {model_name}")
+            response = await self.openai.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0,  # Deterministic SQL generation
+                max_tokens=4096,
+                timeout=120.0,  # 2 minute timeout
+            )
+            logger.info(f"Received response from OpenAI API")
 
-        content = response.choices[0].message.content
-        sql = self._parse_sql_response(content)
+            content = response.choices[0].message.content
+            sql = self._parse_sql_response(content)
 
-        logger.info(f"Generated SQL: {len(sql)} characters")
-        logger.debug(f"SQL:\n{sql}")
+            logger.info(f"Generated SQL: {len(sql)} characters")
+            logger.debug(f"SQL:\n{sql}")
+        except Exception as e:
+            logger.error(f"Error calling OpenAI API for SQL generation: {e}", exc_info=True)
+            raise
 
         # Return SQL and the reasoning plan (not LLM response since it's just SQL)
         return sql, reasoning_plan

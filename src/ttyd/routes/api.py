@@ -46,7 +46,11 @@ async def get_nats_service(
 
 def get_qdrant_client() -> QdrantClient:
     """Dependency to get Qdrant client"""
-    return QdrantClient(host=config.qdrant_host, port=config.qdrant_port)
+    return QdrantClient(
+        host=config.qdrant_host,
+        port=config.qdrant_port,
+        prefer_grpc=False  # Use HTTP to avoid local storage dependencies
+    )
 
 
 def get_openai_client() -> AsyncOpenAI:
@@ -270,15 +274,27 @@ async def stream_answer_from_question(
                 # Check if failed (result is TaskResponse with FAILED status)
                 if isinstance(result, TaskResponse):
                     if result.status.value == "FAILED":
-                        yield f"data: {json.dumps({'type': 'error', 'message': result.error_message or 'Query execution failed'})}\n\n"
+                        # Provide detailed error information
+                        error_detail = {
+                            'type': 'error',
+                            'message': result.error_message or 'Query execution failed',
+                            'sql': ask_response.sql,  # Include failing SQL for debugging
+                        }
+                        yield f"data: {json.dumps(error_detail)}\n\n"
                         return
 
             # Timeout
-            yield f"data: {json.dumps({'type': 'error', 'message': 'Query execution timed out'})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'message': 'Query execution timed out', 'sql': ask_response.sql})}\n\n"
 
         except Exception as e:
             logger.error(f"Error in answer stream: {e}", exc_info=True)
-            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+            # Provide detailed error for debugging
+            error_detail = {
+                'type': 'error',
+                'message': str(e),
+                'error_type': type(e).__name__,
+            }
+            yield f"data: {json.dumps(error_detail)}\n\n"
 
     return StreamingResponse(
         generate_stream(),
