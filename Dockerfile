@@ -6,6 +6,7 @@ RUN apk add --no-cache \
     gcc \
     musl-dev \
     postgresql-dev \
+    lz4-dev \
     git
 
 # Set up work directory
@@ -35,7 +36,8 @@ RUN mkdir -p /tmp /var/tmp /usr/tmp && \
 
 # Install only runtime dependencies
 RUN apk add --no-cache \
-    postgresql-libs && \
+    postgresql-libs \
+    lz4-libs && \
     rm -rf /var/cache/apk/*
 
 RUN apk add --no-cache curl sudo
