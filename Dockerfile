@@ -49,9 +49,12 @@ ENV PROJECT_LOCATION="/app" \
     PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    TMPDIR=/tmp
+    TMPDIR=/app/tmp
 
 WORKDIR $PROJECT_LOCATION
+
+# Create app temp directory for app user
+RUN mkdir -p /app/tmp && chown app:app /app/tmp && chmod 755 /app/tmp
 
 # Copy virtual environment from builder
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
