@@ -24,15 +24,27 @@ async def get_nats_service(
     user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> NATSService:
-    """Dependency to get NATS service instance using singleton"""
+    """Dependency to get NATS service instance using singleton
+
+    This creates a new NATSService wrapper per request, but reuses the
+    singleton NATS client connection for optimal performance.
+    """
     access_token = user.access_token
     if not access_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token is required",
         )
-    nats_client = await get_nats_client()
-    return NATSService(nats_client, session)
+
+    try:
+        nats_client = await get_nats_client()
+        return NATSService(nats_client, session)
+    except Exception as e:
+        logger.error(f"Failed to get NATS client: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="NATS service is temporarily unavailable",
+        )
 
 
 def get_product_service(

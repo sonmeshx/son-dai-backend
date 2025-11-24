@@ -44,9 +44,10 @@ class ProductMetadataHandler:
         try:
             # Generate request ID for tracking
             request_id = str(uuid.uuid4())
-            # Ensure NATS client is connected
-            await self.nats_service.nats_client.connect()
-            nc = self.nats_service.nats_client._ensure_connected()
+
+            # Get NATS connection - will use auto-reconnect if needed
+            nats_client = self.nats_service.nats_client
+            nc = nats_client.get_connection()
 
             # Create callback topic with unique request ID
             callback_topic_base = f"foundation.events.data_product.response.metadata.{request_id}"
@@ -102,7 +103,8 @@ class ProductMetadataHandler:
                         response_future.set_exception(e)
 
             # Subscribe to response topic using JetStream (ephemeral, deliver new only)
-            js = nc.jetstream()
+            # Use cached JetStream context for better performance
+            js = await nats_client.get_jetstream()
             from nats.js.api import DeliverPolicy, ConsumerConfig
             subscription = await js.subscribe(
                 callback_topic,

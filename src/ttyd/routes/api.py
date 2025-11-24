@@ -7,9 +7,8 @@ import tempfile
 from typing import Union
 
 # Fix for Alpine Linux tempfile issue with qdrant-client/portalocker
-# Use /app/tmp which is owned by app user
+# Use /app/tmp which is created in Dockerfile
 _tmp_dir = '/app/tmp'
-os.makedirs(_tmp_dir, mode=0o755, exist_ok=True)
 os.environ['TMPDIR'] = _tmp_dir
 tempfile.tempdir = _tmp_dir
 

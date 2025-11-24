@@ -70,18 +70,39 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan setup and teardown"""
     logger.info("Starting application...")
+
+    # Initialize PostgreSQL
     try:
         await create_db_and_tables_async()
         logger.info("PostgreSQL tables created/verified")
     except Exception as e:
         logger.error(f"PostgreSQL initialization failed: {e}")
 
+    # Initialize NATS connection early
+    nats_client = None
+    try:
+        from .sources.nats.singleton import get_nats_client
+        nats_client = await get_nats_client()
+        logger.info("NATS client initialized and connected")
+    except Exception as e:
+        logger.error(f"NATS initialization failed: {e}")
+        logger.warning("Application will attempt to connect to NATS on first use")
+
     # Note: Warehouse sync is handled by cron job (scripts/sync_warehouse.py)
     # API will automatically fall back to NATS if warehouse is empty
     logger.info("WAREHOUSE: Sync is managed by cron job during non-peak hours")
 
     yield
+
+    # Cleanup on shutdown
     logger.info("Shutting down application...")
+    if nats_client:
+        try:
+            from .sources.nats.singleton import close_nats_client
+            await close_nats_client()
+            logger.info("NATS client disconnected gracefully")
+        except Exception as e:
+            logger.error(f"Error closing NATS connection: {e}")
 
 
 docs_config = {

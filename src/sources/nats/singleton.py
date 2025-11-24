@@ -15,21 +15,27 @@ _nats_client_instance: Optional[NATSClient] = None
 
 
 async def get_nats_client() -> NATSClient:
-    """Get or create the singleton NATS client instance with auto-reconnect"""
+    """Get or create the singleton NATS client instance with auto-reconnect
+
+    This function ensures only one NATS client exists. The NATS client itself
+    handles reconnection automatically via connection callbacks, so we don't
+    need to manually reconnect here.
+    """
     global _nats_client_instance
 
     if _nats_client_instance is None:
         logger.info("Creating new NATS client singleton instance")
         _nats_client_instance = NATSClient()
         await _nats_client_instance.connect()
-    elif not _nats_client_instance._connected or _nats_client_instance.nc is None or _nats_client_instance.nc.is_closed:
-        # Connection was closed, attempt to reconnect
-        logger.warning("NATS connection closed, attempting to reconnect...")
+    elif not _nats_client_instance.is_connected():
+        # Only reconnect if connection is completely dead
+        # (NATS client handles transient disconnections automatically)
+        logger.warning("NATS connection is not healthy, attempting reconnect...")
         try:
             await _nats_client_instance.connect()
         except Exception as e:
             logger.error(f"Failed to reconnect NATS: {e}, creating fresh instance")
-            # Create fresh instance
+            # Create fresh instance as last resort
             _nats_client_instance = NATSClient()
             await _nats_client_instance.connect()
 
@@ -37,10 +43,10 @@ async def get_nats_client() -> NATSClient:
 
 
 async def close_nats_client() -> None:
-    """Close the NATS client connection"""
+    """Gracefully close the NATS client connection"""
     global _nats_client_instance
 
-    if _nats_client_instance and _nats_client_instance.nc:
+    if _nats_client_instance:
         logger.info("Closing NATS client connection")
-        await _nats_client_instance.nc.close()
+        await _nats_client_instance.disconnect()
         _nats_client_instance = None
