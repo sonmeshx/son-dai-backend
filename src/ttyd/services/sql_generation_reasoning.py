@@ -43,19 +43,26 @@ class SQLReasoningGenerator:
         # Use Azure deployment name if configured, otherwise use model name
         model_name = config.azure_openai_deployment_name or config.openai_model
 
-        response = await self.openai.chat.completions.create(
-            model=model_name,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.1,  # Low temperature for consistent reasoning
-            max_tokens=2000,
-        )
+        try:
+            logger.info(f"Calling OpenAI API with model: {model_name} for reasoning")
+            response = await self.openai.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.1,  # Low temperature for consistent reasoning
+                max_tokens=2000,
+                timeout=120.0,  # 2 minute timeout
+            )
+            logger.info(f"Received reasoning response from OpenAI API")
 
-        reasoning_plan = response.choices[0].message.content.strip()
+            reasoning_plan = response.choices[0].message.content.strip()
 
-        logger.info(f"Generated reasoning plan with {len(reasoning_plan)} characters")
-        logger.debug(f"Reasoning plan:\n{reasoning_plan}")
+            logger.info(f"Generated reasoning plan with {len(reasoning_plan)} characters")
+            logger.debug(f"Reasoning plan:\n{reasoning_plan}")
 
-        return reasoning_plan
+            return reasoning_plan
+        except Exception as e:
+            logger.error(f"Error calling OpenAI API for reasoning generation: {e}", exc_info=True)
+            raise

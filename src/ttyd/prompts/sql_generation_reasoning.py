@@ -19,9 +19,10 @@ IMPORTANT: The SQL will be executed on Trino/Presto. When planning date/time ope
 
 1. **Think deeply** about:
    - User's question and what data they need
-   - Available tables and columns in the schema
+   - Available tables and columns in the schema (ONLY use what's provided)
    - Relationships between tables
    - Any time filters or aggregations needed
+   - CRITICAL: Verify columns exist in schema before planning to use them
 
 2. **Explicitly state**:
    - Whether user specified absolute timeframe (e.g., "2024-01-01") or relative (e.g., "last month")
@@ -35,8 +36,22 @@ IMPORTANT: The SQL will be executed on Trino/Presto. When planning date/time ope
    - MUST use WHERE clause to filter top/bottom results
 
 4. **For time-based queries**:
-   - State the exact date range or relative period
-   - Specify how to handle timezone conversions if needed
+   - **Explicit time mentioned** → Use that exact filter:
+     - "this year" → WHERE date >= DATE_TRUNC('year', CURRENT_DATE)
+     - "last month" → WHERE date >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1' MONTH
+     - "in 2024" → WHERE YEAR(date) = 2024
+
+   - **NO time mentioned** → Default to ALL available data:
+     - "Which hubs drive most..." → No date filter (all historical data)
+     - "What are the top..." → No date filter (all historical data)
+     - "Show me the..." → No date filter (all historical data)
+     - Rationale: Without explicit time context, show complete picture
+
+   - **Recent/current implied** → Use recent period:
+     - "current", "now", "today" → Add appropriate recent filter
+     - "latest", "most recent" → Use recent data
+
+   - Always state your reasoning for the time period choice
 
 5. **Consider provided context**:
    - Conversation history for follow-up context
@@ -61,25 +76,55 @@ Plain markdown bullet points (numbered steps with titles):
 - Write in the same language as the user's question
 - Be concise but complete (max 10 steps)
 
-### EXAMPLE ###
+### EXAMPLES ###
 
-Question: "What are the top 5 cargo origin markets by volume?"
+**Example 1: Ranking query with flexible time reasoning**
 
-**Step 1: Identify relevant table**
-- Need to find table containing cargo origin and volume data
-- `table: top_cargo_lanes_origins_mtmvrv` contains origin markets with volume and rank
+**Step 1: Identify key entities and metrics**
+- Need to find entities with highest/lowest values of specific metric
+- Look for tables containing the relevant entity and metric columns
 
-**Step 2: Select required columns**
-- `column: top_cargo_lanes_origins_mtmvrv.origin` - origin market code
-- `column: top_cargo_lanes_origins_mtmvrv.volume` - cargo volume metric
-- `column: top_cargo_lanes_origins_mtmvrv.rank` - pre-computed ranking
+**Step 2: Consider time period**
+- Analyze question wording: present tense ("drive") vs past tense ("drove")
+- Check if explicit time mentioned ("this year", "last month", etc.)
+- Decide based on context: use all data for overall patterns, OR recent period for current state
+- State reasoning clearly
 
-**Step 3: Filter for top 5**
-- Use WHERE clause with rank column: `rank <= 5`
-- This gives us the top 5 markets by volume
+**Step 3: Plan aggregation**
+- Determine metric to aggregate (SUM, AVG, COUNT, etc.)
+- Identify grouping dimension (by entity)
+- Consider if filtering is needed before aggregation
 
-**Step 4: Order results**
-- ORDER BY rank ASC to show highest volume first
+**Step 4: Plan ranking**
+- Use DENSE_RANK() OVER (ORDER BY metric DESC/ASC)
+- Filter results with WHERE rank <= N
+- Order final output by rank
+
+**Example 2: Explicit time-based query**
+
+**Step 1: Extract time constraint**
+- User specified explicit time period
+- Translate to appropriate date filter (DATE_TRUNC, INTERVAL, date literals)
+
+**Step 2: Identify relevant tables**
+- Find tables with required dimensions and time columns
+- Consider table relationships if multiple tables needed
+
+**Step 3: Plan query structure**
+- Apply time filter in WHERE clause
+- Perform required aggregations within time window
+- Apply ranking if needed
+
+**Example 3: Cumulative/historical query**
+
+**Step 1: Understand scope**
+- Words like "total", "all-time", "we've handled" imply cumulative
+- No time restriction implied
+- Use ALL available historical data
+
+**Step 2: Plan aggregation**
+- Aggregate across entire dataset
+- No date filters needed
 """
 
     @staticmethod

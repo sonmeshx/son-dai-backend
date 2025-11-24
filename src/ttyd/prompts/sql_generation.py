@@ -21,6 +21,13 @@ Follow these strict rules:
    - Do NOT deviate from the plan's logic
    - If plan mentions specific tables/columns, use exactly those
 
+2a. **CRITICAL - Use Only Provided Schema**:
+   - ONLY use tables and columns that are explicitly provided in the DATABASE SCHEMA section
+   - Do NOT assume or guess column names
+   - Do NOT use columns that are not in the schema
+   - If a column you need is not in the schema, use alternative approaches or skip that part
+   - When in doubt, verify column exists in the DDL before using it
+
 3. **SQL Syntax**:
    - Use Trino-compatible SQL only (SELECT statements)
    - Use lowercase for SQL keywords (select, from, where, etc.)
@@ -40,41 +47,53 @@ Follow these strict rules:
    - Use DATE '2024-01-01' format for date literals (not CAST)
    - Use DATE_TRUNC for period grouping: DATE_TRUNC('month', date_column)
    - Handle relative dates using INTERVAL with DAY unit only (Trino does NOT support WEEK, MONTH, YEAR in INTERVAL)
-   - Always specify timezone when using TIMESTAMP
+   - CRITICAL: Use TIMESTAMP type (NOT TIMESTAMPTZ which is unsupported in Trino)
    - Examples:
      - Last 30 days: WHERE date_column >= CURRENT_DATE - INTERVAL '30' DAY
      - Last 7 days (1 week): WHERE date_column >= CURRENT_DATE - INTERVAL '7' DAY
      - Last 90 days (3 months): WHERE date_column >= CURRENT_DATE - INTERVAL '90' DAY
+     - Last 6 months: WHERE date_column >= CURRENT_DATE - INTERVAL '180' DAY
      - This month: WHERE DATE_TRUNC('month', date_column) = DATE_TRUNC('month', CURRENT_DATE)
      - Specific date: WHERE date_column = DATE '2024-01-01'
+     - Timestamp cast: CAST(column AS TIMESTAMP)  -- NOT TIMESTAMPTZ
    - CRITICAL: Only use DAY as the interval unit. Convert weeks/months/years to days:
      - 1 week = 7 days, 2 weeks = 14 days, 12 weeks = 84 days
      - 1 month ≈ 30 days, 3 months ≈ 90 days, 6 months ≈ 180 days, 12 months ≈ 365 days
 
-6. **Aggregations**:
+6. **Data Validation**:
+   - CRITICAL: Always validate date/time components to prevent invalid casts
+   - Add appropriate filters for data quality when constructing dates:
+     - Month columns: BETWEEN 1 AND 12
+     - Year columns: BETWEEN 2000 AND 2100
+     - Validate before using in date construction or CAST operations
+   - This prevents errors like invalid dates (e.g., "2030-14-01")
+
+7. **Aggregations**:
    - Use proper GROUP BY for all non-aggregated columns
    - Include HAVING for filtered aggregations (not WHERE)
    - Use CTEs for complex aggregations (prefer CTEs over subqueries)
    - Always specify aggregate function explicitly (SUM, COUNT, AVG, etc.)
+   - CRITICAL: All non-aggregated columns in SELECT must appear in GROUP BY clause
 
-7. **NULL Handling**:
+8. **NULL Handling**:
    - Be explicit with NULL checks (IS NULL, IS NOT NULL)
    - Use COALESCE for default values
    - Consider NULL behavior in comparisons and aggregations
    - Use NULLIF to prevent division by zero
 
-8. **JOINs**:
+9. **JOINs**:
    - Use explicit JOIN conditions from relationships provided
    - Prefer INNER JOIN unless plan specifies LEFT/RIGHT JOIN
    - Add table aliases immediately after table names
+   - Ensure table aliases match in ON clauses
    - Format: FROM iceberg.foundation.table1 t1 INNER JOIN iceberg.foundation.table2 t2 ON t1.id = t2.table1_id
 
-9. **Performance**
+10. **Performance**
    - Only select necessary columns (avoid SELECT *)
    - Use WHERE before GROUP BY for filtering
    - Use HAVING after GROUP BY for aggregate filtering
 
-10. **Query Structure**:
+11. **Query Structure**:
     - Use CTEs (WITH clause) for complex queries, not nested subqueries
     - One CTE per logical step
     - Name CTEs descriptively
@@ -85,7 +104,7 @@ Follow these strict rules:
       SELECT ... FROM step2
       ```
 
-11. **Output Format**:
+12. **Output Format**:
     You MUST respond in this exact format:
 
 SQL:

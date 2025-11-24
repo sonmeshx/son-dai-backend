@@ -86,8 +86,20 @@ class SQLValidator:
                 return False, "Validation timeout"
 
         except Exception as e:
-            logger.error(f"SQL validation error: {e}", exc_info=True)
-            return False, str(e)
+            error_msg = str(e)
+            logger.error(f"SQL validation error: {error_msg}", exc_info=True)
+
+            # Check if it's a connection error
+            if "connection closed" in error_msg.lower() or "nats" in error_msg.lower():
+                logger.warning("NATS connection error during validation, skipping remote validation")
+                # If local validation passed, consider it valid (fall back to local validation only)
+                if self.local_trino_validator:
+                    logger.info("Using local validation result only due to NATS connection issue")
+                    return True, None  # Local validation already passed
+                else:
+                    return False, "Unable to validate SQL: NATS connection unavailable"
+
+            return False, error_msg
 
     async def correct_sql(
         self,
