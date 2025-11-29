@@ -46,6 +46,7 @@ class BaseBrokerRequest(BaseModel):
     access_token: str | None = None
     callback_topic: str | None = None
     organization: str | None = None
+    user_email: str | None = None  
 
 
 class BaseBrokerResponse(BaseModel):
