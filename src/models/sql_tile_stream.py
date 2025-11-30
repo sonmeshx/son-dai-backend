@@ -33,9 +33,9 @@ class MetricResultEvent(TileStreamEvent):
     value: Optional[Any] = None
     error: Optional[str] = None
     parameters: Optional[Dict[str, Any]] = None
-    # Health status for VALUE metrics (determined by backend)
+    # Data status for VALUE metrics (determined by backend)
     # "healthy", "masked", "empty", "outdated", "error"
-    health_status: Optional[str] = None
+    data_status: Optional[str] = None
     # Last data date for outdated check
     last_date: Optional[str] = None
 

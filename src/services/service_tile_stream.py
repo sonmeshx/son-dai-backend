@@ -40,8 +40,8 @@ class MetricType(str, Enum):
     PREDICTION_METADATA = "PREDICTION_METADATA"
 
 
-class HealthStatus(str, Enum):
-    """Health status for VALUE metrics"""
+class TileDataStatus(str, Enum):
+    """Data availability/quality status for VALUE metrics"""
     HEALTHY = "healthy"
     MASKED = "masked"
     EMPTY = "empty"
@@ -174,7 +174,7 @@ class TileStreamService:
                     value=None,
                     error="Missing parameters or template",
                     parameters=metric.parameters,
-                    health_status=HealthStatus.ERROR.value if is_value_metric else None,
+                    data_status=TileDataStatus.ERROR.value if is_value_metric else None,
                 )
 
             sql = self.sql_generator.generate_query(
@@ -193,7 +193,7 @@ class TileStreamService:
                     value=None,
                     error="Query returned no result",
                     parameters=metric.parameters,
-                    health_status=HealthStatus.EMPTY.value if is_value_metric else None,
+                    data_status=TileDataStatus.EMPTY.value if is_value_metric else None,
                 )
 
             value = self._extract_value(result)
@@ -212,7 +212,7 @@ class TileStreamService:
                 value=value,
                 error=None,
                 parameters=metric.parameters,
-                health_status=health_status,
+                data_status=health_status,
                 last_date=last_date,
             )
 
@@ -223,9 +223,9 @@ class TileStreamService:
             health_status = None
             if is_value_metric:
                 if "permission" in error_msg or "access" in error_msg:
-                    health_status = HealthStatus.MASKED.value
+                    health_status = TileDataStatus.MASKED.value
                 else:
-                    health_status = HealthStatus.ERROR.value
+                    health_status = TileDataStatus.ERROR.value
 
             return MetricResultEvent(
                 metric_id=metric.id,
@@ -235,18 +235,18 @@ class TileStreamService:
                 value=None,
                 error=str(e),
                 parameters=metric.parameters,
-                health_status=health_status,
+                data_status=health_status,
             )
 
     def _determine_health_status(self, value: Any, last_date: Optional[str]) -> str:
         """Determine health status based on value and last_date"""
         # Check for empty/null data
         if value is None:
-            return HealthStatus.EMPTY.value
+            return TileDataStatus.EMPTY.value
 
         # Check for masked data (value below threshold)
         if isinstance(value, (int, float)) and value < MASKED_VALUE_THRESHOLD:
-            return HealthStatus.MASKED.value
+            return TileDataStatus.MASKED.value
 
         # Check for outdated data
         if last_date:
@@ -254,11 +254,11 @@ class TileStreamService:
                 last_date_dt = datetime.fromisoformat(last_date.replace('Z', '+00:00'))
                 now = datetime.now(timezone.utc)
                 if now - last_date_dt > timedelta(days=OUTDATED_THRESHOLD_DAYS):
-                    return HealthStatus.OUTDATED.value
+                    return TileDataStatus.OUTDATED.value
             except (ValueError, TypeError):
                 pass  # If date parsing fails, assume healthy
 
-        return HealthStatus.HEALTHY.value
+        return TileDataStatus.HEALTHY.value
 
     def _extract_last_date(self, result: Any) -> Optional[str]:
         """Extract last_date from query result (second column if present)"""
