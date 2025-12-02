@@ -95,7 +95,6 @@ class SQLQueryGenerator:
 
         # Determine date filter clause based on start_date type
         start_date = params.get("start_date", "TODAY")
-        date_column = params["date_column"]
 
         if start_date == StartDateType.TODAY.value:
             # For single day queries, use time resolution clause
@@ -118,6 +117,7 @@ class SQLQueryGenerator:
         db_schema = params["db_schema"]
         table_name = params["table_name"]
 
+        # Used for REFERENCE metrics with date filtering (7_DAY_AGO, 30_DAY_AGO, etc.)
         query = f"""
             SELECT CAST({aggregation}({value_column}) AS DOUBLE) as value
             FROM {catalog}.{db_schema}.{table_name}

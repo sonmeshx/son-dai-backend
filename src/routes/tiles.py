@@ -201,13 +201,13 @@ async def stream_tile_data(
 
     This endpoint combines all tile loading operations into a single SSE stream:
     - Tile metadata and product info
-    - Health check status
-    - Metric query results (streamed as they complete)
+    - Metric query results with data_status (streamed as they complete)
 
     Events emitted:
     - tile_info: Tile metadata
-    - health_check: Data freshness status
     - metric_result: Individual metric query results (excluding Chart metrics)
+      - VALUE metrics include data_status: healthy/outdated/empty/masked/error
+      - VALUE metrics include last_date for freshness indication
     - error: Error events
     - done: Stream completion summary
 

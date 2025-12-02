@@ -7,6 +7,7 @@ Backend handles all metric queries and returns extracted values directly.
 import asyncio
 import json
 import logging
+import math
 import uuid
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -75,14 +76,20 @@ class TileStreamService:
         """
         Stream tile data as SSE events.
 
-        Events:
-        1. tile_info - Tile metadata
-        2. metric_result - Individual metric results (streamed as completed)
-        3. error - Error events
-        4. done - Stream completion
+        Flow:
+        1. Emit tile_info
+        2. Query VALUE metric first (DATA_HEALTH_CHECK) to get lastDate
+        3. Use lastDate as base date for all other metrics (REFERENCE, PREDICTION)
+        4. Stream all metric results
+        5. Emit done
 
-        Note: Health check is no longer a separate query. Frontend derives
-        health status from the VALUE metric result.
+        Events:
+        - tile_info: Tile metadata
+        - metric_result: Individual metric results
+          - VALUE metrics include data_status (healthy/outdated/empty/masked/error)
+          - VALUE metrics include last_date for freshness indication
+        - error: Error events
+        - done: Stream completion
         """
         successful = 0
         failed = 0
@@ -106,9 +113,50 @@ class TileStreamService:
                 if mt.metric and mt.metric.type.upper() != MetricType.CHART.value
             ]
 
-            # 3. Execute ALL metric queries in parallel (no separate health check)
-            if metrics:
-                tasks = [asyncio.create_task(self._query_metric(m, user)) for m in metrics]
+            if not metrics:
+                yield self._sse(StreamDoneEvent(
+                    total_metrics=0,
+                    successful_metrics=0,
+                    failed_metrics=0,
+                ))
+                return
+
+            # 3. Separate VALUE metric from other metrics
+            value_metric = next(
+                (m for m in metrics if m.type and m.type.upper() == MetricType.VALUE.value),
+                None
+            )
+            other_metrics = [
+                m for m in metrics if not m.type or m.type.upper() != MetricType.VALUE.value
+            ]
+
+            # 4. Query VALUE metric FIRST to get lastDate
+            last_date: Optional[datetime] = None
+
+            if value_metric:
+                value_result = await self._query_metric(value_metric, user, effective_date=None)
+                yield self._sse(value_result)
+
+                if value_result.status == "success":
+                    successful += 1
+                    # Extract lastDate for other metrics
+                    if value_result.last_date:
+                        try:
+                            last_date = datetime.fromisoformat(
+                                value_result.last_date.replace('Z', '+00:00')
+                            )
+                            logger.debug(f"Using lastDate for other metrics: {last_date}")
+                        except (ValueError, TypeError):
+                            logger.warning(f"Could not parse last_date: {value_result.last_date}")
+                else:
+                    failed += 1
+
+            # 5. Query other metrics using lastDate as base date
+            if other_metrics:
+                tasks = [
+                    asyncio.create_task(self._query_metric(m, user, effective_date=last_date))
+                    for m in other_metrics
+                ]
                 try:
                     for coro in asyncio.as_completed(tasks):
                         try:
@@ -137,7 +185,7 @@ class TileStreamService:
                             task.cancel()
                     raise
 
-            # 4. Done
+            # 6. Done
             yield self._sse(StreamDoneEvent(
                 total_metrics=len(metrics),
                 successful_metrics=successful,
@@ -159,8 +207,19 @@ class TileStreamService:
         self,
         metric: Metric,
         user: AuthenticatedUser,
+        effective_date: Optional[datetime] = None,
     ) -> MetricResultEvent:
-        """Execute a metric query via NATS and determine health status for VALUE metrics"""
+        """
+        Execute a metric query via NATS and determine health status for VALUE metrics.
+
+        Args:
+            metric: The metric to query
+            user: Authenticated user
+            effective_date: Base date for SQL generation.
+                - For VALUE metrics: ignored (uses DATA_HEALTH_CHECK with no date filter)
+                - For REFERENCE/PREDICTION: uses this as base date for date range calculations
+                - If None, defaults to today
+        """
         metric_type = metric.type.upper() if metric.type else "UNKNOWN"
         is_value_metric = metric_type == MetricType.VALUE.value
 
@@ -177,9 +236,19 @@ class TileStreamService:
                     data_status=TileDataStatus.ERROR.value if is_value_metric else None,
                 )
 
+            # For VALUE metrics, use DATA_HEALTH_CHECK to get most recent data
+            # This ensures we show "outdated" status instead of "empty" when data exists but is stale
+            if is_value_metric:
+                template = "DATA_HEALTH_CHECK"
+            else:
+                template = metric.sql_query_template
+
+            # Use effective_date (lastDate from VALUE metric) for REFERENCE/PREDICTION metrics
+            # This ensures all metrics use the same base date for consistency
             sql = self.sql_generator.generate_query(
-                template_type=metric.sql_query_template,
+                template_type=template,
                 parameters=metric.parameters,
+                date=effective_date,  # None for VALUE (DATA_HEALTH_CHECK ignores it)
             )
 
             result = await self._execute_query_direct(sql, user)
@@ -251,7 +320,14 @@ class TileStreamService:
         # Check for outdated data
         if last_date:
             try:
-                last_date_dt = datetime.fromisoformat(last_date.replace('Z', '+00:00'))
+                # Parse the date string - handle both date-only and datetime formats
+                last_date_str = last_date.replace('Z', '+00:00')
+                last_date_dt = datetime.fromisoformat(last_date_str)
+
+                # If the datetime is offset-naive (no timezone), assume UTC
+                if last_date_dt.tzinfo is None:
+                    last_date_dt = last_date_dt.replace(tzinfo=timezone.utc)
+
                 now = datetime.now(timezone.utc)
                 if now - last_date_dt > timedelta(days=OUTDATED_THRESHOLD_DAYS):
                     return TileDataStatus.OUTDATED.value
@@ -354,24 +430,58 @@ class TileStreamService:
                     pass
 
     def _extract_value(self, result: Any) -> Any:
-        """Extract value from query result"""
+        """Extract value from query result and ensure it's a valid number"""
         if not result:
             return None
+
+        raw_value = None
 
         if isinstance(result, dict):
             rows = result.get("rows", [])
             if rows and rows[0]:
-                return rows[0][0]
+                raw_value = rows[0][0]
 
-        if hasattr(result, 'value'):
+        elif hasattr(result, 'value'):
             value = result.value
             if isinstance(value, dict) and "rows" in value:
                 rows = value["rows"]
                 if rows and rows[0]:
-                    return rows[0][0]
+                    raw_value = rows[0][0]
+            else:
+                raw_value = value
+        else:
+            raw_value = result
+
+        # Ensure the value is a valid number (not NaN, Infinity, or non-numeric)
+        return self._sanitize_numeric_value(raw_value)
+
+    def _sanitize_numeric_value(self, value: Any) -> Any:
+        """Sanitize value to ensure it's a valid number or None"""
+        if value is None:
+            return None
+
+        # Handle string representations of special values
+        if isinstance(value, str):
+            lower_val = value.lower().strip()
+            if lower_val in ("nan", "null", "none", "infinity", "-infinity", "inf", "-inf"):
+                return None
+            # Try to convert string to number
+            try:
+                return float(value)
+            except (ValueError, TypeError):
+                return None
+
+        # Handle Python float special values
+        if isinstance(value, float):
+            if math.isnan(value) or math.isinf(value):
+                return None
+
+        # Return numeric types as-is
+        if isinstance(value, (int, float)):
             return value
 
-        return result
+        # Non-numeric types return None
+        return None
 
     def _sse(self, event: Any) -> str:
         """Format event as SSE message"""
