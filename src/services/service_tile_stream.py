@@ -419,7 +419,7 @@ class TileStreamService:
         self,
         sql: str,
         user: AuthenticatedUser,
-        timeout: int = 30,
+        timeout: int = 120,
     ) -> Optional[Dict[str, Any]]:
         """Execute query via NATS directly without task registry (for parallel execution)"""
         loop = asyncio.get_running_loop()
