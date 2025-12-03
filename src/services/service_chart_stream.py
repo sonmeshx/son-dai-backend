@@ -259,8 +259,8 @@ class ChartStreamService:
                 )
                 SELECT
                     COALESCE(h.date, p.date) as date,
-                    COALESCE(h.historical_value, 0.0) as historical_value,
-                    COALESCE(p.prediction_value, 0.0) as prediction_value
+                    h.historical_value,
+                    p.prediction_value
                 FROM historical_data h
                 FULL OUTER JOIN prediction_data p ON h.date = p.date
                 ORDER BY COALESCE(h.date, p.date)

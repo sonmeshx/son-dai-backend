@@ -71,6 +71,8 @@ class SQLQueryGenerator:
             return self.generate_prediction_metadata_query(parameters)
         elif template_type_upper == QueryTemplate.LSTM_PREDICTION_METADATA.value:
             return self.generate_lstm_prediction_metadata_query(parameters)
+        elif template_type_upper == QueryTemplate.PREDICTION.value:
+            return self.generate_prediction_query(parameters, date)
         else:
             # For unknown templates, use generic template population
             return self._populate_template(template_type, parameters)
@@ -208,6 +210,70 @@ class SQLQueryGenerator:
             SELECT metadata
             FROM {catalog}.{db_schema}.{table_name}
             WHERE version = '{version}' AND model_type = 'lstm_ensemble'
+        """
+
+        return self._format_query(query)
+
+    def generate_prediction_query(
+        self,
+        params: Dict[str, Any],
+        date: datetime
+    ) -> str:
+        """
+        Generate SQL query for prediction metrics (next day prediction value).
+
+        For tile predictions, we query the prediction table for the day AFTER
+        the effective_date (which is the last_date from VALUE metric).
+        This gives us the "next day" predicted value.
+
+        Args:
+            params: Query parameters including prediction table info
+            date: Reference date (effective_date from VALUE metric)
+
+        Returns:
+            Generated SQL query string
+        """
+        catalog = params.get("catalog", "")
+        db_schema = params.get("db_schema", "")
+        # Support both prediction-specific params and standard params (fallback)
+        # Note: We don't fallback where_clause because it may contain column references
+        # that are incompatible with the prediction table
+        prediction_table_name = params.get("prediction_table_name") or params.get("table_name", "")
+        prediction_value_column = params.get("prediction_value_column") or params.get("value_column", "")
+        prediction_date_column = params.get("prediction_date_column") or params.get("date_column", "")
+        prediction_where_clause = params.get("prediction_where_clause", "")
+        aggregation = params.get("aggregation", "SUM")
+        time_resolution = params.get("time_resolution", "DAY")
+
+        # Calculate the next day after effective_date
+        # The tile shows the VALUE for effective_date, and we want to show
+        # the PREDICTION for the next day (what's forecasted to happen tomorrow)
+        next_day = date + timedelta(days=1)
+        target_date_str = next_day.strftime("%Y-%m-%d")
+
+        # Build date filter based on time resolution
+        time_resolution_upper = time_resolution.upper()
+        if time_resolution_upper == TimeResolution.DAY.value:
+            date_filter = f"DATE({prediction_date_column}) = DATE '{target_date_str}'"
+        elif time_resolution_upper == TimeResolution.WEEK.value:
+            date_filter = f"DATE_TRUNC('week', {prediction_date_column}) = DATE_TRUNC('week', DATE '{target_date_str}')"
+        elif time_resolution_upper == TimeResolution.MONTH.value:
+            date_filter = f"DATE_TRUNC('month', {prediction_date_column}) = DATE_TRUNC('month', DATE '{target_date_str}')"
+        elif time_resolution_upper == TimeResolution.YEAR.value:
+            date_filter = f"DATE_TRUNC('year', {prediction_date_column}) = DATE_TRUNC('year', DATE '{target_date_str}')"
+        else:
+            date_filter = f"DATE({prediction_date_column}) = DATE '{target_date_str}'"
+
+        # Build WHERE clause
+        if prediction_where_clause:
+            where_clause = f"{prediction_where_clause} AND {date_filter}"
+        else:
+            where_clause = date_filter
+
+        query = f"""
+            SELECT CAST({aggregation}({prediction_value_column}) AS DOUBLE) as value
+            FROM {catalog}.{db_schema}.{prediction_table_name}
+            WHERE {where_clause}
         """
 
         return self._format_query(query)

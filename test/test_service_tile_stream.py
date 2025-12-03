@@ -69,10 +69,10 @@ class TestTileStreamHealthStatus:
 
     def test_healthy_recent_data_within_threshold(self, service):
         """Data within threshold days should return HEALTHY status"""
-        # Data from less than threshold days ago should be healthy
-        # Note: The comparison is strictly > threshold, so exactly threshold days is outdated
-        recent_date = (datetime.now(timezone.utc) - timedelta(days=OUTDATED_THRESHOLD_DAYS - 0.5)).strftime("%Y-%m-%d")
-        result = service._determine_health_status(100.0, recent_date)
+        # Data from today should be healthy (within threshold)
+        # Note: When using date-only strings, the time portion is lost, so we use today's date
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        result = service._determine_health_status(100.0, today)
         assert result == TileDataStatus.HEALTHY.value
 
     def test_outdated_exactly_at_threshold(self, service):
@@ -657,3 +657,122 @@ class TestQueryMetricIntegration:
         assert result.status == "success"
         assert result.value == 12345.67
         assert result.data_status == TileDataStatus.HEALTHY.value
+
+
+# ============================================================================
+# SQL Generator Tests - Prediction Query Generation
+# ============================================================================
+
+class TestPredictionQueryGeneration:
+    """
+    Tests for PREDICTION template SQL generation.
+    The key requirement is that prediction queries should target the NEXT DAY
+    after the effective_date (which is the last_date from VALUE metric).
+    """
+
+    @pytest.fixture
+    def sql_generator(self):
+        """SQLQueryGenerator instance"""
+        from src.services.service_sql_generator import SQLQueryGenerator
+        return SQLQueryGenerator()
+
+    @pytest.fixture
+    def prediction_params(self):
+        """Standard prediction metric parameters"""
+        return {
+            "catalog": "test_catalog",
+            "db_schema": "test_schema",
+            "table_name": "revenue",  # Original table (not used in prediction query)
+            "prediction_table_name": "revenue_predictions",
+            "prediction_value_column": "predicted_amount",
+            "prediction_date_column": "prediction_date",
+            "prediction_where_clause": "",
+            "aggregation": "SUM",
+            "value_column": "amount",
+            "date_column": "date",
+            "time_resolution": "DAY",
+        }
+
+    def test_prediction_query_targets_next_day(self, sql_generator, prediction_params):
+        """Prediction query should target the day AFTER effective_date"""
+        effective_date = datetime(2025, 10, 17, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_prediction_query(prediction_params, effective_date)
+
+        # Should query for 2025-10-18 (next day)
+        assert "2025-10-18" in sql
+        assert "2025-10-17" not in sql  # Should NOT query for the effective_date itself
+        assert "revenue_predictions" in sql
+        assert "predicted_amount" in sql
+
+    def test_prediction_query_with_where_clause(self, sql_generator, prediction_params):
+        """Prediction query should include prediction_where_clause"""
+        prediction_params["prediction_where_clause"] = "region = 'US'"
+        effective_date = datetime(2025, 10, 17, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_prediction_query(prediction_params, effective_date)
+
+        assert "region = 'US'" in sql
+        assert "2025-10-18" in sql
+
+    def test_prediction_query_weekly_resolution(self, sql_generator, prediction_params):
+        """Prediction query with WEEK time resolution should use DATE_TRUNC"""
+        prediction_params["time_resolution"] = "WEEK"
+        effective_date = datetime(2025, 10, 17, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_prediction_query(prediction_params, effective_date)
+
+        assert "DATE_TRUNC" in sql and "week" in sql
+        assert "2025-10-18" in sql
+
+    def test_prediction_query_monthly_resolution(self, sql_generator, prediction_params):
+        """Prediction query with MONTH time resolution should use DATE_TRUNC"""
+        prediction_params["time_resolution"] = "MONTH"
+        effective_date = datetime(2025, 10, 17, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_prediction_query(prediction_params, effective_date)
+
+        assert "DATE_TRUNC" in sql and "month" in sql
+
+    def test_prediction_query_uses_aggregation(self, sql_generator, prediction_params):
+        """Prediction query should use the specified aggregation function"""
+        prediction_params["aggregation"] = "AVG"
+        effective_date = datetime(2025, 10, 17, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_prediction_query(prediction_params, effective_date)
+
+        assert "AVG" in sql and "predicted_amount" in sql
+
+    def test_generate_query_routes_to_prediction(self, sql_generator, prediction_params):
+        """generate_query should route PREDICTION template to generate_prediction_query"""
+        effective_date = datetime(2025, 10, 17, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_query(
+            template_type="PREDICTION",
+            parameters=prediction_params,
+            date=effective_date,
+        )
+
+        # Should target next day
+        assert "2025-10-18" in sql
+        assert "revenue_predictions" in sql
+
+    def test_prediction_query_end_of_month(self, sql_generator, prediction_params):
+        """Prediction query should correctly handle month boundary"""
+        # Last day of October
+        effective_date = datetime(2025, 10, 31, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_prediction_query(prediction_params, effective_date)
+
+        # Should query for November 1st
+        assert "2025-11-01" in sql
+
+    def test_prediction_query_end_of_year(self, sql_generator, prediction_params):
+        """Prediction query should correctly handle year boundary"""
+        # Last day of December
+        effective_date = datetime(2025, 12, 31, tzinfo=timezone.utc)
+
+        sql = sql_generator.generate_prediction_query(prediction_params, effective_date)
+
+        # Should query for January 1st of next year
+        assert "2026-01-01" in sql
