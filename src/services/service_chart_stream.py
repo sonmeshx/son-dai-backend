@@ -207,6 +207,18 @@ class ChartStreamService:
         end_date: str,
     ) -> str:
         """Generate SQL query for chart data based on metric parameters"""
+        # Validate and sanitize date parameters to prevent SQL injection
+        # Parse dates to ensure they are valid YYYY-MM-DD format
+        try:
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError as e:
+            raise ValueError(f"Invalid date format. Expected YYYY-MM-DD: {e}")
+
+        # Use validated dates (re-format to ensure clean output)
+        safe_start_date = start_dt.strftime("%Y-%m-%d")
+        safe_end_date = end_dt.strftime("%Y-%m-%d")
+
         params = metric.parameters or {}
         template = metric.sql_query_template or ""
 
@@ -228,12 +240,11 @@ class ChartStreamService:
         # Generate time grouping clause
         time_grouping = self._get_time_grouping(date_column, time_resolution)
 
-        # Base date filter
-        date_filter = f"dp.{date_column} >= DATE '{start_date}' AND dp.{date_column} <= DATE '{end_date}'"
+        # Base date filter (using validated dates)
+        date_filter = f"dp.{date_column} >= DATE '{safe_start_date}' AND dp.{date_column} <= DATE '{safe_end_date}'"
         base_where = f"{where_clause} AND {date_filter}" if where_clause else date_filter
 
         # Calculate prediction date range (next 7 days after end_date)
-        end_dt = datetime.strptime(end_date, "%Y-%m-%d")
         pred_start = (end_dt + timedelta(days=1)).strftime("%Y-%m-%d")
         pred_end = (end_dt + timedelta(days=7)).strftime("%Y-%m-%d")
 

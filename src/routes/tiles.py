@@ -274,9 +274,9 @@ async def stream_tile_data(
 @router.get("/{tile_id}/chart/stream")
 async def stream_chart_data(
     tile_id: int,
+    session: DbSessionDep,
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str = Query(..., description="End date (YYYY-MM-DD)"),
-    session: DbSessionDep = None,
     user: AuthenticatedUser = CurrentUser,
     nats_service: NATSService = Depends(get_nats_service),
 ) -> StreamingResponse:
@@ -363,7 +363,7 @@ async def stream_chart_data(
 @router.get("/{tile_id}/prediction-metadata/stream")
 async def stream_prediction_metadata(
     tile_id: int,
-    session: DbSessionDep = None,
+    session: DbSessionDep,
     user: AuthenticatedUser = CurrentUser,
     nats_service: NATSService = Depends(get_nats_service),
 ) -> StreamingResponse:

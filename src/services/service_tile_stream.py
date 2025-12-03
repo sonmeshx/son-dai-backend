@@ -57,6 +57,10 @@ MASKED_VALUE_THRESHOLD = -999999
 # Data is considered outdated if older than this many days
 OUTDATED_THRESHOLD_DAYS = 1
 
+# In-memory cache for last_date per tile (keyed by tile_id, value is (last_date, cache_date))
+# This avoids blocking other metrics while waiting for VALUE metric
+_last_date_cache: Dict[int, tuple[datetime, datetime]] = {}
+
 
 class TileStreamService:
     """Service for streaming tile data via SSE"""
@@ -67,6 +71,53 @@ class TileStreamService:
     ):
         self.nats_service = nats_service
         self.sql_generator = SQLQueryGenerator()
+        # Cached Auth0 subject for this request (avoids repeated JWT decode)
+        self._auth0_subject_cache: Dict[str, str] = {}
+
+    def _get_cached_last_date(self, tile_id: int) -> Optional[datetime]:
+        """
+        Get cached last_date for a tile if it's still valid (same day).
+
+        Returns None if no cache or cache is from a different day.
+        """
+        if tile_id not in _last_date_cache:
+            return None
+
+        cached_last_date, cache_date = _last_date_cache[tile_id]
+        today = datetime.now(timezone.utc).date()
+
+        # Cache is valid only for the same day
+        if cache_date.date() == today:
+            logger.debug(f"Using cached last_date for tile {tile_id}: {cached_last_date}")
+            return cached_last_date
+
+        # Cache expired, remove it
+        del _last_date_cache[tile_id]
+        return None
+
+    def _cache_last_date(self, tile_id: int, last_date: datetime) -> None:
+        """Cache last_date for a tile (expires at end of day)."""
+        _last_date_cache[tile_id] = (last_date, datetime.now(timezone.utc))
+        logger.debug(f"Cached last_date for tile {tile_id}: {last_date}")
+
+    def _get_auth0_subject(self, user: AuthenticatedUser) -> str:
+        """
+        Get Auth0 subject from user token, with caching.
+
+        Avoids repeated JWT decode for the same token during a stream.
+        """
+        token = user.access_token
+        if token in self._auth0_subject_cache:
+            return self._auth0_subject_cache[token]
+
+        try:
+            decoded = jwt.decode(token, options={"verify_signature": False})
+            auth0_subject = decoded.get('sub', str(user.id))
+        except Exception:
+            auth0_subject = str(user.id)
+
+        self._auth0_subject_cache[token] = auth0_subject
+        return auth0_subject
 
     async def stream_tile_data(
         self,
@@ -78,10 +129,11 @@ class TileStreamService:
 
         Flow:
         1. Emit tile_info
-        2. Query VALUE metric first (DATA_HEALTH_CHECK) to get lastDate
-        3. Use lastDate as base date for all other metrics (REFERENCE, PREDICTION)
-        4. Stream all metric results
-        5. Emit done
+        2. Check for cached last_date, use it for other metrics if available
+        3. Query ALL metrics in parallel (VALUE uses no date filter, others use cached/today date)
+        4. Update cache with fresh last_date from VALUE metric
+        5. Stream all metric results as they complete
+        6. Emit done
 
         Events:
         - tile_info: Tile metadata
@@ -110,7 +162,7 @@ class TileStreamService:
             # 2. Get metrics (exclude Chart for performance)
             metrics = [
                 mt.metric for mt in tile.metrics
-                if mt.metric and mt.metric.type.upper() != MetricType.CHART.value
+                if mt.metric and mt.metric.type and mt.metric.type.upper() != MetricType.CHART.value
             ]
 
             if not metrics:
@@ -121,7 +173,12 @@ class TileStreamService:
                 ))
                 return
 
-            # 3. Separate VALUE metric from other metrics
+            # 3. Get cached last_date or use today as fallback
+            # This allows us to run all metrics in parallel instead of waiting for VALUE
+            cached_last_date = self._get_cached_last_date(tile.id)
+            effective_date_for_others = cached_last_date or datetime.now(timezone.utc)
+
+            # 4. Separate VALUE metric from other metrics
             value_metric = next(
                 (m for m in metrics if m.type and m.type.upper() == MetricType.VALUE.value),
                 None
@@ -130,62 +187,67 @@ class TileStreamService:
                 m for m in metrics if not m.type or m.type.upper() != MetricType.VALUE.value
             ]
 
-            # 4. Query VALUE metric FIRST to get lastDate
-            last_date: Optional[datetime] = None
+            # 5. Create tasks for ALL metrics in parallel
+            # VALUE metric uses effective_date=None (DATA_HEALTH_CHECK ignores date)
+            # Other metrics use cached last_date or today
+            all_tasks: list[tuple[asyncio.Task, Metric, bool]] = []
 
             if value_metric:
-                value_result = await self._query_metric(value_metric, user, effective_date=None)
-                yield self._sse(value_result)
+                task = asyncio.create_task(
+                    self._query_metric(value_metric, user, effective_date=None)
+                )
+                all_tasks.append((task, value_metric, True))  # True = is_value_metric
 
-                if value_result.status == "success":
-                    successful += 1
-                    # Extract lastDate for other metrics
-                    if value_result.last_date:
-                        try:
-                            last_date = datetime.fromisoformat(
-                                value_result.last_date.replace('Z', '+00:00')
-                            )
-                            logger.debug(f"Using lastDate for other metrics: {last_date}")
-                        except (ValueError, TypeError):
-                            logger.warning(f"Could not parse last_date: {value_result.last_date}")
-                else:
-                    failed += 1
+            for m in other_metrics:
+                task = asyncio.create_task(
+                    self._query_metric(m, user, effective_date=effective_date_for_others)
+                )
+                all_tasks.append((task, m, False))
 
-            # 5. Query other metrics using lastDate as base date
-            if other_metrics:
-                tasks = [
-                    asyncio.create_task(self._query_metric(m, user, effective_date=last_date))
-                    for m in other_metrics
-                ]
-                try:
-                    for coro in asyncio.as_completed(tasks):
-                        try:
-                            result = await coro
-                            logger.debug(f"Metric result: {result.metric_id} status={result.status}")
-                            yield self._sse(result)
-                            if result.status == "success":
-                                successful += 1
-                            else:
-                                failed += 1
-                        except asyncio.CancelledError:
-                            logger.info("Task was cancelled")
-                            raise
-                        except Exception as e:
-                            logger.error(f"Metric query error: {e}")
+            # 6. Process results as they complete
+            tasks_only = [t[0] for t in all_tasks]
+            try:
+                for coro in asyncio.as_completed(tasks_only):
+                    try:
+                        result = await coro
+                        logger.debug(f"Metric result: {result.metric_id} status={result.status}")
+
+                        # If this is a VALUE metric result, update the cache
+                        if (result.status == "success" and
+                            result.metric_type == MetricType.VALUE.value and
+                            result.last_date):
+                            try:
+                                new_last_date = datetime.fromisoformat(
+                                    result.last_date.replace('Z', '+00:00')
+                                )
+                                self._cache_last_date(tile.id, new_last_date)
+                            except (ValueError, TypeError):
+                                pass
+
+                        yield self._sse(result)
+                        if result.status == "success":
+                            successful += 1
+                        else:
                             failed += 1
-                            yield self._sse(StreamErrorEvent(
-                                message=str(e),
-                                details=None,
-                            ))
-                except (GeneratorExit, asyncio.CancelledError):
-                    # Client disconnected - cancel pending tasks
-                    logger.info("Client disconnected, cancelling pending metric queries")
-                    for task in tasks:
-                        if not task.done():
-                            task.cancel()
-                    raise
+                    except asyncio.CancelledError:
+                        logger.info("Task was cancelled")
+                        raise
+                    except Exception as e:
+                        logger.error(f"Metric query error: {e}")
+                        failed += 1
+                        yield self._sse(StreamErrorEvent(
+                            message=str(e),
+                            details=None,
+                        ))
+            except (GeneratorExit, asyncio.CancelledError):
+                # Client disconnected - cancel pending tasks
+                logger.info("Client disconnected, cancelling pending metric queries")
+                for task in tasks_only:
+                    if not task.done():
+                        task.cancel()
+                raise
 
-            # 6. Done
+            # 7. Done
             yield self._sse(StreamDoneEvent(
                 total_metrics=len(metrics),
                 successful_metrics=successful,
@@ -390,12 +452,8 @@ class TileStreamService:
             # Subscribe to response
             subscription = await nc.subscribe(callback_topic, cb=on_response)
 
-            # Extract Auth0 subject
-            try:
-                decoded = jwt.decode(user.access_token, options={"verify_signature": False})
-                auth0_subject = decoded.get('sub', str(user.id))
-            except Exception:
-                auth0_subject = str(user.id)
+            # Get Auth0 subject (cached to avoid repeated JWT decode)
+            auth0_subject = self._get_auth0_subject(user)
 
             # Create and publish request
             query_request = QueryRequest(
