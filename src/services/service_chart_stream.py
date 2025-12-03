@@ -137,7 +137,7 @@ class ChartStreamService:
         try:
             # Generate and execute query
             sql = self._generate_prediction_metadata_query(metric)
-            result = await self._execute_query_direct(sql, user, timeout=30)
+            result = await self._execute_query_direct(sql, user, timeout=120)
 
             if result:
                 metadata = self._extract_metadata(result)
@@ -333,7 +333,7 @@ class ChartStreamService:
         self,
         sql: str,
         user: AuthenticatedUser,
-        timeout: int = 60,
+        timeout: int = 120,
     ) -> Optional[Dict[str, Any]]:
         """Execute query via NATS directly"""
         loop = asyncio.get_running_loop()
