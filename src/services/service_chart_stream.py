@@ -1,0 +1,413 @@
+"""Chart Data Streaming Service
+
+Streams chart data (historical + prediction) via Server-Sent Events (SSE).
+Backend handles query execution and returns results directly.
+"""
+
+import asyncio
+import json
+import logging
+import re
+import uuid
+from datetime import datetime, timedelta
+from enum import Enum
+from typing import Any, AsyncGenerator, Dict, List, Optional
+
+import jwt
+from nats_models import QueryRequest, QueryResponse
+from pydantic import BaseModel
+
+from src.config import config
+from src.models.sql_metrics import Metric
+from src.models.sql_users import AuthenticatedUser
+from src.sources.nats import NATSService
+
+logger = logging.getLogger(__name__)
+
+
+class TimeResolution(str, Enum):
+    """Time resolution for date grouping"""
+    DAY = "DAY"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
+    YEAR = "YEAR"
+
+
+class ChartStreamEvent(BaseModel):
+    """Base SSE event for chart streaming"""
+    type: str
+
+
+class ChartDataEvent(ChartStreamEvent):
+    """Event containing chart data results"""
+    type: str = "chart_data"
+    metric_id: int
+    status: str  # "success", "error"
+    data: Optional[List[Dict[str, Any]]] = None  # [{date, historical_value, prediction_value}]
+    error: Optional[str] = None
+
+
+class ChartStreamDoneEvent(ChartStreamEvent):
+    """Event signaling stream completion"""
+    type: str = "done"
+
+
+class PredictionMetadataEvent(ChartStreamEvent):
+    """Event containing prediction metadata results"""
+    type: str = "prediction_metadata"
+    metric_id: int
+    status: str  # "success", "error"
+    metadata: Optional[Any] = None
+    error: Optional[str] = None
+
+
+class ChartStreamService:
+    """Service for streaming chart data via SSE"""
+
+    def __init__(self, nats_service: NATSService):
+        self.nats_service = nats_service
+
+    async def stream_chart_data(
+        self,
+        metric: Metric,
+        user: AuthenticatedUser,
+        start_date: str,
+        end_date: str,
+    ) -> AsyncGenerator[str, None]:
+        """
+        Stream chart data as SSE events.
+
+        Args:
+            metric: Chart metric to query
+            user: Authenticated user
+            start_date: Start date (YYYY-MM-DD)
+            end_date: End date (YYYY-MM-DD)
+
+        Yields:
+            SSE formatted events
+        """
+        try:
+            # Generate and execute query
+            sql = self._generate_chart_query(metric, start_date, end_date)
+            result = await self._execute_query_direct(sql, user)
+
+            if result:
+                data = self._format_chart_data(result)
+                yield self._sse(ChartDataEvent(
+                    metric_id=metric.id,
+                    status="success",
+                    data=data,
+                ))
+            else:
+                yield self._sse(ChartDataEvent(
+                    metric_id=metric.id,
+                    status="error",
+                    error="Query returned no result",
+                ))
+
+        except (GeneratorExit, asyncio.CancelledError):
+            logger.info("Chart stream closed by client")
+            raise
+        except Exception as e:
+            logger.error(f"Chart stream error: {e}", exc_info=True)
+            yield self._sse(ChartDataEvent(
+                metric_id=metric.id,
+                status="error",
+                error=str(e),
+            ))
+
+        # Done
+        yield self._sse(ChartStreamDoneEvent())
+
+    async def stream_prediction_metadata(
+        self,
+        metric: Metric,
+        user: AuthenticatedUser,
+    ) -> AsyncGenerator[str, None]:
+        """
+        Stream prediction metadata as SSE events.
+
+        Args:
+            metric: Prediction metadata metric to query
+            user: Authenticated user
+
+        Yields:
+            SSE formatted events
+        """
+        try:
+            # Generate and execute query
+            sql = self._generate_prediction_metadata_query(metric)
+            result = await self._execute_query_direct(sql, user, timeout=30)
+
+            if result:
+                metadata = self._extract_metadata(result)
+                yield self._sse(PredictionMetadataEvent(
+                    metric_id=metric.id,
+                    status="success",
+                    metadata=metadata,
+                ))
+            else:
+                yield self._sse(PredictionMetadataEvent(
+                    metric_id=metric.id,
+                    status="error",
+                    error="Query returned no result",
+                ))
+
+        except (GeneratorExit, asyncio.CancelledError):
+            logger.info("Prediction metadata stream closed by client")
+            raise
+        except Exception as e:
+            logger.error(f"Prediction metadata stream error: {e}", exc_info=True)
+            yield self._sse(PredictionMetadataEvent(
+                metric_id=metric.id,
+                status="error",
+                error=str(e),
+            ))
+
+        # Done
+        yield self._sse(ChartStreamDoneEvent())
+
+    def _generate_prediction_metadata_query(self, metric: Metric) -> str:
+        """Generate SQL query for prediction metadata"""
+        params = metric.parameters or {}
+        template = (metric.sql_query_template or "").upper()
+
+        catalog = params.get("catalog", "")
+        db_schema = params.get("db_schema", "")
+        table_name = params.get("table_name", "")
+        version = params.get("version", "")
+
+        if template == "LSTM_PREDICTION_METADATA":
+            query = f"""
+                SELECT metadata
+                FROM {catalog}.{db_schema}.{table_name}
+                WHERE version = '{version}' AND model_type = 'lstm_ensemble'
+            """
+        else:
+            # Standard prediction metadata (LightGBM)
+            query = f"""
+                SELECT metadata
+                FROM {catalog}.{db_schema}."{table_name}"
+                WHERE version = '{version}'
+            """
+
+        return self._format_query(query)
+
+    def _extract_metadata(self, result: Dict[str, Any]) -> Any:
+        """Extract metadata from query result"""
+        rows = result.get("rows", [])
+        if rows and rows[0]:
+            return rows[0][0]
+        return None
+
+    def _generate_chart_query(
+        self,
+        metric: Metric,
+        start_date: str,
+        end_date: str,
+    ) -> str:
+        """Generate SQL query for chart data based on metric parameters"""
+        # Validate and sanitize date parameters to prevent SQL injection
+        # Parse dates to ensure they are valid YYYY-MM-DD format
+        try:
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError as e:
+            raise ValueError(f"Invalid date format. Expected YYYY-MM-DD: {e}")
+
+        # Use validated dates (re-format to ensure clean output)
+        safe_start_date = start_dt.strftime("%Y-%m-%d")
+        safe_end_date = end_dt.strftime("%Y-%m-%d")
+
+        params = metric.parameters or {}
+        template = metric.sql_query_template or ""
+
+        # Get required parameters
+        catalog = params.get("catalog", "")
+        db_schema = params.get("db_schema", "")
+        table_name = params.get("table_name", "")
+        value_column = params.get("value_column", "")
+        date_column = params.get("date_column", "")
+        aggregation = params.get("aggregation", "SUM")
+        where_clause = params.get("where_clause", "")
+        time_resolution = params.get("time_resolution", "DAY")
+
+        # Get prediction parameters
+        prediction_table_name = params.get("prediction_table_name", "")
+        prediction_value_column = params.get("prediction_value_column", value_column)
+        prediction_date_column = params.get("prediction_date_column", date_column)
+
+        # Generate time grouping clause
+        time_grouping = self._get_time_grouping(date_column, time_resolution)
+
+        # Base date filter (using validated dates)
+        date_filter = f"dp.{date_column} >= DATE '{safe_start_date}' AND dp.{date_column} <= DATE '{safe_end_date}'"
+        base_where = f"{where_clause} AND {date_filter}" if where_clause else date_filter
+
+        # Calculate prediction date range (next 7 days after end_date)
+        pred_start = (end_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+        pred_end = (end_dt + timedelta(days=7)).strftime("%Y-%m-%d")
+
+        if prediction_table_name and template.upper() == "PREDICTION":
+            # Query with predictions using FULL OUTER JOIN
+            query = f"""
+                WITH historical_data AS (
+                    SELECT
+                        CAST({time_grouping.replace(date_column, f'dp.{date_column}')} AS DATE) as date,
+                        CAST({aggregation}(dp.{value_column}) AS DOUBLE) as historical_value
+                    FROM {catalog}.{db_schema}.{table_name} dp
+                    WHERE {base_where}
+                    GROUP BY {time_grouping.replace(date_column, f'dp.{date_column}')}
+                ),
+                prediction_data AS (
+                    SELECT
+                        CAST({time_grouping.replace(date_column, f'pred.{prediction_date_column}')} AS DATE) as date,
+                        CAST({aggregation}(pred.{prediction_value_column}) AS DOUBLE) as prediction_value
+                    FROM {catalog}.{db_schema}.{prediction_table_name} pred
+                    WHERE pred.{prediction_date_column} >= DATE '{pred_start}'
+                      AND pred.{prediction_date_column} <= DATE '{pred_end}'
+                    GROUP BY {time_grouping.replace(date_column, f'pred.{prediction_date_column}')}
+                )
+                SELECT
+                    COALESCE(h.date, p.date) as date,
+                    h.historical_value,
+                    p.prediction_value
+                FROM historical_data h
+                FULL OUTER JOIN prediction_data p ON h.date = p.date
+                ORDER BY COALESCE(h.date, p.date)
+            """
+        else:
+            # Simple historical data query
+            query = f"""
+                SELECT
+                    CAST({time_grouping.replace(date_column, f'dp.{date_column}')} AS DATE) as date,
+                    CAST({aggregation}(dp.{value_column}) AS DOUBLE) as historical_value
+                FROM {catalog}.{db_schema}.{table_name} dp
+                WHERE {base_where}
+                GROUP BY {time_grouping.replace(date_column, f'dp.{date_column}')}
+                ORDER BY {time_grouping.replace(date_column, f'dp.{date_column}')}
+            """
+
+        return self._format_query(query)
+
+    def _get_time_grouping(self, date_column: str, time_resolution: str) -> str:
+        """Get SQL time grouping expression based on resolution"""
+        resolution = time_resolution.upper()
+        if resolution == TimeResolution.DAY.value:
+            return f"DATE({date_column})"
+        elif resolution == TimeResolution.WEEK.value:
+            return f"DATE_TRUNC('week', {date_column})"
+        elif resolution == TimeResolution.MONTH.value:
+            return f"DATE_TRUNC('month', {date_column})"
+        elif resolution == TimeResolution.YEAR.value:
+            return f"DATE_TRUNC('year', {date_column})"
+        else:
+            return f"DATE({date_column})"
+
+    def _format_chart_data(self, result: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Format query result into chart data format"""
+        rows = result.get("rows", [])
+        columns = result.get("columns", [])
+
+        if not rows:
+            return []
+
+        # Find column indices
+        date_idx = next((i for i, col in enumerate(columns) if col[0] == "date"), 0)
+        hist_idx = next((i for i, col in enumerate(columns) if col[0] == "historical_value"), 1)
+        pred_idx = next((i for i, col in enumerate(columns) if col[0] == "prediction_value"), -1)
+
+        data = []
+        for row in rows:
+            item = {
+                "date": str(row[date_idx]) if date_idx < len(row) else None,
+                "historical_value": row[hist_idx] if hist_idx < len(row) else 0,
+            }
+            if pred_idx >= 0 and pred_idx < len(row):
+                item["prediction_value"] = row[pred_idx]
+            data.append(item)
+
+        return data
+
+    async def _execute_query_direct(
+        self,
+        sql: str,
+        user: AuthenticatedUser,
+        timeout: int = 60,
+    ) -> Optional[Dict[str, Any]]:
+        """Execute query via NATS directly"""
+        loop = asyncio.get_running_loop()
+        result_future: asyncio.Future = loop.create_future()
+        request_id = str(uuid.uuid4())
+        subscription = None
+
+        try:
+            nats_client = self.nats_service.nats_client
+            nc = nats_client.get_connection()
+
+            callback_topic = nats_client.build_subject(
+                f"foundation.events.data_product.response.query.{request_id}"
+            )
+
+            async def on_response(msg):
+                try:
+                    response_data = json.loads(msg.data.decode())
+                    response = QueryResponse(**response_data)
+                    if response.status == "success":
+                        result_future.set_result(response.data)
+                    else:
+                        result_future.set_result(None)
+                except Exception as e:
+                    logger.error(f"Error parsing NATS response: {e}")
+                    result_future.set_result(None)
+
+            subscription = await nc.subscribe(callback_topic, cb=on_response)
+
+            # Extract Auth0 subject
+            try:
+                decoded = jwt.decode(user.access_token, options={"verify_signature": False})
+                auth0_subject = decoded.get('sub', str(user.id))
+            except Exception:
+                auth0_subject = str(user.id)
+
+            query_request = QueryRequest(
+                request_id=request_id,
+                sql_query=sql,
+                user_id=auth0_subject,
+                organization=config.foundation_organization,
+                callback_topic=callback_topic,
+                access_token=user.access_token,
+            )
+
+            request_topic = nats_client.build_subject("foundation.events.data_product.request.query")
+            await nc.publish(request_topic, query_request.model_dump_json().encode())
+            logger.debug(f"Published chart query {request_id}")
+
+            try:
+                result = await asyncio.wait_for(result_future, timeout=timeout)
+                return result
+            except asyncio.TimeoutError:
+                logger.warning(f"Chart query timed out after {timeout}s: {request_id}")
+                return None
+
+        except asyncio.CancelledError:
+            logger.debug(f"Chart query cancelled: {request_id}")
+            raise
+        except Exception as e:
+            logger.error(f"Chart query error: {e}", exc_info=True)
+            return None
+        finally:
+            if subscription:
+                try:
+                    await subscription.unsubscribe()
+                except Exception:
+                    pass
+
+    def _format_query(self, query: str) -> str:
+        """Format SQL query by normalizing whitespace"""
+        query = re.sub(r'\s+', ' ', query)
+        return query.strip()
+
+    def _sse(self, event: Any) -> str:
+        """Format event as SSE message"""
+        return f"data: {event.model_dump_json()}\n\n"

@@ -2,9 +2,13 @@ import logging
 import time
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.database import DbSessionDep
+from ..db.database import DbSessionDep, get_async_session
+from ..sources.nats import NATSService
+from ..sources.nats.singleton import get_nats_client
 from ..models.common import PaginationInfo
 from ..models.sql_dashboards import Dashboard
 from ..models.sql_metrics import MetricResponse
@@ -16,9 +20,11 @@ from ..models.sql_metrics_tile import (
 from ..models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
 from ..models.sql_users import AuthenticatedUser
 from ..services.service_metric import MetricService
+from ..services.service_chart_stream import ChartStreamService
 from ..services.service_tile import TileService
+from ..services.service_tile_stream import TileStreamService
 from ..services.service_user import UserService
-from ..utils.auth import CurrentUser
+from ..utils.auth import CurrentUser, get_current_user
 
 router = APIRouter(prefix="/api/v1/tiles", tags=["tiles"])
 
@@ -153,6 +159,289 @@ async def get_tile_with_metrics(
         logger.error(f"Failed to get tile {tile_id} with metrics: {e}")
         raise HTTPException(
             status_code=500, detail="Failed to retrieve tile with metrics"
+        )
+
+
+async def get_nats_service(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+) -> NATSService:
+    """Dependency to get NATS service instance using singleton.
+
+    This creates a new NATSService wrapper per request, but reuses the
+    singleton NATS client connection for optimal performance.
+    """
+    access_token = current_user.access_token
+    if not access_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access token is required",
+        )
+
+    try:
+        nats_client = await get_nats_client()
+        return NATSService(nats_client, session)
+    except Exception as e:
+        logger.error(f"Failed to get NATS client: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="NATS service is temporarily unavailable",
+        )
+
+
+@router.get("/{tile_id}/stream")
+async def stream_tile_data(
+    tile_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+    nats_service: NATSService = Depends(get_nats_service),
+) -> StreamingResponse:
+    """
+    Stream complete tile data via Server-Sent Events.
+
+    This endpoint combines all tile loading operations into a single SSE stream:
+    - Tile metadata and product info
+    - Metric query results with data_status (streamed as they complete)
+
+    Events emitted:
+    - tile_info: Tile metadata
+    - metric_result: Individual metric query results (excluding Chart metrics)
+      - VALUE metrics include data_status: healthy/outdated/empty/masked/error
+      - VALUE metrics include last_date for freshness indication
+    - error: Error events
+    - done: Stream completion summary
+
+    Args:
+        tile_id: ID of the tile to stream
+        session: Database session dependency
+        user: Current authenticated user
+        nats_service: NATS service for query execution
+
+    Returns:
+        StreamingResponse with SSE events
+    """
+    start_time = time.time()
+    logger.info(f"User {user.id} streaming tile {tile_id}")
+
+    try:
+        # Load tile with metrics
+        tile_service = TileService(session)
+        tile = await tile_service.get_by_id_with_metrics(tile_id)
+
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check if user has access to the tile's organization
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, tile.organization_id
+        )
+        if not is_user_in_organization:
+            logger.warning(f"User {user.id} denied access to tile {tile_id}")
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't have access to this tile.",
+            )
+
+        # Create streaming service (no session needed - uses own sessions for parallel queries)
+        stream_service = TileStreamService(nats_service)
+
+        elapsed_ms = (time.time() - start_time) * 1000
+        logger.info(
+            f"GET /tiles/{tile_id}/stream started in {elapsed_ms:.2f}ms "
+            f"(user={user.id}, metrics={len(tile.metrics)})"
+        )
+
+        return StreamingResponse(
+            stream_service.stream_tile_data(tile, user),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",  # Disable nginx buffering
+            },
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to stream tile {tile_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="Failed to stream tile data"
+        )
+
+
+@router.get("/{tile_id}/chart/stream")
+async def stream_chart_data(
+    tile_id: int,
+    session: DbSessionDep,
+    start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: str = Query(..., description="End date (YYYY-MM-DD)"),
+    user: AuthenticatedUser = CurrentUser,
+    nats_service: NATSService = Depends(get_nats_service),
+) -> StreamingResponse:
+    """
+    Stream chart data for a tile via Server-Sent Events.
+
+    This endpoint executes the chart metric query and streams results directly,
+    bypassing the task polling mechanism for faster response.
+
+    Events emitted:
+    - chart_data: Chart data with historical and optional prediction values
+    - done: Stream completion
+
+    Args:
+        tile_id: ID of the tile
+        start_date: Start date for chart data (YYYY-MM-DD)
+        end_date: End date for chart data (YYYY-MM-DD)
+        session: Database session dependency
+        user: Current authenticated user
+        nats_service: NATS service for query execution
+
+    Returns:
+        StreamingResponse with SSE events
+    """
+    start_time = time.time()
+    logger.info(f"User {user.id} streaming chart for tile {tile_id}")
+
+    try:
+        # Load tile with metrics
+        tile_service = TileService(session)
+        tile = await tile_service.get_by_id_with_metrics(tile_id)
+
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check user access
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, tile.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't have access to this tile.",
+            )
+
+        # Find chart metric
+        chart_metric = None
+        for mt in tile.metrics:
+            if mt.metric and mt.metric.type and mt.metric.type.upper() == "CHART":
+                chart_metric = mt.metric
+                break
+
+        if not chart_metric:
+            raise HTTPException(status_code=404, detail="No chart metric found for tile")
+
+        # Create streaming service
+        stream_service = ChartStreamService(nats_service)
+
+        elapsed_ms = (time.time() - start_time) * 1000
+        logger.info(
+            f"GET /tiles/{tile_id}/chart/stream started in {elapsed_ms:.2f}ms"
+        )
+
+        return StreamingResponse(
+            stream_service.stream_chart_data(chart_metric, user, start_date, end_date),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to stream chart for tile {tile_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="Failed to stream chart data"
+        )
+
+
+@router.get("/{tile_id}/prediction-metadata/stream")
+async def stream_prediction_metadata(
+    tile_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+    nats_service: NATSService = Depends(get_nats_service),
+) -> StreamingResponse:
+    """
+    Stream prediction metadata for a tile via Server-Sent Events.
+
+    This endpoint executes the prediction metadata query and streams results directly,
+    bypassing the task polling mechanism for faster response.
+
+    Events emitted:
+    - prediction_metadata: Metadata results
+    - done: Stream completion
+
+    Args:
+        tile_id: ID of the tile
+        session: Database session dependency
+        user: Current authenticated user
+        nats_service: NATS service for query execution
+
+    Returns:
+        StreamingResponse with SSE events
+    """
+    start_time = time.time()
+    logger.info(f"User {user.id} streaming prediction metadata for tile {tile_id}")
+
+    try:
+        # Load tile with metrics
+        tile_service = TileService(session)
+        tile = await tile_service.get_by_id_with_metrics(tile_id)
+
+        if not tile:
+            raise HTTPException(status_code=404, detail="Tile not found")
+
+        # Check user access
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, tile.organization_id
+        )
+        if not is_user_in_organization:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied. You don't have access to this tile.",
+            )
+
+        # Find prediction metadata metric
+        pred_metadata_metric = None
+        for mt in tile.metrics:
+            if mt.metric and mt.metric.type and mt.metric.type.upper() == "PREDICTION_METADATA":
+                pred_metadata_metric = mt.metric
+                break
+
+        if not pred_metadata_metric:
+            raise HTTPException(status_code=404, detail="No prediction metadata metric found for tile")
+
+        # Create streaming service
+        stream_service = ChartStreamService(nats_service)
+
+        elapsed_ms = (time.time() - start_time) * 1000
+        logger.info(
+            f"GET /tiles/{tile_id}/prediction-metadata/stream started in {elapsed_ms:.2f}ms"
+        )
+
+        return StreamingResponse(
+            stream_service.stream_prediction_metadata(pred_metadata_metric, user),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to stream prediction metadata for tile {tile_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="Failed to stream prediction metadata"
         )
 
 
