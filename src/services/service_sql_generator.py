@@ -245,9 +245,8 @@ class SQLQueryGenerator:
         aggregation = params.get("aggregation", "SUM")
         time_resolution = params.get("time_resolution", "DAY")
 
-        # Calculate the next day after effective_date
-        # The tile shows the VALUE for effective_date, and we want to show
-        # the PREDICTION for the next day (what's forecasted to happen tomorrow)
+        # Query the NEXT day after effective_date (from VALUE metric's last_date)
+        # The tile shows: actual value for date X, and predicted value for date X+1 (tomorrow's forecast)
         next_day = date + timedelta(days=1)
         target_date_str = next_day.strftime("%Y-%m-%d")
 

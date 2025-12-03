@@ -240,6 +240,10 @@ class TileStreamService:
             # This ensures we show "outdated" status instead of "empty" when data exists but is stale
             if is_value_metric:
                 template = "DATA_HEALTH_CHECK"
+            elif metric_type == MetricType.PREDICTION.value:
+                # Force PREDICTION template for PREDICTION metrics
+                # The DB may have AGGREGATED_VALUE but we need same-day prediction lookup
+                template = "PREDICTION"
             else:
                 template = metric.sql_query_template
 
