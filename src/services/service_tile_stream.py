@@ -432,6 +432,8 @@ class TileStreamService:
 
         try:
             nats_client = self.nats_service.nats_client
+            # Ensure NATS client is connected before getting connection
+            await nats_client.connect()
             nc = nats_client.get_connection()
             logger.info(f"[NATS-TILE] request_id={request_id} NATS connection obtained, is_connected={nats_client.is_connected()}")
 
