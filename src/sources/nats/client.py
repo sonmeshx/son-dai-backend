@@ -48,21 +48,21 @@ class NATSClient:
 
     async def _error_callback(self, error: Exception) -> None:
         """Callback for NATS errors"""
-        logger.error(f"NATS error: {error}")
+        logger.error(f"[NATS-CLIENT] ERROR callback triggered: {error}")
 
     async def _disconnected_callback(self) -> None:
         """Callback when disconnected from NATS"""
-        logger.warning("Disconnected from NATS server")
+        logger.warning(f"[NATS-CLIENT] DISCONNECTED from NATS server {self.server_url}")
         self._connected = False
 
     async def _reconnected_callback(self) -> None:
         """Callback when reconnected to NATS"""
-        logger.info("Reconnected to NATS server")
+        logger.info(f"[NATS-CLIENT] RECONNECTED to NATS server {self.server_url}")
         self._connected = True
 
     async def _closed_callback(self) -> None:
         """Callback when connection is closed"""
-        logger.info("NATS connection closed")
+        logger.info(f"[NATS-CLIENT] CONNECTION CLOSED to NATS server {self.server_url}")
         self._connected = False
         self._js = None  # Clear cached JetStream context
 
@@ -72,10 +72,10 @@ class NATSClient:
             try:
                 # Check if already connected and healthy
                 if self._connected and self.nc and not self.nc.is_closed:
-                    logger.debug(f"NATS client already connected to {self.server_url}")
+                    logger.debug(f"[NATS-CLIENT] Already connected to {self.server_url}")
                     return
 
-                logger.info(f"Attempting to connect to NATS server at {self.server_url}")
+                logger.info(f"[NATS-CLIENT] Attempting to connect to NATS server at {self.server_url} with prefix={self.subject_prefix}")
 
                 # Connect with proper options for reconnection and timeouts
                 self.nc = await nats.connect(
@@ -100,7 +100,7 @@ class NATSClient:
                     closed_cb=self._closed_callback,
                 )
 
-                logger.info(f"Successfully connected to NATS server at {self.server_url}")
+                logger.info(f"[NATS-CLIENT] Successfully connected to NATS server at {self.server_url}")
                 self._connected = True
 
                 # Note: JetStream context will be created lazily on first use
@@ -112,11 +112,11 @@ class NATSClient:
                     self._stream_checked = True
 
                 logger.info(
-                    f"NATS client fully initialized and connected to {self.server_url}"
+                    f"[NATS-CLIENT] Fully initialized and connected to {self.server_url}, subject_prefix={self.subject_prefix}"
                 )
 
             except Exception as e:
-                logger.error(f"Failed to connect to NATS server {self.server_url}: {e}")
+                logger.error(f"[NATS-CLIENT] FAILED to connect to NATS server {self.server_url}: {e}")
                 self._connected = False
                 raise
 
@@ -202,14 +202,18 @@ class NATSClient:
 
     def is_connected(self) -> bool:
         """Check if NATS client is connected"""
-        return self._connected and self.nc is not None and not self.nc.is_closed
+        connected = self._connected and self.nc is not None and not self.nc.is_closed
+        logger.debug(f"[NATS-CLIENT] is_connected check: _connected={self._connected}, nc_exists={self.nc is not None}, nc_not_closed={self.nc is not None and not self.nc.is_closed}, result={connected}")
+        return connected
 
     def get_connection(self) -> NATS:
         """Get the NATS connection (raises if not connected)"""
         if not self.is_connected() or not self.nc:
+            logger.error(f"[NATS-CLIENT] get_connection FAILED: _connected={self._connected}, nc={self.nc}, is_closed={self.nc.is_closed if self.nc else 'N/A'}")
             raise ConnectionError(
                 "NATS client is not connected. Call connect() first or wait for auto-reconnect."
             )
+        logger.debug(f"[NATS-CLIENT] get_connection SUCCESS: returning active connection to {self.server_url}")
         return self.nc
 
 

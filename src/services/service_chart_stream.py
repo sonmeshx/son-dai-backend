@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
@@ -340,28 +340,41 @@ class ChartStreamService:
         result_future: asyncio.Future = loop.create_future()
         request_id = str(uuid.uuid4())
         subscription = None
+        start_time = datetime.now(timezone.utc)
+
+        logger.info(f"[NATS-CHART] Starting query request_id={request_id}")
 
         try:
             nats_client = self.nats_service.nats_client
             nc = nats_client.get_connection()
+            logger.info(f"[NATS-CHART] request_id={request_id} NATS connection obtained, is_connected={nats_client.is_connected()}")
 
             callback_topic = nats_client.build_subject(
                 f"foundation.events.data_product.response.query.{request_id}"
             )
+            logger.info(f"[NATS-CHART] request_id={request_id} callback_topic={callback_topic}")
 
             async def on_response(msg):
+                elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
+                logger.info(f"[NATS-CHART] request_id={request_id} RESPONSE RECEIVED after {elapsed:.2f}s, data_size={len(msg.data)} bytes")
                 try:
                     response_data = json.loads(msg.data.decode())
                     response = QueryResponse(**response_data)
+                    logger.info(f"[NATS-CHART] request_id={request_id} response_status={response.status}, has_data={response.data is not None}")
                     if response.status == "success":
+                        if response.data:
+                            rows_count = len(response.data.get("rows", [])) if isinstance(response.data, dict) else 0
+                            logger.info(f"[NATS-CHART] request_id={request_id} SUCCESS rows_count={rows_count}")
                         result_future.set_result(response.data)
                     else:
+                        logger.warning(f"[NATS-CHART] request_id={request_id} FAILED error={response.error_message}")
                         result_future.set_result(None)
                 except Exception as e:
-                    logger.error(f"Error parsing NATS response: {e}")
+                    logger.error(f"[NATS-CHART] request_id={request_id} Error parsing NATS response: {e}")
                     result_future.set_result(None)
 
             subscription = await nc.subscribe(callback_topic, cb=on_response)
+            logger.info(f"[NATS-CHART] request_id={request_id} Subscribed to callback topic")
 
             # Extract Auth0 subject
             try:
@@ -380,28 +393,37 @@ class ChartStreamService:
             )
 
             request_topic = nats_client.build_subject("foundation.events.data_product.request.query")
-            await nc.publish(request_topic, query_request.model_dump_json().encode())
-            logger.debug(f"Published chart query {request_id}")
+            request_payload = query_request.model_dump_json()
+            logger.info(f"[NATS-CHART] request_id={request_id} Publishing to request_topic={request_topic}")
+            logger.info(f"[NATS-CHART] request_id={request_id} REQUEST BODY: {request_payload}")
+            await nc.publish(request_topic, request_payload.encode())
+            logger.info(f"[NATS-CHART] request_id={request_id} PUBLISHED, waiting for response (timeout={timeout}s)")
 
             try:
                 result = await asyncio.wait_for(result_future, timeout=timeout)
+                elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
+                logger.info(f"[NATS-CHART] request_id={request_id} Query completed in {elapsed:.2f}s, has_result={result is not None}")
                 return result
             except asyncio.TimeoutError:
-                logger.warning(f"Chart query timed out after {timeout}s: {request_id}")
+                elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
+                logger.error(f"[NATS-CHART] request_id={request_id} TIMEOUT after {elapsed:.2f}s (limit={timeout}s) - NO RESPONSE RECEIVED")
                 return None
 
         except asyncio.CancelledError:
-            logger.debug(f"Chart query cancelled: {request_id}")
+            elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
+            logger.info(f"[NATS-CHART] request_id={request_id} CANCELLED after {elapsed:.2f}s")
             raise
         except Exception as e:
-            logger.error(f"Chart query error: {e}", exc_info=True)
+            elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
+            logger.error(f"[NATS-CHART] request_id={request_id} ERROR after {elapsed:.2f}s: {e}", exc_info=True)
             return None
         finally:
             if subscription:
                 try:
                     await subscription.unsubscribe()
-                except Exception:
-                    pass
+                    logger.debug(f"[NATS-CHART] request_id={request_id} Unsubscribed from callback topic")
+                except Exception as unsub_err:
+                    logger.warning(f"[NATS-CHART] request_id={request_id} Failed to unsubscribe: {unsub_err}")
 
     def _format_query(self, query: str) -> str:
         """Format SQL query by normalizing whitespace"""
