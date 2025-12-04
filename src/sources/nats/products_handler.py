@@ -150,7 +150,6 @@ class ProductsHandler:
                     organization=organization_id or config.foundation_organization,
                     callback_topic=callback_topic,
                     access_token=user.access_token,  # Send original token
-                    user_email=user.email,  
                 )
 
                 # Publish products request
