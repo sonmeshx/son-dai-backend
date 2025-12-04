@@ -44,8 +44,9 @@ class ProductsHandler:
                 f"Starting products request for organization '{organization_id}' with request_id: {request_id}"
             )
 
-            # Get NATS connection - will use auto-reconnect if needed
+            # Get NATS connection - ensure connected first
             nats_client = self.nats_service.nats_client
+            await nats_client.connect()
             nc = nats_client.get_connection()
 
             # Create callback topic with unique request ID
