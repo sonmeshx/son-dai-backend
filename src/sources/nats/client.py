@@ -68,9 +68,13 @@ class NATSClient:
 
     async def connect(self) -> None:
         """Connect to NATS server with best practices"""
+        # Fast path: already connected - no lock needed
+        if self._connected and self.nc and not self.nc.is_closed:
+            return
+
         async with self._connecting_lock:  # Prevent concurrent connection attempts
             try:
-                # Check if already connected and healthy
+                # Double-check after acquiring lock (another task may have connected)
                 if self._connected and self.nc and not self.nc.is_closed:
                     logger.debug(f"[NATS-CLIENT] Already connected to {self.server_url}")
                     return

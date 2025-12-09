@@ -355,6 +355,49 @@ class TileService:
             )
             raise
 
+    async def get_tiles_with_metrics(self, tile_ids: List[int]) -> List[Tile]:
+        """Get multiple tiles by IDs with metrics loaded, ordered by metric order
+
+        Args:
+            tile_ids: List of tile IDs to retrieve
+
+        Returns:
+            List of tiles with their metrics loaded
+        """
+        if not tile_ids:
+            return []
+
+        start_time = time.time()
+
+        try:
+            statement = (
+                select(Tile)
+                .options(
+                    selectinload(Tile.organization),
+                    selectinload(Tile.owner),
+                    selectinload(Tile.metrics).selectinload(MetricTile.metric)
+                )
+                .where(Tile.id.in_(tile_ids))
+            )
+            result = await self.session.execute(statement)
+            tiles = list(result.unique().scalars().all())
+
+            # Sort metrics by order in Python for each tile
+            for tile in tiles:
+                if tile.metrics:
+                    tile.metrics.sort(key=lambda mt: mt.order)
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            total_metrics = sum(len(t.metrics) if t.metrics else 0 for t in tiles)
+            logger.info(
+                f"get_tiles_with_metrics({len(tile_ids)} tiles) took {elapsed_ms:.2f}ms, "
+                f"returned {len(tiles)} tiles, {total_metrics} metrics"
+            )
+            return tiles
+        except Exception as e:
+            logger.error(f"Failed to get tiles with metrics: {e}")
+            raise
+
     async def update_metric_orders(
         self, tile_id: int, metric_orders: List[dict]
     ) -> List[int]:

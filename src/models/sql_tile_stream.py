@@ -26,6 +26,7 @@ class TileInfoEvent(TileStreamEvent):
 class MetricResultEvent(TileStreamEvent):
     """Event containing individual metric query results"""
     type: str = "metric_result"
+    tile_id: Optional[int] = None  # For batch streaming - identifies which tile this metric belongs to
     metric_id: int
     metric_type: str  # "VALUE", "PREDICTION", "REFERENCE", "PREDICTION_METADATA"
     metric_name: str

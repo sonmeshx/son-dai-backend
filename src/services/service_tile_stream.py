@@ -11,7 +11,7 @@ import math
 import uuid
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Any, AsyncGenerator, Dict, Optional
+from typing import Any, AsyncGenerator, Dict, List, Optional
 
 import jwt
 from nats_models import QueryRequest, QueryResponse
@@ -27,6 +27,10 @@ from src.models.sql_tile_stream import (
 from src.models.sql_tiles import Tile
 from src.models.sql_users import AuthenticatedUser
 from src.services.service_sql_generator import SQLQueryGenerator
+from src.services.service_sql_manager import (
+    ConsolidatedQueryGroup,
+    SQLManager,
+)
 from src.sources.nats import NATSService
 
 logger = logging.getLogger(__name__)
@@ -71,6 +75,7 @@ class TileStreamService:
     ):
         self.nats_service = nats_service
         self.sql_generator = SQLQueryGenerator()
+        self.sql_manager = SQLManager()
         # Cached Auth0 subject for this request (avoids repeated JWT decode)
         self._auth0_subject_cache: Dict[str, str] = {}
 
@@ -187,9 +192,39 @@ class TileStreamService:
                 m for m in metrics if not m.type or m.type.upper() != MetricType.VALUE.value
             ]
 
-            # 5. Create tasks for ALL metrics in parallel
+            # 5. Use SQL Manager to group and consolidate REFERENCE metrics
+            # This reduces N queries to 1 query per distinct table
+            groups = self.sql_manager.group_metrics_by_table(
+                other_metrics, effective_date_for_others
+            )
+            consolidatable_groups = self.sql_manager.get_consolidatable_groups(groups)
+            non_consolidatable_metrics = self.sql_manager.get_non_consolidatable_metrics(
+                other_metrics, groups
+            )
+
+            # Log consolidation stats
+            consolidated_count = sum(len(g.metrics) for g in consolidatable_groups)
+            total_other_metrics = len(other_metrics)
+            if consolidated_count > 0:
+                logger.info(
+                    f"[SQL-MANAGER] Consolidating {consolidated_count} metrics into "
+                    f"{len(consolidatable_groups)} queries (saved {consolidated_count - len(consolidatable_groups)} queries)"
+                )
+            else:
+                if total_other_metrics == 0:
+                    logger.info("[SQL-MANAGER] No non-VALUE metrics to consolidate")
+                else:
+                    logger.info(f"[SQL-MANAGER] No consolidation possible for {total_other_metrics} metrics")
+
+            # 6. Pre-connect NATS to avoid lock contention in parallel tasks
+            # Each task calls connect() which uses a lock - pre-connecting ensures
+            # all tasks can execute truly in parallel
+            await self.nats_service.nats_client.connect()
+
+            # 7. Create tasks for ALL metrics
             # VALUE metric uses effective_date=None (DATA_HEALTH_CHECK ignores date)
-            # Other metrics use cached last_date or today
+            # Consolidated groups use single query + result splitting
+            # Non-consolidatable metrics use individual queries
             all_tasks: list[tuple[asyncio.Task, Metric, bool]] = []
 
             if value_metric:
@@ -198,39 +233,63 @@ class TileStreamService:
                 )
                 all_tasks.append((task, value_metric, True))  # True = is_value_metric
 
-            for m in other_metrics:
+            # Create tasks for consolidated groups (one task per group, returns multiple results)
+            consolidated_tasks: list[asyncio.Task] = []
+            for group in consolidatable_groups:
+                task = asyncio.create_task(
+                    self._query_consolidated_group(group, user)
+                )
+                consolidated_tasks.append(task)
+
+            # Create tasks for non-consolidatable metrics (individual queries)
+            for m in non_consolidatable_metrics:
                 task = asyncio.create_task(
                     self._query_metric(m, user, effective_date=effective_date_for_others)
                 )
                 all_tasks.append((task, m, False))
 
-            # 6. Process results as they complete
-            tasks_only = [t[0] for t in all_tasks]
+            # 8. Process results as they complete
+            # Combine individual metric tasks and consolidated group tasks
+            individual_tasks = [t[0] for t in all_tasks]
+            all_pending_tasks = individual_tasks + consolidated_tasks
+
             try:
-                for coro in asyncio.as_completed(tasks_only):
+                for coro in asyncio.as_completed(all_pending_tasks):
                     try:
                         result = await coro
-                        logger.debug(f"Metric result: {result.metric_id} status={result.status}")
 
-                        # If this is a VALUE metric result, update the cache
-                        if (result.status == "success" and
-                            result.metric_type == MetricType.VALUE.value and
-                            result.last_date):
-                            try:
-                                new_last_date = datetime.fromisoformat(
-                                    result.last_date.replace('Z', '+00:00')
-                                )
-                                self._cache_last_date(tile.id, new_last_date)
-                            except (ValueError, TypeError):
-                                pass
-
-                        yield self._sse(result)
-                        if result.status == "success":
-                            successful += 1
+                        # Consolidated group tasks return a list of MetricResultEvents
+                        if isinstance(result, list):
+                            for metric_result in result:
+                                logger.debug(f"Consolidated metric result: {metric_result.metric_id} status={metric_result.status}")
+                                yield self._sse(metric_result)
+                                if metric_result.status == "success":
+                                    successful += 1
+                                else:
+                                    failed += 1
                         else:
-                            failed += 1
+                            # Individual metric result
+                            logger.debug(f"Metric result: {result.metric_id} status={result.status}")
+
+                            # If this is a VALUE metric result, update the cache
+                            if (result.status == "success" and
+                                result.metric_type == MetricType.VALUE.value and
+                                result.last_date):
+                                try:
+                                    new_last_date = datetime.fromisoformat(
+                                        result.last_date.replace('Z', '+00:00')
+                                    )
+                                    self._cache_last_date(tile.id, new_last_date)
+                                except (ValueError, TypeError):
+                                    pass
+
+                            yield self._sse(result)
+                            if result.status == "success":
+                                successful += 1
+                            else:
+                                failed += 1
                     except asyncio.CancelledError:
-                        logger.info("Task was cancelled")
+                        logger.debug("Task was cancelled")
                         raise
                     except Exception as e:
                         logger.error(f"Metric query error: {e}")
@@ -241,13 +300,13 @@ class TileStreamService:
                         ))
             except (GeneratorExit, asyncio.CancelledError):
                 # Client disconnected - cancel pending tasks
-                logger.info("Client disconnected, cancelling pending metric queries")
-                for task in tasks_only:
+                logger.debug("Client disconnected, cancelling pending metric queries")
+                for task in all_pending_tasks:
                     if not task.done():
                         task.cancel()
                 raise
 
-            # 7. Done
+            # 9. Done
             yield self._sse(StreamDoneEvent(
                 total_metrics=len(metrics),
                 successful_metrics=successful,
@@ -256,7 +315,7 @@ class TileStreamService:
 
         except (GeneratorExit, asyncio.CancelledError):
             # Client disconnected - propagate without logging as error
-            logger.info("Stream closed by client")
+            logger.debug("Stream closed by client")
             raise
         except Exception as e:
             logger.error(f"Stream error: {e}", exc_info=True)
@@ -317,7 +376,21 @@ class TileStreamService:
                 date=effective_date,  # None for VALUE (DATA_HEALTH_CHECK ignores it)
             )
 
+            # Log the SQL query for debugging
+            query_start = datetime.now(timezone.utc)
+            table_name = metric.parameters.get('table_name', 'N/A')
+            logger.info(
+                f"[SQL-INDIVIDUAL] START metric_id={metric.id} type={metric_type} "
+                f"table={table_name}"
+            )
+            logger.info(f"[SQL-INDIVIDUAL] SQL: {sql}")
+
             result = await self._execute_query_direct(sql, user)
+            query_elapsed = (datetime.now(timezone.utc) - query_start).total_seconds()
+            logger.info(
+                f"[SQL-INDIVIDUAL] DONE metric_id={metric.id} table={table_name} "
+                f"time={query_elapsed:.2f}s"
+            )
 
             if not result:
                 return MetricResultEvent(
@@ -372,6 +445,118 @@ class TileStreamService:
                 parameters=metric.parameters,
                 data_status=health_status,
             )
+
+    async def _query_consolidated_group(
+        self,
+        group: ConsolidatedQueryGroup,
+        user: AuthenticatedUser,
+    ) -> List[MetricResultEvent]:
+        """
+        Execute a consolidated query for a group of metrics and split results.
+
+        This method:
+        1. Generates a single SQL query covering all metrics' date ranges
+        2. Executes the query via NATS
+        3. Splits the results to compute each metric's individual value
+
+        Args:
+            group: Consolidated query group with metrics
+            user: Authenticated user
+
+        Returns:
+            List of MetricResultEvent for each metric in the group
+        """
+        results: List[MetricResultEvent] = []
+
+        try:
+            # Generate consolidated query
+            sql = self.sql_manager.generate_consolidated_query(group)
+
+            if not sql:
+                # Fallback: query each metric individually if consolidation fails
+                logger.warning(
+                    f"Failed to generate consolidated query for table {group.table_key.full_name}, "
+                    f"falling back to individual queries"
+                )
+                for spec in group.metrics:
+                    result = await self._query_metric(
+                        spec.metric, user, effective_date=datetime.now(timezone.utc)
+                    )
+                    results.append(result)
+                return results
+
+            # Log when the query task actually starts executing (for parallel debugging)
+            task_start_time = datetime.now(timezone.utc)
+            logger.info(
+                f"[SQL-MANAGER] START query for {len(group.metrics)} metrics "
+                f"from {group.table_key.table_name} at {task_start_time.strftime('%H:%M:%S.%f')[:-3]}"
+            )
+            logger.debug(f"[SQL-MANAGER] Consolidated SQL: {sql}")
+
+            # Execute the consolidated query with timing
+            query_result = await self._execute_query_direct(sql, user)
+            query_elapsed = (datetime.now(timezone.utc) - task_start_time).total_seconds()
+
+            if not query_result:
+                logger.warning(
+                    f"[SQL-MANAGER] Consolidated query returned no result after {query_elapsed:.2f}s "
+                    f"for {group.table_key.full_name}"
+                )
+                # Return error results for all metrics in the group
+                for spec in group.metrics:
+                    results.append(MetricResultEvent(
+                        metric_id=spec.metric_id,
+                        metric_type="REFERENCE",
+                        metric_name=spec.metric.name,
+                        status="error",
+                        value=None,
+                        error="Consolidated query returned no result",
+                        parameters=spec.metric.parameters,
+                        data_status=None,
+                    ))
+                return results
+
+            # Parse the consolidated response
+            consolidated_data = self.sql_manager.parse_consolidated_response(query_result)
+
+            # Split results for each metric
+            split_values = self.sql_manager.split_consolidated_results(group, consolidated_data)
+
+            # Create result events for each metric
+            for spec in group.metrics:
+                value = split_values.get(spec.metric_id)
+                results.append(MetricResultEvent(
+                    metric_id=spec.metric_id,
+                    metric_type="REFERENCE",
+                    metric_name=spec.metric.name,
+                    status="success",
+                    value=value,
+                    error=None,
+                    parameters=spec.metric.parameters,
+                    data_status=None,
+                ))
+
+            logger.info(
+                f"[SQL-MANAGER] DONE query for {group.table_key.table_name} in {query_elapsed:.2f}s "
+                f"({len(results)} metrics, {len(consolidated_data)} data points)"
+            )
+
+        except Exception as e:
+            logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e}")
+            # Return error results for all metrics
+            for spec in group.metrics:
+                results.append(MetricResultEvent(
+                    metric_id=spec.metric_id,
+                    metric_type="REFERENCE",
+                    metric_name=spec.metric.name,
+                    status="error",
+                    value=None,
+                    error=str(e),
+                    parameters=spec.metric.parameters,
+                    data_status=None,
+                ))
+
+        return results
 
     def _determine_health_status(self, value: Any, last_date: Optional[str]) -> str:
         """Determine health status based on value and last_date"""
@@ -428,33 +613,33 @@ class TileStreamService:
         subscription = None
         start_time = datetime.now(timezone.utc)
 
-        logger.info(f"[NATS-TILE] Starting query request_id={request_id}")
+        logger.info(f"[NATS-TILE] START request_id={request_id[:8]} at {start_time.strftime('%H:%M:%S.%f')[:-3]}")
 
         try:
             nats_client = self.nats_service.nats_client
             # Ensure NATS client is connected before getting connection
             await nats_client.connect()
             nc = nats_client.get_connection()
-            logger.info(f"[NATS-TILE] request_id={request_id} NATS connection obtained, is_connected={nats_client.is_connected()}")
+            logger.debug(f"[NATS-TILE] request_id={request_id} NATS connection obtained, is_connected={nats_client.is_connected()}")
 
             # Create callback topic
             callback_topic = nats_client.build_subject(
                 f"foundation.events.data_product.response.query.{request_id}"
             )
-            logger.info(f"[NATS-TILE] request_id={request_id} callback_topic={callback_topic}")
+            logger.debug(f"[NATS-TILE] request_id={request_id} callback_topic={callback_topic}")
 
             # Response handler that resolves the future
             async def on_response(msg):
                 elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
-                logger.info(f"[NATS-TILE] request_id={request_id} RESPONSE RECEIVED after {elapsed:.2f}s, data_size={len(msg.data)} bytes")
+                logger.debug(f"[NATS-TILE] request_id={request_id} RESPONSE RECEIVED after {elapsed:.2f}s, data_size={len(msg.data)} bytes")
                 try:
                     response_data = json.loads(msg.data.decode())
                     response = QueryResponse(**response_data)
-                    logger.info(f"[NATS-TILE] request_id={request_id} response_status={response.status}, has_data={response.data is not None}")
+                    logger.debug(f"[NATS-TILE] request_id={request_id} response_status={response.status}, has_data={response.data is not None}")
                     if response.status == "success":
                         if response.data:
                             rows_count = len(response.data.get("rows", [])) if isinstance(response.data, dict) else 0
-                            logger.info(f"[NATS-TILE] request_id={request_id} SUCCESS rows_count={rows_count}")
+                            logger.debug(f"[NATS-TILE] request_id={request_id} SUCCESS rows_count={rows_count}")
                         result_future.set_result(response.data)
                     else:
                         logger.warning(f"[NATS-TILE] request_id={request_id} FAILED error={response.error_message}")
@@ -465,7 +650,7 @@ class TileStreamService:
 
             # Subscribe to response
             subscription = await nc.subscribe(callback_topic, cb=on_response)
-            logger.info(f"[NATS-TILE] request_id={request_id} Subscribed to callback topic")
+            logger.debug(f"[NATS-TILE] request_id={request_id} Subscribed to callback topic")
 
             # Get Auth0 subject (cached to avoid repeated JWT decode)
             auth0_subject = self._get_auth0_subject(user)
@@ -482,16 +667,16 @@ class TileStreamService:
 
             request_topic = nats_client.build_subject("foundation.events.data_product.request.query")
             request_payload = query_request.model_dump_json()
-            logger.info(f"[NATS-TILE] request_id={request_id} Publishing to request_topic={request_topic}")
-            logger.info(f"[NATS-TILE] request_id={request_id} REQUEST BODY: {request_payload}")
+            logger.debug(f"[NATS-TILE] request_id={request_id} Publishing to request_topic={request_topic}")
+            logger.debug(f"[NATS-TILE] request_id={request_id} REQUEST BODY: {request_payload}")
             await nc.publish(request_topic, request_payload.encode())
-            logger.info(f"[NATS-TILE] request_id={request_id} PUBLISHED, waiting for response (timeout={timeout}s)")
+            logger.debug(f"[NATS-TILE] request_id={request_id} PUBLISHED, waiting for response (timeout={timeout}s)")
 
             # Wait for result with timeout
             try:
                 result = await asyncio.wait_for(result_future, timeout=timeout)
                 elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
-                logger.info(f"[NATS-TILE] request_id={request_id} Query completed in {elapsed:.2f}s, has_result={result is not None}")
+                logger.info(f"[NATS-TILE] DONE request_id={request_id[:8]} in {elapsed:.2f}s")
                 return result
             except asyncio.TimeoutError:
                 elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
@@ -500,7 +685,7 @@ class TileStreamService:
 
         except asyncio.CancelledError:
             elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
-            logger.info(f"[NATS-TILE] request_id={request_id} CANCELLED after {elapsed:.2f}s")
+            logger.debug(f"[NATS-TILE] request_id={request_id} CANCELLED after {elapsed:.2f}s")
             raise
         except Exception as e:
             elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
