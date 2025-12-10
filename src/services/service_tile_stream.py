@@ -61,8 +61,11 @@ MASKED_VALUE_THRESHOLD = -999999
 # Data is considered outdated if older than this many days
 OUTDATED_THRESHOLD_DAYS = 1
 
+# Cache expiration time in hours
+LAST_DATE_CACHE_HOURS = 6
+
 # In-memory cache for last_date per tile (keyed by tile_id, value is (last_date, cache_date))
-# This avoids blocking other metrics while waiting for VALUE metric
+# This ensures REFERENCE/PREDICTION metrics use correct date ranges
 _last_date_cache: Dict[int, tuple[datetime, datetime]] = {}
 
 
@@ -81,27 +84,29 @@ class TileStreamService:
 
     def _get_cached_last_date(self, tile_id: int) -> Optional[datetime]:
         """
-        Get cached last_date for a tile if it's still valid (same day).
+        Get cached last_date for a tile if it's still valid (within 6 hours).
 
-        Returns None if no cache or cache is from a different day.
+        Returns None if no cache or cache has expired.
         """
         if tile_id not in _last_date_cache:
             return None
 
         cached_last_date, cache_date = _last_date_cache[tile_id]
-        today = datetime.now(timezone.utc).date()
+        now = datetime.now(timezone.utc)
 
-        # Cache is valid only for the same day
-        if cache_date.date() == today:
-            logger.debug(f"Using cached last_date for tile {tile_id}: {cached_last_date}")
+        # Cache is valid for LAST_DATE_CACHE_HOURS (6 hours)
+        cache_age_hours = (now - cache_date).total_seconds() / 3600
+        if cache_age_hours < LAST_DATE_CACHE_HOURS:
+            logger.debug(f"Using cached last_date for tile {tile_id}: {cached_last_date} (age: {cache_age_hours:.1f}h)")
             return cached_last_date
 
         # Cache expired, remove it
         del _last_date_cache[tile_id]
+        logger.debug(f"Cache expired for tile {tile_id} (age: {cache_age_hours:.1f}h)")
         return None
 
     def _cache_last_date(self, tile_id: int, last_date: datetime) -> None:
-        """Cache last_date for a tile (expires at end of day)."""
+        """Cache last_date for a tile (expires after 6 hours)."""
         _last_date_cache[tile_id] = (last_date, datetime.now(timezone.utc))
         logger.debug(f"Cached last_date for tile {tile_id}: {last_date}")
 

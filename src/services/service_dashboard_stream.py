@@ -110,7 +110,63 @@ class DashboardStreamService:
             # 3. Build tile_id -> tile_name mapping
             tile_id_to_name: Dict[int, str] = {tile.id: tile.name for tile in tiles}
 
-            # 4. Collect all metrics across all tiles
+            # 4. Query VALUE metrics FIRST to get last_date for each tile
+            # This ensures REFERENCE/PREDICTION metrics use correct date ranges
+            value_metrics_to_query: List[tuple[Metric, int]] = []
+            for tile in tiles:
+                # Check cache first (valid for 6 hours)
+                if self.tile_stream_service._get_cached_last_date(tile.id) is not None:
+                    continue
+                for mt in tile.metrics:
+                    if mt.metric and mt.metric.type and mt.metric.type.upper() == MetricType.VALUE.value:
+                        value_metrics_to_query.append((mt.metric, tile.id))
+                        break  # Only need one VALUE metric per tile
+
+            if value_metrics_to_query:
+                logger.info(
+                    f"[DASHBOARD {dashboard.id}] Querying {len(value_metrics_to_query)} VALUE metrics first "
+                    f"to get last_date for REFERENCE/PREDICTION metrics."
+                )
+
+                # Create tasks for VALUE metrics
+                value_tasks: Dict[asyncio.Task, int] = {}
+                for metric, tile_id in value_metrics_to_query:
+                    task = asyncio.create_task(
+                        self.tile_stream_service._query_metric(metric, user, effective_date=None)
+                    )
+                    value_tasks[task] = tile_id
+
+                # Wait for all VALUE metrics and cache their last_date
+                for task in asyncio.as_completed(value_tasks.keys()):
+                    try:
+                        result = await task
+                        tile_id = value_tasks[task]
+                        result.tile_id = tile_id
+
+                        # Cache the last_date
+                        if result.status == "success" and result.last_date:
+                            try:
+                                new_last_date = datetime.fromisoformat(
+                                    result.last_date.replace('Z', '+00:00')
+                                )
+                                self.tile_stream_service._cache_last_date(tile_id, new_last_date)
+                            except (ValueError, TypeError):
+                                pass
+
+                        # Yield VALUE metric result
+                        yield self._sse(result)
+                        if result.status == "success":
+                            successful += 1
+                        else:
+                            failed += 1
+
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as e:
+                        logger.error(f"VALUE query error: {e}")
+                        failed += 1
+
+            # 5. Collect REFERENCE/PREDICTION metrics with correct effective_date from cache
             all_metrics_with_tiles: List[tuple[Metric, int, datetime]] = []
 
             for tile in tiles:
@@ -121,23 +177,19 @@ class DashboardStreamService:
                     if not mt.metric or not mt.metric.type:
                         continue
                     metric_type = mt.metric.type.upper()
-                    if metric_type == MetricType.CHART.value:
+                    # Skip CHART and VALUE (VALUE already queried above)
+                    if metric_type in [MetricType.CHART.value, MetricType.VALUE.value]:
                         continue
                     all_metrics_with_tiles.append((mt.metric, tile.id, effective_date))
 
-            # 5. Separate metrics by type for consolidation
-            # - VALUE metrics: Cannot consolidate (need real-time latest data)
-            # - REFERENCE, PREDICTION & PREDICTION_METADATA metrics: Can be consolidated by table
+            # 6. Separate metrics by type for consolidation
+            # REFERENCE, PREDICTION & PREDICTION_METADATA metrics can be consolidated by table
             consolidatable_types = [
                 MetricType.REFERENCE.value,
                 MetricType.PREDICTION.value,
                 MetricType.PREDICTION_METADATA.value,
             ]
 
-            value_metrics = [
-                (m, tid, ed) for m, tid, ed in all_metrics_with_tiles
-                if m.type and m.type.upper() == MetricType.VALUE.value
-            ]
             consolidatable_metrics = [
                 (m, tid, ed) for m, tid, ed in all_metrics_with_tiles
                 if m.type and m.type.upper() in consolidatable_types
@@ -164,10 +216,10 @@ class DashboardStreamService:
                 [m for m, _, _ in consolidatable_metrics], groups
             )
 
-            # Calculate stats
+            # Calculate stats (VALUE metrics already queried above)
             consolidated_count = sum(len(g.metrics) for g in consolidatable_groups)
             individual_count = len(non_consolidatable)
-            value_count = len(value_metrics)
+            value_count = len(value_metrics_to_query)  # VALUE metrics queried in step 4
             total_queries_without = len(consolidatable_metrics) + value_count
             total_queries_with = len(consolidatable_groups) + individual_count + value_count
             queries_saved = total_queries_without - total_queries_with
@@ -181,11 +233,11 @@ class DashboardStreamService:
                 f"Queries: {total_queries_with} (saved {queries_saved} from {total_queries_without})\n"
                 f"  - Consolidated groups: {len(consolidatable_groups)} ({consolidated_count} metrics)\n"
                 f"  - Individual REF/PRED: {individual_count}\n"
-                f"  - VALUE (not consolidated): {value_count}\n"
+                f"  - VALUE (queried first): {value_count}\n"
                 f"{'─'*80}"
             )
 
-            # 6. Create tasks and log query tree
+            # 7. Create tasks and log query tree
             all_tasks: List[MetricTask] = []
             query_logs: List[QueryLog] = []
 
@@ -272,38 +324,7 @@ class DashboardStreamService:
                     metric_type=metric_type,
                 ))
 
-            # VALUE tasks (cannot be consolidated - need real-time latest data)
-            for metric, tile_id, effective_date in value_metrics:
-                sql = self._build_individual_sql(metric)
-                query_log = QueryLog(
-                    query_type="VALUE",
-                    table_name=metric.parameters.get("table_name", "unknown") if metric.parameters else "unknown",
-                    sql=sql,
-                    metric_count=1,
-                    tile_id=tile_id,
-                    tile_name=tile_id_to_name.get(tile_id),
-                )
-                query_logs.append(query_log)
-
-                logger.info(
-                    f"├── [VALUE] {metric.name}\n"
-                    f"│   SQL: {sql}"
-                )
-
-                task = asyncio.create_task(
-                    self._query_individual_metric(
-                        metric, user,
-                        None,  # VALUE metrics don't use effective_date
-                        query_log
-                    )
-                )
-                all_tasks.append(MetricTask(
-                    task=task,
-                    tile_id=tile_id,
-                    is_value_metric=True,
-                    metric_name=metric.name,
-                    metric_type="VALUE",
-                ))
+            # NOTE: VALUE metrics are queried in step 4 above, not here
 
             logger.info(f"{'─'*80}")
 
@@ -315,7 +336,7 @@ class DashboardStreamService:
                 ))
                 return
 
-            # 7. Process results as they complete
+            # 8. Process results as they complete
             task_to_info = {mt.task: mt for mt in all_tasks}
             pending = set(mt.task for mt in all_tasks)
 
@@ -375,7 +396,7 @@ class DashboardStreamService:
                         mt.task.cancel()
                 raise
 
-            # 8. Final summary
+            # 9. Final summary
             total_time_ms = (time.perf_counter() - stream_start) * 1000
             self._log_final_summary(dashboard.id, query_logs, total_time_ms, successful, failed, total_metrics)
 
