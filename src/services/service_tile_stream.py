@@ -502,16 +502,17 @@ class TileStreamService:
                     f"[SQL-MANAGER] Consolidated query returned no result after {query_elapsed:.2f}s "
                     f"for {group.table_key.full_name}"
                 )
-                # Return error results for all metrics in the group
+                # Return success with null value for all metrics in the group
+                # This is consistent with service_dashboard_stream.py behavior
                 for spec in group.metrics:
                     actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
                     results.append(MetricResultEvent(
                         metric_id=spec.metric_id,
                         metric_type=actual_type,
                         metric_name=spec.metric.name,
-                        status="error",
+                        status="success",
                         value=None,
-                        error="Consolidated query returned no result",
+                        error=None,
                         parameters=spec.metric.parameters,
                         data_status=None,
                     ))

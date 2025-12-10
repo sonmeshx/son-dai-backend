@@ -143,18 +143,21 @@ class DashboardStreamService:
                 if m.type and m.type.upper() in consolidatable_types
             ]
 
-            ref_date = consolidatable_metrics[0][2] if consolidatable_metrics else datetime.now(timezone.utc)
-
             # Build metric_id -> tile_id mapping for all consolidatable metrics
+            # Also build metric_id -> effective_date mapping to preserve per-tile dates
             metric_to_tile_all: Dict[int, int] = {}
-            for m, tid, _ in consolidatable_metrics:
+            metric_to_effective_date: Dict[int, datetime] = {}
+            for m, tid, ed in consolidatable_metrics:
                 metric_to_tile_all[m.id] = tid
+                metric_to_effective_date[m.id] = ed
 
             # Group REFERENCE and PREDICTION metrics together by table
+            # Pass metric_to_effective_date so each metric uses its tile's effective_date
             groups = self.tile_stream_service.sql_manager.group_metrics_by_table(
                 [m for m, _, _ in consolidatable_metrics],
-                ref_date,
+                datetime.now(timezone.utc),  # fallback only, per-metric dates used via mapping
                 allowed_types=consolidatable_types,
+                metric_effective_dates=metric_to_effective_date,
             )
             consolidatable_groups = self.tile_stream_service.sql_manager.get_consolidatable_groups(groups)
             non_consolidatable = self.tile_stream_service.sql_manager.get_non_consolidatable_metrics(

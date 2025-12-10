@@ -194,15 +194,20 @@ class SQLManager:
         metrics: List[Metric],
         reference_date: datetime,
         allowed_types: Optional[List[str]] = None,
+        metric_effective_dates: Optional[Dict[int, datetime]] = None,
     ) -> Dict[TableKey, ConsolidatedQueryGroup]:
         """
         Group metrics by their source table for potential consolidation.
 
         Args:
             metrics: List of metrics to group
-            reference_date: Reference date for computing date ranges
+            reference_date: Fallback reference date for computing date ranges
             allowed_types: List of metric types to consolidate (e.g., ["REFERENCE", "PREDICTION"])
                           If None, defaults to ["REFERENCE"] for backward compatibility
+            metric_effective_dates: Optional mapping of metric_id to per-metric effective date.
+                          When provided, each metric uses its own effective_date for date range
+                          calculation instead of the shared reference_date. This is important
+                          when metrics come from tiles with different cached last_dates.
 
         Returns:
             Dictionary mapping TableKey to ConsolidatedQueryGroup
@@ -218,7 +223,12 @@ class SQLManager:
             if not metric.type or metric.type.upper() not in allowed_types_upper:
                 continue
 
-            spec = self._extract_metric_spec(metric, reference_date)
+            # Use per-metric effective date if available, otherwise fallback to reference_date
+            effective_date = reference_date
+            if metric_effective_dates and metric.id in metric_effective_dates:
+                effective_date = metric_effective_dates[metric.id]
+
+            spec = self._extract_metric_spec(metric, effective_date)
             if not spec:
                 continue
 
