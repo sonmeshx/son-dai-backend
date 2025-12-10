@@ -127,8 +127,12 @@ class DashboardStreamService:
 
             # 5. Separate metrics by type for consolidation
             # - VALUE metrics: Cannot consolidate (need real-time latest data)
-            # - REFERENCE & PREDICTION metrics: Can be consolidated by table
-            consolidatable_types = [MetricType.REFERENCE.value, MetricType.PREDICTION.value]
+            # - REFERENCE, PREDICTION & PREDICTION_METADATA metrics: Can be consolidated by table
+            consolidatable_types = [
+                MetricType.REFERENCE.value,
+                MetricType.PREDICTION.value,
+                MetricType.PREDICTION_METADATA.value,
+            ]
 
             value_metrics = [
                 (m, tid, ed) for m, tid, ed in all_metrics_with_tiles

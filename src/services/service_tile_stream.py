@@ -504,9 +504,10 @@ class TileStreamService:
                 )
                 # Return error results for all metrics in the group
                 for spec in group.metrics:
+                    actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
                     results.append(MetricResultEvent(
                         metric_id=spec.metric_id,
-                        metric_type="REFERENCE",
+                        metric_type=actual_type,
                         metric_name=spec.metric.name,
                         status="error",
                         value=None,
@@ -525,9 +526,10 @@ class TileStreamService:
             # Create result events for each metric
             for spec in group.metrics:
                 value = split_values.get(spec.metric_id)
+                actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
-                    metric_type="REFERENCE",
+                    metric_type=actual_type,
                     metric_name=spec.metric.name,
                     status="success",
                     value=value,
@@ -545,9 +547,10 @@ class TileStreamService:
             logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e}")
             # Return error results for all metrics
             for spec in group.metrics:
+                actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
-                    metric_type="REFERENCE",
+                    metric_type=actual_type,
                     metric_name=spec.metric.name,
                     status="error",
                     value=None,
