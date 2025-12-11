@@ -29,6 +29,13 @@ class TableKey:
 
 
 @dataclass
+class MetricSplitResult:
+    """Result of splitting consolidated query for a single metric"""
+    value: Optional[float] = None
+    last_date: Optional[str] = None  # Only populated for VALUE metrics
+
+
+@dataclass
 class MetricQuerySpec:
     """Specification for a single metric query within a consolidated group"""
     metric: Metric
@@ -41,6 +48,7 @@ class MetricQuerySpec:
     value_column: str  # The column to aggregate
     date_column: str  # The date column for filtering
     where_clause: Optional[str] = None  # Additional WHERE conditions
+    is_value_metric: bool = False  # Whether this is a VALUE metric (needs last_date extraction)
 
 
 @dataclass
@@ -59,6 +67,9 @@ class ConsolidatedQueryGroup:
 
     # All value columns needed (we SELECT all of them)
     all_value_columns: List[str] = field(default_factory=list)
+
+    # Track if any VALUE metrics are in this group (need last_date in result)
+    has_value_metrics: bool = False
 
     def add_metric(self, spec: MetricQuerySpec) -> None:
         """Add a metric to this group and update computed fields"""
@@ -86,6 +97,10 @@ class ConsolidatedQueryGroup:
         # Collect all value columns we need
         if spec.value_column not in self.all_value_columns:
             self.all_value_columns.append(spec.value_column)
+
+        # Track if this group has VALUE metrics
+        if spec.is_value_metric:
+            self.has_value_metrics = True
 
     def can_consolidate(self) -> bool:
         """Check if this group can be consolidated into a single query"""
@@ -173,6 +188,9 @@ class SQLManager:
         where_clause = params.get("where_clause")
         hide_future = params.get("hide_future", True)
 
+        # Check if this is a VALUE metric
+        is_value_metric = metric.type and metric.type.upper() == "VALUE"
+
         # Compute date range
         date_range = self._compute_date_range(start_date_type, reference_date, hide_future)
 
@@ -187,6 +205,7 @@ class SQLManager:
             value_column=value_column,
             date_column=date_column,
             where_clause=where_clause,
+            is_value_metric=is_value_metric,
         )
 
     def group_metrics_by_table(
@@ -381,7 +400,7 @@ class SQLManager:
         self,
         group: ConsolidatedQueryGroup,
         consolidated_data: List[Dict[str, Any]],
-    ) -> Dict[int, Any]:
+    ) -> Dict[int, MetricSplitResult]:
         """
         Split consolidated query results into individual metric values.
 
@@ -389,15 +408,16 @@ class SQLManager:
         1. Filter rows by the metric's date range
         2. Extract values from the metric's value_column
         3. Apply the metric's aggregation (SUM or AVG)
+        4. For VALUE metrics, also extract the last_date
 
         Args:
             group: Consolidated query group with metric specs
             consolidated_data: Parsed query response (list of row dicts)
 
         Returns:
-            Dictionary mapping metric_id to computed value
+            Dictionary mapping metric_id to MetricSplitResult (value + optional last_date)
         """
-        results: Dict[int, Any] = {}
+        results: Dict[int, MetricSplitResult] = {}
 
         if not consolidated_data:
             logger.warning(
@@ -406,7 +426,7 @@ class SQLManager:
                 f"Where clause: {group.common_where_clause or 'None'}"
             )
             for spec in group.metrics:
-                results[spec.metric_id] = None
+                results[spec.metric_id] = MetricSplitResult(value=None)
             return results
 
         # Log available data
@@ -416,6 +436,15 @@ class SQLManager:
             f"[SQL-MANAGER] Splitting {len(consolidated_data)} rows, "
             f"columns={available_cols}, first_row={first_row}"
         )
+
+        # Find the overall last_date from the data (max date across all rows)
+        # This is used for VALUE metrics
+        last_date_str: Optional[str] = None
+        if group.has_value_metrics and consolidated_data:
+            all_dates = [str(row.get("date", ""))[:10] for row in consolidated_data if row.get("date")]
+            if all_dates:
+                last_date_str = max(all_dates)
+                logger.info(f"[SQL-MANAGER] Extracted last_date for VALUE metrics: {last_date_str}")
 
         # Compute each metric's value based on its value_column, date_range, and aggregation
         for spec in group.metrics:
@@ -427,10 +456,46 @@ class SQLManager:
 
             logger.info(
                 f"[SQL-MANAGER] Processing metric '{spec.metric.name}' (id={spec.metric_id}): "
-                f"column='{value_column}', date_range={start_str}~{end_str}, agg={spec.aggregation}"
+                f"column='{value_column}', date_range={start_str}~{end_str}, agg={spec.aggregation}, "
+                f"is_value={spec.is_value_metric}"
             )
 
-            # Collect values in the date range for this metric's column
+            # For VALUE metrics, we only take the most recent date's value
+            if spec.is_value_metric:
+                # Find the row with the max date
+                max_date_row = None
+                max_date = ""
+                for row in consolidated_data:
+                    date_str = str(row.get("date", ""))[:10]
+                    if date_str > max_date:
+                        max_date = date_str
+                        max_date_row = row
+
+                if max_date_row:
+                    val = max_date_row.get(value_column)
+                    if val is not None:
+                        try:
+                            result_val = float(val)
+                            results[spec.metric_id] = MetricSplitResult(
+                                value=result_val,
+                                last_date=max_date,
+                            )
+                            logger.info(
+                                f"[SQL-MANAGER] VALUE metric '{spec.metric.name}': "
+                                f"value={result_val:.2f}, last_date={max_date}"
+                            )
+                            continue
+                        except (ValueError, TypeError):
+                            pass
+
+                results[spec.metric_id] = MetricSplitResult(value=None, last_date=max_date or None)
+                logger.warning(
+                    f"[SQL-MANAGER] VALUE metric '{spec.metric.name}' (id={spec.metric_id}): "
+                    f"NO VALUE found at last_date={max_date}"
+                )
+                continue
+
+            # For non-VALUE metrics, collect values in the date range
             values = []
             for row in consolidated_data:
                 date_str = str(row.get("date", ""))[:10]  # Take YYYY-MM-DD
@@ -448,16 +513,16 @@ class SQLManager:
                     f"NO VALUES found! column='{value_column}' in available columns {available_cols}, "
                     f"date_range={start_str}~{end_str}"
                 )
-                results[spec.metric_id] = None
+                results[spec.metric_id] = MetricSplitResult(value=None)
             elif spec.aggregation.upper() == "AVG":
                 result_val = sum(values) / len(values)
-                results[spec.metric_id] = result_val
+                results[spec.metric_id] = MetricSplitResult(value=result_val)
                 logger.info(
                     f"[SQL-MANAGER] metric '{spec.metric.name}': AVG = {result_val:.2f} ({len(values)} values)"
                 )
             else:  # Default to SUM
                 result_val = sum(values)
-                results[spec.metric_id] = result_val
+                results[spec.metric_id] = MetricSplitResult(value=result_val)
                 logger.info(
                     f"[SQL-MANAGER] metric '{spec.metric.name}': SUM = {result_val:.2f} ({len(values)} values)"
                 )

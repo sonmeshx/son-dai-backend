@@ -531,8 +531,16 @@ class TileStreamService:
 
             # Create result events for each metric
             for spec in group.metrics:
-                value = split_values.get(spec.metric_id)
+                split_result = split_values.get(spec.metric_id)
+                value = split_result.value if split_result else None
+                last_date = split_result.last_date if split_result else None
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+
+                # For VALUE metrics, determine health status
+                data_status = None
+                if spec.is_value_metric:
+                    data_status = self._determine_health_status(value, last_date)
+
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,
@@ -541,7 +549,8 @@ class TileStreamService:
                     value=value,
                     error=None,
                     parameters=spec.metric.parameters,
-                    data_status=None,
+                    data_status=data_status,
+                    last_date=last_date,
                 ))
 
             logger.info(

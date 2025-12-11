@@ -110,147 +110,110 @@ class DashboardStreamService:
             # 3. Build tile_id -> tile_name mapping
             tile_id_to_name: Dict[int, str] = {tile.id: tile.name for tile in tiles}
 
-            # 4. Collect ALL VALUE metrics for querying
-            # We always need to query VALUE metrics for the frontend
-            # But we only WAIT for them first if cache is empty (to get last_date)
-            all_value_metrics: List[tuple[Metric, int]] = []
-            tiles_needing_cache: List[int] = []  # Tiles without cached last_date
-
-            for tile in tiles:
-                has_cache = self.tile_stream_service._get_cached_last_date(tile.id) is not None
-                if not has_cache:
-                    tiles_needing_cache.append(tile.id)
-
-                for mt in tile.metrics:
-                    if mt.metric and mt.metric.type and mt.metric.type.upper() == MetricType.VALUE.value:
-                        all_value_metrics.append((mt.metric, tile.id))
-
-            # Separate VALUE metrics: those needing cache vs those that don't
-            value_metrics_need_wait: List[tuple[Metric, int]] = []
-            value_metrics_parallel: List[tuple[Metric, int]] = []
-
-            for metric, tile_id in all_value_metrics:
-                if tile_id in tiles_needing_cache:
-                    value_metrics_need_wait.append((metric, tile_id))
-                else:
-                    value_metrics_parallel.append((metric, tile_id))
-
-            # Query VALUE metrics that need to populate cache FIRST (blocking)
-            if value_metrics_need_wait:
-                logger.info(
-                    f"[DASHBOARD {dashboard.id}] Querying {len(value_metrics_need_wait)} VALUE metrics first "
-                    f"to get last_date for REFERENCE/PREDICTION metrics."
-                )
-
-                # Create tasks for VALUE metrics that need cache
-                value_tasks: Dict[asyncio.Task, int] = {}
-                for metric, tile_id in value_metrics_need_wait:
-                    task = asyncio.create_task(
-                        self.tile_stream_service._query_metric(metric, user, effective_date=None)
-                    )
-                    value_tasks[task] = tile_id
-
-                # Wait for all VALUE metrics with a global timeout (30 seconds max)
-                # This prevents blocking forever if NATS is slow
-                value_query_timeout = 30  # seconds
-                value_query_start = time.perf_counter()
-                pending_value_tasks = set(value_tasks.keys())
-
-                while pending_value_tasks:
-                    # Calculate remaining time
-                    elapsed = time.perf_counter() - value_query_start
-                    remaining_timeout = max(1, value_query_timeout - elapsed)
-
-                    if elapsed >= value_query_timeout:
-                        logger.warning(
-                            f"[DASHBOARD {dashboard.id}] VALUE queries timeout after {elapsed:.1f}s, "
-                            f"{len(pending_value_tasks)} pending. Proceeding without cached dates."
-                        )
-                        # Cancel remaining tasks
-                        for task in pending_value_tasks:
-                            task.cancel()
-                        break
-
-                    try:
-                        done, pending_value_tasks = await asyncio.wait(
-                            pending_value_tasks,
-                            return_when=asyncio.FIRST_COMPLETED,
-                            timeout=remaining_timeout
-                        )
-                    except asyncio.TimeoutError:
-                        logger.warning(
-                            f"[DASHBOARD {dashboard.id}] VALUE queries wait timeout, "
-                            f"{len(pending_value_tasks)} pending."
-                        )
-                        for task in pending_value_tasks:
-                            task.cancel()
-                        break
-
-                    # If no tasks completed (timeout from wait), break
-                    if not done:
-                        logger.warning(
-                            f"[DASHBOARD {dashboard.id}] No VALUE queries completed in time, "
-                            f"{len(pending_value_tasks)} pending."
-                        )
-                        for task in pending_value_tasks:
-                            task.cancel()
-                        break
-
-                    for task in done:
-                        try:
-                            result = task.result()
-                            tile_id = value_tasks[task]
-                            result.tile_id = tile_id
-
-                            # Cache the last_date
-                            if result.status == "success" and result.last_date:
-                                try:
-                                    new_last_date = datetime.fromisoformat(
-                                        result.last_date.replace('Z', '+00:00')
-                                    )
-                                    self.tile_stream_service._cache_last_date(tile_id, new_last_date)
-                                    logger.debug(f"[DASHBOARD {dashboard.id}] Cached last_date for tile {tile_id}: {new_last_date}")
-                                except (ValueError, TypeError):
-                                    pass
-
-                            # Yield VALUE metric result
-                            yield self._sse(result)
-                            if result.status == "success":
-                                successful += 1
-                            else:
-                                failed += 1
-
-                        except asyncio.CancelledError:
-                            # Task was cancelled due to timeout, count as failed
-                            failed += 1
-                        except Exception as e:
-                            logger.error(f"VALUE query error: {e}")
-                            failed += 1
-
-                logger.info(
-                    f"[DASHBOARD {dashboard.id}] VALUE metrics phase complete in "
-                    f"{time.perf_counter() - value_query_start:.2f}s"
-                )
-
-            # 5. Collect REFERENCE/PREDICTION metrics with correct effective_date from cache
-            all_metrics_with_tiles: List[tuple[Metric, int, datetime]] = []
+            # 4. Check cache and fetch effective_date for tiles that need it
+            # Strategy: If cache hit, use cached date. If miss, fire lightweight LAST_DATE_ONLY query.
+            tiles_needing_date: List[tuple[int, Metric]] = []  # (tile_id, value_metric) for cache miss
+            tile_effective_dates: Dict[int, datetime] = {}  # tile_id -> effective_date
 
             for tile in tiles:
                 cached_last_date = self.tile_stream_service._get_cached_last_date(tile.id)
-                effective_date = cached_last_date or datetime.now(timezone.utc)
+                if cached_last_date:
+                    tile_effective_dates[tile.id] = cached_last_date
+                    logger.debug(f"[DASHBOARD {dashboard.id}] Cache HIT for tile {tile.id}: {cached_last_date}")
+                else:
+                    # Find VALUE metric for this tile to get its table info
+                    value_metric = next(
+                        (mt.metric for mt in tile.metrics
+                         if mt.metric and mt.metric.type and mt.metric.type.upper() == MetricType.VALUE.value),
+                        None
+                    )
+                    if value_metric:
+                        tiles_needing_date.append((tile.id, value_metric))
+                    else:
+                        # No VALUE metric, use today as fallback
+                        tile_effective_dates[tile.id] = datetime.now(timezone.utc)
+
+            # 4b. Fetch effective_date for tiles with cache miss using lightweight query
+            if tiles_needing_date:
+                logger.info(
+                    f"[DASHBOARD {dashboard.id}] Cache MISS for {len(tiles_needing_date)} tiles. "
+                    f"Fetching effective_date with lightweight queries."
+                )
+
+                date_query_start = time.perf_counter()
+                date_tasks: Dict[asyncio.Task, int] = {}
+
+                for tile_id, value_metric in tiles_needing_date:
+                    task = asyncio.create_task(
+                        self._query_last_date_only(value_metric, user)
+                    )
+                    date_tasks[task] = tile_id
+
+                # Wait for all date queries with timeout (10 seconds - these are fast)
+                date_query_timeout = 10  # seconds
+                pending_date_tasks = set(date_tasks.keys())
+
+                try:
+                    done, pending_date_tasks = await asyncio.wait(
+                        pending_date_tasks,
+                        timeout=date_query_timeout
+                    )
+
+                    for task in done:
+                        try:
+                            last_date = task.result()
+                            tile_id = date_tasks[task]
+                            if last_date:
+                                tile_effective_dates[tile_id] = last_date
+                                self.tile_stream_service._cache_last_date(tile_id, last_date)
+                                logger.debug(
+                                    f"[DASHBOARD {dashboard.id}] Got last_date for tile {tile_id}: {last_date}"
+                                )
+                            else:
+                                tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+                        except Exception as e:
+                            tile_id = date_tasks[task]
+                            logger.warning(f"[DASHBOARD {dashboard.id}] Failed to get last_date for tile {tile_id}: {e}")
+                            tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+
+                    # Cancel any remaining tasks
+                    for task in pending_date_tasks:
+                        task.cancel()
+                        tile_id = date_tasks[task]
+                        tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+
+                except asyncio.TimeoutError:
+                    logger.warning(f"[DASHBOARD {dashboard.id}] Date queries timed out")
+                    for task in pending_date_tasks:
+                        task.cancel()
+                        tile_id = date_tasks[task]
+                        tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+
+                logger.info(
+                    f"[DASHBOARD {dashboard.id}] Effective date fetch complete in "
+                    f"{time.perf_counter() - date_query_start:.2f}s"
+                )
+
+            # 5. Collect ALL metrics (including VALUE) with correct effective_date
+            # Now that we have effective_dates, VALUE metrics can be consolidated with others
+            all_metrics_with_tiles: List[tuple[Metric, int, datetime]] = []
+
+            for tile in tiles:
+                effective_date = tile_effective_dates.get(tile.id, datetime.now(timezone.utc))
 
                 for mt in tile.metrics:
                     if not mt.metric or not mt.metric.type:
                         continue
                     metric_type = mt.metric.type.upper()
-                    # Skip CHART and VALUE (VALUE already queried above)
-                    if metric_type in [MetricType.CHART.value, MetricType.VALUE.value]:
+                    # Skip CHART (not consolidatable)
+                    if metric_type == MetricType.CHART.value:
                         continue
                     all_metrics_with_tiles.append((mt.metric, tile.id, effective_date))
 
             # 6. Separate metrics by type for consolidation
-            # REFERENCE, PREDICTION & PREDICTION_METADATA metrics can be consolidated by table
+            # VALUE, REFERENCE, PREDICTION & PREDICTION_METADATA metrics can be consolidated by table
             consolidatable_types = [
+                MetricType.VALUE.value,
                 MetricType.REFERENCE.value,
                 MetricType.PREDICTION.value,
                 MetricType.PREDICTION_METADATA.value,
@@ -269,7 +232,7 @@ class DashboardStreamService:
                 metric_to_tile_all[m.id] = tid
                 metric_to_effective_date[m.id] = ed
 
-            # Group REFERENCE and PREDICTION metrics together by table
+            # Group all metrics together by table
             # Pass metric_to_effective_date so each metric uses its tile's effective_date
             groups = self.tile_stream_service.sql_manager.group_metrics_by_table(
                 [m for m, _, _ in consolidatable_metrics],
@@ -285,11 +248,10 @@ class DashboardStreamService:
             # Calculate stats
             consolidated_count = sum(len(g.metrics) for g in consolidatable_groups)
             individual_count = len(non_consolidatable)
-            value_waited_count = len(value_metrics_need_wait)  # VALUE metrics queried first (blocking)
-            value_parallel_count = len(value_metrics_parallel)  # VALUE metrics with cache (parallel)
-            total_value_count = len(all_value_metrics)
-            total_queries_without = len(consolidatable_metrics) + total_value_count
-            total_queries_with = len(consolidatable_groups) + individual_count + total_value_count
+            date_queries_count = len(tiles_needing_date)  # Lightweight date queries for cache miss
+            cache_hit_count = len(tiles) - date_queries_count
+            total_queries_without = len(consolidatable_metrics)  # Individual queries for all metrics
+            total_queries_with = len(consolidatable_groups) + individual_count + date_queries_count
             queries_saved = total_queries_without - total_queries_with
 
             # Log summary header
@@ -299,10 +261,10 @@ class DashboardStreamService:
                 f"{'='*80}\n"
                 f"Total metrics: {total_metrics} | Tiles: {len(tiles)}\n"
                 f"Queries: {total_queries_with} (saved {queries_saved} from {total_queries_without})\n"
-                f"  - Consolidated groups: {len(consolidatable_groups)} ({consolidated_count} metrics)\n"
-                f"  - Individual REF/PRED: {individual_count}\n"
-                f"  - VALUE (waited first): {value_waited_count}\n"
-                f"  - VALUE (parallel): {value_parallel_count}\n"
+                f"  - Consolidated groups: {len(consolidatable_groups)} ({consolidated_count} metrics incl. VALUE)\n"
+                f"  - Individual: {individual_count}\n"
+                f"  - Date queries (cache miss): {date_queries_count}\n"
+                f"  - Cache hits: {cache_hit_count}\n"
                 f"{'─'*80}"
             )
 
@@ -393,23 +355,10 @@ class DashboardStreamService:
                     metric_type=metric_type,
                 ))
 
-            # Add VALUE metrics with cache (query in parallel with REFERENCE/PREDICTION)
-            for metric, tile_id in value_metrics_parallel:
-                task = asyncio.create_task(
-                    self.tile_stream_service._query_metric(metric, user, effective_date=None)
-                )
-                all_tasks.append(MetricTask(
-                    task=task,
-                    tile_id=tile_id,
-                    is_value_metric=True,
-                    metric_name=metric.name,
-                    metric_type="VALUE",
-                ))
-
             logger.info(f"{'─'*80}")
 
             if not all_tasks:
-                # No REFERENCE/PREDICTION tasks, but VALUE metrics may have been yielded already
+                # No consolidatable metrics found
                 yield self._sse(StreamDoneEvent(
                     total_metrics=total_metrics,
                     successful_metrics=successful,
@@ -510,6 +459,60 @@ class DashboardStreamService:
         where_part = f" AND ({where})" if where else ""
         return f"SELECT {agg}({value_col}) FROM {catalog}.{schema}.{table} WHERE {date_col} BETWEEN ? AND ?{where_part}"
 
+    async def _query_last_date_only(
+        self,
+        metric: Metric,
+        user: AuthenticatedUser,
+    ) -> Optional[datetime]:
+        """
+        Execute a lightweight query to get only the last_date from a metric's table.
+
+        This is much faster than a full DATA_HEALTH_CHECK query since it only
+        fetches MAX(date_column) without aggregating values.
+
+        Args:
+            metric: The metric (typically VALUE) to get the date from
+            user: Authenticated user
+
+        Returns:
+            The last_date as datetime, or None if query fails
+        """
+        if not metric.parameters:
+            return None
+
+        try:
+            sql = self.tile_stream_service.sql_generator.generate_query(
+                template_type="LAST_DATE_ONLY",
+                parameters=metric.parameters,
+            )
+
+            logger.info(f"[SQL-DATE] Lightweight date query: {sql}")
+            result = await self.tile_stream_service._execute_query_direct(sql, user, timeout=10)
+
+            if not result:
+                return None
+
+            # Extract the date from result
+            rows = result.get("rows", [])
+            if rows and rows[0] and rows[0][0]:
+                date_str = str(rows[0][0])
+                # Parse the date string
+                if 'T' in date_str or ' ' in date_str:
+                    # datetime format
+                    date_str = date_str.replace('Z', '+00:00')
+                    return datetime.fromisoformat(date_str)
+                else:
+                    # date-only format
+                    from datetime import date as date_type
+                    parsed_date = date_type.fromisoformat(date_str[:10])
+                    return datetime.combine(parsed_date, datetime.min.time(), tzinfo=timezone.utc)
+
+            return None
+
+        except Exception as e:
+            logger.warning(f"[SQL-DATE] Failed to get last_date: {e}")
+            return None
+
     async def _query_consolidated_group(
         self,
         group: ConsolidatedQueryGroup,
@@ -572,10 +575,29 @@ class DashboardStreamService:
 
             # Update children with extracted values
             for i, spec in enumerate(group.metrics):
-                value = split_values.get(spec.metric_id)
+                split_result = split_values.get(spec.metric_id)
+                value = split_result.value if split_result else None
+                last_date = split_result.last_date if split_result else None
+
                 if i < len(query_log.children):
                     query_log.children[i]["value"] = value
+
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+
+                # For VALUE metrics, determine health status and cache the date
+                data_status = None
+                if spec.is_value_metric:
+                    data_status = self.tile_stream_service._determine_health_status(value, last_date)
+                    # Update cache with fresh last_date
+                    if last_date:
+                        tile_id = metric_to_tile.get(spec.metric_id)
+                        if tile_id:
+                            try:
+                                new_last_date = datetime.fromisoformat(last_date.replace('Z', '+00:00'))
+                                self.tile_stream_service._cache_last_date(tile_id, new_last_date)
+                            except (ValueError, TypeError):
+                                pass
+
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,
@@ -585,6 +607,8 @@ class DashboardStreamService:
                     error=None,
                     parameters=spec.metric.parameters,
                     tile_id=metric_to_tile.get(spec.metric_id),
+                    data_status=data_status,
+                    last_date=last_date,
                 ))
 
         except Exception as e:
