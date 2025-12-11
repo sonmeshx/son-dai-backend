@@ -169,30 +169,44 @@ class SQLManager:
         if not params:
             return None
 
-        # Extract table info (use db_schema as primary, schema as fallback for compatibility)
+        metric_type = metric.type.upper() if metric.type else ""
+        is_prediction = metric_type == "PREDICTION"
+        is_value_metric = metric_type == "VALUE"
+
+        # Extract table info - PREDICTION metrics use prediction-specific params
         catalog = params.get("catalog", "iceberg")
         schema = params.get("db_schema") or params.get("schema", "foundation")
-        table_name = params.get("table_name")
+
+        if is_prediction:
+            # PREDICTION metrics use prediction_table_name, prediction_value_column, etc.
+            table_name = params.get("prediction_table_name") or params.get("table_name")
+            value_column = params.get("prediction_value_column") or params.get("value_column")
+            date_column = params.get("prediction_date_column") or params.get("date_column")
+            where_clause = params.get("prediction_where_clause", "")
+        else:
+            table_name = params.get("table_name")
+            value_column = params.get("value_column")
+            date_column = params.get("date_column")
+            where_clause = params.get("where_clause")
+
         if not table_name:
             return None
-
-        # Extract query parameters
-        value_column = params.get("value_column")
-        date_column = params.get("date_column")
         if not value_column or not date_column:
             return None
 
         aggregation = params.get("aggregation", "SUM").upper()
         start_date_type = params.get("start_date", "TODAY")
         time_resolution = params.get("time_resolution", "DAY")
-        where_clause = params.get("where_clause")
         hide_future = params.get("hide_future", True)
 
-        # Check if this is a VALUE metric
-        is_value_metric = metric.type and metric.type.upper() == "VALUE"
-
         # Compute date range
-        date_range = self._compute_date_range(start_date_type, reference_date, hide_future)
+        # For PREDICTION metrics, we query the NEXT day after effective_date
+        if is_prediction:
+            next_day = reference_date + timedelta(days=1)
+            next_day_date = next_day.date() if isinstance(next_day, datetime) else next_day
+            date_range = (next_day_date, next_day_date)  # Single day: tomorrow
+        else:
+            date_range = self._compute_date_range(start_date_type, reference_date, hide_future)
 
         return MetricQuerySpec(
             metric=metric,
@@ -252,10 +266,19 @@ class SQLManager:
                 continue
 
             params = metric.parameters
+            metric_type = metric.type.upper() if metric.type else ""
+            is_prediction = metric_type == "PREDICTION"
+
+            # PREDICTION metrics use prediction_table_name for grouping
+            if is_prediction:
+                table_name = params.get("prediction_table_name") or params.get("table_name")
+            else:
+                table_name = params.get("table_name")
+
             table_key = TableKey(
                 catalog=params.get("catalog", "iceberg"),
                 schema=params.get("db_schema") or params.get("schema", "foundation"),
-                table_name=params.get("table_name"),
+                table_name=table_name,
             )
 
             if table_key not in groups:

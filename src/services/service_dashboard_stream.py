@@ -211,12 +211,12 @@ class DashboardStreamService:
                     all_metrics_with_tiles.append((mt.metric, tile.id, effective_date))
 
             # 6. Separate metrics by type for consolidation
-            # VALUE, REFERENCE, PREDICTION & PREDICTION_METADATA metrics can be consolidated by table
+            # VALUE, REFERENCE & PREDICTION metrics can be consolidated by table
+            # PREDICTION metrics use prediction_table_name and query next day (handled in SQLManager)
             consolidatable_types = [
                 MetricType.VALUE.value,
                 MetricType.REFERENCE.value,
                 MetricType.PREDICTION.value,
-                MetricType.PREDICTION_METADATA.value,
             ]
 
             consolidatable_metrics = [
@@ -261,7 +261,7 @@ class DashboardStreamService:
                 f"{'='*80}\n"
                 f"Total metrics: {total_metrics} | Tiles: {len(tiles)}\n"
                 f"Queries: {total_queries_with} (saved {queries_saved} from {total_queries_without})\n"
-                f"  - Consolidated groups: {len(consolidatable_groups)} ({consolidated_count} metrics incl. VALUE)\n"
+                f"  - Consolidated groups: {len(consolidatable_groups)} ({consolidated_count} metrics incl. VALUE/PREDICTION)\n"
                 f"  - Individual: {individual_count}\n"
                 f"  - Date queries (cache miss): {date_queries_count}\n"
                 f"  - Cache hits: {cache_hit_count}\n"
@@ -323,7 +323,7 @@ class DashboardStreamService:
                     metric_type="CONSOLIDATED",
                 ))
 
-            # Non-consolidated REFERENCE/PREDICTION tasks
+            # Non-consolidated REFERENCE tasks
             for metric in non_consolidatable:
                 tile_id = metric_to_tile_all.get(metric.id, 0)
                 effective_date = next((ed for m, _, ed in consolidatable_metrics if m.id == metric.id), None)
