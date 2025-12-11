@@ -134,20 +134,38 @@ class DashboardStreamService:
                         tile_effective_dates[tile.id] = datetime.now(timezone.utc)
 
             # 4b. Fetch effective_date for tiles with cache miss using lightweight query
+            # Group by table to avoid redundant queries - tiles sharing the same table need only one query
             if tiles_needing_date:
+                # Group tiles by table_name to deduplicate queries
+                table_to_tiles: Dict[str, List[tuple[int, Metric]]] = {}
+                for tile_id, value_metric in tiles_needing_date:
+                    if value_metric.parameters:
+                        table_name = value_metric.parameters.get("table_name", "")
+                        catalog = value_metric.parameters.get("catalog", "iceberg")
+                        schema = value_metric.parameters.get("schema", "foundation")
+                        full_table_name = f"{catalog}.{schema}.{table_name}"
+                    else:
+                        full_table_name = "unknown"
+                    if full_table_name not in table_to_tiles:
+                        table_to_tiles[full_table_name] = []
+                    table_to_tiles[full_table_name].append((tile_id, value_metric))
+
                 logger.info(
                     f"[DASHBOARD {dashboard.id}] Cache MISS for {len(tiles_needing_date)} tiles. "
-                    f"Fetching effective_date with lightweight queries."
+                    f"Fetching effective_date with {len(table_to_tiles)} unique table queries "
+                    f"(saved {len(tiles_needing_date) - len(table_to_tiles)} redundant queries)."
                 )
 
                 date_query_start = time.perf_counter()
-                date_tasks: Dict[asyncio.Task, int] = {}
+                date_tasks: Dict[asyncio.Task, str] = {}  # task -> table_name
 
-                for tile_id, value_metric in tiles_needing_date:
+                # Query once per unique table using the first metric as representative
+                for full_table_name, tile_metrics in table_to_tiles.items():
+                    _, representative_metric = tile_metrics[0]
                     task = asyncio.create_task(
-                        self._query_last_date_only(value_metric, user)
+                        self._query_last_date_only(representative_metric, user)
                     )
-                    date_tasks[task] = tile_id
+                    date_tasks[task] = full_table_name
 
                 # Wait for all date queries with timeout (10 seconds - these are fast)
                 date_query_timeout = 10  # seconds
@@ -161,19 +179,24 @@ class DashboardStreamService:
                 for task in done:
                     try:
                         last_date = task.result()
-                        tile_id = date_tasks[task]
-                        if last_date:
-                            tile_effective_dates[tile_id] = last_date
-                            self.tile_stream_service._cache_last_date(tile_id, last_date)
-                            logger.debug(
-                                f"[DASHBOARD {dashboard.id}] Got last_date for tile {tile_id}: {last_date}"
-                            )
-                        else:
-                            tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+                        full_table_name = date_tasks[task]
+                        # Apply result to ALL tiles using this table
+                        for tile_id, _ in table_to_tiles[full_table_name]:
+                            if last_date:
+                                tile_effective_dates[tile_id] = last_date
+                                self.tile_stream_service._cache_last_date(tile_id, last_date)
+                                logger.debug(
+                                    f"[DASHBOARD {dashboard.id}] Got last_date for tile {tile_id}: {last_date}"
+                                )
+                            else:
+                                tile_effective_dates[tile_id] = datetime.now(timezone.utc)
                     except Exception as e:
-                        tile_id = date_tasks[task]
-                        logger.warning(f"[DASHBOARD {dashboard.id}] Failed to get last_date for tile {tile_id}: {e}")
-                        tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+                        full_table_name = date_tasks[task]
+                        logger.warning(
+                            f"[DASHBOARD {dashboard.id}] Failed to get last_date for table {full_table_name}: {e}"
+                        )
+                        for tile_id, _ in table_to_tiles[full_table_name]:
+                            tile_effective_dates[tile_id] = datetime.now(timezone.utc)
 
                 # Handle tasks that didn't complete within timeout
                 if pending_date_tasks:
@@ -182,8 +205,9 @@ class DashboardStreamService:
                     )
                     for task in pending_date_tasks:
                         task.cancel()
-                        tile_id = date_tasks[task]
-                        tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+                        full_table_name = date_tasks[task]
+                        for tile_id, _ in table_to_tiles[full_table_name]:
+                            tile_effective_dates[tile_id] = datetime.now(timezone.utc)
 
                 logger.info(
                     f"[DASHBOARD {dashboard.id}] Effective date fetch complete in "
