@@ -153,37 +153,33 @@ class DashboardStreamService:
                 date_query_timeout = 10  # seconds
                 pending_date_tasks = set(date_tasks.keys())
 
-                try:
-                    done, pending_date_tasks = await asyncio.wait(
-                        pending_date_tasks,
-                        timeout=date_query_timeout
-                    )
+                done, pending_date_tasks = await asyncio.wait(
+                    pending_date_tasks,
+                    timeout=date_query_timeout
+                )
 
-                    for task in done:
-                        try:
-                            last_date = task.result()
-                            tile_id = date_tasks[task]
-                            if last_date:
-                                tile_effective_dates[tile_id] = last_date
-                                self.tile_stream_service._cache_last_date(tile_id, last_date)
-                                logger.debug(
-                                    f"[DASHBOARD {dashboard.id}] Got last_date for tile {tile_id}: {last_date}"
-                                )
-                            else:
-                                tile_effective_dates[tile_id] = datetime.now(timezone.utc)
-                        except Exception as e:
-                            tile_id = date_tasks[task]
-                            logger.warning(f"[DASHBOARD {dashboard.id}] Failed to get last_date for tile {tile_id}: {e}")
-                            tile_effective_dates[tile_id] = datetime.now(timezone.utc)
-
-                    # Cancel any remaining tasks
-                    for task in pending_date_tasks:
-                        task.cancel()
+                for task in done:
+                    try:
+                        last_date = task.result()
                         tile_id = date_tasks[task]
+                        if last_date:
+                            tile_effective_dates[tile_id] = last_date
+                            self.tile_stream_service._cache_last_date(tile_id, last_date)
+                            logger.debug(
+                                f"[DASHBOARD {dashboard.id}] Got last_date for tile {tile_id}: {last_date}"
+                            )
+                        else:
+                            tile_effective_dates[tile_id] = datetime.now(timezone.utc)
+                    except Exception as e:
+                        tile_id = date_tasks[task]
+                        logger.warning(f"[DASHBOARD {dashboard.id}] Failed to get last_date for tile {tile_id}: {e}")
                         tile_effective_dates[tile_id] = datetime.now(timezone.utc)
 
-                except asyncio.TimeoutError:
-                    logger.warning(f"[DASHBOARD {dashboard.id}] Date queries timed out")
+                # Handle tasks that didn't complete within timeout
+                if pending_date_tasks:
+                    logger.warning(
+                        f"[DASHBOARD {dashboard.id}] {len(pending_date_tasks)} date queries timed out"
+                    )
                     for task in pending_date_tasks:
                         task.cancel()
                         tile_id = date_tasks[task]
@@ -353,6 +349,7 @@ class DashboardStreamService:
                     tile_id=tile_id,
                     metric_name=metric.name,
                     metric_type=metric_type,
+                    is_value_metric=metric_type == MetricType.VALUE.value,
                 ))
 
             logger.info(f"{'─'*80}")

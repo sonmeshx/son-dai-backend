@@ -31,7 +31,6 @@ class TimeResolution(str, Enum):
 class QueryTemplate(str, Enum):
     """Query template types"""
     AGGREGATED_VALUE = "AGGREGATED_VALUE"
-    HISTORICAL_DATA = "HISTORICAL_DATA"
     PREDICTION = "PREDICTION"
     PREDICTION_METADATA = "PREDICTION_METADATA"
     LSTM_PREDICTION_METADATA = "LSTM_PREDICTION_METADATA"
@@ -185,10 +184,16 @@ class SQLQueryGenerator:
         Returns:
             Generated SQL query string
         """
-        date_column = params.get("date_column", "")
-        catalog = params.get("catalog", "")
-        db_schema = params.get("db_schema", "")
-        table_name = params.get("table_name", "")
+        # Validate required parameters
+        required_fields = ["catalog", "db_schema", "table_name", "date_column"]
+        missing = [f for f in required_fields if not params.get(f)]
+        if missing:
+            raise ValueError(f"Missing required parameters for LAST_DATE_ONLY: {', '.join(missing)}")
+
+        date_column = params["date_column"]
+        catalog = params["catalog"]
+        db_schema = params["db_schema"]
+        table_name = params["table_name"]
         where_clause = params.get("where_clause", "")
 
         base_where_clause = where_clause if where_clause else "1=1"

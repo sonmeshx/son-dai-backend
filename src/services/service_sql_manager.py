@@ -460,15 +460,6 @@ class SQLManager:
             f"columns={available_cols}, first_row={first_row}"
         )
 
-        # Find the overall last_date from the data (max date across all rows)
-        # This is used for VALUE metrics
-        last_date_str: Optional[str] = None
-        if group.has_value_metrics and consolidated_data:
-            all_dates = [str(row.get("date", ""))[:10] for row in consolidated_data if row.get("date")]
-            if all_dates:
-                last_date_str = max(all_dates)
-                logger.info(f"[SQL-MANAGER] Extracted last_date for VALUE metrics: {last_date_str}")
-
         # Compute each metric's value based on its value_column, date_range, and aggregation
         for spec in group.metrics:
             start_date, end_date = spec.date_range

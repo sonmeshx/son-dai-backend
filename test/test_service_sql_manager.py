@@ -390,9 +390,9 @@ class TestSQLManager:
         results = manager.split_consolidated_results(group, consolidated_data)
 
         # Metric 1 (Dec 5-8): 4 days * 100 = 400
-        assert results[1] == 400.0
+        assert results[1].value == 400.0
         # Metric 2 (Dec 1-8): 8 days * 100 = 800
-        assert results[2] == 800.0
+        assert results[2].value == 800.0
 
     def test_split_with_different_aggregations(self, manager):
         """Should correctly apply SUM vs AVG aggregations"""
@@ -452,10 +452,10 @@ class TestSQLManager:
         results = manager.split_consolidated_results(group, consolidated_data)
 
         # Metric 1 (SUM): 100 + 150 + 200 + 120 + 180 + 160 + 190 = 1100
-        assert results[1] == 1100.0
+        assert results[1].value == 1100.0
 
         # Metric 2 (AVG): 1100 / 7 days = 157.14...
-        assert abs(results[2] - 157.14285714285714) < 0.001
+        assert abs(results[2].value - 157.14285714285714) < 0.001
 
     def test_mixed_consolidatable_and_non_consolidatable(self, manager):
         """Test scenario with both consolidatable and non-consolidatable metrics"""
@@ -860,7 +860,7 @@ class TestEmptyAndEdgeCases:
 
         results = manager.split_consolidated_results(group, consolidated_data)
 
-        assert results[1] is None
+        assert results[1].value is None
 
     def test_split_results_with_missing_value_column(self, manager):
         """Should return None when value column is missing from data"""
@@ -893,7 +893,7 @@ class TestEmptyAndEdgeCases:
         results = manager.split_consolidated_results(group, consolidated_data)
 
         # Should be None because column doesn't exist
-        assert results[1] is None
+        assert results[1].value is None
 
     def test_split_results_with_data_outside_date_range(self, manager):
         """Should return None when all data is outside the metric's date range"""
@@ -928,7 +928,7 @@ class TestEmptyAndEdgeCases:
         results = manager.split_consolidated_results(group, consolidated_data)
 
         # Should be None because no data in the metric's date range
-        assert results[1] is None
+        assert results[1].value is None
 
     def test_generate_query_for_empty_group(self, manager):
         """Should return None for group with no metrics"""
@@ -971,3 +971,592 @@ class TestEmptyAndEdgeCases:
         group = list(groups.values())[0]
         assert len(group.metrics) == 2
         assert all(spec.metric_id in [3, 4] for spec in group.metrics)
+
+
+class TestMetricSplitResult:
+    """Test suite for MetricSplitResult - the return type from split_consolidated_results"""
+
+    @pytest.fixture
+    def manager(self):
+        return SQLManager()
+
+    def test_split_results_returns_metric_split_result(self, manager):
+        """split_consolidated_results should return Dict[int, MetricSplitResult]"""
+        from src.services.service_sql_manager import MetricSplitResult
+
+        table_key = TableKey("iceberg", "foundation", "cargo_tonnages")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        metric = MagicMock(spec=Metric)
+        metric.id = 1
+        metric.name = "cargo_weight"
+        metric.type = "REFERENCE"
+        metric.parameters = {}
+
+        spec = MetricQuerySpec(
+            metric=metric,
+            metric_id=1,
+            tile_id=25,
+            start_date_type="7_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 5), date(2025, 12, 11)),
+            aggregation="AVG",
+            value_column="cargo_weight",
+            date_column="flight_date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(spec)
+
+        # Add another metric to make it consolidatable
+        metric2 = MagicMock(spec=Metric)
+        metric2.id = 2
+        metric2.name = "passenger_weight"
+        metric2.type = "REFERENCE"
+        metric2.parameters = {}
+
+        spec2 = MetricQuerySpec(
+            metric=metric2,
+            metric_id=2,
+            tile_id=25,
+            start_date_type="30_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 11, 12), date(2025, 12, 11)),
+            aggregation="AVG",
+            value_column="passenger_weight",
+            date_column="flight_date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(spec2)
+
+        consolidated_data = [
+            {"date": "2025-12-05", "cargo_weight": 100.0, "passenger_weight": 200.0},
+            {"date": "2025-12-06", "cargo_weight": 110.0, "passenger_weight": 210.0},
+            {"date": "2025-12-07", "cargo_weight": 120.0, "passenger_weight": 220.0},
+        ]
+
+        results = manager.split_consolidated_results(group, consolidated_data)
+
+        # Results should be MetricSplitResult instances
+        assert isinstance(results[1], MetricSplitResult)
+        assert isinstance(results[2], MetricSplitResult)
+        assert results[1].value is not None
+        assert results[1].last_date is None  # Non-VALUE metrics don't get last_date
+
+
+class TestValueMetricConsolidation:
+    """Test suite for VALUE metric consolidation with last_date extraction.
+
+    Based on production logs showing VALUE metrics being consolidated with
+    REFERENCE metrics from the same table.
+    """
+
+    @pytest.fixture
+    def manager(self):
+        return SQLManager()
+
+    def test_value_metric_extracts_last_date(self, manager):
+        """VALUE metrics should extract last_date from consolidated results"""
+        from src.services.service_sql_manager import MetricSplitResult
+
+        table_key = TableKey("iceberg", "foundation", "cargo_tonnages_per_vehicle_type")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        # VALUE metric - should get last_date
+        value_metric = MagicMock(spec=Metric)
+        value_metric.id = 139
+        value_metric.name = "passenger_sum_weight"
+        value_metric.type = "VALUE"
+        value_metric.parameters = {}
+
+        value_spec = MetricQuerySpec(
+            metric=value_metric,
+            metric_id=139,
+            tile_id=25,
+            start_date_type="TODAY",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 10), date(2025, 12, 10)),
+            aggregation="SUM",
+            value_column="passenger_sum_weight",
+            date_column="flight_date",
+            where_clause=None,
+            is_value_metric=True,  # This is a VALUE metric
+        )
+        group.add_metric(value_spec)
+
+        # REFERENCE metric - 7-day average
+        ref_metric = MagicMock(spec=Metric)
+        ref_metric.id = 142
+        ref_metric.name = "7-day Average"
+        ref_metric.type = "REFERENCE"
+        ref_metric.parameters = {}
+
+        ref_spec = MetricQuerySpec(
+            metric=ref_metric,
+            metric_id=142,
+            tile_id=25,
+            start_date_type="7_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 4), date(2025, 12, 10)),
+            aggregation="AVG",
+            value_column="passenger_sum_weight",
+            date_column="flight_date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(ref_spec)
+
+        # Simulated consolidated data (like from production)
+        consolidated_data = [
+            {"date": "2025-12-04", "passenger_sum_weight": 200.0},
+            {"date": "2025-12-05", "passenger_sum_weight": 210.0},
+            {"date": "2025-12-06", "passenger_sum_weight": 220.0},
+            {"date": "2025-12-07", "passenger_sum_weight": 230.0},
+            {"date": "2025-12-08", "passenger_sum_weight": 240.0},
+            {"date": "2025-12-09", "passenger_sum_weight": 250.0},
+            {"date": "2025-12-10", "passenger_sum_weight": 273.07},  # Last date's value
+        ]
+
+        results = manager.split_consolidated_results(group, consolidated_data)
+
+        # VALUE metric should get value from last date and include last_date
+        assert results[139].value == 273.07
+        assert results[139].last_date == "2025-12-10"
+
+        # REFERENCE metric should get AVG across date range, no last_date
+        expected_avg = sum(d["passenger_sum_weight"] for d in consolidated_data) / len(consolidated_data)
+        assert abs(results[142].value - expected_avg) < 0.01
+        assert results[142].last_date is None
+
+    def test_has_value_metrics_flag_in_group(self, manager):
+        """ConsolidatedQueryGroup should track has_value_metrics flag"""
+        table_key = TableKey("iceberg", "foundation", "cargo_tonnages")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        # Add non-VALUE metric first
+        ref_metric = MagicMock(spec=Metric)
+        ref_metric.id = 1
+        ref_metric.name = "Reference"
+        ref_metric.type = "REFERENCE"
+        ref_metric.parameters = {}
+
+        ref_spec = MetricQuerySpec(
+            metric=ref_metric,
+            metric_id=1,
+            tile_id=1,
+            start_date_type="7_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 4), date(2025, 12, 10)),
+            aggregation="SUM",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(ref_spec)
+        assert group.has_value_metrics is False
+
+        # Add VALUE metric
+        value_metric = MagicMock(spec=Metric)
+        value_metric.id = 2
+        value_metric.name = "Value"
+        value_metric.type = "VALUE"
+        value_metric.parameters = {}
+
+        value_spec = MetricQuerySpec(
+            metric=value_metric,
+            metric_id=2,
+            tile_id=1,
+            start_date_type="TODAY",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 10), date(2025, 12, 10)),
+            aggregation="SUM",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=True,
+        )
+        group.add_metric(value_spec)
+        assert group.has_value_metrics is True
+
+
+class TestPredictionMetricConsolidation:
+    """Test suite for PREDICTION metric consolidation.
+
+    PREDICTION metrics query the next day after effective_date and use
+    prediction-specific parameters (prediction_table_name, etc.)
+    """
+
+    @pytest.fixture
+    def manager(self):
+        return SQLManager()
+
+    def test_prediction_metrics_grouped_by_prediction_table(self, manager):
+        """PREDICTION metrics should be grouped by prediction_table_name"""
+        def create_metric(metric_id, metric_type, prediction_table=None):
+            metric = MagicMock(spec=Metric)
+            metric.id = metric_id
+            metric.name = f"Metric {metric_id}"
+            metric.type = metric_type
+            params = {
+                "catalog": "iceberg",
+                "db_schema": "foundation",
+                "table_name": "base_table",  # Base table for VALUE metrics
+                "value_column": "weight",
+                "date_column": "flight_date",
+                "aggregation": "SUM",
+                "start_date": "TODAY",
+            }
+            if prediction_table:
+                params["prediction_table_name"] = prediction_table
+                params["prediction_value_column"] = "predicted_weight"
+                params["prediction_date_column"] = "prediction_date"
+            metric.parameters = params
+            return metric
+
+        metrics = [
+            create_metric(1, "VALUE"),  # From base_table
+            create_metric(2, "PREDICTION", "predictions_table"),  # From predictions_table
+            create_metric(3, "PREDICTION", "predictions_table"),  # Same predictions_table
+        ]
+
+        # Allow VALUE and PREDICTION types
+        groups = manager.group_metrics_by_table(
+            metrics,
+            datetime(2025, 12, 10),
+            allowed_types=["VALUE", "PREDICTION"]
+        )
+
+        # Should have 2 groups: base_table (VALUE) and predictions_table (PREDICTION x2)
+        assert len(groups) == 2
+
+        # Check PREDICTION metrics are grouped together
+        prediction_key = TableKey("iceberg", "foundation", "predictions_table")
+        assert prediction_key in groups
+        assert len(groups[prediction_key].metrics) == 2
+
+    def test_prediction_date_range_is_next_day(self, manager):
+        """PREDICTION metrics should query the day AFTER effective_date"""
+        metric = MagicMock(spec=Metric)
+        metric.id = 140
+        metric.name = "passenger_sum_weight-prediction"
+        metric.type = "PREDICTION"
+        metric.parameters = {
+            "catalog": "iceberg",
+            "db_schema": "foundation",
+            "table_name": "base_table",
+            "prediction_table_name": "predictions_table",
+            "prediction_value_column": "predicted_weight",
+            "prediction_date_column": "prediction_date",
+            "value_column": "weight",
+            "date_column": "flight_date",
+            "aggregation": "SUM",
+            "start_date": "TODAY",
+        }
+
+        # Effective date is Dec 10, so PREDICTION should query Dec 11
+        effective_date = datetime(2025, 12, 10)
+        spec = manager._extract_metric_spec(metric, effective_date)
+
+        assert spec is not None
+        assert spec.date_range == (date(2025, 12, 11), date(2025, 12, 11))
+
+    def test_prediction_returns_none_when_no_future_data(self, manager):
+        """PREDICTION metrics should return None when querying future dates with no data"""
+        from src.services.service_sql_manager import MetricSplitResult
+
+        table_key = TableKey("iceberg", "foundation", "predictions_table")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        # PREDICTION metric querying Dec 11
+        pred_metric = MagicMock(spec=Metric)
+        pred_metric.id = 140
+        pred_metric.name = "passenger_sum_weight-prediction"
+        pred_metric.type = "PREDICTION"
+        pred_metric.parameters = {}
+
+        pred_spec = MetricQuerySpec(
+            metric=pred_metric,
+            metric_id=140,
+            tile_id=25,
+            start_date_type="TODAY",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 11), date(2025, 12, 11)),  # Tomorrow
+            aggregation="SUM",
+            value_column="predicted_weight",
+            date_column="prediction_date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(pred_spec)
+
+        # Another prediction to make it consolidatable
+        pred_metric2 = MagicMock(spec=Metric)
+        pred_metric2.id = 147
+        pred_metric2.name = "cargo_sum_weight-prediction"
+        pred_metric2.type = "PREDICTION"
+        pred_metric2.parameters = {}
+
+        pred_spec2 = MetricQuerySpec(
+            metric=pred_metric2,
+            metric_id=147,
+            tile_id=26,
+            start_date_type="TODAY",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 11), date(2025, 12, 11)),
+            aggregation="SUM",
+            value_column="cargo_predicted",
+            date_column="prediction_date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(pred_spec2)
+
+        # Data only goes up to Dec 10, but PREDICTION queries Dec 11
+        consolidated_data = [
+            {"date": "2025-12-09", "predicted_weight": 250.0, "cargo_predicted": 260.0},
+            {"date": "2025-12-10", "predicted_weight": 273.07, "cargo_predicted": 267.21},
+            # No Dec 11 data - predictions for tomorrow don't exist yet
+        ]
+
+        results = manager.split_consolidated_results(group, consolidated_data)
+
+        # Both PREDICTION metrics should return None (no data for Dec 11)
+        assert results[140].value is None
+        assert results[147].value is None
+
+
+class TestRealWorldConsolidation:
+    """Integration tests based on real production logs.
+
+    These tests simulate the actual data flow observed in production,
+    including multi-tile dashboards with VALUE, REFERENCE, and PREDICTION metrics.
+    """
+
+    @pytest.fixture
+    def manager(self):
+        return SQLManager()
+
+    def test_cargo_tonnages_consolidation(self, manager):
+        """Test consolidation scenario from cargo_tonnages_per_vehicle_type table.
+
+        Based on production log showing:
+        - 3 tiles (Passenger, Cargo, RFS Weight) sharing same table
+        - Each tile has VALUE, PREDICTION, and REFERENCE metrics
+        - 14 metrics consolidated into 1 query
+        """
+        from src.services.service_sql_manager import MetricSplitResult
+
+        table_key = TableKey("iceberg", "foundation", "cargo_tonnages_per_vehicle_type_mb66p8")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        # Tile 25: Passenger Weight
+        # VALUE metric
+        m139 = MagicMock(spec=Metric)
+        m139.id = 139
+        m139.name = "passenger_sum_weight"
+        m139.type = "VALUE"
+        m139.parameters = {}
+
+        group.add_metric(MetricQuerySpec(
+            metric=m139, metric_id=139, tile_id=25,
+            start_date_type="TODAY", time_resolution="DAY",
+            date_range=(date(2026, 12, 10), date(2026, 12, 10)),
+            aggregation="SUM", value_column="passenger_sum_weight",
+            date_column="flight_date", where_clause=None, is_value_metric=True,
+        ))
+
+        # PREDICTION metric (queries next day)
+        m140 = MagicMock(spec=Metric)
+        m140.id = 140
+        m140.name = "passenger_sum_weight-prediction"
+        m140.type = "PREDICTION"
+        m140.parameters = {}
+
+        group.add_metric(MetricQuerySpec(
+            metric=m140, metric_id=140, tile_id=25,
+            start_date_type="TODAY", time_resolution="DAY",
+            date_range=(date(2026, 12, 11), date(2026, 12, 11)),  # Next day
+            aggregation="SUM", value_column="passenger_sum_weight",
+            date_column="flight_date", where_clause=None, is_value_metric=False,
+        ))
+
+        # 7-day Average
+        m142 = MagicMock(spec=Metric)
+        m142.id = 142
+        m142.name = "7-day Average"
+        m142.type = "REFERENCE"
+        m142.parameters = {}
+
+        group.add_metric(MetricQuerySpec(
+            metric=m142, metric_id=142, tile_id=25,
+            start_date_type="7_DAY_AGO", time_resolution="DAY",
+            date_range=(date(2026, 12, 4), date(2026, 12, 10)),
+            aggregation="AVG", value_column="passenger_sum_weight",
+            date_column="flight_date", where_clause=None, is_value_metric=False,
+        ))
+
+        # 30-day Average
+        m144 = MagicMock(spec=Metric)
+        m144.id = 144
+        m144.name = "30-day Average"
+        m144.type = "REFERENCE"
+        m144.parameters = {}
+
+        group.add_metric(MetricQuerySpec(
+            metric=m144, metric_id=144, tile_id=25,
+            start_date_type="30_DAY_AGO", time_resolution="DAY",
+            date_range=(date(2026, 11, 11), date(2026, 12, 10)),
+            aggregation="AVG", value_column="passenger_sum_weight",
+            date_column="flight_date", where_clause=None, is_value_metric=False,
+        ))
+
+        # Tile 26: Cargo Weight - VALUE metric
+        m146 = MagicMock(spec=Metric)
+        m146.id = 146
+        m146.name = "cargo_sum_weight"
+        m146.type = "VALUE"
+        m146.parameters = {}
+
+        group.add_metric(MetricQuerySpec(
+            metric=m146, metric_id=146, tile_id=26,
+            start_date_type="TODAY", time_resolution="DAY",
+            date_range=(date(2026, 12, 10), date(2026, 12, 10)),
+            aggregation="SUM", value_column="cargo_sum_weight",
+            date_column="flight_date", where_clause=None, is_value_metric=True,
+        ))
+
+        # Simulated data (90 rows in production, showing subset)
+        consolidated_data = [
+            {"date": "2026-11-11", "passenger_sum_weight": 232.02, "cargo_sum_weight": 303.28},
+            {"date": "2026-11-20", "passenger_sum_weight": 240.0, "cargo_sum_weight": 280.0},
+            {"date": "2026-12-01", "passenger_sum_weight": 250.0, "cargo_sum_weight": 270.0},
+            {"date": "2026-12-04", "passenger_sum_weight": 215.0, "cargo_sum_weight": 265.0},
+            {"date": "2026-12-05", "passenger_sum_weight": 220.0, "cargo_sum_weight": 260.0},
+            {"date": "2026-12-06", "passenger_sum_weight": 225.0, "cargo_sum_weight": 268.0},
+            {"date": "2026-12-07", "passenger_sum_weight": 218.0, "cargo_sum_weight": 262.0},
+            {"date": "2026-12-08", "passenger_sum_weight": 222.0, "cargo_sum_weight": 264.0},
+            {"date": "2026-12-09", "passenger_sum_weight": 228.0, "cargo_sum_weight": 266.0},
+            {"date": "2026-12-10", "passenger_sum_weight": 273.07, "cargo_sum_weight": 267.21},
+        ]
+
+        results = manager.split_consolidated_results(group, consolidated_data)
+
+        # VALUE metrics: value from last date, with last_date
+        assert results[139].value == 273.07
+        assert results[139].last_date == "2026-12-10"
+        assert results[146].value == 267.21
+        assert results[146].last_date == "2026-12-10"
+
+        # PREDICTION: No data for Dec 11
+        assert results[140].value is None
+
+        # 7-day Average (Dec 4-10): AVG of 7 values
+        seven_day_values = [215.0, 220.0, 225.0, 218.0, 222.0, 228.0, 273.07]
+        expected_7day_avg = sum(seven_day_values) / len(seven_day_values)
+        assert abs(results[142].value - expected_7day_avg) < 0.01
+        assert results[142].last_date is None  # Non-VALUE metrics don't get last_date
+
+        # 30-day Average: AVG of all data in range
+        thirty_day_values = [d["passenger_sum_weight"] for d in consolidated_data]
+        expected_30day_avg = sum(thirty_day_values) / len(thirty_day_values)
+        assert abs(results[144].value - expected_30day_avg) < 0.01
+
+    def test_consolidation_with_allowed_types(self, manager):
+        """Test that allowed_types parameter filters metric types correctly"""
+        def create_metric(metric_id, metric_type):
+            metric = MagicMock(spec=Metric)
+            metric.id = metric_id
+            metric.name = f"Metric {metric_id}"
+            metric.type = metric_type
+            metric.parameters = {
+                "catalog": "iceberg",
+                "db_schema": "foundation",
+                "table_name": "test_table",
+                "value_column": "value",
+                "date_column": "date",
+                "aggregation": "SUM",
+                "start_date": "TODAY",
+            }
+            return metric
+
+        metrics = [
+            create_metric(1, "VALUE"),
+            create_metric(2, "REFERENCE"),
+            create_metric(3, "PREDICTION"),
+            create_metric(4, "CHART"),  # Should always be excluded
+        ]
+
+        # Test with VALUE, REFERENCE, PREDICTION allowed
+        groups = manager.group_metrics_by_table(
+            metrics,
+            datetime(2025, 12, 10),
+            allowed_types=["VALUE", "REFERENCE", "PREDICTION"]
+        )
+
+        assert len(groups) == 1
+        group = list(groups.values())[0]
+        assert len(group.metrics) == 3  # VALUE, REFERENCE, PREDICTION
+        metric_ids = {spec.metric_id for spec in group.metrics}
+        assert metric_ids == {1, 2, 3}
+
+        # Test with only REFERENCE allowed (original behavior)
+        groups_ref_only = manager.group_metrics_by_table(
+            metrics,
+            datetime(2025, 12, 10),
+            allowed_types=["REFERENCE"]
+        )
+
+        assert len(groups_ref_only) == 1
+        group_ref = list(groups_ref_only.values())[0]
+        assert len(group_ref.metrics) == 1
+        assert group_ref.metrics[0].metric_id == 2
+
+    def test_metric_effective_dates_parameter(self, manager):
+        """Test that metric_effective_dates allows per-metric reference dates"""
+        def create_metric(metric_id):
+            metric = MagicMock(spec=Metric)
+            metric.id = metric_id
+            metric.name = f"Metric {metric_id}"
+            metric.type = "VALUE"
+            metric.parameters = {
+                "catalog": "iceberg",
+                "db_schema": "foundation",
+                "table_name": "test_table",
+                "value_column": "value",
+                "date_column": "date",
+                "aggregation": "SUM",
+                "start_date": "TODAY",
+            }
+            return metric
+
+        metrics = [create_metric(1), create_metric(2)]
+
+        # Metric 1 from tile with effective_date Dec 10
+        # Metric 2 from tile with effective_date Dec 8 (older cached date)
+        metric_effective_dates = {
+            1: datetime(2025, 12, 10),
+            2: datetime(2025, 12, 8),
+        }
+
+        groups = manager.group_metrics_by_table(
+            metrics,
+            datetime(2025, 12, 10),  # Fallback
+            allowed_types=["VALUE"],
+            metric_effective_dates=metric_effective_dates,
+        )
+
+        group = list(groups.values())[0]
+
+        # Metric 1 should have date_range based on Dec 10
+        spec1 = next(s for s in group.metrics if s.metric_id == 1)
+        assert spec1.date_range == (date(2025, 12, 10), date(2025, 12, 10))
+
+        # Metric 2 should have date_range based on Dec 8
+        spec2 = next(s for s in group.metrics if s.metric_id == 2)
+        assert spec2.date_range == (date(2025, 12, 8), date(2025, 12, 8))
+
+        # Group's date range should span both
+        assert group.min_date == date(2025, 12, 8)
+        assert group.max_date == date(2025, 12, 10)
