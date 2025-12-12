@@ -183,12 +183,7 @@ class TileStreamService:
                 ))
                 return
 
-            # 3. Get cached last_date or use today as fallback
-            # This allows us to run all metrics in parallel instead of waiting for VALUE
-            cached_last_date = self._get_cached_last_date(tile.id)
-            effective_date_for_others = cached_last_date or datetime.now(timezone.utc)
-
-            # 4. Separate VALUE metric from other metrics
+            # 3. Separate VALUE metric from other metrics
             value_metric = next(
                 (m for m in metrics if m.type and m.type.upper() == MetricType.VALUE.value),
                 None
@@ -196,6 +191,25 @@ class TileStreamService:
             other_metrics = [
                 m for m in metrics if not m.type or m.type.upper() != MetricType.VALUE.value
             ]
+
+            # 4. Get effective_date for REFERENCE/PREDICTION metrics
+            # Priority: cached last_date > lightweight date query > fallback to today
+            cached_last_date = self._get_cached_last_date(tile.id)
+            if cached_last_date:
+                effective_date_for_others = cached_last_date
+                logger.debug(f"[TILE {tile.id}] Using cached last_date: {cached_last_date}")
+            elif value_metric:
+                # No cache - fetch actual last_date from the VALUE metric's table
+                effective_date_for_others = await self._query_last_date_only(value_metric, user)
+                if effective_date_for_others:
+                    logger.info(f"[TILE {tile.id}] Fetched last_date from DB: {effective_date_for_others}")
+                    self._cache_last_date(tile.id, effective_date_for_others)
+                else:
+                    effective_date_for_others = datetime.now(timezone.utc)
+                    logger.warning(f"[TILE {tile.id}] Could not fetch last_date, using today as fallback")
+            else:
+                effective_date_for_others = datetime.now(timezone.utc)
+                logger.debug(f"[TILE {tile.id}] No VALUE metric, using today as fallback")
 
             # 5. Use SQL Manager to group and consolidate REFERENCE metrics
             # This reduces N queries to 1 query per distinct table
@@ -617,6 +631,60 @@ class TileStreamService:
                 return str(last_date) if last_date else None
 
         return None
+
+    async def _query_last_date_only(
+        self,
+        metric: Metric,
+        user: AuthenticatedUser,
+    ) -> Optional[datetime]:
+        """
+        Execute a lightweight query to get only the last_date from a metric's table.
+
+        This is much faster than a full DATA_HEALTH_CHECK query since it only
+        fetches MAX(date_column) without aggregating values.
+
+        Args:
+            metric: The metric (typically VALUE) to get the date from
+            user: Authenticated user
+
+        Returns:
+            The last_date as datetime, or None if query fails
+        """
+        if not metric.parameters:
+            return None
+
+        try:
+            sql = self.sql_generator.generate_query(
+                template_type="LAST_DATE_ONLY",
+                parameters=metric.parameters,
+            )
+
+            logger.info(f"[SQL-DATE] Lightweight date query: {sql}")
+            result = await self._execute_query_direct(sql, user, timeout=10)
+
+            if not result:
+                return None
+
+            # Extract the date from result
+            rows = result.get("rows", [])
+            if rows and rows[0] and rows[0][0]:
+                date_str = str(rows[0][0])
+                # Parse the date string
+                if 'T' in date_str or ' ' in date_str:
+                    # datetime format
+                    date_str = date_str.replace('Z', '+00:00')
+                    return datetime.fromisoformat(date_str)
+                else:
+                    # date-only format
+                    from datetime import date as date_type
+                    parsed_date = date_type.fromisoformat(date_str[:10])
+                    return datetime.combine(parsed_date, datetime.min.time(), tzinfo=timezone.utc)
+
+            return None
+
+        except Exception as e:
+            logger.warning(f"[SQL-DATE] Failed to get last_date: {e}")
+            return None
 
     async def _execute_query_direct(
         self,
