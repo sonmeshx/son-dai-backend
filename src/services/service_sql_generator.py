@@ -31,11 +31,11 @@ class TimeResolution(str, Enum):
 class QueryTemplate(str, Enum):
     """Query template types"""
     AGGREGATED_VALUE = "AGGREGATED_VALUE"
-    HISTORICAL_DATA = "HISTORICAL_DATA"
     PREDICTION = "PREDICTION"
     PREDICTION_METADATA = "PREDICTION_METADATA"
     LSTM_PREDICTION_METADATA = "LSTM_PREDICTION_METADATA"
     DATA_HEALTH_CHECK = "DATA_HEALTH_CHECK"
+    LAST_DATE_ONLY = "LAST_DATE_ONLY"  # Lightweight query to get just the last date
 
 
 class SQLQueryGenerator:
@@ -67,6 +67,8 @@ class SQLQueryGenerator:
             return self.generate_aggregated_value_query(parameters, date)
         elif template_type_upper == QueryTemplate.DATA_HEALTH_CHECK.value:
             return self.generate_data_health_check_query(parameters)
+        elif template_type_upper == QueryTemplate.LAST_DATE_ONLY.value:
+            return self.generate_last_date_only_query(parameters)
         elif template_type_upper == QueryTemplate.PREDICTION_METADATA.value:
             return self.generate_prediction_metadata_query(parameters)
         elif template_type_upper == QueryTemplate.LSTM_PREDICTION_METADATA.value:
@@ -164,6 +166,42 @@ class SQLQueryGenerator:
             GROUP BY {date_column}
             ORDER BY {date_column} DESC
             LIMIT 1
+        """
+
+        return self._format_query(query)
+
+    def generate_last_date_only_query(self, params: Dict[str, Any]) -> str:
+        """
+        Generate lightweight SQL query to fetch only the last date.
+
+        This is used when cache misses to quickly get the effective_date
+        before running consolidated queries. Much faster than DATA_HEALTH_CHECK
+        since it doesn't aggregate values.
+
+        Args:
+            params: Query parameters
+
+        Returns:
+            Generated SQL query string
+        """
+        # Validate required parameters
+        required_fields = ["catalog", "db_schema", "table_name", "date_column"]
+        missing = [f for f in required_fields if not params.get(f)]
+        if missing:
+            raise ValueError(f"Missing required parameters for LAST_DATE_ONLY: {', '.join(missing)}")
+
+        date_column = params["date_column"]
+        catalog = params["catalog"]
+        db_schema = params["db_schema"]
+        table_name = params["table_name"]
+        where_clause = params.get("where_clause", "")
+
+        base_where_clause = where_clause if where_clause else "1=1"
+
+        query = f"""
+            SELECT MAX({date_column}) as last_date
+            FROM {catalog}.{db_schema}.{table_name}
+            WHERE {base_where_clause}
         """
 
         return self._format_query(query)

@@ -1,14 +1,18 @@
 import hashlib
 import logging
+import time
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, File, UploadFile, Form, Body
+from fastapi import APIRouter, Depends, HTTPException, File, UploadFile, Form, Body, status
+from fastapi.responses import StreamingResponse
 
 # Use direct SQL delete instead of ORM delete to avoid relationship issues
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import selectinload
 
 from ..db.database import DbSessionDep
+from ..sources.nats import NATSService
+from ..sources.nats.singleton import get_nats_client
 from ..models.common import PaginationInfo
 from ..models.sql_dashboards import (
     Dashboard,
@@ -39,12 +43,27 @@ from ..models.sql_dashboard_shares import (
 from ..services.service_user import UserService
 from ..services.service_user_preferences import UserPreferencesService
 from ..services.service_dashboard_enhanced import EnhancedDashboardService
+from ..services.service_dashboard_stream import DashboardStreamService
+from ..services.service_tile import TileService
 from ..utils.auth import CurrentUser
 from ..utils.utils import serialize_datetime
 
 router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
 
 logger = logging.getLogger(__name__)
+
+
+async def get_nats_service(session: DbSessionDep) -> NATSService:
+    """Get NATS service for streaming endpoints"""
+    try:
+        nats_client = await get_nats_client()
+        return NATSService(nats_client, session)
+    except Exception as e:
+        logger.error(f"Failed to get NATS client: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="NATS service is temporarily unavailable",
+        )
 
 
 async def validate_dashboard_access(
@@ -930,6 +949,93 @@ async def get_dashboard(
             username=dashboard.owner.username,
             picture=dashboard.owner.picture,
         ),
+    )
+
+
+@router.get("/{dashboard_id}/stream")
+async def stream_dashboard_data(
+    dashboard_id: int,
+    session: DbSessionDep,
+    user: AuthenticatedUser = CurrentUser,
+) -> StreamingResponse:
+    """
+    Stream ALL tiles data for a dashboard via a single SSE connection.
+
+    This endpoint is optimized for dashboard loading performance:
+    - Uses 1 HTTP connection instead of N (avoids browser connection limits)
+    - Backend queries all tiles' metrics in parallel
+    - Frontend receives all data through a single stream
+
+    Events emitted:
+    - tile_info: Tile metadata (one per tile)
+    - metric_result: Individual metric results with tile_id field
+    - error: Error events
+    - done: Stream completion with summary
+
+    Args:
+        dashboard_id: The ID of the dashboard to stream
+
+    Returns:
+        StreamingResponse with SSE events
+    """
+    # Get dashboard with tiles loaded
+    dashboard = await session.execute(
+        select(Dashboard)
+        .where(Dashboard.id == dashboard_id)
+        .options(selectinload(Dashboard.tiles))
+    )
+    dashboard = dashboard.scalar_one_or_none()
+
+    if not dashboard:
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+
+    # Validate access
+    await validate_dashboard_access(dashboard, user, session, "view")
+
+    # Get tile IDs from dashboard
+    tile_ids = [dt.tile_id for dt in dashboard.tiles]
+
+    if not tile_ids:
+        # Return empty stream for dashboard with no tiles
+        async def empty_stream():
+            from src.models.sql_tile_stream import StreamDoneEvent
+            yield f"data: {StreamDoneEvent(total_metrics=0, successful_metrics=0, failed_metrics=0).model_dump_json()}\n\n"
+
+        return StreamingResponse(
+            empty_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    # Get full tiles with metrics
+    tile_service = TileService(session)
+    tiles = await tile_service.get_tiles_with_metrics(tile_ids)
+
+    # Create NATS service and stream service
+    try:
+        nats_client = await get_nats_client()
+        nats_service = NATSService(nats_client, session)
+    except Exception as e:
+        logger.error(f"Failed to get NATS client: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="NATS service is temporarily unavailable",
+        )
+
+    stream_service = DashboardStreamService(nats_service)
+
+    return StreamingResponse(
+        stream_service.stream_dashboard_data(dashboard, tiles, user),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 
