@@ -132,6 +132,7 @@ class SQLManager:
             "YESTERDAY": 1,
             "7_DAY_AGO": 6,  # 7 days including today
             "14_DAY_AGO": 13,
+            "15_DAY_AGO": 14,  # 15 days including today
             "30_DAY_AGO": 29,
             "MTD": None,  # Special handling for month-to-date
         }
