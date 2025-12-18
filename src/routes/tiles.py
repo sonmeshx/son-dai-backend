@@ -11,10 +11,10 @@ from ..sources.nats import NATSService
 from ..sources.nats.singleton import get_nats_client
 from ..models.common import PaginationInfo
 from ..models.sql_dashboards import Dashboard
-from ..models.sql_metrics import MetricResponse
 from ..models.sql_metrics_tile import (
     MetricOrderResponse,
     MetricOrderUpdateRequest,
+    MetricWithOrderResponse,
     TileWithMetricsResponse,
 )
 from ..models.sql_tiles import TileCreate, TileList, TileResponse, TileUpdate
@@ -24,6 +24,9 @@ from ..services.service_chart_stream import ChartStreamService
 from ..services.service_tile import TileService
 from ..services.service_tile_stream import TileStreamService
 from ..services.service_user import UserService
+from ..services.service_user_tile_metric_preferences import (
+    UserTileMetricPreferencesService,
+)
 from ..utils.auth import CurrentUser, get_current_user
 
 router = APIRouter(prefix="/api/v1/tiles", tags=["tiles"])
@@ -124,12 +127,27 @@ async def get_tile_with_metrics(
                 detail="Access denied. You don't have access to this tile.",
             )
 
-        # Convert metrics to MetricResponse format using list comprehension
-        metrics = [
-            MetricResponse.model_validate(mt.metric)
-            for mt in tile.metrics
-            if mt.metric
-        ]
+        # Get user's personal metric order preferences (if any)
+        user_metric_prefs = await UserTileMetricPreferencesService.get_user_metric_preferences(
+            session, user.id, tile_id
+        )
+
+        # Convert metrics to MetricWithOrderResponse format with order
+        # Use user preferences if available, otherwise fall back to tile default order
+        metrics = []
+        for mt in tile.metrics:
+            if mt.metric:
+                # Use user's preferred order if set, otherwise use tile's default order
+                order = user_metric_prefs.get(mt.metric.id, mt.order)
+                metrics.append(
+                    MetricWithOrderResponse(
+                        **mt.metric.model_dump(),
+                        order=order,
+                    )
+                )
+
+        # Sort metrics by order
+        metrics.sort(key=lambda m: m.order)
 
         # Create the response using model_validate for better performance
         response = TileWithMetricsResponse(
@@ -904,7 +922,10 @@ async def update_metric_order(
     user: AuthenticatedUser = CurrentUser,
 ) -> MetricOrderResponse:
     """
-    Update the order of metrics in a tile.
+    Update the user's metric order preferences for a tile.
+
+    This saves the user's preferred metric ordering. Each user can have
+    their own preferred order of metrics in a tile.
 
     Args:
         tile_id: ID of the tile
@@ -916,28 +937,28 @@ async def update_metric_order(
         MetricOrderResponse with success message and ordered metric IDs
 
     Raises:
-        HTTPException: 404 if tile not found, 403 if access denied,
-        400 if invalid metric IDs provided
+        HTTPException: 404 if tile not found, 403 if access denied
     """
     logger.info(f"User {user.id} updating metric order for tile {tile_id}")
 
     try:
-        # Validate tile exists and user has access
+        # Validate tile exists
         tile_service = TileService(session)
         tile = await tile_service.get_by_id(tile_id)
 
         if not tile:
             raise HTTPException(status_code=404, detail="Tile not found")
 
-        # Check if user is the owner of the tile
-        if tile.owner_id != user.id:
-            logger.warning(
-                f"User {user.id} denied access to tile {tile_id} - not the owner"
-            )
+        # Check if user has access to the tile's organization
+        user_service = UserService(session)
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, tile.organization_id
+        )
+        if not is_user_in_organization:
+            logger.warning(f"User {user.id} denied access to tile {tile_id}")
             raise HTTPException(
                 status_code=403,
-                detail="Access denied. Only the tile owner can reorder "
-                "metrics in this tile.",
+                detail="Access denied. You don't have access to this tile.",
             )
 
         # Convert request to dict format for service layer
@@ -946,21 +967,20 @@ async def update_metric_order(
             for mo in order_request.metric_orders
         ]
 
-        # Update the metric orders
-        ordered_metric_ids = await tile_service.update_metric_orders(
-            tile_id, metric_orders
-        )
-
-        if not ordered_metric_ids:
+        # Update user's personal metric order preferences
+        try:
+            response = await UserTileMetricPreferencesService.update_metric_order(
+                session, user.id, tile_id, metric_orders
+            )
+        except ValueError as e:
             raise HTTPException(
                 status_code=400,
-                detail="Invalid metric IDs provided. "
-                "All metrics must belong to this tile.",
+                detail=str(e),
             )
 
         return MetricOrderResponse(
-            message=f"Successfully updated metric order for tile {tile_id}",
-            ordered_metric_ids=ordered_metric_ids,
+            message=response.message,
+            ordered_metric_ids=response.ordered_metric_ids,
         )
 
     except HTTPException:

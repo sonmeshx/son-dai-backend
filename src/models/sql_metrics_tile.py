@@ -22,10 +22,16 @@ class MetricTile(SQLModel, table=True):
     tile: "Tile" = Relationship(back_populates="metrics")
 
 
+class MetricWithOrderResponse(MetricResponse):
+    """Metric response with order field for tile context"""
+
+    order: int
+
+
 class TileWithMetricsResponse(TileResponse):
     """Model for tile response with associated metrics details"""
 
-    metrics: List[MetricResponse]
+    metrics: List[MetricWithOrderResponse]
 
 
 class MetricOrderUpdate(SQLModel):

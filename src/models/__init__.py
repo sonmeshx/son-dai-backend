@@ -62,6 +62,14 @@ from .sql_user_dashboard_preferences import (
     UserDashboardPreferenceUpdate,
     UserDashboardPreferenceResponse,
 )
+from .sql_user_tile_metric_preference import (
+    UserTileMetricPreference,
+    UserTileMetricPreferenceCreate,
+    UserTileMetricPreferenceUpdate,
+    UserMetricOrderUpdate,
+    UserMetricOrderUpdateRequest,
+    UserMetricOrderResponse,
+)
 from .sql_user_preferences import (
     UserPreferences,
     UserPreferencesUpdate,
@@ -132,6 +140,12 @@ __all__ = [
     "UserDashboardPreferenceCreate",
     "UserDashboardPreferenceUpdate",
     "UserDashboardPreferenceResponse",
+    "UserTileMetricPreference",
+    "UserTileMetricPreferenceCreate",
+    "UserTileMetricPreferenceUpdate",
+    "UserMetricOrderUpdate",
+    "UserMetricOrderUpdateRequest",
+    "UserMetricOrderResponse",
     "UserPreferences",
     "UserPreferencesUpdate",
     "UserPreferencesResponse",
