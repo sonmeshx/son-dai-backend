@@ -616,13 +616,40 @@ class TestQueryMetricIntegration:
 
     @pytest.mark.asyncio
     async def test_value_metric_permission_error(self, service, mock_user, value_metric):
-        """VALUE metric with permission error should return MASKED status"""
+        """VALUE metric with permission error should return NO_PERMISSION status"""
         service._execute_query_direct = AsyncMock(side_effect=Exception("Permission denied: access not allowed"))
 
         result = await service._query_metric(value_metric, mock_user, effective_date=None)
 
         assert result.status == "error"
-        assert result.data_status == TileDataStatus.MASKED.value
+        assert result.data_status == TileDataStatus.NO_PERMISSION.value
+
+    @pytest.mark.asyncio
+    async def test_value_metric_insufficient_permissions_error(self, service, mock_user, value_metric):
+        """VALUE metric with InsufficientPermissionsError should return NO_PERMISSION status"""
+        from src.services.service_tile_stream import QueryError
+        service._execute_query_direct = AsyncMock(
+            side_effect=QueryError(
+                "backend.error.InsufficientPermissionsError: Insufficient permissions",
+                is_permission_error=True
+            )
+        )
+
+        result = await service._query_metric(value_metric, mock_user, effective_date=None)
+
+        assert result.status == "error"
+        assert result.data_status == TileDataStatus.NO_PERMISSION.value
+        assert "InsufficientPermissions" in result.error
+
+    @pytest.mark.asyncio
+    async def test_reference_metric_permission_error(self, service, mock_user, reference_metric):
+        """REFERENCE metric with permission error should also return NO_PERMISSION status"""
+        service._execute_query_direct = AsyncMock(side_effect=Exception("Access denied"))
+
+        result = await service._query_metric(reference_metric, mock_user, effective_date=None)
+
+        assert result.status == "error"
+        assert result.data_status == TileDataStatus.NO_PERMISSION.value
 
     # ========== Data Format Tests ==========
 
@@ -776,3 +803,65 @@ class TestPredictionQueryGeneration:
 
         # Should query for January 1st of next year
         assert "2026-01-01" in sql
+
+
+# ============================================================================
+# Permission Error Detection Tests
+# ============================================================================
+
+class TestPermissionErrorDetection:
+    """Test suite for _is_permission_error helper function"""
+
+    def test_insufficient_permissions_error_class(self):
+        """Should detect InsufficientPermissionsError class name"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("backend.error.InsufficientPermissionsError: Insufficient permissions") is True
+
+    def test_insufficient_permissions_message(self):
+        """Should detect 'insufficient permissions' in message"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Insufficient permissions to access this resource") is True
+
+    def test_permission_denied(self):
+        """Should detect 'permission denied' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Permission denied: access not allowed") is True
+
+    def test_access_denied(self):
+        """Should detect 'access denied' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Access denied for user") is True
+
+    def test_unauthorized(self):
+        """Should detect 'unauthorized' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Unauthorized access attempt") is True
+
+    def test_forbidden(self):
+        """Should detect 'forbidden' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("403 Forbidden") is True
+
+    def test_not_authorized(self):
+        """Should detect 'not authorized' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("User is not authorized to perform this action") is True
+
+    def test_case_insensitive(self):
+        """Should be case insensitive"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("PERMISSION DENIED") is True
+        assert _is_permission_error("InsufficientPermissionsError") is True
+
+    def test_non_permission_error(self):
+        """Should return False for non-permission errors"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Database connection failed") is False
+        assert _is_permission_error("Timeout waiting for response") is False
+        assert _is_permission_error("Query syntax error") is False
+
+    def test_empty_or_none(self):
+        """Should handle empty or None messages"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("") is False
+        assert _is_permission_error(None) is False

@@ -52,6 +52,40 @@ class TileDataStatus(str, Enum):
     EMPTY = "empty"
     OUTDATED = "outdated"
     ERROR = "error"
+    NO_PERMISSION = "no_permission"  # User lacks access to this data product
+
+
+class QueryError(Exception):
+    """Custom exception to preserve error details from NATS queries"""
+    def __init__(self, message: str, is_permission_error: bool = False):
+        super().__init__(message)
+        self.message = message
+        self.is_permission_error = is_permission_error
+
+
+def _is_permission_error(error_msg: str) -> bool:
+    """
+    Detect if an error message indicates a permission/access error.
+
+    Matches patterns like:
+    - "backend.error.InsufficientPermissionsError: Insufficient permissions"
+    - "Permission denied"
+    - "Access denied"
+    - "Insufficient permissions"
+    """
+    if not error_msg:
+        return False
+    error_lower = error_msg.lower()
+    permission_patterns = [
+        "insufficientpermissions",
+        "insufficient permissions",
+        "permission denied",
+        "access denied",
+        "unauthorized",
+        "forbidden",
+        "not authorized",
+    ]
+    return any(pattern in error_lower for pattern in permission_patterns)
 
 
 # Threshold below which values are considered masked/hidden
@@ -443,16 +477,15 @@ class TileStreamService:
                 last_date=last_date,
             )
 
-        except Exception as e:
-            logger.error(f"Metric query error for {metric.id}: {e}")
-            error_msg = str(e).lower()
-            # Check for permission/access errors
-            health_status = None
-            if is_value_metric:
-                if "permission" in error_msg or "access" in error_msg:
-                    health_status = TileDataStatus.MASKED.value
-                else:
-                    health_status = TileDataStatus.ERROR.value
+        except QueryError as e:
+            # QueryError preserves error details from NATS including permission status
+            logger.error(f"Metric query error for {metric.id}: {e.message}")
+            data_status = None
+            if e.is_permission_error:
+                # Permission error - use NO_PERMISSION for all metric types
+                data_status = TileDataStatus.NO_PERMISSION.value
+            elif is_value_metric:
+                data_status = TileDataStatus.ERROR.value
 
             return MetricResultEvent(
                 metric_id=metric.id,
@@ -460,9 +493,30 @@ class TileStreamService:
                 metric_name=metric.name,
                 status="error",
                 value=None,
-                error=str(e),
+                error=e.message,
                 parameters=metric.parameters,
-                data_status=health_status,
+                data_status=data_status,
+            )
+        except Exception as e:
+            logger.error(f"Metric query error for {metric.id}: {e}")
+            error_msg = str(e)
+            # Check for permission/access errors in generic exceptions
+            is_perm_error = _is_permission_error(error_msg)
+            data_status = None
+            if is_perm_error:
+                data_status = TileDataStatus.NO_PERMISSION.value
+            elif is_value_metric:
+                data_status = TileDataStatus.ERROR.value
+
+            return MetricResultEvent(
+                metric_id=metric.id,
+                metric_type=metric_type,
+                metric_name=metric.name,
+                status="error",
+                value=None,
+                error=error_msg,
+                parameters=metric.parameters,
+                data_status=data_status,
             )
 
     async def _query_consolidated_group(
@@ -572,9 +626,10 @@ class TileStreamService:
                 f"({len(results)} metrics, {len(consolidated_data)} data points)"
             )
 
-        except Exception as e:
-            logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e}")
-            # Return error results for all metrics
+        except QueryError as e:
+            # QueryError preserves error details from NATS including permission status
+            logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e.message}")
+            data_status = TileDataStatus.NO_PERMISSION.value if e.is_permission_error else None
             for spec in group.metrics:
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
                 results.append(MetricResultEvent(
@@ -583,9 +638,26 @@ class TileStreamService:
                     metric_name=spec.metric.name,
                     status="error",
                     value=None,
-                    error=str(e),
+                    error=e.message,
                     parameters=spec.metric.parameters,
-                    data_status=None,
+                    data_status=data_status,
+                ))
+        except Exception as e:
+            logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e}")
+            error_msg = str(e)
+            is_perm_error = _is_permission_error(error_msg)
+            data_status = TileDataStatus.NO_PERMISSION.value if is_perm_error else None
+            for spec in group.metrics:
+                actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                results.append(MetricResultEvent(
+                    metric_id=spec.metric_id,
+                    metric_type=actual_type,
+                    metric_name=spec.metric.name,
+                    status="error",
+                    value=None,
+                    error=error_msg,
+                    parameters=spec.metric.parameters,
+                    data_status=data_status,
                 ))
 
         return results
@@ -728,11 +800,14 @@ class TileStreamService:
                             logger.debug(f"[NATS-TILE] request_id={request_id} SUCCESS rows_count={rows_count}")
                         result_future.set_result(response.data)
                     else:
-                        logger.warning(f"[NATS-TILE] request_id={request_id} FAILED error={response.error_message}")
-                        result_future.set_result(None)
+                        error_msg = response.error_message or "Query failed"
+                        logger.warning(f"[NATS-TILE] request_id={request_id} FAILED error={error_msg}")
+                        # Detect permission errors from the error message
+                        is_permission_error = _is_permission_error(error_msg)
+                        result_future.set_exception(QueryError(error_msg, is_permission_error=is_permission_error))
                 except Exception as e:
                     logger.error(f"[NATS-TILE] request_id={request_id} Error parsing NATS response: {e}")
-                    result_future.set_result(None)
+                    result_future.set_exception(QueryError(str(e), is_permission_error=False))
 
             # Subscribe to response
             subscription = await nc.subscribe(callback_topic, cb=on_response)
