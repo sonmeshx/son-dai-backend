@@ -800,6 +800,14 @@ class TestDateRangeTypes:
         assert start == date(2024, 12, 3)  # 6 days back
         assert end == date(2024, 12, 9)  # today
 
+    def test_15_day_ago_date_range(self, manager):
+        """15_DAY_AGO should produce 15 days including today"""
+        ref_date = datetime(2024, 12, 9)
+        start, end = manager._compute_date_range("15_DAY_AGO", ref_date)
+
+        assert start == date(2024, 11, 25)  # 14 days back
+        assert end == date(2024, 12, 9)  # today
+
     def test_30_day_ago_date_range(self, manager):
         """30_DAY_AGO should produce 30 days including today"""
         ref_date = datetime(2024, 12, 9)
@@ -1560,3 +1568,126 @@ class TestRealWorldConsolidation:
         # Group's date range should span both
         assert group.min_date == date(2025, 12, 8)
         assert group.max_date == date(2025, 12, 10)
+
+    def test_7_day_vs_15_day_reference_metrics_return_different_values(self, manager):
+        """7-day and 15-day reference metrics should return different values.
+
+        This regression test ensures that 15_DAY_AGO is correctly mapped to
+        14 days back (15 days including today), not falling through to the
+        7-day default.
+
+        Bug: Previously, 15_DAY_AGO was not in the date_offsets dictionary,
+        causing it to default to 7 days, making 7-day and 15-day metrics
+        return identical values.
+        """
+        from src.services.service_sql_manager import MetricSplitResult
+
+        table_key = TableKey("iceberg", "foundation", "cargo_tonnages")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        ref_date = datetime(2025, 12, 15)
+
+        # 7-day REFERENCE metric
+        metric_7day = MagicMock(spec=Metric)
+        metric_7day.id = 1
+        metric_7day.name = "7-day Average"
+        metric_7day.type = "REFERENCE"
+        metric_7day.parameters = {}
+
+        spec_7day = MetricQuerySpec(
+            metric=metric_7day,
+            metric_id=1,
+            tile_id=1,
+            start_date_type="7_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 9), date(2025, 12, 15)),  # 7 days: Dec 9-15
+            aggregation="AVG",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(spec_7day)
+
+        # 15-day REFERENCE metric
+        metric_15day = MagicMock(spec=Metric)
+        metric_15day.id = 2
+        metric_15day.name = "15-day Average"
+        metric_15day.type = "REFERENCE"
+        metric_15day.parameters = {}
+
+        spec_15day = MetricQuerySpec(
+            metric=metric_15day,
+            metric_id=2,
+            tile_id=1,
+            start_date_type="15_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 1), date(2025, 12, 15)),  # 15 days: Dec 1-15
+            aggregation="AVG",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(spec_15day)
+
+        # Simulated data: older data has lower values
+        # This creates a scenario where 7-day avg != 15-day avg
+        consolidated_data = [
+            # Dec 1-8: older data with lower values (only in 15-day range)
+            {"date": "2025-12-01", "weight": 100.0},
+            {"date": "2025-12-02", "weight": 105.0},
+            {"date": "2025-12-03", "weight": 110.0},
+            {"date": "2025-12-04", "weight": 115.0},
+            {"date": "2025-12-05", "weight": 120.0},
+            {"date": "2025-12-06", "weight": 125.0},
+            {"date": "2025-12-07", "weight": 130.0},
+            {"date": "2025-12-08", "weight": 135.0},
+            # Dec 9-15: more recent data with higher values (in both ranges)
+            {"date": "2025-12-09", "weight": 200.0},
+            {"date": "2025-12-10", "weight": 210.0},
+            {"date": "2025-12-11", "weight": 220.0},
+            {"date": "2025-12-12", "weight": 230.0},
+            {"date": "2025-12-13", "weight": 240.0},
+            {"date": "2025-12-14", "weight": 250.0},
+            {"date": "2025-12-15", "weight": 260.0},
+        ]
+
+        results = manager.split_consolidated_results(group, consolidated_data)
+
+        # 7-day average (Dec 9-15): higher values only
+        # (200 + 210 + 220 + 230 + 240 + 250 + 260) / 7 = 230.0
+        seven_day_values = [200.0, 210.0, 220.0, 230.0, 240.0, 250.0, 260.0]
+        expected_7day_avg = sum(seven_day_values) / len(seven_day_values)
+
+        # 15-day average (Dec 1-15): includes older lower values
+        # Sum all 15 values / 15 = 170.0
+        fifteen_day_values = [100.0, 105.0, 110.0, 115.0, 120.0, 125.0, 130.0, 135.0,
+                              200.0, 210.0, 220.0, 230.0, 240.0, 250.0, 260.0]
+        expected_15day_avg = sum(fifteen_day_values) / len(fifteen_day_values)
+
+        assert results[1].value == expected_7day_avg  # 230.0
+        assert results[2].value == expected_15day_avg  # 170.0
+
+        # THE KEY ASSERTION: They must be different!
+        assert results[1].value != results[2].value, \
+            "7-day and 15-day reference metrics should return different values"
+
+    def test_15_day_ago_date_range_computation(self, manager):
+        """Verify 15_DAY_AGO computes correct date range (regression test)"""
+        ref_date = datetime(2025, 12, 15)
+
+        # This was failing before the fix - 15_DAY_AGO was not in date_offsets
+        start, end = manager._compute_date_range("15_DAY_AGO", ref_date)
+
+        # 15 days including today = 14 days back
+        assert start == date(2025, 12, 1)
+        assert end == date(2025, 12, 15)
+
+        # Verify it's different from 7-day
+        start_7day, end_7day = manager._compute_date_range("7_DAY_AGO", ref_date)
+        assert start_7day == date(2025, 12, 9)  # 6 days back
+
+        # The start dates must be different
+        assert start != start_7day, \
+            "15_DAY_AGO should have a different start date than 7_DAY_AGO"
