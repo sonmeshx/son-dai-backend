@@ -848,6 +848,9 @@ class TileStreamService:
             elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
             logger.debug(f"[NATS-TILE] request_id={request_id} CANCELLED after {elapsed:.2f}s")
             raise
+        except QueryError:
+            # Re-raise QueryError so callers can handle permission errors properly
+            raise
         except Exception as e:
             elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
             logger.error(f"[NATS-TILE] request_id={request_id} ERROR after {elapsed:.2f}s: {e}", exc_info=True)
