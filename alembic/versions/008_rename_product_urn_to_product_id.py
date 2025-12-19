@@ -1,7 +1,7 @@
 """Rename product_urn to product_id in tile table
 
-Revision ID: 007_rename_product_urn_to_product_id
-Revises: 006_add_ttyd_tables
+Revision ID: 008_rename_product_urn_to_product_id
+Revises: 007_user_tile_metric_pref
 Create Date: 2024-12-19
 
 This migration renames the product_urn column to product_id for better
@@ -13,8 +13,8 @@ from alembic import op
 
 
 # revision identifiers, used by Alembic.
-revision = "007_rename_product_urn_to_product_id"
-down_revision = "006_add_ttyd_tables"
+revision = "008_rename_product_urn_to_product_id"
+down_revision = "007_user_tile_metric_pref"
 branch_labels = None
 depends_on = None
 
