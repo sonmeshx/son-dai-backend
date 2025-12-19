@@ -27,7 +27,7 @@ class TileBase(SQLModel):
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
 
     product_name: str
-    product_urn: str
+    product_id: str
     tile_metadata: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     tags: List[str] = Field(default_factory=list, sa_column=Column(JSON))
 
@@ -60,7 +60,7 @@ class TileUpdate(SQLModel):
     type: Optional[TileType]
     config: Optional[Dict[str, Any]]
     product_name: Optional[str]
-    product_urn: Optional[str]
+    product_id: Optional[str]
     tile_metadata: Optional[Dict[str, Any]]
     tags: Optional[List[str]]
 
@@ -76,7 +76,7 @@ class TileResponse(SQLModel):
     type: TileType
     config: Dict[str, Any]
     product_name: str
-    product_urn: str
+    product_id: str
     tile_metadata: Dict[str, Any]
     tags: List[str]
     organization_id: int

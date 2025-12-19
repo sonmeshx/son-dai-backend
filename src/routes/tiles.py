@@ -157,7 +157,7 @@ async def get_tile_with_metrics(
             description=tile.description,
             config=tile.config,
             product_name=tile.product_name,
-            product_urn=tile.product_urn,
+            product_id=tile.product_id,
             tile_metadata=tile.tile_metadata,
             tags=tile.tags,
             organization_id=tile.organization_id,
