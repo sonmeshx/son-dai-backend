@@ -73,6 +73,7 @@ class ChartStreamService:
         user: AuthenticatedUser,
         start_date: str,
         end_date: str,
+        prediction_days: Optional[int] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Stream chart data as SSE events.
@@ -82,13 +83,15 @@ class ChartStreamService:
             user: Authenticated user
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
+            prediction_days: Number of prediction days (1-30). If None, defaults
+                to the number of historical days (capped at 30).
 
         Yields:
             SSE formatted events
         """
         try:
             # Generate and execute query
-            sql = self._generate_chart_query(metric, start_date, end_date)
+            sql = self._generate_chart_query(metric, start_date, end_date, prediction_days)
             result = await self._execute_query_direct(sql, user)
 
             if result:
@@ -200,11 +203,42 @@ class ChartStreamService:
             return rows[0][0]
         return None
 
+    def _calculate_prediction_days(
+        self,
+        start_dt: datetime,
+        end_dt: datetime,
+        prediction_days: Optional[int],
+    ) -> int:
+        """
+        Calculate the number of prediction days to display.
+
+        Logic:
+        - If prediction_days is explicitly provided, use it (already validated 1-30)
+        - If not provided, default to the number of historical days (capped at 30)
+
+        Args:
+            start_dt: Start date of historical range
+            end_dt: End date of historical range
+            prediction_days: Explicitly requested prediction days (or None)
+
+        Returns:
+            Number of prediction days (1-30)
+        """
+        MAX_PREDICTION_DAYS = 30
+
+        if prediction_days is not None:
+            return prediction_days
+
+        # Calculate historical range in days (inclusive)
+        historical_days = (end_dt - start_dt).days + 1
+        return min(historical_days, MAX_PREDICTION_DAYS)
+
     def _generate_chart_query(
         self,
         metric: Metric,
         start_date: str,
         end_date: str,
+        prediction_days: Optional[int] = None,
     ) -> str:
         """Generate SQL query for chart data based on metric parameters"""
         # Validate and sanitize date parameters to prevent SQL injection
@@ -244,9 +278,10 @@ class ChartStreamService:
         date_filter = f"dp.{date_column} >= DATE '{safe_start_date}' AND dp.{date_column} <= DATE '{safe_end_date}'"
         base_where = f"{where_clause} AND {date_filter}" if where_clause else date_filter
 
-        # Calculate prediction date range (next 7 days after end_date)
+        # Calculate dynamic prediction date range
+        num_prediction_days = self._calculate_prediction_days(start_dt, end_dt, prediction_days)
         pred_start = (end_dt + timedelta(days=1)).strftime("%Y-%m-%d")
-        pred_end = (end_dt + timedelta(days=7)).strftime("%Y-%m-%d")
+        pred_end = (end_dt + timedelta(days=num_prediction_days)).strftime("%Y-%m-%d")
 
         if prediction_table_name and template.upper() == "PREDICTION":
             # Query with predictions using FULL OUTER JOIN
