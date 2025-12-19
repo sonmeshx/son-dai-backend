@@ -295,6 +295,13 @@ async def stream_chart_data(
     session: DbSessionDep,
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str = Query(..., description="End date (YYYY-MM-DD)"),
+    prediction_days: Optional[int] = Query(
+        None,
+        ge=1,
+        le=30,
+        description="Number of prediction days to display (1-30). "
+        "If not provided, defaults to the number of historical days (capped at 30).",
+    ),
     user: AuthenticatedUser = CurrentUser,
     nats_service: NATSService = Depends(get_nats_service),
 ) -> StreamingResponse:
@@ -304,6 +311,14 @@ async def stream_chart_data(
     This endpoint executes the chart metric query and streams results directly,
     bypassing the task polling mechanism for faster response.
 
+    Prediction days logic:
+    - If prediction_days is provided, use that value (1-30)
+    - If not provided, calculate as min(historical_days, 30)
+    - Examples:
+      - Week view (7 days historical) → 7 days prediction
+      - Month view (28 days historical) → 28 days prediction
+      - 45 days historical → 30 days prediction (capped)
+
     Events emitted:
     - chart_data: Chart data with historical and optional prediction values
     - done: Stream completion
@@ -312,6 +327,7 @@ async def stream_chart_data(
         tile_id: ID of the tile
         start_date: Start date for chart data (YYYY-MM-DD)
         end_date: End date for chart data (YYYY-MM-DD)
+        prediction_days: Optional number of prediction days (1-30)
         session: Database session dependency
         user: Current authenticated user
         nats_service: NATS service for query execution
@@ -356,11 +372,14 @@ async def stream_chart_data(
 
         elapsed_ms = (time.time() - start_time) * 1000
         logger.info(
-            f"GET /tiles/{tile_id}/chart/stream started in {elapsed_ms:.2f}ms"
+            f"GET /tiles/{tile_id}/chart/stream started in {elapsed_ms:.2f}ms "
+            f"(prediction_days={prediction_days})"
         )
 
         return StreamingResponse(
-            stream_service.stream_chart_data(chart_metric, user, start_date, end_date),
+            stream_service.stream_chart_data(
+                chart_metric, user, start_date, end_date, prediction_days
+            ),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
