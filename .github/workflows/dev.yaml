@@ -6,6 +6,7 @@ on:
 
 jobs:
   build-and-push-image:
+    if: false
     uses: meshxdata/github-actions-templates/.github/workflows/build-and-push-image.yml@main
     with:
       ecr-repository: dai/backend
@@ -14,6 +15,7 @@ jobs:
     secrets: inherit
 
   deploy-tag:
+    if: false
     needs: build-and-push-image
     uses: meshxdata/github-actions-templates/.github/workflows/deploy-tag.yml@main
     with:
