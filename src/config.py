@@ -109,6 +109,10 @@ class Config(pydantic_settings.BaseSettings):
     ttyd_max_tables: int = pydantic.Field(default=10)
     ttyd_max_columns_per_table: int = pydantic.Field(default=50)
 
+    # Local Trino for SQL validation
+    local_trino_host: str = pydantic.Field(default="localhost")
+    local_trino_port: int = pydantic.Field(default=8080)
+
     @classmethod
     def load(cls: "type[Config]") -> "Config":
         return cls()

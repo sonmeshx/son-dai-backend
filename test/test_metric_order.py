@@ -99,7 +99,7 @@ class TestTileWithMetricsResponse:
             type="REFERENCE_METRICS",
             config={},
             product_name="Test Product",
-            product_urn="urn:test:product",
+            product_id="test-product-uuid",
             tile_metadata={},
             tags=[],
             organization_id=1,

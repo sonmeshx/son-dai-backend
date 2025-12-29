@@ -968,7 +968,7 @@ class TestMetricOrdering:
         tile.name = "Revenue Tile"
         tile.description = "Test tile"
         tile.product_name = "Test Product"
-        tile.product_urn = "urn:test:product"
+        tile.product_id = "test-product-uuid"
         tile.organization_id = 1
         tile.metrics = [mt_value, mt_ref_1, mt_ref_2]
 
