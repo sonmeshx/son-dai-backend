@@ -74,12 +74,20 @@ class DashboardStreamService:
         dashboard: Dashboard,
         tiles: List[Tile],
         user: AuthenticatedUser,
+        user_metric_preferences: Optional[Dict[int, Dict[int, int]]] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Stream data for ALL tiles in a dashboard via a single SSE connection.
 
         Uses SQL consolidation: metrics from the same table are queried once
         with SELECT *, then results are split per metric in Python.
+
+        Args:
+            dashboard: The dashboard to stream
+            tiles: List of tiles to stream
+            user: Authenticated user
+            user_metric_preferences: Optional dict mapping tile_id -> (metric_id -> display_order).
+                If provided, overrides MetricTile.order for ordering.
         """
         total_metrics = 0
         successful = 0
@@ -219,11 +227,14 @@ class DashboardStreamService:
             # 5. Collect ALL metrics (including VALUE) with correct effective_date
             # Now that we have effective_dates, VALUE metrics can be consolidated with others
             # Also build metric_id -> order mapping for all metrics
+            # Use user preferences if provided, otherwise fall back to MetricTile.order
             all_metrics_with_tiles: List[tuple[Metric, int, datetime]] = []
             metric_to_order: Dict[int, int] = {}  # metric_id -> display order
 
             for tile in tiles:
                 effective_date = tile_effective_dates.get(tile.id, datetime.now(timezone.utc))
+                # Get user preferences for this tile (if any)
+                tile_prefs = user_metric_preferences.get(tile.id, {}) if user_metric_preferences else {}
 
                 for mt in tile.metrics:
                     if not mt.metric or not mt.metric.type:
@@ -233,7 +244,11 @@ class DashboardStreamService:
                     if metric_type == MetricType.CHART.value:
                         continue
                     all_metrics_with_tiles.append((mt.metric, tile.id, effective_date))
-                    metric_to_order[mt.metric.id] = mt.order
+                    # User preference takes priority over default MetricTile.order
+                    if mt.metric.id in tile_prefs:
+                        metric_to_order[mt.metric.id] = tile_prefs[mt.metric.id]
+                    else:
+                        metric_to_order[mt.metric.id] = mt.order
 
             # 6. Separate metrics by type for consolidation
             # VALUE, REFERENCE & PREDICTION metrics can be consolidated by table
@@ -662,9 +677,15 @@ class DashboardStreamService:
             query_log.exec_time_ms = (time.perf_counter() - exec_start) * 1000
             query_log.status = "error"
             query_log.error = e.message
-            data_status = TileDataStatus.NO_PERMISSION.value if e.is_permission_error else None
             for spec in group.metrics:
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if e.is_permission_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,
@@ -682,9 +703,15 @@ class DashboardStreamService:
             error_msg = str(e)
             query_log.error = error_msg
             is_perm_error = _is_permission_error(error_msg)
-            data_status = TileDataStatus.NO_PERMISSION.value if is_perm_error else None
             for spec in group.metrics:
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if is_perm_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,

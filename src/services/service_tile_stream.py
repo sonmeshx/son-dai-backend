@@ -72,6 +72,10 @@ def _is_permission_error(error_msg: str) -> bool:
     - "Permission denied"
     - "Access denied"
     - "Insufficient permissions"
+
+    Note: OPA policy evaluation failures ("Failed to evaluate OPA policy") are NOT
+    permission errors - they indicate the policy engine failed to evaluate, which
+    is a system error, not a permission denial.
     """
     if not error_msg:
         return False
@@ -167,6 +171,7 @@ class TileStreamService:
         self,
         tile: Tile,
         user: AuthenticatedUser,
+        user_metric_preferences: Optional[Dict[int, int]] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Stream tile data as SSE events.
@@ -178,6 +183,12 @@ class TileStreamService:
         4. Update cache with fresh last_date from VALUE metric
         5. Stream all metric results as they complete
         6. Emit done
+
+        Args:
+            tile: The tile to stream
+            user: Authenticated user
+            user_metric_preferences: Optional dict mapping metric_id to user's preferred
+                display_order. If provided, overrides MetricTile.order for ordering.
 
         Events:
         - tile_info: Tile metadata
@@ -204,12 +215,17 @@ class TileStreamService:
             ))
 
             # 2. Get metrics (exclude Chart for performance) and build order mapping
+            # Use user preferences if provided, otherwise fall back to MetricTile.order
             metrics = []
             metric_order_map: Dict[int, int] = {}  # metric_id -> display order
             for mt in tile.metrics:
                 if mt.metric and mt.metric.type and mt.metric.type.upper() != MetricType.CHART.value:
                     metrics.append(mt.metric)
-                    metric_order_map[mt.metric.id] = mt.order
+                    # User preference takes priority over default MetricTile.order
+                    if user_metric_preferences and mt.metric.id in user_metric_preferences:
+                        metric_order_map[mt.metric.id] = user_metric_preferences[mt.metric.id]
+                    else:
+                        metric_order_map[mt.metric.id] = mt.order
 
             if not metrics:
                 yield self._sse(StreamDoneEvent(
@@ -635,9 +651,15 @@ class TileStreamService:
         except QueryError as e:
             # QueryError preserves error details from NATS including permission status
             logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e.message}")
-            data_status = TileDataStatus.NO_PERMISSION.value if e.is_permission_error else None
             for spec in group.metrics:
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if e.is_permission_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,
@@ -652,9 +674,15 @@ class TileStreamService:
             logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e}")
             error_msg = str(e)
             is_perm_error = _is_permission_error(error_msg)
-            data_status = TileDataStatus.NO_PERMISSION.value if is_perm_error else None
             for spec in group.metrics:
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if is_perm_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,

@@ -261,6 +261,11 @@ async def stream_tile_data(
                 detail="Access denied. You don't have access to this tile.",
             )
 
+        # Get user's metric order preferences for this tile
+        user_metric_preferences = await UserTileMetricPreferencesService.get_user_metric_preferences(
+            session, user.id, tile_id
+        )
+
         # Create streaming service (no session needed - uses own sessions for parallel queries)
         stream_service = TileStreamService(nats_service)
 
@@ -271,7 +276,7 @@ async def stream_tile_data(
         )
 
         return StreamingResponse(
-            stream_service.stream_tile_data(tile, user),
+            stream_service.stream_tile_data(tile, user, user_metric_preferences),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
