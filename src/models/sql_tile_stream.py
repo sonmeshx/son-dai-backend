@@ -39,6 +39,8 @@ class MetricResultEvent(TileStreamEvent):
     data_status: Optional[str] = None
     # Last data date for outdated check
     last_date: Optional[str] = None
+    # Display order for metric within tile (from MetricTile.order)
+    order: Optional[int] = None
 
 
 class StreamErrorEvent(TileStreamEvent):

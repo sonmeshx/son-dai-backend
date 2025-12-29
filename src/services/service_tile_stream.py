@@ -52,6 +52,44 @@ class TileDataStatus(str, Enum):
     EMPTY = "empty"
     OUTDATED = "outdated"
     ERROR = "error"
+    NO_PERMISSION = "no_permission"  # User lacks access to this data product
+
+
+class QueryError(Exception):
+    """Custom exception to preserve error details from NATS queries"""
+    def __init__(self, message: str, is_permission_error: bool = False):
+        super().__init__(message)
+        self.message = message
+        self.is_permission_error = is_permission_error
+
+
+def _is_permission_error(error_msg: str) -> bool:
+    """
+    Detect if an error message indicates a permission/access error.
+
+    Matches patterns like:
+    - "backend.error.InsufficientPermissionsError: Insufficient permissions"
+    - "Permission denied"
+    - "Access denied"
+    - "Insufficient permissions"
+
+    Note: OPA policy evaluation failures ("Failed to evaluate OPA policy") are NOT
+    permission errors - they indicate the policy engine failed to evaluate, which
+    is a system error, not a permission denial.
+    """
+    if not error_msg:
+        return False
+    error_lower = error_msg.lower()
+    permission_patterns = [
+        "insufficientpermissions",
+        "insufficient permissions",
+        "permission denied",
+        "access denied",
+        "unauthorized",
+        "forbidden",
+        "not authorized",
+    ]
+    return any(pattern in error_lower for pattern in permission_patterns)
 
 
 # Threshold below which values are considered masked/hidden
@@ -133,6 +171,7 @@ class TileStreamService:
         self,
         tile: Tile,
         user: AuthenticatedUser,
+        user_metric_preferences: Optional[Dict[int, int]] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Stream tile data as SSE events.
@@ -144,6 +183,12 @@ class TileStreamService:
         4. Update cache with fresh last_date from VALUE metric
         5. Stream all metric results as they complete
         6. Emit done
+
+        Args:
+            tile: The tile to stream
+            user: Authenticated user
+            user_metric_preferences: Optional dict mapping metric_id to user's preferred
+                display_order. If provided, overrides MetricTile.order for ordering.
 
         Events:
         - tile_info: Tile metadata
@@ -169,11 +214,18 @@ class TileStreamService:
                 organization_id=tile.organization_id,
             ))
 
-            # 2. Get metrics (exclude Chart for performance)
-            metrics = [
-                mt.metric for mt in tile.metrics
-                if mt.metric and mt.metric.type and mt.metric.type.upper() != MetricType.CHART.value
-            ]
+            # 2. Get metrics (exclude Chart for performance) and build order mapping
+            # Use user preferences if provided, otherwise fall back to MetricTile.order
+            metrics = []
+            metric_order_map: Dict[int, int] = {}  # metric_id -> display order
+            for mt in tile.metrics:
+                if mt.metric and mt.metric.type and mt.metric.type.upper() != MetricType.CHART.value:
+                    metrics.append(mt.metric)
+                    # User preference takes priority over default MetricTile.order
+                    if user_metric_preferences and mt.metric.id in user_metric_preferences:
+                        metric_order_map[mt.metric.id] = user_metric_preferences[mt.metric.id]
+                    else:
+                        metric_order_map[mt.metric.id] = mt.order
 
             if not metrics:
                 yield self._sse(StreamDoneEvent(
@@ -280,6 +332,8 @@ class TileStreamService:
                         # Consolidated group tasks return a list of MetricResultEvents
                         if isinstance(result, list):
                             for metric_result in result:
+                                # Set order from mapping
+                                metric_result.order = metric_order_map.get(metric_result.metric_id)
                                 logger.debug(f"Consolidated metric result: {metric_result.metric_id} status={metric_result.status}")
                                 yield self._sse(metric_result)
                                 if metric_result.status == "success":
@@ -288,6 +342,8 @@ class TileStreamService:
                                     failed += 1
                         else:
                             # Individual metric result
+                            # Set order from mapping
+                            result.order = metric_order_map.get(result.metric_id)
                             logger.debug(f"Metric result: {result.metric_id} status={result.status}")
 
                             # If this is a VALUE metric result, update the cache
@@ -443,16 +499,15 @@ class TileStreamService:
                 last_date=last_date,
             )
 
-        except Exception as e:
-            logger.error(f"Metric query error for {metric.id}: {e}")
-            error_msg = str(e).lower()
-            # Check for permission/access errors
-            health_status = None
-            if is_value_metric:
-                if "permission" in error_msg or "access" in error_msg:
-                    health_status = TileDataStatus.MASKED.value
-                else:
-                    health_status = TileDataStatus.ERROR.value
+        except QueryError as e:
+            # QueryError preserves error details from NATS including permission status
+            logger.error(f"Metric query error for {metric.id}: {e.message}")
+            data_status = None
+            if e.is_permission_error:
+                # Permission error - use NO_PERMISSION for all metric types
+                data_status = TileDataStatus.NO_PERMISSION.value
+            elif is_value_metric:
+                data_status = TileDataStatus.ERROR.value
 
             return MetricResultEvent(
                 metric_id=metric.id,
@@ -460,9 +515,30 @@ class TileStreamService:
                 metric_name=metric.name,
                 status="error",
                 value=None,
-                error=str(e),
+                error=e.message,
                 parameters=metric.parameters,
-                data_status=health_status,
+                data_status=data_status,
+            )
+        except Exception as e:
+            logger.error(f"Metric query error for {metric.id}: {e}")
+            error_msg = str(e)
+            # Check for permission/access errors in generic exceptions
+            is_perm_error = _is_permission_error(error_msg)
+            data_status = None
+            if is_perm_error:
+                data_status = TileDataStatus.NO_PERMISSION.value
+            elif is_value_metric:
+                data_status = TileDataStatus.ERROR.value
+
+            return MetricResultEvent(
+                metric_id=metric.id,
+                metric_type=metric_type,
+                metric_name=metric.name,
+                status="error",
+                value=None,
+                error=error_msg,
+                parameters=metric.parameters,
+                data_status=data_status,
             )
 
     async def _query_consolidated_group(
@@ -572,20 +648,50 @@ class TileStreamService:
                 f"({len(results)} metrics, {len(consolidated_data)} data points)"
             )
 
-        except Exception as e:
-            logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e}")
-            # Return error results for all metrics
+        except QueryError as e:
+            # QueryError preserves error details from NATS including permission status
+            logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e.message}")
             for spec in group.metrics:
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if e.is_permission_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,
                     metric_name=spec.metric.name,
                     status="error",
                     value=None,
-                    error=str(e),
+                    error=e.message,
                     parameters=spec.metric.parameters,
-                    data_status=None,
+                    data_status=data_status,
+                ))
+        except Exception as e:
+            logger.error(f"[SQL-MANAGER] Consolidated query error for {group.table_key.full_name}: {e}")
+            error_msg = str(e)
+            is_perm_error = _is_permission_error(error_msg)
+            for spec in group.metrics:
+                actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if is_perm_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
+                results.append(MetricResultEvent(
+                    metric_id=spec.metric_id,
+                    metric_type=actual_type,
+                    metric_name=spec.metric.name,
+                    status="error",
+                    value=None,
+                    error=error_msg,
+                    parameters=spec.metric.parameters,
+                    data_status=data_status,
                 ))
 
         return results
@@ -728,11 +834,14 @@ class TileStreamService:
                             logger.debug(f"[NATS-TILE] request_id={request_id} SUCCESS rows_count={rows_count}")
                         result_future.set_result(response.data)
                     else:
-                        logger.warning(f"[NATS-TILE] request_id={request_id} FAILED error={response.error_message}")
-                        result_future.set_result(None)
+                        error_msg = response.error_message or "Query failed"
+                        logger.warning(f"[NATS-TILE] request_id={request_id} FAILED error={error_msg}")
+                        # Detect permission errors from the error message
+                        is_permission_error = _is_permission_error(error_msg)
+                        result_future.set_exception(QueryError(error_msg, is_permission_error=is_permission_error))
                 except Exception as e:
                     logger.error(f"[NATS-TILE] request_id={request_id} Error parsing NATS response: {e}")
-                    result_future.set_result(None)
+                    result_future.set_exception(QueryError(str(e), is_permission_error=False))
 
             # Subscribe to response
             subscription = await nc.subscribe(callback_topic, cb=on_response)
@@ -772,6 +881,9 @@ class TileStreamService:
         except asyncio.CancelledError:
             elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
             logger.debug(f"[NATS-TILE] request_id={request_id} CANCELLED after {elapsed:.2f}s")
+            raise
+        except QueryError:
+            # Re-raise QueryError so callers can handle permission errors properly
             raise
         except Exception as e:
             elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()

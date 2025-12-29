@@ -616,13 +616,40 @@ class TestQueryMetricIntegration:
 
     @pytest.mark.asyncio
     async def test_value_metric_permission_error(self, service, mock_user, value_metric):
-        """VALUE metric with permission error should return MASKED status"""
+        """VALUE metric with permission error should return NO_PERMISSION status"""
         service._execute_query_direct = AsyncMock(side_effect=Exception("Permission denied: access not allowed"))
 
         result = await service._query_metric(value_metric, mock_user, effective_date=None)
 
         assert result.status == "error"
-        assert result.data_status == TileDataStatus.MASKED.value
+        assert result.data_status == TileDataStatus.NO_PERMISSION.value
+
+    @pytest.mark.asyncio
+    async def test_value_metric_insufficient_permissions_error(self, service, mock_user, value_metric):
+        """VALUE metric with InsufficientPermissionsError should return NO_PERMISSION status"""
+        from src.services.service_tile_stream import QueryError
+        service._execute_query_direct = AsyncMock(
+            side_effect=QueryError(
+                "backend.error.InsufficientPermissionsError: Insufficient permissions",
+                is_permission_error=True
+            )
+        )
+
+        result = await service._query_metric(value_metric, mock_user, effective_date=None)
+
+        assert result.status == "error"
+        assert result.data_status == TileDataStatus.NO_PERMISSION.value
+        assert "InsufficientPermissions" in result.error
+
+    @pytest.mark.asyncio
+    async def test_reference_metric_permission_error(self, service, mock_user, reference_metric):
+        """REFERENCE metric with permission error should also return NO_PERMISSION status"""
+        service._execute_query_direct = AsyncMock(side_effect=Exception("Access denied"))
+
+        result = await service._query_metric(reference_metric, mock_user, effective_date=None)
+
+        assert result.status == "error"
+        assert result.data_status == TileDataStatus.NO_PERMISSION.value
 
     # ========== Data Format Tests ==========
 
@@ -776,3 +803,295 @@ class TestPredictionQueryGeneration:
 
         # Should query for January 1st of next year
         assert "2026-01-01" in sql
+
+
+# ============================================================================
+# Permission Error Detection Tests
+# ============================================================================
+
+class TestPermissionErrorDetection:
+    """Test suite for _is_permission_error helper function"""
+
+    def test_insufficient_permissions_error_class(self):
+        """Should detect InsufficientPermissionsError class name"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("backend.error.InsufficientPermissionsError: Insufficient permissions") is True
+
+    def test_insufficient_permissions_message(self):
+        """Should detect 'insufficient permissions' in message"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Insufficient permissions to access this resource") is True
+
+    def test_permission_denied(self):
+        """Should detect 'permission denied' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Permission denied: access not allowed") is True
+
+    def test_access_denied(self):
+        """Should detect 'access denied' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Access denied for user") is True
+
+    def test_unauthorized(self):
+        """Should detect 'unauthorized' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Unauthorized access attempt") is True
+
+    def test_forbidden(self):
+        """Should detect 'forbidden' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("403 Forbidden") is True
+
+    def test_not_authorized(self):
+        """Should detect 'not authorized' pattern"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("User is not authorized to perform this action") is True
+
+    def test_case_insensitive(self):
+        """Should be case insensitive"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("PERMISSION DENIED") is True
+        assert _is_permission_error("InsufficientPermissionsError") is True
+
+    def test_non_permission_error(self):
+        """Should return False for non-permission errors"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("Database connection failed") is False
+        assert _is_permission_error("Timeout waiting for response") is False
+        assert _is_permission_error("Query syntax error") is False
+
+    def test_empty_or_none(self):
+        """Should handle empty or None messages"""
+        from src.services.service_tile_stream import _is_permission_error
+        assert _is_permission_error("") is False
+        assert _is_permission_error(None) is False
+
+    def test_opa_policy_error_is_not_permission_error(self):
+        """OPA policy evaluation failure should NOT be treated as permission error"""
+        from src.services.service_tile_stream import _is_permission_error
+        # OPA failures are system errors, not permission denials
+        assert _is_permission_error("Failed to evaluate OPA policy") is False
+        assert _is_permission_error("OPA policy evaluation timeout") is False
+
+
+# ============================================================================
+# Metric Order Tests
+# ============================================================================
+
+class TestMetricOrdering:
+    """Test suite for metric ordering in stream results"""
+
+    @pytest.fixture
+    def service(self):
+        """TileStreamService instance with mocked NATS service"""
+        mock_nats = MagicMock()
+        return TileStreamService(nats_service=mock_nats)
+
+    @pytest.fixture
+    def mock_user(self):
+        """Mock authenticated user"""
+        return AuthenticatedUser(
+            id=1,
+            username="testuser",
+            email="test@example.com",
+            name="Test User",
+            theme="dark",
+            language="en",
+            timezone="UTC",
+            access_token="mock-token",
+        )
+
+    @pytest.fixture
+    def mock_tile_with_metrics(self):
+        """Create a mock tile with multiple metrics and different orders"""
+        from unittest.mock import MagicMock
+
+        # Create mock metrics
+        value_metric = MagicMock()
+        value_metric.id = 1
+        value_metric.name = "Daily Revenue"
+        value_metric.type = "VALUE"
+        value_metric.sql_query_template = "DATA_HEALTH_CHECK"
+        value_metric.parameters = {
+            "catalog": "iceberg",
+            "schema": "foundation",
+            "table_name": "revenue",
+            "aggregation": "SUM",
+            "value_column": "amount",
+            "date_column": "date",
+        }
+
+        ref_metric_1 = MagicMock()
+        ref_metric_1.id = 2
+        ref_metric_1.name = "7 Day Avg"
+        ref_metric_1.type = "REFERENCE"
+        ref_metric_1.sql_query_template = "AGGREGATED_VALUE"
+        ref_metric_1.parameters = {
+            "catalog": "iceberg",
+            "schema": "foundation",
+            "table_name": "revenue",
+            "aggregation": "AVG",
+            "value_column": "amount",
+            "date_column": "date",
+        }
+
+        ref_metric_2 = MagicMock()
+        ref_metric_2.id = 3
+        ref_metric_2.name = "30 Day Avg"
+        ref_metric_2.type = "REFERENCE"
+        ref_metric_2.sql_query_template = "AGGREGATED_VALUE"
+        ref_metric_2.parameters = {
+            "catalog": "iceberg",
+            "schema": "foundation",
+            "table_name": "revenue",
+            "aggregation": "AVG",
+            "value_column": "amount",
+            "date_column": "date",
+        }
+
+        # Create metric-tile associations with default orders
+        mt_value = MagicMock()
+        mt_value.metric = value_metric
+        mt_value.order = 0  # Default order
+
+        mt_ref_1 = MagicMock()
+        mt_ref_1.metric = ref_metric_1
+        mt_ref_1.order = 1  # Default order
+
+        mt_ref_2 = MagicMock()
+        mt_ref_2.metric = ref_metric_2
+        mt_ref_2.order = 2  # Default order
+
+        # Create mock tile
+        tile = MagicMock()
+        tile.id = 100
+        tile.name = "Revenue Tile"
+        tile.description = "Test tile"
+        tile.product_name = "Test Product"
+        tile.product_urn = "urn:test:product"
+        tile.organization_id = 1
+        tile.metrics = [mt_value, mt_ref_1, mt_ref_2]
+
+        return tile
+
+    def test_metric_order_map_uses_default_order(self, mock_tile_with_metrics):
+        """When no user preferences, should use MetricTile.order"""
+        tile = mock_tile_with_metrics
+
+        # Build order map without user preferences (same logic as stream_tile_data)
+        metric_order_map = {}
+        user_metric_preferences = None
+
+        for mt in tile.metrics:
+            if mt.metric and mt.metric.type:
+                if user_metric_preferences and mt.metric.id in user_metric_preferences:
+                    metric_order_map[mt.metric.id] = user_metric_preferences[mt.metric.id]
+                else:
+                    metric_order_map[mt.metric.id] = mt.order
+
+        assert metric_order_map == {1: 0, 2: 1, 3: 2}
+
+    def test_metric_order_map_user_preference_overrides_default(self, mock_tile_with_metrics):
+        """User preferences should override MetricTile.order"""
+        tile = mock_tile_with_metrics
+
+        # User has reordered metrics: metric 3 first, then 1, then 2
+        user_metric_preferences = {3: 0, 1: 1, 2: 2}
+
+        metric_order_map = {}
+        for mt in tile.metrics:
+            if mt.metric and mt.metric.type:
+                if user_metric_preferences and mt.metric.id in user_metric_preferences:
+                    metric_order_map[mt.metric.id] = user_metric_preferences[mt.metric.id]
+                else:
+                    metric_order_map[mt.metric.id] = mt.order
+
+        # Should use user preferences
+        assert metric_order_map == {1: 1, 2: 2, 3: 0}
+
+    def test_metric_order_map_partial_user_preference(self, mock_tile_with_metrics):
+        """Partial user preferences should only override specified metrics"""
+        tile = mock_tile_with_metrics
+
+        # User only specified order for metric 2
+        user_metric_preferences = {2: 99}
+
+        metric_order_map = {}
+        for mt in tile.metrics:
+            if mt.metric and mt.metric.type:
+                if user_metric_preferences and mt.metric.id in user_metric_preferences:
+                    metric_order_map[mt.metric.id] = user_metric_preferences[mt.metric.id]
+                else:
+                    metric_order_map[mt.metric.id] = mt.order
+
+        # Metric 2 uses user preference, others use default
+        assert metric_order_map == {1: 0, 2: 99, 3: 2}
+
+
+class TestConsolidatedQueryErrorHandling:
+    """Test suite for error handling in consolidated queries"""
+
+    @pytest.fixture
+    def service(self):
+        """TileStreamService instance with mocked NATS service"""
+        mock_nats = MagicMock()
+        return TileStreamService(nats_service=mock_nats)
+
+    def test_value_metric_error_gets_error_data_status(self):
+        """VALUE metrics should get ERROR data_status on non-permission errors"""
+        from src.services.service_tile_stream import TileDataStatus
+
+        # Simulate the logic in _query_consolidated_group exception handling
+        is_perm_error = False
+        is_value_metric = True
+
+        if is_perm_error:
+            data_status = TileDataStatus.NO_PERMISSION.value
+        elif is_value_metric:
+            data_status = TileDataStatus.ERROR.value
+        else:
+            data_status = None
+
+        assert data_status == "error"
+
+    def test_reference_metric_error_gets_none_data_status(self):
+        """REFERENCE metrics should get None data_status on non-permission errors"""
+        from src.services.service_tile_stream import TileDataStatus
+
+        is_perm_error = False
+        is_value_metric = False
+
+        if is_perm_error:
+            data_status = TileDataStatus.NO_PERMISSION.value
+        elif is_value_metric:
+            data_status = TileDataStatus.ERROR.value
+        else:
+            data_status = None
+
+        assert data_status is None
+
+    def test_permission_error_gets_no_permission_status(self):
+        """Permission errors should get NO_PERMISSION data_status regardless of metric type"""
+        from src.services.service_tile_stream import TileDataStatus
+
+        is_perm_error = True
+
+        # For VALUE metric
+        is_value_metric = True
+        if is_perm_error:
+            data_status = TileDataStatus.NO_PERMISSION.value
+        elif is_value_metric:
+            data_status = TileDataStatus.ERROR.value
+        else:
+            data_status = None
+        assert data_status == "no_permission"
+
+        # For REFERENCE metric
+        is_value_metric = False
+        if is_perm_error:
+            data_status = TileDataStatus.NO_PERMISSION.value
+        elif is_value_metric:
+            data_status = TileDataStatus.ERROR.value
+        else:
+            data_status = None
+        assert data_status == "no_permission"

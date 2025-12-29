@@ -45,6 +45,9 @@ from ..services.service_user_preferences import UserPreferencesService
 from ..services.service_dashboard_enhanced import EnhancedDashboardService
 from ..services.service_dashboard_stream import DashboardStreamService
 from ..services.service_tile import TileService
+from ..services.service_user_tile_metric_preferences import (
+    UserTileMetricPreferencesService,
+)
 from ..utils.auth import CurrentUser
 from ..utils.utils import serialize_datetime
 
@@ -1015,6 +1018,16 @@ async def stream_dashboard_data(
     tile_service = TileService(session)
     tiles = await tile_service.get_tiles_with_metrics(tile_ids)
 
+    # Get user's metric order preferences for all tiles in this dashboard
+    # Returns dict: tile_id -> (metric_id -> display_order)
+    user_metric_preferences: dict[int, dict[int, int]] = {}
+    for tile_id in tile_ids:
+        tile_prefs = await UserTileMetricPreferencesService.get_user_metric_preferences(
+            session, user.id, tile_id
+        )
+        if tile_prefs:
+            user_metric_preferences[tile_id] = tile_prefs
+
     # Create NATS service and stream service
     try:
         nats_client = await get_nats_client()
@@ -1029,7 +1042,7 @@ async def stream_dashboard_data(
     stream_service = DashboardStreamService(nats_service)
 
     return StreamingResponse(
-        stream_service.stream_dashboard_data(dashboard, tiles, user),
+        stream_service.stream_dashboard_data(dashboard, tiles, user, user_metric_preferences),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

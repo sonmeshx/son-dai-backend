@@ -21,11 +21,13 @@ from src.models.sql_tile_stream import (
 )
 from src.models.sql_tiles import Tile
 from src.models.sql_users import AuthenticatedUser
-from src.services.service_sql_manager import ConsolidatedQueryGroup
+from src.services.service_sql_manager import ConsolidatedQueryGroup, MetricQuerySpec, TableKey
 from src.services.service_tile_stream import (
     MetricType,
+    QueryError,
     TileDataStatus,
     TileStreamService,
+    _is_permission_error,
 )
 from src.sources.nats import NATSService
 
@@ -72,12 +74,20 @@ class DashboardStreamService:
         dashboard: Dashboard,
         tiles: List[Tile],
         user: AuthenticatedUser,
+        user_metric_preferences: Optional[Dict[int, Dict[int, int]]] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Stream data for ALL tiles in a dashboard via a single SSE connection.
 
         Uses SQL consolidation: metrics from the same table are queried once
         with SELECT *, then results are split per metric in Python.
+
+        Args:
+            dashboard: The dashboard to stream
+            tiles: List of tiles to stream
+            user: Authenticated user
+            user_metric_preferences: Optional dict mapping tile_id -> (metric_id -> display_order).
+                If provided, overrides MetricTile.order for ordering.
         """
         total_metrics = 0
         successful = 0
@@ -216,10 +226,15 @@ class DashboardStreamService:
 
             # 5. Collect ALL metrics (including VALUE) with correct effective_date
             # Now that we have effective_dates, VALUE metrics can be consolidated with others
+            # Also build metric_id -> order mapping for all metrics
+            # Use user preferences if provided, otherwise fall back to MetricTile.order
             all_metrics_with_tiles: List[tuple[Metric, int, datetime]] = []
+            metric_to_order: Dict[int, int] = {}  # metric_id -> display order
 
             for tile in tiles:
                 effective_date = tile_effective_dates.get(tile.id, datetime.now(timezone.utc))
+                # Get user preferences for this tile (if any)
+                tile_prefs = user_metric_preferences.get(tile.id, {}) if user_metric_preferences else {}
 
                 for mt in tile.metrics:
                     if not mt.metric or not mt.metric.type:
@@ -229,6 +244,11 @@ class DashboardStreamService:
                     if metric_type == MetricType.CHART.value:
                         continue
                     all_metrics_with_tiles.append((mt.metric, tile.id, effective_date))
+                    # User preference takes priority over default MetricTile.order
+                    if mt.metric.id in tile_prefs:
+                        metric_to_order[mt.metric.id] = tile_prefs[mt.metric.id]
+                    else:
+                        metric_to_order[mt.metric.id] = mt.order
 
             # 6. Separate metrics by type for consolidation
             # VALUE, REFERENCE & PREDICTION metrics can be consolidated by table
@@ -300,6 +320,8 @@ class DashboardStreamService:
                 children = []
                 for spec in group.metrics:
                     child_tile_id = metric_to_tile_all.get(spec.metric_id)
+                    # Generate individual SQL for this child metric
+                    child_sql = self._build_child_metric_sql(spec, group.table_key)
                     children.append({
                         "metric_id": spec.metric_id,
                         "name": spec.metric.name,
@@ -309,6 +331,7 @@ class DashboardStreamService:
                         "tile_id": child_tile_id,
                         "tile_name": tile_id_to_name.get(child_tile_id) if child_tile_id else None,
                         "metric_type": spec.metric.type.upper() if spec.metric.type else "UNKNOWN",
+                        "sql": child_sql,
                     })
 
                 query_log = QueryLog(
@@ -406,6 +429,8 @@ class DashboardStreamService:
 
                             if isinstance(result, list):
                                 for metric_result in result:
+                                    # Set order from mapping
+                                    metric_result.order = metric_to_order.get(metric_result.metric_id)
                                     yield self._sse(metric_result)
                                     if metric_result.status == "success":
                                         successful += 1
@@ -414,6 +439,8 @@ class DashboardStreamService:
                             else:
                                 if tile_id:
                                     result.tile_id = tile_id
+                                # Set order from mapping
+                                result.order = metric_to_order.get(result.metric_id)
 
                                 if (task_info and task_info.is_value_metric and
                                     result.status == "success" and result.last_date):
@@ -479,6 +506,19 @@ class DashboardStreamService:
 
         where_part = f" AND ({where})" if where else ""
         return f"SELECT {agg}({value_col}) FROM {catalog}.{schema}.{table} WHERE {date_col} BETWEEN ? AND ?{where_part}"
+
+    def _build_child_metric_sql(self, spec: MetricQuerySpec, table_key: TableKey) -> str:
+        """Build SQL for a child metric within a consolidated group (for logging only)"""
+        start_date, end_date = spec.date_range
+        start_str = start_date.strftime("%Y-%m-%d") if hasattr(start_date, 'strftime') else str(start_date)[:10]
+        end_str = end_date.strftime("%Y-%m-%d") if hasattr(end_date, 'strftime') else str(end_date)[:10]
+
+        where_part = f" AND ({spec.where_clause})" if spec.where_clause else ""
+        return (
+            f"SELECT {spec.aggregation}({spec.value_column}) "
+            f"FROM {table_key.full_name} "
+            f"WHERE {spec.date_column} BETWEEN '{start_str}' AND '{end_str}'{where_part}"
+        )
 
     async def _query_last_date_only(
         self,
@@ -632,21 +672,56 @@ class DashboardStreamService:
                     last_date=last_date,
                 ))
 
-        except Exception as e:
+        except QueryError as e:
+            # QueryError preserves error details from NATS including permission status
             query_log.exec_time_ms = (time.perf_counter() - exec_start) * 1000
             query_log.status = "error"
-            query_log.error = str(e)
+            query_log.error = e.message
             for spec in group.metrics:
                 actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if e.is_permission_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
                 results.append(MetricResultEvent(
                     metric_id=spec.metric_id,
                     metric_type=actual_type,
                     metric_name=spec.metric.name,
                     status="error",
                     value=None,
-                    error=str(e),
+                    error=e.message,
                     parameters=spec.metric.parameters,
                     tile_id=metric_to_tile.get(spec.metric_id),
+                    data_status=data_status,
+                ))
+        except Exception as e:
+            query_log.exec_time_ms = (time.perf_counter() - exec_start) * 1000
+            query_log.status = "error"
+            error_msg = str(e)
+            query_log.error = error_msg
+            is_perm_error = _is_permission_error(error_msg)
+            for spec in group.metrics:
+                actual_type = spec.metric.type.upper() if spec.metric.type else MetricType.REFERENCE.value
+                # Determine data_status based on error type and metric type
+                if is_perm_error:
+                    data_status = TileDataStatus.NO_PERMISSION.value
+                elif spec.is_value_metric:
+                    data_status = TileDataStatus.ERROR.value
+                else:
+                    data_status = None
+                results.append(MetricResultEvent(
+                    metric_id=spec.metric_id,
+                    metric_type=actual_type,
+                    metric_name=spec.metric.name,
+                    status="error",
+                    value=None,
+                    error=error_msg,
+                    parameters=spec.metric.parameters,
+                    tile_id=metric_to_tile.get(spec.metric_id),
+                    data_status=data_status,
                 ))
 
         return results
@@ -709,19 +784,22 @@ class DashboardStreamService:
                 # Show SQL query
                 lines.append(f"{child_prefix}   SQL: {log.sql}")
 
-                # Show child metrics with extracted values, tile_id, tile_name, and metric_type
+                # Show child metrics with extracted values, tile_id, tile_name, metric_type, and SQL
                 for j, child in enumerate(log.children):
                     is_last_child = j == len(log.children) - 1
                     child_line_prefix = f"{child_prefix}   └──" if is_last_child else f"{child_prefix}   ├──"
+                    child_sql_prefix = f"{child_prefix}       " if is_last_child else f"{child_prefix}   │   "
                     value = child.get("value", "N/A")
                     if isinstance(value, float):
                         value = f"{value:,.2f}"
                     tile_id = child.get("tile_id", "?")
                     tile_name = child.get("tile_name", "Unknown")
                     metric_type = child.get("metric_type", "?")
+                    child_sql = child.get("sql", "N/A")
                     lines.append(
                         f"{child_line_prefix} [{metric_type}] {child['name']}: {value} (tile: {tile_name} #{tile_id})"
                     )
+                    lines.append(f"{child_sql_prefix}SQL: {child_sql}")
             else:
                 # Individual queries (VALUE, PREDICTION, REFERENCE)
                 tile_info = f"(tile: {log.tile_name} #{log.tile_id})" if log.tile_id and log.tile_name else ""
