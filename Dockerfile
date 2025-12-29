@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.13-alpine3.20 AS builder
+FROM python:3.13-alpine3.22 AS builder
 
 # Install build dependencies
 RUN apk add --no-cache \
@@ -23,34 +23,25 @@ RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
     uv sync --frozen --no-dev
 
 # Final stage - minimal runtime image
-FROM python:3.13-alpine3.20
+FROM python:3.13-alpine3.22
 
-# Create non-root user
-RUN addgroup -g 2000 app && \
-    adduser -u 1000 -G app -D -s /bin/nologin app
-
-# Create and set ownership of temp directories for app user
-RUN mkdir -p /tmp /var/tmp /usr/tmp && \
-    chown -R app:app /tmp /var/tmp /usr/tmp && \
-    chmod 1777 /tmp /var/tmp /usr/tmp
-
-# Install only runtime dependencies
-RUN apk add --no-cache \
-    postgresql-libs \
-    lz4-libs && \
-    rm -rf /var/cache/apk/*
-
-# Set environment
+# Set environment variables early (doesn't create layers)
 ENV PROJECT_LOCATION="/app" \
     PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     TMPDIR=/app/tmp
 
-WORKDIR $PROJECT_LOCATION
+WORKDIR /app
 
-# Create app temp directory for app user
-RUN mkdir -p /app/tmp && chown app:app /app/tmp && chmod 755 /app/tmp
+# Single RUN layer: install runtime deps, create user, set up directories
+RUN apk add --no-cache postgresql-libs lz4-libs && \
+    addgroup -g 2000 app && \
+    adduser -u 1000 -G app -D -s /bin/nologin app && \
+    mkdir -p /tmp /var/tmp /usr/tmp /app/tmp && \
+    chown -R app:app /tmp /var/tmp /usr/tmp /app/tmp && \
+    chmod 1777 /tmp /var/tmp /usr/tmp && \
+    chmod 755 /app/tmp
 
 # Copy virtual environment from builder
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
