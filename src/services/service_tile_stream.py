@@ -203,11 +203,13 @@ class TileStreamService:
                 organization_id=tile.organization_id,
             ))
 
-            # 2. Get metrics (exclude Chart for performance)
-            metrics = [
-                mt.metric for mt in tile.metrics
-                if mt.metric and mt.metric.type and mt.metric.type.upper() != MetricType.CHART.value
-            ]
+            # 2. Get metrics (exclude Chart for performance) and build order mapping
+            metrics = []
+            metric_order_map: Dict[int, int] = {}  # metric_id -> display order
+            for mt in tile.metrics:
+                if mt.metric and mt.metric.type and mt.metric.type.upper() != MetricType.CHART.value:
+                    metrics.append(mt.metric)
+                    metric_order_map[mt.metric.id] = mt.order
 
             if not metrics:
                 yield self._sse(StreamDoneEvent(
@@ -314,6 +316,8 @@ class TileStreamService:
                         # Consolidated group tasks return a list of MetricResultEvents
                         if isinstance(result, list):
                             for metric_result in result:
+                                # Set order from mapping
+                                metric_result.order = metric_order_map.get(metric_result.metric_id)
                                 logger.debug(f"Consolidated metric result: {metric_result.metric_id} status={metric_result.status}")
                                 yield self._sse(metric_result)
                                 if metric_result.status == "success":
@@ -322,6 +326,8 @@ class TileStreamService:
                                     failed += 1
                         else:
                             # Individual metric result
+                            # Set order from mapping
+                            result.order = metric_order_map.get(result.metric_id)
                             logger.debug(f"Metric result: {result.metric_id} status={result.status}")
 
                             # If this is a VALUE metric result, update the cache

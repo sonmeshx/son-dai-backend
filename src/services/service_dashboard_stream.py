@@ -218,7 +218,9 @@ class DashboardStreamService:
 
             # 5. Collect ALL metrics (including VALUE) with correct effective_date
             # Now that we have effective_dates, VALUE metrics can be consolidated with others
+            # Also build metric_id -> order mapping for all metrics
             all_metrics_with_tiles: List[tuple[Metric, int, datetime]] = []
+            metric_to_order: Dict[int, int] = {}  # metric_id -> display order
 
             for tile in tiles:
                 effective_date = tile_effective_dates.get(tile.id, datetime.now(timezone.utc))
@@ -231,6 +233,7 @@ class DashboardStreamService:
                     if metric_type == MetricType.CHART.value:
                         continue
                     all_metrics_with_tiles.append((mt.metric, tile.id, effective_date))
+                    metric_to_order[mt.metric.id] = mt.order
 
             # 6. Separate metrics by type for consolidation
             # VALUE, REFERENCE & PREDICTION metrics can be consolidated by table
@@ -411,6 +414,8 @@ class DashboardStreamService:
 
                             if isinstance(result, list):
                                 for metric_result in result:
+                                    # Set order from mapping
+                                    metric_result.order = metric_to_order.get(metric_result.metric_id)
                                     yield self._sse(metric_result)
                                     if metric_result.status == "success":
                                         successful += 1
@@ -419,6 +424,8 @@ class DashboardStreamService:
                             else:
                                 if tile_id:
                                     result.tile_id = tile_id
+                                # Set order from mapping
+                                result.order = metric_to_order.get(result.metric_id)
 
                                 if (task_info and task_info.is_value_metric and
                                     result.status == "success" and result.last_date):
