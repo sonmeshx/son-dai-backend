@@ -113,6 +113,8 @@ class TTYDRepository:
         data: Optional[dict] = None,
         retrieved_tables: Optional[List[str]] = None,
         error: Optional[str] = None,
+        answer_content: Optional[str] = None,
+        answer_status: Optional[str] = None,
     ) -> TTYDConversationMessage:
         """Add message to thread"""
         message = TTYDConversationMessage(
@@ -124,6 +126,8 @@ class TTYDRepository:
             data=data,
             retrieved_tables=retrieved_tables,
             error=error,
+            answer_content=answer_content,
+            answer_status=answer_status,
         )
         self.session.add(message)
 

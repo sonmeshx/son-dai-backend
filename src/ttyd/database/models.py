@@ -47,4 +47,6 @@ class TTYDConversationMessage(SQLModel, table=True):
         description="Tables used"
     )
     error: Optional[str] = Field(sa_column=Column(Text), default=None, description="Error message")
+    answer_content: Optional[str] = Field(sa_column=Column(Text), default=None, description="Natural language answer")
+    answer_status: Optional[str] = Field(default=None, description="Answer status: FINISHED, STREAMING, etc.")
     created_at: datetime = Field(default_factory=datetime.utcnow)

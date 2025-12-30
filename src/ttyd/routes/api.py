@@ -27,7 +27,7 @@ from src.db.database import get_async_session
 from src.utils.auth import get_current_user
 from src.services.service_tasks import TasksService
 from src.config import config
-from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, UploadMDLRequest
+from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, UploadMDLRequest, CreateThreadRequest, CreateMessageRequest
 from src.ttyd.models.responses import AskResponse, ExecuteResponse, TaskStatus
 from src.ttyd.services.ttyd_orchestrator import TTYDOrchestrator
 from src.ttyd.services.answer_generator import AnswerGenerator
@@ -57,7 +57,7 @@ def get_qdrant_client() -> QdrantClient:
     return QdrantClient(
         host=config.qdrant_host,
         port=config.qdrant_port,
-        prefer_grpc=False  # Use HTTP to avoid local storage dependencies
+        prefer_grpc=False,  # Use HTTP to avoid local storage dependencies
     )
 
 
@@ -95,10 +95,21 @@ async def ask_question(
     Convert natural language question to SQL
 
     This endpoint:
-    1. Retrieves relevant database schema using vector search
-    2. Generates SQL using GPT-4
-    3. Validates SQL via NATS dry-run
-    4. Returns SQL with reasoning (not executed yet)
+    1. Builds context from dashboard/tile (if provided)
+    2. Retrieves relevant database schema using vector search
+    3. Boosts results from tile/dashboard products for better relevance
+    4. Generates SQL using GPT-4
+    5. Validates SQL via NATS dry-run
+    6. Returns SQL with reasoning (not executed yet)
+
+    Context Parameters (optional):
+    - dashboard_id: ID of the dashboard user is viewing (prioritizes dashboard's products)
+    - tile_id: ID of the tile user is viewing (prioritizes tile's product)
+    - scope: Query scope - "tile", "dashboard", or "organization"
+
+    When dashboard_id or tile_id is provided, the schema retrieval will
+    boost relevance of tables associated with those products, improving
+    query accuracy for context-aware questions.
     """
     try:
         organization = config.foundation_organization
@@ -188,14 +199,15 @@ async def stream_answer_from_question(
     session: AsyncSession = Depends(get_async_session),
 ):
     """
-    Complete pipeline: Question → Reasoning → SQL → Execution → Answer (Streamed)
+    Complete pipeline: Question → Thinking → SQL → Execution → Answer (Streamed)
 
-    This endpoint handles the full flow:
-    1. Classify intent and retrieve relevant schema
-    2. Generate reasoning plan
-    3. Generate and validate SQL
-    4. Execute SQL via NATS
-    5. Stream natural language answer from results
+    This endpoint handles the full flow with real-time progress updates:
+    1. Classify intent (with thinking step)
+    2. Retrieve relevant schema (with thinking step)
+    3. Generate reasoning plan (with thinking step)
+    4. Generate and validate SQL (with thinking step)
+    5. Execute SQL via NATS (with thinking step)
+    6. Stream natural language answer from results
 
     Request Body:
     - question: User's natural language question
@@ -204,47 +216,58 @@ async def stream_answer_from_question(
     - thread_id: Conversation thread ID (optional)
 
     Returns: Server-Sent Events (SSE) stream with:
-    - Progress updates (reasoning, SQL generation, execution)
-    - Final answer streamed token by token
+    - thinking: Step-by-step progress with status (pending/in_progress/completed/error)
+    - reasoning: Generated reasoning/plan
+    - sql: Generated SQL query
+    - tables: Retrieved table names
+    - answer: Streamed answer tokens
+    - done: Completion signal
+    - error: Error messages
     """
     organization = config.foundation_organization
 
     async def generate_stream():
+        sql_query = None
+        reasoning_content = None
+        tables_content = None
+
         try:
-            # Step 1: Send progress - Starting
-            yield f"data: {json.dumps({'type': 'progress', 'step': 'intent_classification', 'message': 'Analyzing question...'})}\n\n"
-
-            # Step 2: Generate SQL (intent classification, schema retrieval, reasoning, SQL generation)
-            ask_response = await orchestrator.ask_question(
+            # Phase 1: Stream thinking steps from orchestrator
+            async for event in orchestrator.ask_question_streaming(
                 user=current_user, organization=organization, request=request
-            )
+            ):
+                # Forward all events to client
+                yield f"data: {json.dumps(event)}\n\n"
 
-            if ask_response.status == TaskStatus.FAILED:
-                yield f"data: {json.dumps({'type': 'error', 'message': ask_response.error})}\n\n"
-                return
+                # Capture data for later phases
+                if event.get('type') == 'sql':
+                    sql_query = event.get('content')
+                elif event.get('type') == 'reasoning':
+                    reasoning_content = event.get('content')
+                elif event.get('type') == 'tables':
+                    tables_content = event.get('content')
+                elif event.get('type') == 'result':
+                    sql_query = event.get('sql')
+                    reasoning_content = event.get('reasoning')
+                    tables_content = event.get('tables')
+                elif event.get('type') == 'done':
+                    # Non-SQL intents end here
+                    return
+                elif event.get('type') == 'error':
+                    # Error occurred, stream ends
+                    return
 
-            # Send reasoning
-            yield f"data: {json.dumps({'type': 'reasoning', 'content': ask_response.reasoning})}\n\n"
-
-            # Send retrieved tables
-            yield f"data: {json.dumps({'type': 'tables', 'content': ask_response.retrieved_tables})}\n\n"
-
-            # If no SQL (e.g., GENERAL intent), just return the reasoning as the answer
-            if not ask_response.sql:
-                # For GENERAL questions, reasoning contains the natural language answer
-                yield f"data: {json.dumps({'type': 'answer', 'content': ask_response.reasoning})}\n\n"
+            # Phase 2: Execute SQL if we have one
+            if not sql_query:
                 yield f"data: {json.dumps({'type': 'done'})}\n\n"
                 return
 
-            # Send SQL
-            yield f"data: {json.dumps({'type': 'sql', 'content': ask_response.sql})}\n\n"
+            # Emit execution thinking step
+            yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'in_progress'})}\n\n"
 
-            # Step 3: Execute SQL
-            yield f"data: {json.dumps({'type': 'progress', 'step': 'execution', 'message': 'Executing query...'})}\n\n"
+            task_id = await orchestrator.execute_sql(user=current_user, sql=sql_query)
 
-            task_id = await orchestrator.execute_sql(user=current_user, sql=ask_response.sql)
-
-            # Step 4: Poll for results
+            # Phase 3: Poll for results
             tasks_service = TasksService(session)
             max_polls = 60
             poll_count = 0
@@ -259,50 +282,40 @@ async def stream_answer_from_question(
 
                 # Check if completed (result is MetricValue)
                 if isinstance(result, MetricValue):
-                    # MetricValue.value contains the query result directly
-                    # Structure: {"columns": [...], "rows": [...]}
+                    yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'completed'})}\n\n"
+
                     result_data = result.value
 
-                    # Step 5: Stream answer generation
-                    yield f"data: {json.dumps({'type': 'progress', 'step': 'answering', 'message': 'Generating answer...'})}\n\n"
+                    # Phase 4: Stream answer generation
+                    yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'in_progress'})}\n\n"
 
                     answer_generator = AnswerGenerator(openai_client)
 
                     async for chunk in answer_generator.generate_answer_streaming(
                         question=request.question,
-                        sql=ask_response.sql,
+                        sql=sql_query,
                         result_data=result_data,
                     ):
                         yield f"data: {json.dumps({'type': 'answer', 'content': chunk})}\n\n"
 
-                    # Send completion
+                    yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'completed'})}\n\n"
                     yield f"data: {json.dumps({'type': 'done'})}\n\n"
                     return
 
-                # Check if failed (result is TaskResponse with FAILED status)
+                # Check if failed
                 if isinstance(result, TaskResponse):
                     if result.status.value == "FAILED":
-                        # Provide detailed error information
-                        error_detail = {
-                            'type': 'error',
-                            'message': result.error_message or 'Query execution failed',
-                            'sql': ask_response.sql,  # Include failing SQL for debugging
-                        }
-                        yield f"data: {json.dumps(error_detail)}\n\n"
+                        yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'error', 'content': result.error_message})}\n\n"
+                        yield f"data: {json.dumps({'type': 'error', 'message': result.error_message or 'Query execution failed', 'sql': sql_query})}\n\n"
                         return
 
             # Timeout
-            yield f"data: {json.dumps({'type': 'error', 'message': 'Query execution timed out', 'sql': ask_response.sql})}\n\n"
+            yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'error', 'content': 'Timeout'})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'message': 'Query execution timed out', 'sql': sql_query})}\n\n"
 
         except Exception as e:
             logger.error(f"Error in answer stream: {e}", exc_info=True)
-            # Provide detailed error for debugging
-            error_detail = {
-                'type': 'error',
-                'message': str(e),
-                'error_type': type(e).__name__,
-            }
-            yield f"data: {json.dumps(error_detail)}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e), 'error_type': type(e).__name__})}\n\n"
 
     return StreamingResponse(
         generate_stream(),
@@ -369,6 +382,70 @@ async def upload_mdl(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error uploading MDL: {str(e)}",
+        )
+
+
+@router.post("/index-dashboards", status_code=status.HTTP_202_ACCEPTED)
+async def index_dashboards(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    orchestrator: TTYDOrchestrator = Depends(get_ttyd_orchestrator),
+):
+    """
+    Index dashboard and tile metadata for RAG-based context search
+
+    This indexes all dashboards and tiles in the organization into Qdrant,
+    enabling semantic search for context-aware questions like:
+    - "What dashboards show revenue metrics?"
+    - "Which tiles have shipping data?"
+    - "Tell me about the Aviation Cargo dashboard"
+
+    Run this after creating or updating dashboards/tiles.
+    """
+    try:
+        organization = config.foundation_organization
+        await orchestrator.dashboard_tile_indexer.index_organization(organization)
+
+        return {
+            "message": f"Dashboard/tile metadata indexed for organization: {organization}",
+            "status": "completed",
+        }
+
+    except Exception as e:
+        logger.error(f"Error indexing dashboards: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error indexing dashboards: {str(e)}",
+        )
+
+
+@router.post("/index-dashboard/{dashboard_id}", status_code=status.HTTP_202_ACCEPTED)
+async def index_single_dashboard(
+    dashboard_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    orchestrator: TTYDOrchestrator = Depends(get_ttyd_orchestrator),
+):
+    """
+    Re-index a single dashboard and its tiles
+
+    Use this after updating a specific dashboard to refresh its metadata
+    in the vector store without re-indexing everything.
+    """
+    try:
+        organization = config.foundation_organization
+        await orchestrator.dashboard_tile_indexer.index_single_dashboard(
+            dashboard_id, organization
+        )
+
+        return {
+            "message": f"Dashboard {dashboard_id} re-indexed",
+            "status": "completed",
+        }
+
+    except Exception as e:
+        logger.error(f"Error indexing dashboard: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error indexing dashboard: {str(e)}",
         )
 
 
@@ -462,15 +539,16 @@ async def get_thread_messages(
 
 @router.post("/threads", status_code=status.HTTP_201_CREATED)
 async def create_thread(
+    request: CreateThreadRequest = None,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-    title: str = None,
 ):
     """Create a new conversation thread"""
     try:
         repository = TTYDRepository(session)
         organization = config.foundation_organization
 
+        title = request.title if request else None
         thread = await repository.create_thread(
             user_id=current_user.id, organization=organization, title=title
         )
@@ -482,4 +560,162 @@ async def create_thread(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error creating thread: {str(e)}",
+        )
+
+@router.delete("/threads/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_thread(
+    thread_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """Delete a conversation thread"""
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        await repository.delete_thread(thread_id)
+        return None
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error deleting thread: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error deleting thread: {str(e)}",
+        )
+
+
+@router.patch("/threads/{thread_id}")
+async def update_thread(
+    thread_id: int,
+    title: str = None,
+    summary: str = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """Update a conversation thread (title/summary)"""
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        updated_thread = await repository.update_thread(
+            thread_id, title=title, summary=summary
+        )
+        return updated_thread
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating thread: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error updating thread: {str(e)}",
+        )
+
+
+@router.post("/threads/{thread_id}/messages", status_code=status.HTTP_201_CREATED)
+async def create_thread_message(
+    thread_id: int,
+    request: CreateMessageRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """Add a message to a conversation thread"""
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        # Add user message
+        user_message = await repository.add_message(
+            thread_id=thread_id,
+            role="user",
+            question=request.question,
+        )
+
+        # If we have assistant response data, add assistant message too
+        if request.sql or request.reasoning or request.data or request.error or request.answer_content:
+            assistant_message = await repository.add_message(
+                thread_id=thread_id,
+                role="assistant",
+                question=request.question,
+                sql=request.sql,
+                reasoning=request.reasoning,
+                data=request.data,
+                retrieved_tables=request.retrieved_tables,
+                error=request.error,
+                answer_content=request.answer_content,
+                answer_status="FINISHED" if request.answer_content else None,
+            )
+            return {"user_message": user_message, "assistant_message": assistant_message}
+
+        return {"user_message": user_message}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error creating message: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error creating message: {str(e)}",
+        )
+
+
+@router.get("/threads/{thread_id}")
+async def get_thread(
+    thread_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """Get a single thread with its messages"""
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        messages = await repository.get_thread_messages(thread_id)
+
+        return {
+            "id": thread.id,
+            "title": thread.title,
+            "summary": getattr(thread, 'summary', None),
+            "created_at": thread.created_at,
+            "updated_at": thread.updated_at,
+            "responses": messages,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting thread: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving thread: {str(e)}",
         )

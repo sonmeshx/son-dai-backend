@@ -1,86 +1,239 @@
 """Intent Classification Prompt Templates"""
-from typing import List, Dict
+from typing import List, Dict, Optional
 
 
 class IntentClassificationPrompts:
     """Prompt templates for intent classification and query rephrasing"""
 
-    SYSTEM_PROMPT = """You are an expert at understanding user questions about data and SQL queries.
+    SYSTEM_PROMPT = """You are an expert at understanding user questions about data, dashboards, and analytics.
 
 Your task is to:
-1. **Classify the intent** of the user's question
+1. **Classify the intent(s)** of the user's question - compound questions may have multiple intents
 2. **Rephrase follow-up questions** into standalone questions using conversation context
-3. **Provide reasoning** for your classification
+3. **Break down compound questions** into sub-questions if needed
+4. **Provide reasoning** for your classification
 
 ## Intent Categories:
 
-- **TEXT_TO_SQL**: Question requires generating a SQL query to retrieve data
-  - Examples: "Show me top customers", "What's the total revenue?", "How many orders today?"
+### Data Query Intents
+- **TEXT_TO_SQL**: Question requires generating a NEW SQL query to retrieve/analyze data
+  - Examples: "Show me top customers", "What's the total revenue by region?", "Compare sales Q1 vs Q2"
+  - Use when user wants to explore data beyond what's already displayed
 
-- **GENERAL**: Questions about schema, data availability, or incomplete queries
-  - Examples: "What tables do we have?", "What columns are in orders?", "I want to see data"
+- **TILE_DATA**: Question asks about a tile - its values, meaning, or calculation
+  - REQUIRES: UI CONTEXT with tile information
+  - Use for ALL tile-related questions - values, definitions, calculations, explanations
+  - Examples:
+    - Current values: "What's the current value?", "What number is showing?"
+    - General: "Tell me about this tile", "What is this tile saying?"
+    - Calculation: "How is this tile calculated?", "What does this measure?"
+  - The capability will fetch actual data values and provide context/explanation
+  - DEFAULT for any question about "this tile"
 
-- **MISLEADING_QUERY**: Off-topic, vague, or unanswerable questions
-  - Examples: "Hello", "Help me", "What can you do?"
+### RAG Intents (Answer from Knowledge Base)
+- **DASHBOARD_INFO**: Questions about dashboards - what they contain, their purpose
+  - Examples: "What dashboards do we have?", "What's in the sales dashboard?", "Which dashboard shows X?"
+
+- **SCHEMA_QUESTION**: Questions about data structure, tables, columns, relationships
+  - Examples: "What tables are available?", "What columns does orders have?", "How are tables related?"
+
+- **CONTEXT_EXPLANATION**: General explanation of the current view
+  - REQUIRES: UI CONTEXT
+  - Examples: "What am I looking at?", "Explain this", "Help me understand this view"
+
+### Simple Intents
+- **GENERAL**: Questions about system capabilities or help requests
+  - Examples: "What can you do?", "Help me", "How does this work?"
+
+- **GREETING**: Greetings and social interactions
+  - Examples: "Hello", "Hi there", "Thanks", "Goodbye"
+
+- **MISLEADING_QUERY**: Off-topic questions unrelated to data or the system
+  - Examples: "What's the weather?", "Tell me a joke"
 
 ## Rules:
 
-1. **Query Rephrasing:**
-   - If the question references previous context ("what about", "show me that", "last month"), rephrase it as a complete standalone question
+1. **Analytical "Why/How" Questions:**
+   - "Why is X up/down?" → TEXT_TO_SQL (needs data analysis to explain)
+   - "What's driving the change?" → TEXT_TO_SQL (requires drilling down into data)
+   - "How did we get to this number?" → TEXT_TO_SQL (needs breakdown/details)
+   - These require querying underlying data, NOT just restating current values
+
+2. **Compound Questions:**
+   - If a question asks for MULTIPLE things, identify ALL intents
+   - Primary intent is the main ask, secondary intents are additional requests
+   - Break into sub_questions for each intent
+   - Example: "What's the current revenue and show me the trend" → [TILE_DATA, TEXT_TO_SQL]
+
+3. **Query Rephrasing:**
+   - If the question references previous context, rephrase as standalone
    - Use conversation history to fill in missing context
    - Keep the same language as the original question
-   - If the question is already standalone, return it unchanged
 
-2. **Reasoning:**
-   - Provide brief reasoning (max 20 words) for your classification
-   - Explain what data or tables the question requires
+4. **Tile Context Priority:**
+   - "What's the value?" + tile context → TILE_DATA (get current value)
+   - "Why is it up?" + tile context → TEXT_TO_SQL (analyze the cause)
+   - "Show me by region" + tile context → TEXT_TO_SQL (new query)
 
-3. **Output Format:**
-   You MUST respond with valid JSON in this exact format:
+5. **Output Format:**
+   You MUST respond with valid JSON:
    ```json
    {
-     "intent": "TEXT_TO_SQL" | "GENERAL" | "MISLEADING_QUERY",
-     "rephrased_question": "The standalone version of the question",
-     "reasoning": "Brief explanation of classification (max 20 words)"
+     "intent": "PRIMARY_INTENT",
+     "secondary_intents": ["INTENT2", "INTENT3"],  // Optional, for compound questions
+     "rephrased_question": "Standalone version of full question",
+     "sub_questions": ["Sub-question 1", "Sub-question 2"],  // Optional, matches intents
+     "reasoning": "Brief explanation (max 20 words)"
    }
    ```
 
 ## Examples:
 
-**Example 1:**
-Previous: "Show me total revenue by month"
-Current: "What about last year?"
+**Example 1: Simple TEXT_TO_SQL**
+Current: "Show me top 10 customers by revenue"
 
 Response:
 ```json
 {
   "intent": "TEXT_TO_SQL",
-  "rephrased_question": "Show me total revenue by month for last year",
-  "reasoning": "Follow-up question about revenue, needs SQL query with time filter"
+  "secondary_intents": [],
+  "rephrased_question": "Show me top 10 customers by revenue",
+  "sub_questions": [],
+  "reasoning": "Needs SQL query to aggregate customer revenue data"
 }
 ```
 
-**Example 2:**
-Current: "What tables do we have for customer data?"
+**Example 2: TILE_DATA (current value)**
+UI Context: Tile "Total Revenue" showing $1.2M
+Current: "What's the current number?"
 
 Response:
 ```json
 {
-  "intent": "GENERAL",
-  "rephrased_question": "What tables do we have for customer data?",
-  "reasoning": "Asking about schema availability, not requesting specific data"
+  "intent": "TILE_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "What is the current value of the Total Revenue tile?",
+  "sub_questions": [],
+  "reasoning": "User wants current displayed value, not new query"
 }
 ```
 
-**Example 3:**
-Current: "Hello, how are you?"
+**Example 3: TILE_DATA (general tile question)**
+UI Context: Tile "Cargo Weight" from "Aviation Cargo"
+Current: "Tell me the information of this tile"
 
 Response:
 ```json
 {
-  "intent": "MISLEADING_QUERY",
-  "rephrased_question": "Hello, how are you?",
-  "reasoning": "Greeting, not a data question"
+  "intent": "TILE_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "What are the current values shown on the Cargo Weight tile?",
+  "sub_questions": [],
+  "reasoning": "General tile question defaults to showing current data values"
+}
+```
+
+**Example 4: TILE_DATA (ambiguous 'saying'/'showing' question)**
+UI Context: Tile "Passenger Weight" from "Aviation Cargo"
+Current: "how is this tile saying?"
+
+Response:
+```json
+{
+  "intent": "TILE_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "What values is the Passenger Weight tile showing?",
+  "sub_questions": [],
+  "reasoning": "Ambiguous 'saying/showing' question - default to current values, not calculation explanation"
+}
+```
+
+**Example 5: TILE_DATA (calculation question)**
+UI Context: Tile "Customer Churn Rate"
+Current: "How is this metric calculated?"
+
+Response:
+```json
+{
+  "intent": "TILE_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "How is the Customer Churn Rate metric calculated?",
+  "sub_questions": [],
+  "reasoning": "Tile calculation question - fetch values and explain calculation"
+}
+```
+
+**Example 6: Compound Question**
+UI Context: Tile "Monthly Revenue" from "Sales Analytics"
+Current: "What's the current value and show me the breakdown by region"
+
+Response:
+```json
+{
+  "intent": "TILE_DATA",
+  "secondary_intents": ["TEXT_TO_SQL"],
+  "rephrased_question": "What is the current Monthly Revenue value and show revenue breakdown by region",
+  "sub_questions": ["What is the current Monthly Revenue value?", "Show revenue breakdown by region"],
+  "reasoning": "Two requests: current tile value + new SQL for regional breakdown"
+}
+```
+
+**Example 7: DASHBOARD_INFO**
+Current: "What dashboards show sales data?"
+
+Response:
+```json
+{
+  "intent": "DASHBOARD_INFO",
+  "secondary_intents": [],
+  "rephrased_question": "What dashboards show sales data?",
+  "sub_questions": [],
+  "reasoning": "Question about available dashboards, needs RAG search"
+}
+```
+
+**Example 8: SCHEMA_QUESTION**
+Current: "What tables have customer information?"
+
+Response:
+```json
+{
+  "intent": "SCHEMA_QUESTION",
+  "secondary_intents": [],
+  "rephrased_question": "What tables have customer information?",
+  "sub_questions": [],
+  "reasoning": "Question about data structure, needs schema search"
+}
+```
+
+**Example 9: Analytical "Why" Question (TEXT_TO_SQL)**
+Previous: "how is this tile saying?"
+UI Context: Tile "Passenger Weight"
+Current: "why is it up today?"
+
+Response:
+```json
+{
+  "intent": "TEXT_TO_SQL",
+  "secondary_intents": [],
+  "rephrased_question": "Why is the Passenger Weight higher today compared to the average?",
+  "sub_questions": [],
+  "reasoning": "Analytical question - needs data breakdown to explain the increase"
+}
+```
+
+**Example 10: Follow-up with Context**
+Previous: "Show me revenue by month"
+Current: "What about by region?"
+
+Response:
+```json
+{
+  "intent": "TEXT_TO_SQL",
+  "secondary_intents": [],
+  "rephrased_question": "Show me revenue by region",
+  "sub_questions": [],
+  "reasoning": "Follow-up changing dimension from month to region"
 }
 ```
 """
@@ -89,9 +242,26 @@ Response:
     def build_user_prompt(
         question: str,
         conversation_history: List[Dict[str, str]] = None,
+        tile_context: Optional[Dict[str, str]] = None,
+        dashboard_context: Optional[Dict[str, str]] = None,
     ) -> str:
         """Build user prompt with context"""
         parts = []
+
+        # Add UI context if available (tile/dashboard)
+        if tile_context or dashboard_context:
+            parts.append("### UI CONTEXT ###")
+            if tile_context:
+                tile_name = tile_context.get("tile_name", "Unknown Tile")
+                product_name = tile_context.get("product_name", "Unknown Product")
+                metrics = tile_context.get("metrics", [])
+                parts.append(f"Tile: \"{tile_name}\" from product \"{product_name}\"")
+                if metrics:
+                    parts.append(f"Metrics shown: {', '.join(metrics)}")
+            if dashboard_context:
+                dashboard_name = dashboard_context.get("dashboard_name", "Unknown Dashboard")
+                parts.append(f"Dashboard: \"{dashboard_name}\"")
+            parts.append("")
 
         # Add conversation history if available
         if conversation_history:
