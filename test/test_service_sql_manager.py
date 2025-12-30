@@ -1137,6 +1137,145 @@ class TestValueMetricConsolidation:
         assert abs(results[142].value - expected_avg) < 0.01
         assert results[142].last_date is None
 
+    def test_value_metric_aggregates_multiple_rows_for_same_date(self, manager):
+        """VALUE metrics should aggregate ALL rows for the most recent date.
+
+        This is the key fix for the bug where dashboard tiles showed different
+        values than tile detail page. The tile detail uses DATA_HEALTH_CHECK
+        which does GROUP BY date, while consolidated queries returned raw rows.
+        Without proper aggregation, only one arbitrary row's value was used.
+        """
+        from src.services.service_sql_manager import MetricSplitResult
+
+        table_key = TableKey("iceberg", "foundation", "cargo_tonnages")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        # VALUE metric with SUM aggregation
+        value_metric = MagicMock(spec=Metric)
+        value_metric.id = 1
+        value_metric.name = "Total Weight"
+        value_metric.type = "VALUE"
+        value_metric.parameters = {}
+
+        value_spec = MetricQuerySpec(
+            metric=value_metric,
+            metric_id=1,
+            tile_id=10,
+            start_date_type="TODAY",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 10), date(2025, 12, 10)),
+            aggregation="SUM",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=True,
+        )
+        group.add_metric(value_spec)
+
+        # Add a reference metric so consolidation is possible
+        ref_metric = MagicMock(spec=Metric)
+        ref_metric.id = 2
+        ref_metric.name = "7-day Avg"
+        ref_metric.type = "REFERENCE"
+        ref_metric.parameters = {}
+
+        ref_spec = MetricQuerySpec(
+            metric=ref_metric,
+            metric_id=2,
+            tile_id=10,
+            start_date_type="7_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 4), date(2025, 12, 10)),
+            aggregation="SUM",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(ref_spec)
+
+        # Simulated consolidated data with MULTIPLE ROWS for the same date
+        # This is the scenario that caused the bug - no GROUP BY in consolidated query
+        consolidated_data = [
+            {"date": "2025-12-04", "weight": 100.0},
+            {"date": "2025-12-05", "weight": 110.0},
+            {"date": "2025-12-10", "weight": 50.0},   # First row for max date
+            {"date": "2025-12-10", "weight": 75.0},   # Second row for max date
+            {"date": "2025-12-10", "weight": 125.0},  # Third row for max date
+        ]
+
+        results = manager.split_consolidated_results(group, consolidated_data)
+
+        # VALUE metric should SUM all 3 rows for 2025-12-10: 50 + 75 + 125 = 250
+        # Before the fix, it would have returned just one of these values (e.g., 125)
+        assert results[1].value == 250.0
+        assert results[1].last_date == "2025-12-10"
+
+    def test_value_metric_avg_aggregation_multiple_rows(self, manager):
+        """VALUE metrics with AVG should average ALL rows for the most recent date."""
+        from src.services.service_sql_manager import MetricSplitResult
+
+        table_key = TableKey("iceberg", "foundation", "metrics")
+        group = ConsolidatedQueryGroup(table_key=table_key)
+
+        # VALUE metric with AVG aggregation
+        value_metric = MagicMock(spec=Metric)
+        value_metric.id = 1
+        value_metric.name = "Average Weight"
+        value_metric.type = "VALUE"
+        value_metric.parameters = {}
+
+        value_spec = MetricQuerySpec(
+            metric=value_metric,
+            metric_id=1,
+            tile_id=10,
+            start_date_type="TODAY",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 10), date(2025, 12, 10)),
+            aggregation="AVG",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=True,
+        )
+        group.add_metric(value_spec)
+
+        # Add a reference metric so consolidation is possible
+        ref_metric = MagicMock(spec=Metric)
+        ref_metric.id = 2
+        ref_metric.name = "Reference"
+        ref_metric.type = "REFERENCE"
+        ref_metric.parameters = {}
+
+        ref_spec = MetricQuerySpec(
+            metric=ref_metric,
+            metric_id=2,
+            tile_id=10,
+            start_date_type="7_DAY_AGO",
+            time_resolution="DAY",
+            date_range=(date(2025, 12, 4), date(2025, 12, 10)),
+            aggregation="SUM",
+            value_column="weight",
+            date_column="date",
+            where_clause=None,
+            is_value_metric=False,
+        )
+        group.add_metric(ref_spec)
+
+        # Multiple rows for max date
+        consolidated_data = [
+            {"date": "2025-12-04", "weight": 100.0},
+            {"date": "2025-12-10", "weight": 60.0},
+            {"date": "2025-12-10", "weight": 80.0},
+            {"date": "2025-12-10", "weight": 100.0},
+        ]
+
+        results = manager.split_consolidated_results(group, consolidated_data)
+
+        # AVG of (60 + 80 + 100) / 3 = 80.0
+        assert results[1].value == 80.0
+        assert results[1].last_date == "2025-12-10"
+
     def test_has_value_metrics_flag_in_group(self, manager):
         """ConsolidatedQueryGroup should track has_value_metrics flag"""
         table_key = TableKey("iceberg", "foundation", "cargo_tonnages")
