@@ -5,7 +5,7 @@
 ```bash
 docker-compose up -d
 uv run uvicorn src.main:app --reload
-cd nats consumer && uv run start.py
+cd nats-consumer && uv run start.py
 ```
 
 A microservice for handling data operations and user feedback.
