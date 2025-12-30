@@ -505,7 +505,7 @@ class DashboardStreamService:
         where = params.get("where_clause", "")
 
         where_part = f" AND ({where})" if where else ""
-        return f"SELECT {agg}({value_col}) FROM {catalog}.{schema}.{table} WHERE {date_col} BETWEEN ? AND ?{where_part}"
+        return f"SELECT {agg}({value_col}) FROM {catalog}.{schema}.{table} WHERE CAST({date_col} AS DATE) BETWEEN ? AND ?{where_part}"
 
     def _build_child_metric_sql(self, spec: MetricQuerySpec, table_key: TableKey) -> str:
         """Build SQL for a child metric within a consolidated group (for logging only)"""
@@ -517,7 +517,7 @@ class DashboardStreamService:
         return (
             f"SELECT {spec.aggregation}({spec.value_column}) "
             f"FROM {table_key.full_name} "
-            f"WHERE {spec.date_column} BETWEEN '{start_str}' AND '{end_str}'{where_part}"
+            f"WHERE CAST({spec.date_column} AS DATE) BETWEEN '{start_str}' AND '{end_str}'{where_part}"
         )
 
     async def _query_last_date_only(
