@@ -111,7 +111,7 @@ class DashboardStreamService:
                     tile_name=tile.name,
                     description=tile.description,
                     product_name=tile.product_name,
-                    product_urn=tile.product_urn,
+                    product_id=tile.product_id,
                     product_metadata=None,
                     metrics_count=metrics_count,
                     organization_id=tile.organization_id,

@@ -475,33 +475,45 @@ class SQLManager:
                 f"is_value={spec.is_value_metric}"
             )
 
-            # For VALUE metrics, we only take the most recent date's value
+            # For VALUE metrics, aggregate all values for the most recent date
+            # This matches DATA_HEALTH_CHECK behavior: GROUP BY date, ORDER BY date DESC, LIMIT 1
             if spec.is_value_metric:
-                # Find the row with the max date
-                max_date_row = None
+                # First, find the max date
                 max_date = ""
                 for row in consolidated_data:
                     date_str = str(row.get("date", ""))[:10]
                     if date_str > max_date:
                         max_date = date_str
-                        max_date_row = row
 
-                if max_date_row:
-                    val = max_date_row.get(value_column)
-                    if val is not None:
-                        try:
-                            result_val = float(val)
-                            results[spec.metric_id] = MetricSplitResult(
-                                value=result_val,
-                                last_date=max_date,
-                            )
-                            logger.info(
-                                f"[SQL-MANAGER] VALUE metric '{spec.metric.name}': "
-                                f"value={result_val:.2f}, last_date={max_date}"
-                            )
-                            continue
-                        except (ValueError, TypeError):
-                            pass
+                if max_date:
+                    # Collect ALL values for the max date and aggregate them
+                    values_for_max_date = []
+                    for row in consolidated_data:
+                        date_str = str(row.get("date", ""))[:10]
+                        if date_str == max_date:
+                            val = row.get(value_column)
+                            if val is not None:
+                                try:
+                                    values_for_max_date.append(float(val))
+                                except (ValueError, TypeError):
+                                    pass
+
+                    if values_for_max_date:
+                        # Apply aggregation (SUM or AVG) to match DATA_HEALTH_CHECK behavior
+                        if spec.aggregation.upper() == "AVG":
+                            result_val = sum(values_for_max_date) / len(values_for_max_date)
+                        else:  # Default to SUM
+                            result_val = sum(values_for_max_date)
+
+                        results[spec.metric_id] = MetricSplitResult(
+                            value=result_val,
+                            last_date=max_date,
+                        )
+                        logger.info(
+                            f"[SQL-MANAGER] VALUE metric '{spec.metric.name}': "
+                            f"{spec.aggregation}={result_val:.2f} ({len(values_for_max_date)} rows), last_date={max_date}"
+                        )
+                        continue
 
                 results[spec.metric_id] = MetricSplitResult(value=None, last_date=max_date or None)
                 logger.warning(

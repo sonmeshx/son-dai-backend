@@ -17,7 +17,7 @@ class TileInfoEvent(TileStreamEvent):
     tile_name: str
     description: Optional[str] = None
     product_name: str
-    product_urn: str
+    product_id: str
     product_metadata: Optional[Dict[str, Any]] = None
     metrics_count: int
     organization_id: int
