@@ -160,11 +160,11 @@ class SQLQueryGenerator:
         query = f"""
             SELECT
                 CAST({aggregation}({value_column}) AS DOUBLE) as value,
-                {date_column} as last_date
+                CAST({date_column} AS DATE) as last_date
             FROM {catalog}.{db_schema}.{table_name}
             WHERE {base_where_clause}
-            GROUP BY {date_column}
-            ORDER BY {date_column} DESC
+            GROUP BY CAST({date_column} AS DATE)
+            ORDER BY CAST({date_column} AS DATE) DESC
             LIMIT 1
         """
 

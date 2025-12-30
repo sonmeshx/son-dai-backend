@@ -92,6 +92,7 @@ class ChartStreamService:
         try:
             # Generate and execute query
             sql = self._generate_chart_query(metric, start_date, end_date, prediction_days)
+            logger.info(f"[CHART-STREAM] metric_id={metric.id} start={start_date} end={end_date} SQL: {sql}")
             result = await self._execute_query_direct(sql, user)
 
             if result:
@@ -275,7 +276,8 @@ class ChartStreamService:
         time_grouping = self._get_time_grouping(date_column, time_resolution)
 
         # Base date filter (using validated dates)
-        date_filter = f"dp.{date_column} >= DATE '{safe_start_date}' AND dp.{date_column} <= DATE '{safe_end_date}'"
+        # Cast the date column to DATE to ensure proper comparison with timestamps
+        date_filter = f"CAST(dp.{date_column} AS DATE) >= DATE '{safe_start_date}' AND CAST(dp.{date_column} AS DATE) <= DATE '{safe_end_date}'"
         base_where = f"{where_clause} AND {date_filter}" if where_clause else date_filter
 
         # Calculate dynamic prediction date range
@@ -299,8 +301,8 @@ class ChartStreamService:
                         CAST({time_grouping.replace(date_column, f'pred.{prediction_date_column}')} AS DATE) as date,
                         CAST({aggregation}(pred.{prediction_value_column}) AS DOUBLE) as prediction_value
                     FROM {catalog}.{db_schema}.{prediction_table_name} pred
-                    WHERE pred.{prediction_date_column} >= DATE '{pred_start}'
-                      AND pred.{prediction_date_column} <= DATE '{pred_end}'
+                    WHERE CAST(pred.{prediction_date_column} AS DATE) >= DATE '{pred_start}'
+                      AND CAST(pred.{prediction_date_column} AS DATE) <= DATE '{pred_end}'
                     GROUP BY {time_grouping.replace(date_column, f'pred.{prediction_date_column}')}
                 )
                 SELECT
