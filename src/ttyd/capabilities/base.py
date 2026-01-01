@@ -21,6 +21,7 @@ class IntentType(str, Enum):
     # Data query intents
     TEXT_TO_SQL = "text_to_sql"  # Convert question to SQL and execute
     TILE_DATA = "tile_data"  # Get current tile values and explain
+    DASHBOARD_DATA = "dashboard_data"  # Get all tiles data in dashboard and overview
 
     # RAG intents (answer from indexed knowledge)
     DASHBOARD_INFO = "dashboard_info"  # Questions about dashboards

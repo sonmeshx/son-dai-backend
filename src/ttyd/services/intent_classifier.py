@@ -17,6 +17,7 @@ class UserIntent(str, Enum):
     # Data query intents
     TEXT_TO_SQL = "TEXT_TO_SQL"
     TILE_DATA = "TILE_DATA"  # Get current tile values and explain
+    DASHBOARD_DATA = "DASHBOARD_DATA"  # Get all tiles data in dashboard
 
     # RAG intents
     DASHBOARD_INFO = "DASHBOARD_INFO"  # Questions about dashboards

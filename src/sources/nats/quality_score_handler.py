@@ -94,16 +94,13 @@ class QualityScoreHandler:
                     if not response_future.done():
                         response_future.set_exception(e)
 
-            # Subscribe to response topic using JetStream (ephemeral, deliver new only)
-            # Use cached JetStream context for better performance
-            js = await nats_client.get_jetstream()
-            from nats.js.api import DeliverPolicy, ConsumerConfig
-            subscription = await js.subscribe(
+            # Subscribe to response topic using regular NATS (not JetStream)
+            # Response topics are not part of any JetStream stream
+            subscription = await nc.subscribe(
                 callback_topic,
                 cb=response_handler,
-                config=ConsumerConfig(deliver_policy=DeliverPolicy.NEW)
             )
-            logger.info(f"Subscribed to quality score response topic (JetStream): {callback_topic}")
+            logger.info(f"Subscribed to quality score response topic: {callback_topic}")
 
             try:
                 if not user.access_token:
@@ -134,6 +131,7 @@ class QualityScoreHandler:
 
                 # Publish using JetStream with prefix
                 request_topic = self.nats_service.nats_client.build_subject("foundation.events.data_product.request.quality")
+                js = await nats_client.get_jetstream()
                 await js.publish(request_topic, request_data.encode())
 
                 logger.info(

@@ -34,6 +34,7 @@ from src.ttyd.capabilities.base import CapabilityRegistry, CapabilityResult, Int
 from src.ttyd.capabilities.simple_capability import SimpleCapability
 from src.ttyd.capabilities.rag_capability import RAGCapability
 from src.ttyd.capabilities.tile_data_capability import TileDataCapability
+from src.ttyd.capabilities.dashboard_data_capability import DashboardDataCapability
 from src.ttyd.capabilities.sql_capability import SQLCapability
 
 logger = logging.getLogger(__name__)
@@ -142,6 +143,13 @@ class TTYDOrchestrator:
             openai_client=self.openai_client,
         ))
 
+        # Dashboard data capability (DASHBOARD_DATA)
+        registry.register(DashboardDataCapability(
+            session=self.session,
+            nats_service=self.nats_service,
+            openai_client=self.openai_client,
+        ))
+
         # SQL capability (TEXT_TO_SQL)
         registry.register(SQLCapability(
             schema_retriever=self.schema_retriever,
@@ -159,6 +167,7 @@ class TTYDOrchestrator:
         mapping = {
             UserIntent.TEXT_TO_SQL: IntentType.TEXT_TO_SQL,
             UserIntent.TILE_DATA: IntentType.TILE_DATA,
+            UserIntent.DASHBOARD_DATA: IntentType.DASHBOARD_DATA,
             UserIntent.DASHBOARD_INFO: IntentType.DASHBOARD_INFO,
             UserIntent.SCHEMA_QUESTION: IntentType.SCHEMA_QUESTION,
             UserIntent.CONTEXT_EXPLANATION: IntentType.CONTEXT_EXPLANATION,

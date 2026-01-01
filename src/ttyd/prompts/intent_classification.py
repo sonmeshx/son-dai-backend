@@ -20,7 +20,7 @@ Your task is to:
   - Examples: "Show me top customers", "What's the total revenue by region?", "Compare sales Q1 vs Q2"
   - Use when user wants to explore data beyond what's already displayed
 
-- **TILE_DATA**: Question asks about a tile - its values, meaning, or calculation
+- **TILE_DATA**: Question asks about a single tile - its values, meaning, or calculation
   - REQUIRES: UI CONTEXT with tile information
   - Use for ALL tile-related questions - values, definitions, calculations, explanations
   - Examples:
@@ -29,6 +29,15 @@ Your task is to:
     - Calculation: "How is this tile calculated?", "What does this measure?"
   - The capability will fetch actual data values and provide context/explanation
   - DEFAULT for any question about "this tile"
+
+- **DASHBOARD_DATA**: Question asks about the entire dashboard - overview of all tiles
+  - REQUIRES: UI CONTEXT with dashboard information
+  - Use when user wants to see/understand all tiles at once
+  - Examples:
+    - "Summarize this dashboard", "What are all the values?"
+    - "Give me an overview", "What's the current state?"
+    - "Show me everything on this dashboard"
+  - The capability will fetch data from ALL tiles and provide comprehensive insights
 
 ### RAG Intents (Answer from Knowledge Base)
 - **DASHBOARD_INFO**: Questions about dashboards - what they contain, their purpose
@@ -222,7 +231,37 @@ Response:
 }
 ```
 
-**Example 10: Follow-up with Context**
+**Example 10: Dashboard Overview (DASHBOARD_DATA)**
+UI Context: Dashboard "Cargo Operations" with 5 tiles
+Current: "Summarize this dashboard for me"
+
+Response:
+```json
+{
+  "intent": "DASHBOARD_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "Summarize the Cargo Operations dashboard",
+  "sub_questions": [],
+  "reasoning": "Asking for overview of all tiles in dashboard"
+}
+```
+
+**Example 11: Dashboard State (DASHBOARD_DATA)**
+UI Context: Dashboard "Aviation Metrics"
+Current: "What are all the current values?"
+
+Response:
+```json
+{
+  "intent": "DASHBOARD_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "What are all the current values on the Aviation Metrics dashboard?",
+  "sub_questions": [],
+  "reasoning": "Asking for current state of all tiles in dashboard"
+}
+```
+
+**Example 12: Follow-up with Context**
 Previous: "Show me revenue by month"
 Current: "What about by region?"
 

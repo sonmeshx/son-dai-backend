@@ -238,3 +238,9 @@ class LocalTrinoValidator:
 
         except Exception as e:
             logger.error(f"Failed to cleanup local Trino schema: {e}")
+
+    def reset(self):
+        """Reset the validator state (cleanup schema and mark as uninitialized)"""
+        self.cleanup_schema()
+        self.schema_initialized = False
+        logger.info("Local Trino validator reset")
