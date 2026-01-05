@@ -1,5 +1,4 @@
 """Dashboard Data Capability - Get data from all tiles in a dashboard"""
-import asyncio
 import json
 import logging
 from typing import Any, Dict, List
@@ -11,11 +10,11 @@ from sqlalchemy.orm import selectinload
 
 from src.models.sql_dashboards import Dashboard
 from src.models.sql_dashboards_tiles import DashboardTile
-from src.models.sql_tiles import Tile
 from src.models.sql_metrics_tile import MetricTile
+from src.models.sql_tiles import Tile
 from src.models.sql_users import AuthenticatedUser
+from src.services.service_dashboard_stream import DashboardStreamService
 from src.sources.nats import NATSService
-from src.services.service_tile_stream import TileStreamService
 from src.ttyd.capabilities.base import Capability, CapabilityResult, IntentType
 from src.ttyd.context.models import TTYDContext
 
@@ -123,9 +122,12 @@ Provide your analysis:"""
                     error="Authenticated user not available in context",
                 )
 
-            # Get values for all tiles in parallel
+            # Extract Tile objects from DashboardTile relationships
+            tiles = [dt.tile for dt in dashboard.tiles if dt.tile]
+
+            # Get values for all tiles using consolidated queries
             all_tile_data = await self._get_all_tile_values(
-                dashboard.tiles, context.user
+                dashboard, tiles, context.user
             )
 
             # Format comprehensive answer
@@ -164,10 +166,12 @@ Provide your analysis:"""
         return result.scalar_one_or_none()
 
     async def _get_all_tile_values(
-        self, dashboard_tiles: List[DashboardTile], user: AuthenticatedUser
+        self, dashboard: Dashboard, tiles: List[Tile], user: AuthenticatedUser
     ) -> List[Dict[str, Any]]:
         """
-        Get current values for all tiles in parallel.
+        Get current values for all tiles using DashboardStreamService.
+
+        Uses consolidated SQL queries for better performance (same as frontend).
 
         Returns list of tile data with structure:
         [
@@ -179,81 +183,76 @@ Provide your analysis:"""
             ...
         ]
         """
-        # Extract actual Tile objects from DashboardTile relationships
-        tiles = [dt.tile for dt in dashboard_tiles if dt.tile]
+        dashboard_stream = DashboardStreamService(self.nats_service)
 
-        # Execute all tile queries in parallel
-        tasks = [self._get_single_tile_values(tile, user) for tile in tiles]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        # Filter out errors and return successful results
-        tile_data = []
-        for i, result in enumerate(results):
-            if isinstance(result, Exception):
-                logger.warning(f"Failed to get values for tile {tiles[i].id}: {result}")
-                # Include tile with error status
-                tile_data.append(
-                    {
-                        "tile_id": tiles[i].id,
-                        "tile_name": tiles[i].name,
-                        "metrics": [],
-                        "error": str(result),
-                    }
-                )
-            else:
-                tile_data.append(result)
-
-        return tile_data
-
-    async def _get_single_tile_values(
-        self, tile: Tile, user: AuthenticatedUser
-    ) -> Dict[str, Any]:
-        """Get values for a single tile."""
-        tile_stream_service = TileStreamService(self.nats_service, self.session)
-
-        metric_values = []
-
-        try:
-            # Stream tile data
-            async for event_data in tile_stream_service.stream_tile_data(
-                tile_id=tile.id,
-                user=user,
-                organization_id=tile.organization_id,
-            ):
-                if not event_data:
-                    continue
-
-                try:
-                    event = json.loads(event_data)
-
-                    # Collect metric_result events
-                    if event.get("type") == "metric_result":
-                        metric_values.append(
-                            {
-                                "metric_id": event.get("metric_id"),
-                                "metric_name": event.get("metric_name"),
-                                "metric_type": event.get("metric_type"),
-                                "value": event.get("value"),
-                                "status": event.get("status"),
-                                "data_status": event.get("data_status"),
-                                "last_date": event.get("last_date"),
-                                "error": event.get("error"),
-                            }
-                        )
-                except json.JSONDecodeError:
-                    continue
-
-        except Exception as e:
-            logger.error(f"Error getting values for tile {tile.id}: {e}", exc_info=True)
-            # Return partial results
-            pass
-
-        return {
-            "tile_id": tile.id,
-            "tile_name": tile.name,
-            "product_name": tile.product_name,
-            "metrics": metric_values,
+        # Build tile_id -> tile info mapping
+        tile_info: Dict[int, Dict[str, Any]] = {
+            tile.id: {
+                "tile_id": tile.id,
+                "tile_name": tile.name,
+                "product_name": tile.product_name,
+                "metrics": [],
+            }
+            for tile in tiles
         }
+
+        # Stream dashboard data and collect metric results
+        async for event_data in dashboard_stream.stream_dashboard_data(
+            dashboard=dashboard,
+            tiles=tiles,
+            user=user,
+        ):
+            if not event_data:
+                continue
+
+            try:
+                # SSE format is "data: {...}\n\n" - extract JSON part
+                json_str = event_data
+                if json_str.startswith("data: "):
+                    json_str = json_str[6:]
+                json_str = json_str.strip()
+
+                if not json_str:
+                    continue
+
+                event = json.loads(json_str)
+                event_type = event.get("type")
+
+                if event_type == "metric_result":
+                    tile_id = event.get("tile_id")
+                    if tile_id and tile_id in tile_info:
+                        tile_info[tile_id]["metrics"].append({
+                            "metric_id": event.get("metric_id"),
+                            "metric_name": event.get("metric_name"),
+                            "metric_type": event.get("metric_type"),
+                            "value": event.get("value"),
+                            "status": event.get("status"),
+                            "data_status": event.get("data_status"),
+                            "last_date": event.get("last_date"),
+                            "error": event.get("error"),
+                        })
+                        logger.debug(
+                            f"Tile {tile_id} metric: {event.get('metric_name')}="
+                            f"{event.get('value')} (status={event.get('status')})"
+                        )
+                elif event_type == "stream_done":
+                    logger.info(
+                        f"Dashboard stream complete: {event.get('successful_metrics')}/"
+                        f"{event.get('total_metrics')} metrics successful"
+                    )
+
+            except json.JSONDecodeError:
+                continue
+
+        # Convert to list and log summary
+        result = list(tile_info.values())
+        for tile_data in result:
+            logger.info(
+                f"Tile {tile_data['tile_id']} ({tile_data['tile_name']}): "
+                f"collected {len(tile_data['metrics'])} metrics"
+            )
+
+        return result
 
     async def _format_dashboard_answer(
         self, question: str, dashboard: Dashboard, all_tile_data: List[Dict[str, Any]]

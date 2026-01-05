@@ -530,6 +530,24 @@ class TTYDOrchestrator:
                 yield {'type': 'done', 'task_id': task_id}
                 return
 
+            # Handle DASHBOARD_DATA intent via capability
+            if intent_result.intent == UserIntent.DASHBOARD_DATA:
+                yield emit('dashboard_data', 'Fetching dashboard values', 'in_progress')
+                capability = await self.capability_registry.find_handler(
+                    ttyd_context, intent_type, intent_result.rephrased_question
+                )
+                if capability:
+                    result = await capability.execute(ttyd_context, intent_result.rephrased_question, intent_type)
+                    yield emit('dashboard_data', 'Fetching dashboard values', 'completed')
+                    yield {'type': 'answer', 'content': result.answer}
+                    if result.data:
+                        yield {'type': 'data', 'content': result.data}
+                else:
+                    yield emit('dashboard_data', 'Fetching dashboard values', 'error', 'No dashboard context available')
+                    yield {'type': 'error', 'message': 'Cannot get dashboard values without dashboard context'}
+                yield {'type': 'done', 'task_id': task_id}
+                return
+
             # TEXT_TO_SQL flow with detailed streaming
             async for event in self._stream_text_to_sql(
                 user=user,

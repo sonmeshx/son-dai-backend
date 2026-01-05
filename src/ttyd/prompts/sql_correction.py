@@ -35,13 +35,24 @@ Follow these guidelines:
    - Incorrect aggregate functions
    - Case sensitivity issues
 
-3. Verification:
+3. **CRITICAL - Column Not Found Errors**:
+   - If error says "Column 'X' cannot be resolved", the column does NOT exist
+   - Do NOT try to use the same column name again - it will fail
+   - Look at the DATABASE SCHEMA section to find actual column names
+   - Common substitutions:
+     * 'period' -> use 'date', 'year', 'month', 'day' columns
+     * 'created_at' -> use 'date' or specific timestamp column
+     * 'id' -> use specific ID columns like 'customer_id', 'product_id'
+   - ONLY use columns that are EXPLICITLY listed in the provided DDL
+   - If the needed column truly doesn't exist, rewrite query logic or state it's not possible
+
+4. Verification:
    - Ensure fixed SQL matches the original intent
-   - Verify all table/column names exist in schema
+   - **CRITICAL: Verify EVERY column name exists in the schema DDL before using it**
    - Check JOIN conditions are valid
    - Confirm syntax is valid Trino/Presto SQL
 
-4. Output Format:
+5. Output Format:
    - Explain what was wrong
    - Provide the corrected SQL
    - Use this exact format:

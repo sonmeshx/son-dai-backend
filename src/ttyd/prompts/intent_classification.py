@@ -30,14 +30,17 @@ Your task is to:
   - The capability will fetch actual data values and provide context/explanation
   - DEFAULT for any question about "this tile"
 
-- **DASHBOARD_DATA**: Question asks about the entire dashboard - overview of all tiles
+- **DASHBOARD_DATA**: Question asks about the entire dashboard - overview, analysis, or insights from displayed data
   - REQUIRES: UI CONTEXT with dashboard information
-  - Use when user wants to see/understand all tiles at once
+  - Use when user wants to see/understand/analyze all tiles at once
+  - **CRITICAL TRIGGER**: "given this data", "based on this data", "from this dashboard" → DASHBOARD_DATA
   - Examples:
-    - "Summarize this dashboard", "What are all the values?"
-    - "Give me an overview", "What's the current state?"
-    - "Show me everything on this dashboard"
+    - Overview: "Summarize this dashboard", "What are all the values?"
+    - Analysis: "Given this data, what's the smallest/biggest/highest/lowest?"
+    - Insights: "What stands out in this dashboard?", "What does this data show?"
+    - State: "Give me an overview", "What's the current state?"
   - The capability will fetch data from ALL tiles and provide comprehensive insights
+  - **Use for analytical questions about CURRENT displayed data** (not new queries)
 
 ### RAG Intents (Answer from Knowledge Base)
 - **DASHBOARD_INFO**: Questions about dashboards - what they contain, their purpose
@@ -62,29 +65,41 @@ Your task is to:
 
 ## Rules:
 
-1. **Analytical "Why/How" Questions:**
-   - "Why is X up/down?" → TEXT_TO_SQL (needs data analysis to explain)
-   - "What's driving the change?" → TEXT_TO_SQL (requires drilling down into data)
-   - "How did we get to this number?" → TEXT_TO_SQL (needs breakdown/details)
-   - These require querying underlying data, NOT just restating current values
+1. **Dashboard Context Priority (CRITICAL - CHECK FIRST):**
+   - When dashboard context is present AND user references current data → DASHBOARD_DATA
+   - Trigger phrases with dashboard context:
+     * "given this data" → DASHBOARD_DATA
+     * "based on this data" → DASHBOARD_DATA
+     * "from this dashboard" → DASHBOARD_DATA
+     * "what's the smallest/biggest/highest/lowest" (about displayed data) → DASHBOARD_DATA
+     * "analyze this data" → DASHBOARD_DATA
+   - This takes PRIORITY over analytical question rules below
+   - The DashboardDataCapability fetches ALL tile values and can answer comparative questions
 
-2. **Compound Questions:**
+2. **Analytical "Why/How" Questions (ONLY when NOT referencing displayed data):**
+   - Apply this rule ONLY if user is NOT referencing "this data" / "this dashboard"
+   - "Why is X up/down?" (no context reference) → TEXT_TO_SQL
+   - "What's driving the change?" (no context reference) → TEXT_TO_SQL
+   - "Show me the breakdown by region" → TEXT_TO_SQL (explicitly requesting NEW data)
+   - If user says "given this data, why..." with dashboard context → DASHBOARD_DATA (analyze displayed data)
+
+3. **Compound Questions:**
    - If a question asks for MULTIPLE things, identify ALL intents
    - Primary intent is the main ask, secondary intents are additional requests
    - Break into sub_questions for each intent
    - Example: "What's the current revenue and show me the trend" → [TILE_DATA, TEXT_TO_SQL]
 
-3. **Query Rephrasing:**
+4. **Query Rephrasing:**
    - If the question references previous context, rephrase as standalone
    - Use conversation history to fill in missing context
    - Keep the same language as the original question
 
-4. **Tile Context Priority:**
+5. **Tile Context Priority:**
    - "What's the value?" + tile context → TILE_DATA (get current value)
    - "Why is it up?" + tile context → TEXT_TO_SQL (analyze the cause)
    - "Show me by region" + tile context → TEXT_TO_SQL (new query)
 
-5. **Output Format:**
+6. **Output Format:**
    You MUST respond with valid JSON:
    ```json
    {
@@ -273,6 +288,51 @@ Response:
   "rephrased_question": "Show me revenue by region",
   "sub_questions": [],
   "reasoning": "Follow-up changing dimension from month to region"
+}
+```
+
+**Example 13: Dashboard Analysis - "Given this data" (DASHBOARD_DATA)**
+UI Context: Dashboard "Cargo Analytics" with multiple tiles
+Current: "given this data, what is the smallest weight cargo and why? And what is the biggest and why?"
+
+Response:
+```json
+{
+  "intent": "DASHBOARD_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "From the Cargo Analytics dashboard data, what is the smallest weight cargo and why? What is the biggest weight cargo and why?",
+  "sub_questions": [],
+  "reasoning": "'Given this data' with dashboard context - analyze displayed values, not new query"
+}
+```
+
+**Example 14: Dashboard Insights (DASHBOARD_DATA)**
+UI Context: Dashboard "Sales Performance"
+Current: "What patterns do you see in this data?"
+
+Response:
+```json
+{
+  "intent": "DASHBOARD_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "What patterns do you see in the Sales Performance dashboard data?",
+  "sub_questions": [],
+  "reasoning": "Asking for insights from currently displayed dashboard data"
+}
+```
+
+**Example 15: New Query despite Dashboard Context (TEXT_TO_SQL)**
+UI Context: Dashboard "Cargo Analytics"
+Current: "Show me cargo weights grouped by destination country"
+
+Response:
+```json
+{
+  "intent": "TEXT_TO_SQL",
+  "secondary_intents": [],
+  "rephrased_question": "Show me cargo weights grouped by destination country",
+  "sub_questions": [],
+  "reasoning": "Requesting NEW query with specific grouping, not analyzing displayed data"
 }
 ```
 """

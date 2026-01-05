@@ -273,19 +273,19 @@ class TileStreamService:
                 other_metrics, groups
             )
 
-            # Log consolidation stats
+            # Log consolidation stats (debug level to reduce noise)
             consolidated_count = sum(len(g.metrics) for g in consolidatable_groups)
             total_other_metrics = len(other_metrics)
             if consolidated_count > 0:
-                logger.info(
+                logger.debug(
                     f"[SQL-MANAGER] Consolidating {consolidated_count} metrics into "
                     f"{len(consolidatable_groups)} queries (saved {consolidated_count - len(consolidatable_groups)} queries)"
                 )
             else:
                 if total_other_metrics == 0:
-                    logger.info("[SQL-MANAGER] No non-VALUE metrics to consolidate")
+                    logger.debug("[SQL-MANAGER] No non-VALUE metrics to consolidate")
                 else:
-                    logger.info(f"[SQL-MANAGER] No consolidation possible for {total_other_metrics} metrics")
+                    logger.debug(f"[SQL-MANAGER] No consolidation possible for {total_other_metrics} metrics")
 
             # 6. Pre-connect NATS to avoid lock contention in parallel tasks
             # Each task calls connect() which uses a lock - pre-connecting ensures
@@ -582,7 +582,7 @@ class TileStreamService:
 
             # Log when the query task actually starts executing (for parallel debugging)
             task_start_time = datetime.now(timezone.utc)
-            logger.info(
+            logger.debug(
                 f"[SQL-MANAGER] START query for {len(group.metrics)} metrics "
                 f"from {group.table_key.table_name} at {task_start_time.strftime('%H:%M:%S.%f')[:-3]}"
             )
@@ -643,7 +643,7 @@ class TileStreamService:
                     last_date=last_date,
                 ))
 
-            logger.info(
+            logger.debug(
                 f"[SQL-MANAGER] DONE query for {group.table_key.table_name} in {query_elapsed:.2f}s "
                 f"({len(results)} metrics, {len(consolidated_data)} data points)"
             )

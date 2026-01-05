@@ -21,12 +21,20 @@ Follow these strict rules:
    - Do NOT deviate from the plan's logic
    - If plan mentions specific tables/columns, use exactly those
 
-2a. **CRITICAL - Use Only Provided Schema**:
-   - ONLY use tables and columns that are explicitly provided in the DATABASE SCHEMA section
-   - Do NOT assume or guess column names
-   - Do NOT use columns that are not in the schema
-   - If a column you need is not in the schema, use alternative approaches or skip that part
-   - When in doubt, verify column exists in the DDL before using it
+2a. **CRITICAL - Use Only Provided Schema (ABSOLUTE REQUIREMENT)**:
+   - ONLY use tables and columns that are EXPLICITLY listed in the DATABASE SCHEMA section
+   - Do NOT invent, assume, or guess column names - this is a HARD FAILURE
+   - Do NOT use columns that are not in the schema, even if they seem logical
+   - BEFORE writing any column name, verify it exists in the provided DDL
+   - If a column you need does not exist in the schema, you MUST:
+     a) Use an alternative column that DOES exist (e.g., use 'date' instead of 'period')
+     b) Rewrite the query logic to work with available columns
+     c) If impossible, state that the query cannot be answered with available data
+   - Common mistakes to AVOID:
+     * Using 'period' when schema has 'date', 'year', 'month', 'day'
+     * Using 'created_at' when schema has 'date' or 'timestamp'
+     * Using 'id' when schema has specific ID columns like 'customer_id'
+   - PENALTY: Using non-existent columns will cause query failure
 
 3. **SQL Syntax**:
    - Use Trino-compatible SQL only (SELECT statements)
