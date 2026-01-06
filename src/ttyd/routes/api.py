@@ -31,6 +31,7 @@ from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest
 from src.ttyd.models.responses import AskResponse, ExecuteResponse, TaskStatus
 from src.ttyd.services.ttyd_orchestrator import TTYDOrchestrator
 from src.ttyd.services.answer_generator import AnswerGenerator
+from src.ttyd.services.result_summarizer import ResultSummarizer
 from src.ttyd.database.repository import TTYDRepository
 
 router = APIRouter(prefix="/ttyd", tags=["ttyd"])
@@ -285,18 +286,53 @@ async def stream_answer_from_question(
                     yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'completed'})}\n\n"
 
                     result_data = result.value
+                    rows = result_data.get("rows", []) if result_data else []
 
-                    # Phase 4: Stream answer generation
+                    # Phase 4: Generate result summary for follow-up context (in background)
+                    result_summary = None
+                    if rows and request.thread_id:
+                        try:
+                            result_summarizer = ResultSummarizer(openai_client)
+                            result_summary = await result_summarizer.summarize_results(
+                                question=request.question,
+                                sql=sql_query,
+                                data=rows,
+                            )
+                            logger.info(f"Generated result summary for thread {request.thread_id}")
+                        except Exception as e:
+                            logger.warning(f"Failed to generate result summary: {e}")
+
+                    # Phase 5: Stream answer generation
                     yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'in_progress'})}\n\n"
 
                     answer_generator = AnswerGenerator(openai_client)
+                    answer_chunks = []
 
                     async for chunk in answer_generator.generate_answer_streaming(
                         question=request.question,
                         sql=sql_query,
                         result_data=result_data,
                     ):
+                        answer_chunks.append(chunk)
                         yield f"data: {json.dumps({'type': 'answer', 'content': chunk})}\n\n"
+
+                    # Save to thread with result summary for follow-up context
+                    if request.thread_id:
+                        repository = TTYDRepository(session)
+                        full_answer = "".join(answer_chunks)
+                        await repository.add_message(
+                            thread_id=request.thread_id,
+                            role="assistant",
+                            question=request.question,
+                            sql=sql_query,
+                            reasoning=reasoning_content,
+                            retrieved_tables=tables_content,
+                            answer_content=full_answer,
+                            answer_status="FINISHED",
+                            result_summary=result_summary,
+                            intent="TEXT_TO_SQL",
+                        )
+                        logger.info(f"Saved message with result_summary to thread {request.thread_id}")
 
                     yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'completed'})}\n\n"
                     yield f"data: {json.dumps({'type': 'done'})}\n\n"

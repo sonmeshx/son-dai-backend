@@ -14,6 +14,7 @@ from src.models.sql_metrics_tile import MetricTile
 from src.ttyd.context.models import (
     ConversationContext,
     DashboardContext,
+    MetricInfo,
     ProductContext,
     TileContext,
     TTYDContext,
@@ -141,12 +142,23 @@ class ContextProvider:
                 logger.warning(f"Tile {tile_id} not found")
                 return None
 
-            # Get metric names from the tile (now eagerly loaded)
+            # Get metric names and detailed info from the tile
             metric_names = []
+            metric_info_list = []
+            logger.info(f"Loading tile {tile_id}: name={tile.name}, metrics_count={len(tile.metrics) if tile.metrics else 0}")
             if tile.metrics:
                 for metric_tile in tile.metrics:
                     if metric_tile.metric:
-                        metric_names.append(metric_tile.metric.name)
+                        metric = metric_tile.metric
+                        metric_names.append(metric.name)
+
+                        # Extract table/column info from metric parameters
+                        metric_info = self._extract_metric_info(metric)
+                        if metric_info:
+                            metric_info_list.append(metric_info)
+                            logger.info(f"  Metric '{metric.name}' -> table={metric_info.table_name}")
+                        else:
+                            logger.warning(f"  Metric '{metric.name}' has no table info (params={metric.parameters})")
 
             return TileContext(
                 tile_id=tile.id,
@@ -154,23 +166,70 @@ class ContextProvider:
                 product_id=tile.product_id,
                 product_name=tile.product_name,
                 metrics=metric_names,
+                metric_info=metric_info_list,
                 tags=tile.tags or [],
             )
         except Exception as e:
             logger.error(f"Error loading tile context for {tile_id}: {e}")
             return None
 
+    def _extract_metric_info(self, metric) -> Optional[MetricInfo]:
+        """
+        Extract table/column info from metric parameters.
+
+        The metric.parameters field contains the data source configuration:
+        {
+            "table_name": "manpower_statistics_fs70nx",
+            "value_column": "total_headcount",
+            "date_column": "date",
+            "catalog": "iceberg",
+            "db_schema": "foundation"  # Note: uses db_schema, not schema
+        }
+        """
+        if not metric or not metric.parameters:
+            return None
+
+        params = metric.parameters
+        table_name = params.get("table_name")
+
+        if not table_name:
+            return None
+
+        # Build fully qualified table name if catalog/schema available
+        # Note: parameters use "db_schema" not "schema"
+        catalog = params.get("catalog")
+        schema = params.get("db_schema") or params.get("schema")
+        if catalog and schema:
+            full_table_name = f"{catalog}.{schema}.{table_name}"
+        else:
+            full_table_name = table_name
+
+        logger.debug(
+            f"Extracted metric info: {metric.name} -> table={full_table_name}, "
+            f"value_col={params.get('value_column')}, date_col={params.get('date_column')}"
+        )
+
+        return MetricInfo(
+            metric_name=metric.name,
+            table_name=full_table_name,
+            value_column=params.get("value_column"),
+            date_column=params.get("date_column"),
+        )
+
     async def _get_dashboard_context(
         self, dashboard_id: int
     ) -> Optional[DashboardContext]:
-        """Load dashboard context with all tiles."""
+        """Load dashboard context with all tiles and their metrics."""
         try:
-            # Query dashboard with tiles
+            # Query dashboard with tiles AND their metrics (for table lookup)
             stmt = (
                 select(Dashboard)
                 .where(Dashboard.id == dashboard_id)
                 .options(
-                    selectinload(Dashboard.tiles).selectinload(DashboardTile.tile)
+                    selectinload(Dashboard.tiles)
+                    .selectinload(DashboardTile.tile)
+                    .selectinload(Tile.metrics)
+                    .selectinload(MetricTile.metric)
                 )
             )
             result = await self.session.execute(stmt)
@@ -180,20 +239,39 @@ class ContextProvider:
                 logger.warning(f"Dashboard {dashboard_id} not found")
                 return None
 
-            # Build tile contexts
+            # Build tile contexts with metric info
             tiles = []
             for dashboard_tile in dashboard.tiles:
                 tile = dashboard_tile.tile
                 if tile:
+                    # Extract metric info for this tile
+                    metric_names = []
+                    metric_info_list = []
+                    if tile.metrics:
+                        for metric_tile in tile.metrics:
+                            if metric_tile.metric:
+                                metric = metric_tile.metric
+                                metric_names.append(metric.name)
+                                metric_info = self._extract_metric_info(metric)
+                                if metric_info:
+                                    metric_info_list.append(metric_info)
+
                     tiles.append(
                         TileContext(
                             tile_id=tile.id,
                             tile_name=tile.name,
                             product_id=tile.product_id,
                             product_name=tile.product_name,
+                            metrics=metric_names,
+                            metric_info=metric_info_list,
                             tags=tile.tags or [],
                         )
                     )
+
+            logger.info(
+                f"Loaded dashboard {dashboard_id} with {len(tiles)} tiles, "
+                f"total tables: {sum(len(t.table_names) for t in tiles)}"
+            )
 
             return DashboardContext(
                 dashboard_id=dashboard.id,
@@ -213,12 +291,14 @@ class ContextProvider:
             messages = await self.repository.get_thread_messages(
                 thread_id, limit=10
             )
+            logger.info(f"Loaded {len(messages)} messages for thread {thread_id}")
 
             # Extract last successful SQL and tables
             last_sql = None
             last_tables = []
 
             for msg in reversed(messages):
+                logger.debug(f"  Message: role={msg.role}, has_sql={bool(msg.sql)}, tables={msg.retrieved_tables}")
                 if msg.sql and not last_sql:
                     last_sql = msg.sql
                 if msg.retrieved_tables and not last_tables:
@@ -226,14 +306,24 @@ class ContextProvider:
                 if last_sql and last_tables:
                     break
 
+            logger.info(f"Conversation context: last_sql={bool(last_sql)}, last_tables={last_tables}")
+
             # Format messages for conversation history
+            # Include result_summary for follow-up context (e.g., "what are the reasons behind?")
             formatted_messages = []
             for msg in messages:
-                formatted_messages.append({
+                msg_data = {
                     "role": msg.role,
                     "question": msg.question,
                     "sql": msg.sql,
-                })
+                }
+                # Include result_summary if available for rich follow-up context
+                if msg.result_summary:
+                    msg_data["result_summary"] = msg.result_summary
+                elif msg.answer_content:
+                    # Fallback to answer_content if no result_summary
+                    msg_data["result_summary"] = msg.answer_content
+                formatted_messages.append(msg_data)
 
             return ConversationContext(
                 thread_id=thread_id,

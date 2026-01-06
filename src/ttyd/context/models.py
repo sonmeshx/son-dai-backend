@@ -29,6 +29,21 @@ class ProductContext:
 
 
 @dataclass
+class MetricInfo:
+    """
+    Information about a metric including its underlying data source.
+
+    Extracted from metric.parameters to enable direct table lookup
+    when users ask questions about specific tiles/metrics.
+    """
+
+    metric_name: str
+    table_name: Optional[str] = None  # Full table name (catalog.schema.table)
+    value_column: Optional[str] = None
+    date_column: Optional[str] = None
+
+
+@dataclass
 class TileContext:
     """Context about a tile the user is viewing."""
 
@@ -37,7 +52,17 @@ class TileContext:
     product_id: str
     product_name: str
     metrics: List[str] = field(default_factory=list)  # Metric names on this tile
+    metric_info: List[MetricInfo] = field(default_factory=list)  # Detailed metric info
     tags: List[str] = field(default_factory=list)
+
+    @property
+    def table_names(self) -> List[str]:
+        """Get unique table names from all metrics."""
+        tables = set()
+        for info in self.metric_info:
+            if info.table_name:
+                tables.add(info.table_name)
+        return list(tables)
 
 
 @dataclass
@@ -160,6 +185,36 @@ class TTYDContext:
                     boost_ids.append(tile.product_id)
 
         return boost_ids
+
+    def get_boost_table_names(self) -> List[str]:
+        """
+        Get table names from tile metrics that should be boosted/included
+        in schema retrieval.
+
+        When user is viewing a tile, we know exactly which tables power that tile.
+        These tables should be prioritized in schema retrieval, even if vector
+        search doesn't find them by semantic similarity.
+
+        Also includes tables from ALL dashboard tiles when dashboard context is
+        available, since users may reference any tile by name in their question.
+        """
+        table_names = []
+
+        # Tables from current tile's metrics (highest priority)
+        if self.tile and self.tile.metric_info:
+            for info in self.tile.metric_info:
+                if info.table_name and info.table_name not in table_names:
+                    table_names.append(info.table_name)
+
+        # Tables from ALL dashboard tiles (when user may reference by name)
+        if self.dashboard:
+            for tile in self.dashboard.tiles:
+                if tile.metric_info:
+                    for info in tile.metric_info:
+                        if info.table_name and info.table_name not in table_names:
+                            table_names.append(info.table_name)
+
+        return table_names
 
     def to_prompt_context(self) -> str:
         """

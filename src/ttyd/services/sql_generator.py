@@ -83,6 +83,12 @@ class SQLGenerator:
 
     def _parse_sql_response(self, content: str) -> str:
         """Extract SQL from LLM response (new format expects only SQL block)"""
+        # First check if LLM returned an ERROR response (can't generate SQL)
+        content_stripped = content.strip()
+        if content_stripped.upper().startswith("ERROR:"):
+            error_msg = content_stripped[6:].strip()
+            raise ValueError(f"Cannot generate SQL: {error_msg}")
+
         sql = ""
 
         # Extract SQL (between ```sql and ```) - find the LAST occurrence for correction responses
@@ -106,5 +112,25 @@ class SQLGenerator:
         else:
             # Last resort: use entire content
             sql = content.strip()
+
+        # Final cleanup: remove any remaining markdown artifacts
+        sql = self._clean_sql_artifacts(sql)
+
+        return sql
+
+    def _clean_sql_artifacts(self, sql: str) -> str:
+        """Remove common artifacts that may remain after extraction."""
+        # Remove any remaining backticks (markdown code fence remnants)
+        sql = sql.replace("```", "")
+
+        # Remove sql/SQL language identifier if at start
+        sql = re.sub(r"^sql\s*\n", "", sql, flags=re.IGNORECASE)
+
+        # Remove trailing semicolons (Trino via NATS doesn't like them)
+        sql = sql.rstrip(";").rstrip()
+
+        # Remove any "SQL:" prefix if still present
+        if sql.upper().startswith("SQL:"):
+            sql = sql[4:].strip()
 
         return sql

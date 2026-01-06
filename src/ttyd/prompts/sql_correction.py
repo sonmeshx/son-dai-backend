@@ -36,15 +36,16 @@ Follow these guidelines:
    - Case sensitivity issues
 
 3. **CRITICAL - Column Not Found Errors**:
-   - If error says "Column 'X' cannot be resolved", the column does NOT exist
-   - Do NOT try to use the same column name again - it will fail
-   - Look at the DATABASE SCHEMA section to find actual column names
-   - Common substitutions:
+   - If error says "Column 'X' cannot be resolved", the column does NOT exist in the schema
+   - STOP and carefully read the DDL to find the ACTUAL column names
+   - Do NOT guess or assume column names - use EXACTLY what's in the DDL
+   - Common column name variations to look for:
+     * 'headcount' might be 'total_headcount' or 'employee_count'
+     * 'hours' might be 'total_hours', 'hours_worked', 'total_hours_worked'
      * 'period' -> use 'date', 'year', 'month', 'day' columns
      * 'created_at' -> use 'date' or specific timestamp column
-     * 'id' -> use specific ID columns like 'customer_id', 'product_id'
-   - ONLY use columns that are EXPLICITLY listed in the provided DDL
-   - If the needed column truly doesn't exist, rewrite query logic or state it's not possible
+   - BEFORE writing any column, verify it appears in: CREATE TABLE ... (column_name type, ...)
+   - If the needed data truly doesn't exist, explain this and provide a partial query or state it's not possible
 
 4. Verification:
    - Ensure fixed SQL matches the original intent
@@ -88,6 +89,8 @@ SQL:
             error_message,
             "",
             "### DATABASE SCHEMA ###",
+            "**IMPORTANT: You can ONLY use the columns listed below. Any other column names will cause errors.**",
+            "",
         ]
 
         parts.extend(ddls)
@@ -100,7 +103,8 @@ SQL:
             parts.append("")
 
         parts.append(
-            "Please fix the SQL query above to resolve the error while maintaining the original intent."
+            "Please fix the SQL query above to resolve the error. "
+            "CRITICAL: Only use columns that appear in the DATABASE SCHEMA section above."
         )
 
         return "\n".join(parts)

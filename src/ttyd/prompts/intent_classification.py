@@ -65,23 +65,27 @@ Your task is to:
 
 ## Rules:
 
-1. **Dashboard Context Priority (CRITICAL - CHECK FIRST):**
-   - When dashboard context is present AND user references current data → DASHBOARD_DATA
-   - Trigger phrases with dashboard context:
+1. **Analytical "Why/How/Reasons" Questions → TEXT_TO_SQL (CHECK FIRST!):**
+   - **HIGHEST PRIORITY** - These ALWAYS need SQL to analyze underlying data
+   - Trigger words: "why", "reasons", "causing", "driving", "breakdown", "explain"
+   - Examples that MUST go to TEXT_TO_SQL:
+     * "Why is X up/down?" → TEXT_TO_SQL (needs breakdown analysis)
+     * "What are the reasons behind?" → TEXT_TO_SQL (needs causal analysis)
+     * "What's driving the change?" → TEXT_TO_SQL (needs factor analysis)
+     * "Show me the breakdown by region" → TEXT_TO_SQL (needs grouping)
+     * "Why?" or "Reasons?" as follow-up → TEXT_TO_SQL (user wants deeper analysis)
+   - Even with dashboard context, these need SQL - dashboard only shows current values, not causes
+   - Use conversation history to understand what "it" or "this" refers to
+
+2. **Dashboard Context for Overview/Summary Questions:**
+   - ONLY use DASHBOARD_DATA for questions asking about CURRENT displayed values
+   - Trigger phrases (ONLY if NOT asking "why/reasons"):
      * "given this data" → DASHBOARD_DATA
      * "based on this data" → DASHBOARD_DATA
-     * "from this dashboard" → DASHBOARD_DATA
-     * "what's the smallest/biggest/highest/lowest" (about displayed data) → DASHBOARD_DATA
-     * "analyze this data" → DASHBOARD_DATA
-   - This takes PRIORITY over analytical question rules below
-   - The DashboardDataCapability fetches ALL tile values and can answer comparative questions
-
-2. **Analytical "Why/How" Questions (ONLY when NOT referencing displayed data):**
-   - Apply this rule ONLY if user is NOT referencing "this data" / "this dashboard"
-   - "Why is X up/down?" (no context reference) → TEXT_TO_SQL
-   - "What's driving the change?" (no context reference) → TEXT_TO_SQL
-   - "Show me the breakdown by region" → TEXT_TO_SQL (explicitly requesting NEW data)
-   - If user says "given this data, why..." with dashboard context → DASHBOARD_DATA (analyze displayed data)
+     * "what's the smallest/biggest/highest/lowest" (comparing tiles) → DASHBOARD_DATA
+     * "summarize this dashboard" → DASHBOARD_DATA
+     * "what are all the values?" → DASHBOARD_DATA
+   - The DashboardDataCapability shows tile values, NOT underlying causes
 
 3. **Compound Questions:**
    - If a question asks for MULTIPLE things, identify ALL intents
@@ -333,6 +337,38 @@ Response:
   "rephrased_question": "Show me cargo weights grouped by destination country",
   "sub_questions": [],
   "reasoning": "Requesting NEW query with specific grouping, not analyzing displayed data"
+}
+```
+
+**Example 16: Follow-up "Why/Reasons" Question (TEXT_TO_SQL)**
+Previous: "For Headcount, how does it look compared to last 6 months?" → showed increase in Nov/Dec
+UI Context: Dashboard "Aviation Cargo"
+Current: "what are the reasons behind?"
+
+Response:
+```json
+{
+  "intent": "TEXT_TO_SQL",
+  "secondary_intents": [],
+  "rephrased_question": "What are the reasons behind the headcount increase in November and December 2025?",
+  "sub_questions": [],
+  "reasoning": "'Reasons behind' needs data breakdown analysis, not dashboard summary"
+}
+```
+
+**Example 17: Follow-up "Why" with Tile Context (TEXT_TO_SQL)**
+Previous: "what is the current value?" → showed headcount is 47
+UI Context: Tile "Headcount"
+Current: "why is it so high?"
+
+Response:
+```json
+{
+  "intent": "TEXT_TO_SQL",
+  "secondary_intents": [],
+  "rephrased_question": "Why is the headcount value (47) so high? Show breakdown by factors like project, role, or shift.",
+  "sub_questions": [],
+  "reasoning": "'Why' question needs SQL to analyze contributing factors"
 }
 ```
 """

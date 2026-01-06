@@ -11,6 +11,58 @@ class SQLPostProcessor:
     """
 
     @staticmethod
+    def clean_sql_text(sql: str) -> tuple[str, bool]:
+        """
+        Clean SQL text by removing invisible/problematic characters.
+
+        Removes:
+        - Zero-width spaces (U+200B, U+200C, U+200D, U+FEFF)
+        - Non-breaking spaces (U+00A0)
+        - Other invisible Unicode characters
+        - Leading/trailing whitespace
+
+        Returns:
+            (cleaned_sql, was_modified)
+        """
+        original_sql = sql
+
+        # Remove zero-width and invisible characters
+        invisible_chars = [
+            '\u200b',  # Zero-width space
+            '\u200c',  # Zero-width non-joiner
+            '\u200d',  # Zero-width joiner
+            '\ufeff',  # Byte order mark / zero-width no-break space
+            '\u00a0',  # Non-breaking space → regular space
+            '\u2028',  # Line separator
+            '\u2029',  # Paragraph separator
+        ]
+
+        cleaned_sql = sql
+        for char in invisible_chars:
+            if char == '\u00a0':
+                cleaned_sql = cleaned_sql.replace(char, ' ')  # Replace with regular space
+            else:
+                cleaned_sql = cleaned_sql.replace(char, '')
+
+        # Normalize whitespace: multiple spaces to single space (but preserve newlines)
+        cleaned_sql = re.sub(r'[^\S\n]+', ' ', cleaned_sql)
+
+        # Remove leading/trailing whitespace from each line
+        lines = cleaned_sql.split('\n')
+        lines = [line.strip() for line in lines]
+        cleaned_sql = '\n'.join(lines)
+
+        # Remove leading/trailing whitespace from entire query
+        cleaned_sql = cleaned_sql.strip()
+
+        was_modified = cleaned_sql != original_sql
+
+        if was_modified:
+            logger.info("Cleaned invisible/problematic characters from SQL")
+
+        return cleaned_sql, was_modified
+
+    @staticmethod
     def fix_timestamptz(sql: str) -> tuple[str, bool]:
         """
         Replace TIMESTAMPTZ with TIMESTAMP (Trino doesn't support TIMESTAMPTZ).
@@ -114,6 +166,44 @@ class SQLPostProcessor:
         return fixed_sql, was_modified
 
     @staticmethod
+    def fix_cast_in_aggregates(sql: str) -> tuple[str, bool]:
+        """
+        Replace CAST with TRY_CAST inside aggregate functions for safer execution.
+
+        CAST inside AVG/SUM/etc. can fail if any value can't be converted.
+        TRY_CAST returns NULL instead of failing, which is safer for aggregates.
+
+        Example:
+            avg(CAST(column AS DOUBLE)) → avg(TRY_CAST(column AS DOUBLE))
+
+        Returns:
+            (fixed_sql, was_modified)
+        """
+        original_sql = sql
+
+        # Pattern to find CAST inside aggregate functions
+        # Matches: aggregate_func(CAST(... AS type))
+        # Where aggregate_func is AVG, SUM, COUNT, MAX, MIN, etc.
+        aggregate_pattern = re.compile(
+            r'\b(AVG|SUM|COUNT|MAX|MIN|STDDEV|VARIANCE)\s*\(\s*CAST\s*\(',
+            re.IGNORECASE
+        )
+
+        # Only replace CAST with TRY_CAST if it's inside an aggregate
+        def replace_cast_in_aggregate(match):
+            aggregate_func = match.group(1)
+            return f"{aggregate_func}(TRY_CAST("
+
+        fixed_sql = aggregate_pattern.sub(replace_cast_in_aggregate, sql)
+
+        was_modified = fixed_sql != original_sql
+
+        if was_modified:
+            logger.info("Fixed CAST → TRY_CAST inside aggregate functions")
+
+        return fixed_sql, was_modified
+
+    @staticmethod
     def fix_group_by_columns(sql: str) -> tuple[str, bool]:
         """
         Attempt to fix GROUP BY issues by identifying non-aggregated columns
@@ -159,6 +249,11 @@ class SQLPostProcessor:
         fixes_applied = []
         current_sql = sql
 
+        # Fix 0: Clean invisible characters (MUST be first)
+        current_sql, modified = SQLPostProcessor.clean_sql_text(current_sql)
+        if modified:
+            fixes_applied.append("Cleaned invisible characters")
+
         # Fix 1: TIMESTAMPTZ → TIMESTAMP
         current_sql, modified = SQLPostProcessor.fix_timestamptz(current_sql)
         if modified:
@@ -169,7 +264,12 @@ class SQLPostProcessor:
         if modified:
             fixes_applied.append("Added date validation filters")
 
-        # Fix 3: GROUP BY validation (warning only, no modification)
+        # Fix 3: CAST → TRY_CAST inside aggregates
+        current_sql, modified = SQLPostProcessor.fix_cast_in_aggregates(current_sql)
+        if modified:
+            fixes_applied.append("Fixed CAST to TRY_CAST in aggregates")
+
+        # Fix 4: GROUP BY validation (warning only, no modification)
         _, _ = SQLPostProcessor.fix_group_by_columns(current_sql)
 
         if fixes_applied:

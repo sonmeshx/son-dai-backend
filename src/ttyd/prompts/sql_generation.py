@@ -125,6 +125,9 @@ CRITICAL RULES:
 - Do NOT include reasoning (already provided separately)
 - SQL must be complete and executable
 - Follow the reasoning plan exactly
+- Do NOT generate fake "message" queries like SELECT 'error message' AS message
+- If you cannot answer the question with the available schema, respond with ONLY:
+  ERROR: [explanation of why the query cannot be generated]
 """
 
     @staticmethod
@@ -147,10 +150,16 @@ CRITICAL RULES:
                     parts.append(f"Previous Question: {turn['question']}")
                 if turn.get("sql"):
                     parts.append(f"Previous SQL: {turn['sql'][:150]}...")  # Truncate
+                # Include result summary for follow-up context
+                # CRITICAL: This enables "why/reasons" questions to know WHAT happened
+                if turn.get("result_summary"):
+                    parts.append(f"Result: {turn['result_summary']}")
             parts.append("")
 
         # Add database schema
         parts.append("### DATABASE SCHEMA ###")
+        parts.append("**CRITICAL: You can ONLY use tables and columns listed below. Any other names will cause errors.**")
+        parts.append("")
         if ddls:
             parts.extend(ddls)
         else:

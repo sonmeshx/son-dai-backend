@@ -115,6 +115,8 @@ class TTYDRepository:
         error: Optional[str] = None,
         answer_content: Optional[str] = None,
         answer_status: Optional[str] = None,
+        result_summary: Optional[str] = None,
+        intent: Optional[str] = None,
     ) -> TTYDConversationMessage:
         """Add message to thread"""
         message = TTYDConversationMessage(
@@ -128,6 +130,8 @@ class TTYDRepository:
             error=error,
             answer_content=answer_content,
             answer_status=answer_status,
+            result_summary=result_summary,
+            intent=intent,
         )
         self.session.add(message)
 
@@ -156,12 +160,26 @@ class TTYDRepository:
     async def get_conversation_history(
         self, thread_id: int, limit: int = 5
     ) -> List[dict]:
-        """Get recent conversation history for context"""
+        """Get recent conversation history for context.
+
+        Returns conversation turns with question, sql, and result_summary
+        to provide rich context for follow-up questions.
+        """
         messages = await self.get_thread_messages(thread_id, limit=limit)
 
         history = []
         for msg in messages[-limit:]:
             if msg.question:
-                history.append({"question": msg.question, "sql": msg.sql or ""})
+                turn = {
+                    "question": msg.question,
+                    "sql": msg.sql or "",
+                }
+                # Include result summary if available (critical for follow-ups)
+                if msg.result_summary:
+                    turn["result_summary"] = msg.result_summary
+                # Include answer content as fallback context
+                elif msg.answer_content:
+                    turn["result_summary"] = msg.answer_content
+                history.append(turn)
 
         return history

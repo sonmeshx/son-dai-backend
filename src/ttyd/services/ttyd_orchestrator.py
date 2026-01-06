@@ -249,12 +249,26 @@ class TTYDOrchestrator:
         """Handle TEXT_TO_SQL intent - generate and validate SQL"""
         logger.info(f"Retrieving relevant schema for: {question}")
 
+        # Get table names from tile metrics to ensure they're included
+        required_table_names = list(ttyd_context.get_boost_table_names())
+
+        # Also include tables from previous queries in conversation (for follow-up questions)
+        if ttyd_context.conversation.last_tables:
+            for table in ttyd_context.conversation.last_tables:
+                if table not in required_table_names:
+                    required_table_names.append(table)
+            logger.info(f"Including tables from conversation history: {ttyd_context.conversation.last_tables}")
+
+        if required_table_names:
+            logger.info(f"Required tables for schema retrieval: {required_table_names}")
+
         schema_context = await self.schema_retriever.retrieve_relevant_schema(
             question=question,
             organization=organization,
             conversation_history=conversation_history,
             max_tables=max_tables,
             boost_product_ids=boost_product_ids,
+            required_table_names=required_table_names,
         )
 
         prompt_context = ttyd_context.to_prompt_context()
@@ -417,7 +431,7 @@ class TTYDOrchestrator:
     ) -> AsyncIterator[Dict[str, Any]]:
         """Process natural language question with streaming progress updates"""
         task_id = str(uuid4())
-        logger.info(f"ask_question_streaming: tile_id={request.tile_id}, dashboard_id={request.dashboard_id}, question={request.question[:50]}")
+        logger.info(f"ask_question_streaming: thread_id={request.thread_id}, tile_id={request.tile_id}, dashboard_id={request.dashboard_id}, question={request.question[:50]}")
 
         def emit(step_id: str, label: str, status: str, content: str = None) -> Dict:
             event = {'type': 'thinking', 'step_id': step_id, 'label': label, 'status': status}
@@ -587,13 +601,38 @@ class TTYDOrchestrator:
 
         # Retrieve schema
         yield emit('schema', 'Finding relevant tables', 'in_progress')
+
+        # Get table names from tile metrics to ensure they're included
+        required_table_names = list(ttyd_context.get_boost_table_names())
+        logger.info(f"Context: tile={ttyd_context.tile}, has_metric_info={bool(ttyd_context.tile and ttyd_context.tile.metric_info)}")
+        logger.info(f"Conversation context: thread_id={ttyd_context.conversation.thread_id}, last_tables={ttyd_context.conversation.last_tables}, last_sql={bool(ttyd_context.conversation.last_sql)}")
+
+        # Also include tables from previous queries in conversation (for follow-up questions)
+        if ttyd_context.conversation.last_tables:
+            for table in ttyd_context.conversation.last_tables:
+                if table not in required_table_names:
+                    required_table_names.append(table)
+            logger.info(f"Including tables from conversation history: {ttyd_context.conversation.last_tables}")
+
+        if required_table_names:
+            logger.info(f"Required tables for schema retrieval: {required_table_names}")
+        else:
+            logger.info("No required tables from tile metrics or conversation history")
+
         schema_context = await self.schema_retriever.retrieve_relevant_schema(
             question=question,
             organization=organization,
             conversation_history=conversation_history,
             max_tables=max_tables,
             boost_product_ids=boost_product_ids,
+            required_table_names=required_table_names,
         )
+        logger.info(f"Schema retrieval returned {len(schema_context['tables'])} tables: {schema_context['tables']}")
+        logger.info(f"DDLs count: {len(schema_context['ddls'])}")
+        # Log first DDL for debugging (truncated)
+        if schema_context['ddls']:
+            first_ddl = schema_context['ddls'][0]
+            logger.debug(f"First DDL sample: {first_ddl[:500]}...")
         yield emit('schema', 'Finding relevant tables', 'completed')
         yield {'type': 'tables', 'content': schema_context["tables"]}
 
@@ -614,15 +653,54 @@ class TTYDOrchestrator:
 
         # Generate SQL
         yield emit('sql_gen', 'Writing SQL query', 'in_progress')
-        sql, reasoning = await self.sql_generator.generate_sql(
-            question=question,
-            ddls=schema_context["ddls"],
-            relationships=schema_context["relationships"],
-            metadata=schema_context["metadata"],
-            reasoning_plan=reasoning_plan,
-            conversation_history=conversation_history,
-        )
-        yield emit('sql_gen', 'Writing SQL query', 'completed')
+        try:
+            sql, reasoning = await self.sql_generator.generate_sql(
+                question=question,
+                ddls=schema_context["ddls"],
+                relationships=schema_context["relationships"],
+                metadata=schema_context["metadata"],
+                reasoning_plan=reasoning_plan,
+                conversation_history=conversation_history,
+            )
+            yield emit('sql_gen', 'Writing SQL query', 'completed')
+        except ValueError as e:
+            # LLM determined the question can't be answered with available schema
+            error_msg = str(e)
+            if "Cannot generate SQL:" in error_msg:
+                logger.info(f"SQL generation not possible, falling back to GENERAL intent: {error_msg}")
+                yield emit('sql_gen', 'Writing SQL query', 'completed')
+
+                # Fall back to GENERAL intent - use RAG capability for a helpful response
+                yield emit('fallback', 'Generating helpful response', 'in_progress')
+                try:
+                    capability = await self.capability_registry.find_handler(
+                        ttyd_context, IntentType.GENERAL, question
+                    )
+                    if capability:
+                        result = await capability.execute(ttyd_context, question, IntentType.GENERAL)
+                        yield emit('fallback', 'Generating helpful response', 'completed')
+                        yield {'type': 'answer', 'content': result.answer}
+                    else:
+                        # Fallback message if no capability found
+                        explanation = error_msg.replace("Cannot generate SQL: ", "")
+                        yield emit('fallback', 'Generating helpful response', 'completed')
+                        yield {
+                            'type': 'answer',
+                            'content': f"I couldn't generate a SQL query for this question. {explanation}\n\n"
+                                       f"The available tables are: {', '.join(schema_context['tables'])}."
+                        }
+                except Exception as fallback_error:
+                    logger.warning(f"Fallback to GENERAL also failed: {fallback_error}")
+                    explanation = error_msg.replace("Cannot generate SQL: ", "")
+                    yield emit('fallback', 'Generating helpful response', 'error')
+                    yield {
+                        'type': 'answer',
+                        'content': f"I couldn't generate a SQL query for this question. {explanation}"
+                    }
+
+                yield {'type': 'done', 'task_id': task_id}
+                return
+            raise
 
         # Post-process
         sql, fixes_applied = SQLPostProcessor.process_sql(sql)

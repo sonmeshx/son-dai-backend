@@ -29,6 +29,7 @@ class SchemaRetriever:
         max_tables: int = None,
         enable_column_pruning: bool = None,
         boost_product_ids: Optional[List[str]] = None,
+        required_table_names: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Retrieve relevant tables and columns for a question
@@ -40,6 +41,9 @@ class SchemaRetriever:
             max_tables: Maximum tables to retrieve
             enable_column_pruning: Whether to use LLM column pruning
             boost_product_ids: Product IDs to boost in results (from tile/dashboard context)
+            required_table_names: Table names to always include (from tile metric parameters).
+                                  These tables are known to be relevant and should be included
+                                  even if vector search doesn't find them.
 
         Returns:
         {
@@ -61,6 +65,12 @@ class SchemaRetriever:
         table_results = self._search_tables(
             query_vector, organization, max_tables, boost_product_ids
         )
+
+        # Stage 2: Ensure required tables are included (from tile metrics)
+        if required_table_names:
+            table_results = self._ensure_required_tables(
+                table_results, required_table_names, organization, max_tables
+            )
 
         # Get column chunks for selected tables
         table_names = [r.payload["model_name"] for r in table_results]
@@ -190,6 +200,87 @@ class SchemaRetriever:
                 logger.info(f"  {i}. {table_name}: {score:.4f}{boosted}")
 
         return results
+
+    def _ensure_required_tables(
+        self,
+        table_results: List[Any],
+        required_table_names: List[str],
+        organization: str,
+        max_tables: int,
+    ) -> List[Any]:
+        """
+        Ensure required tables from tile metrics are included in results.
+
+        When user is viewing a tile, we know exactly which tables power that tile
+        from the metric parameters. These tables should be included even if
+        vector search didn't find them by semantic similarity.
+
+        Args:
+            table_results: Results from vector search
+            required_table_names: Full table names from tile metrics (e.g., "iceberg.foundation.headcount")
+            organization: Organization for filtering
+            max_tables: Maximum tables to return
+
+        Returns:
+            Updated table_results with required tables included
+        """
+        # Extract just the table name (last part) for comparison
+        def get_simple_name(full_name: str) -> str:
+            return full_name.split(".")[-1] if "." in full_name else full_name
+
+        required_simple_names = {get_simple_name(t) for t in required_table_names}
+
+        # Check which required tables are already in results
+        existing_names = {r.payload.get("model_name") for r in table_results}
+        missing_names = required_simple_names - existing_names
+
+        if not missing_names:
+            logger.info(f"All required tables already in results: {required_simple_names}")
+            return table_results
+
+        logger.info(f"Fetching missing required tables: {missing_names}")
+
+        # Fetch missing tables directly by name
+        for table_name in missing_names:
+            try:
+                results = self.qdrant.scroll(
+                    collection_name=self.collection_name,
+                    scroll_filter=Filter(
+                        must=[
+                            FieldCondition(
+                                key="organization", match=MatchValue(value=organization)
+                            ),
+                            FieldCondition(
+                                key="type", match=MatchValue(value="TABLE_DESCRIPTION")
+                            ),
+                            FieldCondition(
+                                key="model_name", match=MatchValue(value=table_name)
+                            ),
+                        ]
+                    ),
+                    limit=1,
+                )[0]
+
+                if results:
+                    # Add to table_results at the front (high priority)
+                    result = results[0]
+                    result.payload["_required"] = True
+                    result.payload["_source"] = "tile_metric"
+                    # Give it a high score since it's explicitly required
+                    if hasattr(result, "score"):
+                        result.score = 1.0
+                    table_results.insert(0, result)
+                else:
+                    logger.warning(f"Required table '{table_name}' not found in vector store")
+
+            except Exception as e:
+                logger.error(f"Error fetching required table '{table_name}': {e}")
+
+        # Trim to max_tables if we exceeded
+        if len(table_results) > max_tables:
+            table_results = table_results[:max_tables]
+
+        return table_results
 
     def _get_column_chunks(
         self, table_names: List[str], organization: str
