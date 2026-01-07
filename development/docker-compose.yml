@@ -1,0 +1,116 @@
+# DAI Backend - Development Docker Compose
+# This file contains all services needed for local development
+#
+# Usage:
+#   cd development
+#   docker-compose up -d
+#
+# Or from project root:
+#   docker-compose -f development/docker-compose.yml up -d
+
+services:
+  # =============================================================================
+  # PostgreSQL - Main Application Database
+  # =============================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: dai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dashboards
+      POSTGRES_USER: dai_user
+      POSTGRES_PASSWORD: dai_password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dai_user -d dashboards"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dai-network
+
+  # =============================================================================
+  # NATS - Message Queue with JetStream
+  # =============================================================================
+  nats:
+    image: nats:2.10-alpine
+    container_name: dai-nats
+    restart: unless-stopped
+    ports:
+      - "4222:4222"   # Client connections
+      - "8222:8222"   # HTTP management/monitoring
+    command: ["-js", "-m", "8222"]  # Enable JetStream and monitoring
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8222/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dai-network
+
+  # =============================================================================
+  # Qdrant - Vector Database for TTYD Schema Search
+  # =============================================================================
+  qdrant:
+    image: qdrant/qdrant:v1.13.0
+    container_name: dai-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"   # HTTP API
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    environment:
+      - QDRANT__SERVICE__GRPC_PORT=6334
+    networks:
+      - dai-network
+
+  # =============================================================================
+  # Trino - SQL Query Engine for Data Products
+  # =============================================================================
+  trino:
+    image: trinodb/trino:465
+    container_name: dai-trino
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../docker/trino/etc:/etc/trino
+      - ../docker/trino/catalog:/etc/trino/catalog
+    networks:
+      - dai-network
+
+  # =============================================================================
+  # Redis - Caching (Optional, uncomment if needed)
+  # =============================================================================
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: dai-redis
+  #   restart: unless-stopped
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 3
+  #   networks:
+  #     - dai-network
+
+volumes:
+  postgres_data:
+    driver: local
+  qdrant_storage:
+    driver: local
+  # redis_data:
+  #   driver: local
+
+networks:
+  dai-network:
+    driver: bridge

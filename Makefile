@@ -60,7 +60,7 @@ dev-src:
 dev:
 	uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 
-# Docker commands
+# Docker commands (legacy - uses root docker-compose.yaml)
 docker-build:
 	docker-compose build
 
@@ -75,6 +75,23 @@ docker-logs:
 
 docker-restart:
 	docker-compose restart app
+
+# Development environment (recommended for new onboarders)
+dev-up:
+	docker-compose -f development/docker-compose.yml up -d
+
+dev-down:
+	docker-compose -f development/docker-compose.yml down
+
+dev-logs:
+	docker-compose -f development/docker-compose.yml logs -f
+
+dev-ps:
+	docker-compose -f development/docker-compose.yml ps
+
+dev-reset:
+	docker-compose -f development/docker-compose.yml down -v
+	docker-compose -f development/docker-compose.yml up -d
 
 # Utility commands
 install-deps:
