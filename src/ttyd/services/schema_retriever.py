@@ -27,7 +27,7 @@ class SchemaRetriever:
         organization: str,
         conversation_history: Optional[List[Dict[str, str]]] = None,
         max_tables: int = None,
-        enable_column_pruning: bool = None,
+        _enable_column_pruning: bool = None,
         boost_product_ids: Optional[List[str]] = None,
         required_table_names: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
@@ -39,7 +39,7 @@ class SchemaRetriever:
             organization: Organization identifier
             conversation_history: Previous conversation for context
             max_tables: Maximum tables to retrieve
-            enable_column_pruning: Whether to use LLM column pruning
+            _enable_column_pruning: Whether to use LLM column pruning (not yet implemented)
             boost_product_ids: Product IDs to boost in results (from tile/dashboard context)
             required_table_names: Table names to always include (from tile metric parameters).
                                   These tables are known to be relevant and should be included

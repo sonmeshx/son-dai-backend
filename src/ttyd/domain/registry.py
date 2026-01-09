@@ -128,8 +128,23 @@ def _register_default_domains():
             "Headcount": "Number of ground crew staff on shift",
             "Manpower Cost": "Total labor cost for ground operations",
         },
-        business_rules=[],  # Disabled for now
-        thresholds={},  # Disabled for now
+        # business_rules=[
+        #     "RCS compliance below 90% indicates cargo handling delays - investigate ground crew capacity",
+        #     "RCF compliance below 85% means collection bottlenecks - check warehouse operations",
+        #     "If Perishables or Pharma weight is high but compliance is low, prioritize these shipments",
+        #     "Equipment availability below 80% signals maintenance issues or fleet shortage",
+        #     "Compare headcount to cargo volume - understaffing causes compliance drops",
+        #     "High overtime hours with low compliance = process inefficiency, not just staffing",
+        #     "Revenue per kg cargo is a key efficiency metric",
+        #     "Predicted vs actual headcount gap > 20% indicates forecasting issues",
+        # ],
+        # thresholds={
+        #     "RCS Compliance": {"warning": 90, "critical": 85},
+        #     "RCF Compliance": {"warning": 85, "critical": 80},
+        #     "Equipment Availability": {"warning": 85, "critical": 75},
+        # },
+        business_rules=[],
+        thresholds={},
         terminology={
             "RCS": "Ready for Carriage (outbound cargo)",
             "RCF": "Ready for Collection (inbound cargo)",
@@ -157,8 +172,23 @@ def _register_default_domains():
             "Overtime Hours": "Extra hours worked beyond standard shift",
             "Accident Count": "Safety incidents - MUST be zero or near-zero",
         },
-        business_rules=[],  # Disabled for now
-        thresholds={},  # Disabled for now
+        # business_rules=[
+        #     "Excavation volume should track with equipment hours - low ratio = inefficiency",
+        #     "Equipment availability below 80% delays project timeline",
+        #     "ANY accident count > 0 is a critical safety concern requiring immediate attention",
+        #     "Negative values in any metric indicate data quality issues",
+        #     "Compare predicted vs actual headcount to validate workforce planning",
+        #     "High overtime with flat productivity = fatigue or process issues",
+        #     "Equipment cost per excavation volume is key efficiency metric",
+        #     "Weather affects excavation - check if low volume correlates with conditions",
+        # ],
+        # thresholds={
+        #     "Equipment Availability": {"warning": 85, "critical": 75},
+        #     "Accident Count": {"warning": 1, "critical": 3},
+        #     "Overtime Hours": {"warning": 100, "critical": 200},
+        # },
+        business_rules=[],
+        thresholds={},
         terminology={
             "CY": "Cubic Yards",
             "LF": "Linear Feet",
@@ -182,8 +212,20 @@ def _register_default_domains():
             "Shipping Cost": "Total cost of outbound logistics",
             "Returns Rate": "% of orders returned",
         },
-        business_rules=[],  # Disabled for now
-        thresholds={},  # Disabled for now
+        # business_rules=[
+        #     "On-time delivery below 95% impacts customer satisfaction",
+        #     "Pick accuracy below 99% indicates training or system issues",
+        #     "Warehouse utilization above 90% risks stockout situations",
+        #     "High returns rate may indicate quality or fulfillment problems",
+        #     "Compare orders processed to headcount for productivity analysis",
+        # ],
+        # thresholds={
+        #     "On-Time Delivery": {"warning": 95, "critical": 90},
+        #     "Pick Accuracy": {"warning": 99, "critical": 97},
+        #     "Warehouse Utilization": {"warning": 85, "critical": 95},
+        # },
+        business_rules=[],
+        thresholds={},
         terminology={
             "3PL": "Third-Party Logistics",
             "WMS": "Warehouse Management System",

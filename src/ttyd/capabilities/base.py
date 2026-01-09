@@ -4,7 +4,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Optional
 
 from src.ttyd.context.models import TTYDContext
 
@@ -181,13 +181,13 @@ class CapabilityRegistry:
         self._capabilities: Dict[str, Capability] = {}
         self._intent_map: Dict[IntentType, List[str]] = {}
 
-    def register(self, capability: Capability, priority: int = 0) -> None:
+    def register(self, capability: Capability, _priority: int = 0) -> None:
         """
         Register a capability.
 
         Args:
             capability: The capability to register
-            priority: Higher priority capabilities are checked first
+            _priority: Higher priority capabilities are checked first (not yet implemented)
         """
         name = capability.name
 

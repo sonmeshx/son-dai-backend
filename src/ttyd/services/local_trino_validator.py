@@ -2,7 +2,6 @@
 import logging
 from typing import Tuple, Optional
 import trino
-from trino.auth import BasicAuthentication
 
 from src.ttyd.models.mdl import ModelMDL
 
