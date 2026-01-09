@@ -47,7 +47,6 @@ class SQLGenerator:
             question=question,
             ddls=ddls,
             relationships=relationships,
-            metadata=metadata,
             reasoning_plan=reasoning_plan,
             conversation_history=conversation_history,
         )
@@ -82,40 +81,51 @@ class SQLGenerator:
         return sql, reasoning_plan
 
     def _parse_sql_response(self, content: str) -> str:
-        """Extract SQL from LLM response (new format expects only SQL block)"""
-        # First check if LLM returned an ERROR response (can't generate SQL)
+        """Extract SQL from LLM response (markdown code block format)"""
         content_stripped = content.strip()
+        logger.debug(f"Parsing SQL response, content length: {len(content_stripped)}")
+        logger.debug(f"Content preview: {content_stripped[:200]}...")
+
+        # First check if LLM returned an ERROR response (can't generate SQL)
         if content_stripped.upper().startswith("ERROR:"):
             error_msg = content_stripped[6:].strip()
             raise ValueError(f"Cannot generate SQL: {error_msg}")
 
         sql = ""
 
-        # Extract SQL (between ```sql and ```) - find the LAST occurrence for correction responses
+        # Extract SQL from ```sql ... ``` block - find the LAST occurrence
         sql_pattern = r"```sql\s*(.*?)\s*```"
         sql_matches = list(re.finditer(sql_pattern, content, re.DOTALL | re.IGNORECASE))
 
         if sql_matches:
-            # Use the last SQL block (correction responses may have original + corrected)
             sql = sql_matches[-1].group(1).strip()
+            logger.debug(f"Extracted SQL from ```sql block, length: {len(sql)}")
         elif "```" in content:
             # Try generic code block - find the LAST occurrence
             code_pattern = r"```\s*(.*?)\s*```"
             code_matches = list(re.finditer(code_pattern, content, re.DOTALL))
             if code_matches:
                 sql = code_matches[-1].group(1).strip()
+                logger.debug(f"Extracted SQL from generic code block, length: {len(sql)}")
         elif "SQL:" in content:
             # Fallback: extract after SQL: marker
-            sql_part = content.split("SQL:")[-1]  # Use last occurrence
-            # Clean up any remaining markdown
+            sql_part = content.split("SQL:")[-1]
             sql = sql_part.strip().replace("```sql", "").replace("```", "").strip()
+            logger.debug(f"Extracted SQL after 'SQL:' marker, length: {len(sql)}")
         else:
-            # Last resort: use entire content
-            sql = content.strip()
+            # Last resort: use entire content - but warn about it
+            logger.warning(f"No SQL format detected, using entire content as SQL")
+            sql = content_stripped
 
         # Final cleanup: remove any remaining markdown artifacts
         sql = self._clean_sql_artifacts(sql)
 
+        # Validate that we got actual SQL, not JSON or other formats
+        if sql.startswith("{") or sql.startswith("["):
+            logger.error(f"Extracted content appears to be JSON, not SQL: {sql[:100]}...")
+            raise ValueError(f"Failed to extract SQL from LLM response - received JSON instead of SQL")
+
+        logger.debug(f"Final SQL preview: {sql[:100]}...")
         return sql
 
     def _clean_sql_artifacts(self, sql: str) -> str:

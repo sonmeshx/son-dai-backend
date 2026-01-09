@@ -85,6 +85,8 @@ Your task is to:
      * "what's the smallest/biggest/highest/lowest" (comparing tiles) → DASHBOARD_DATA
      * "summarize this dashboard" → DASHBOARD_DATA
      * "what are all the values?" → DASHBOARD_DATA
+     * "how is this dashboard telling/saying?" → DASHBOARD_DATA
+     * "what is this dashboard showing?" → DASHBOARD_DATA
    - The DashboardDataCapability shows tile values, NOT underlying causes
 
 3. **Compound Questions:**
@@ -262,6 +264,21 @@ Response:
   "rephrased_question": "Summarize the Cargo Operations dashboard",
   "sub_questions": [],
   "reasoning": "Asking for overview of all tiles in dashboard"
+}
+```
+
+**Example 10b: Dashboard "Saying/Telling" Question (DASHBOARD_DATA)**
+UI Context: Dashboard "Aviation Cargo"
+Current: "how is this dashboard telling?" or "what is this dashboard saying?"
+
+Response:
+```json
+{
+  "intent": "DASHBOARD_DATA",
+  "secondary_intents": [],
+  "rephrased_question": "What is the Aviation Cargo dashboard showing?",
+  "sub_questions": [],
+  "reasoning": "Ambiguous 'telling/saying' about dashboard - show all tile values"
 }
 ```
 

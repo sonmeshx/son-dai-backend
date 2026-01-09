@@ -277,6 +277,45 @@ class DashboardTileRetriever:
             for r in results
         ]
 
+    async def list_all_dashboards(
+        self, organization: str, limit: int = 50
+    ) -> List[DashboardMatch]:
+        """
+        List all dashboards for an organization (no semantic search).
+
+        Use this for general "what dashboards do we have?" questions.
+        """
+        if not self._collection_exists():
+            return []
+
+        results = self.qdrant.scroll(
+            collection_name=self.collection_name,
+            scroll_filter=Filter(
+                must=[
+                    FieldCondition(
+                        key="organization", match=MatchValue(value=organization)
+                    ),
+                    FieldCondition(key="type", match=MatchValue(value="DASHBOARD")),
+                ]
+            ),
+            limit=limit,
+        )[0]
+
+        dashboards = [
+            DashboardMatch(
+                dashboard_id=r.payload.get("dashboard_id"),
+                dashboard_name=r.payload.get("dashboard_name", ""),
+                tile_count=r.payload.get("tile_count", 0),
+                products=r.payload.get("products", []),
+                score=1.0,
+                content=r.payload.get("content", ""),
+            )
+            for r in results
+        ]
+
+        logger.info(f"Listed {len(dashboards)} dashboards for organization {organization}")
+        return dashboards
+
     def _collection_exists(self) -> bool:
         """Check if the dashboard_tiles collection exists"""
         try:

@@ -20,6 +20,7 @@ from src.ttyd.services.sql_validator import SQLValidator
 from src.ttyd.services.intent_classifier import IntentClassifier, UserIntent
 from src.ttyd.services.local_trino_validator import LocalTrinoValidator
 from src.ttyd.services.sql_post_processor import SQLPostProcessor
+from src.ttyd.services.result_summarizer import ResultSummarizer
 from src.ttyd.context.provider import ContextProvider
 from src.ttyd.services.dashboard_tile_indexer import DashboardTileIndexer
 from src.ttyd.services.dashboard_tile_retriever import DashboardTileRetriever
@@ -141,6 +142,7 @@ class TTYDOrchestrator:
             session=self.session,
             nats_service=self.nats_service,
             openai_client=self.openai_client,
+            dashboard_tile_retriever=self.dashboard_tile_retriever,
         ))
 
         # Dashboard data capability (DASHBOARD_DATA)
@@ -148,6 +150,7 @@ class TTYDOrchestrator:
             session=self.session,
             nats_service=self.nats_service,
             openai_client=self.openai_client,
+            dashboard_tile_retriever=self.dashboard_tile_retriever,
         ))
 
         # SQL capability (TEXT_TO_SQL)
@@ -193,6 +196,8 @@ class TTYDOrchestrator:
         if mdl_storage and mdl_storage.indexed_at and not force_rebuild:
             logger.info(f"MDL already indexed for {organization}")
             self._ensure_trino_schema(mdl_storage)
+            # Also ensure dashboards are indexed (check if collection has data)
+            await self._ensure_dashboards_indexed(organization)
             return
 
         if force_rebuild:
@@ -207,6 +212,44 @@ class TTYDOrchestrator:
         self._initialize_trino_schema(mdl)
         await self.repository.mark_mdl_indexed(organization)
         logger.info(f"MDL generated and indexed for {organization}")
+
+        # Also index dashboards/tiles for RAG
+        await self._ensure_dashboards_indexed(organization)
+
+    async def _ensure_dashboards_indexed(self, organization: str):
+        """Ensure dashboards/tiles are indexed for RAG queries"""
+        try:
+            # Check if dashboard collection has data for this organization
+            from src.ttyd.services.dashboard_tile_indexer import DASHBOARD_TILE_COLLECTION
+            collections = self.dashboard_tile_indexer.qdrant.get_collections().collections
+            collection_exists = any(c.name == DASHBOARD_TILE_COLLECTION for c in collections)
+
+            if not collection_exists:
+                logger.info(f"Dashboard collection doesn't exist, indexing dashboards for {organization}")
+                await self.dashboard_tile_indexer.index_organization(organization)
+                return
+
+            # Check if organization has any indexed dashboards
+            from qdrant_client.models import Filter, FieldCondition, MatchValue
+            results = self.dashboard_tile_indexer.qdrant.scroll(
+                collection_name=DASHBOARD_TILE_COLLECTION,
+                scroll_filter=Filter(
+                    must=[
+                        FieldCondition(key="organization", match=MatchValue(value=organization)),
+                        FieldCondition(key="type", match=MatchValue(value="DASHBOARD")),
+                    ]
+                ),
+                limit=1,
+            )[0]
+
+            if not results:
+                logger.info(f"No dashboards indexed for {organization}, indexing now...")
+                await self.dashboard_tile_indexer.index_organization(organization)
+            else:
+                logger.debug(f"Dashboards already indexed for {organization}")
+
+        except Exception as e:
+            logger.warning(f"Failed to ensure dashboards indexed: {e}")
 
     def _ensure_trino_schema(self, mdl_storage):
         """Ensure Trino schema is initialized from existing MDL"""
@@ -538,6 +581,27 @@ class TTYDOrchestrator:
                     yield {'type': 'answer', 'content': result.answer}
                     if result.data:
                         yield {'type': 'data', 'content': result.data}
+                    # Save to thread with result_summary for conversation context
+                    if request.thread_id and result.answer:
+                        # Generate summary for follow-up context
+                        result_summary = None
+                        try:
+                            summarizer = ResultSummarizer(self.openai)
+                            result_summary = await summarizer.summarize_from_answer(
+                                question=request.question,
+                                answer_content=result.answer,
+                            )
+                        except Exception as e:
+                            logger.warning(f"Failed to generate result summary: {e}")
+                        await self.repository.add_message(
+                            thread_id=request.thread_id,
+                            role="assistant",
+                            question=request.question,
+                            answer_content=result.answer,
+                            answer_status="FINISHED",
+                            result_summary=result_summary,
+                            intent=intent_result.intent.value,
+                        )
                 else:
                     yield emit('tile_data', 'Fetching tile values', 'error', 'No tile context available')
                     yield {'type': 'error', 'message': 'Cannot get tile values without tile context'}
@@ -556,6 +620,27 @@ class TTYDOrchestrator:
                     yield {'type': 'answer', 'content': result.answer}
                     if result.data:
                         yield {'type': 'data', 'content': result.data}
+                    # Save to thread with result_summary for conversation context
+                    if request.thread_id and result.answer:
+                        # Generate summary for follow-up context (captures key values like "predicted headcount is 178")
+                        result_summary = None
+                        try:
+                            summarizer = ResultSummarizer(self.openai)
+                            result_summary = await summarizer.summarize_from_answer(
+                                question=request.question,
+                                answer_content=result.answer,
+                            )
+                        except Exception as e:
+                            logger.warning(f"Failed to generate result summary: {e}")
+                        await self.repository.add_message(
+                            thread_id=request.thread_id,
+                            role="assistant",
+                            question=request.question,
+                            answer_content=result.answer,
+                            answer_status="FINISHED",
+                            result_summary=result_summary,
+                            intent=intent_result.intent.value,
+                        )
                 else:
                     yield emit('dashboard_data', 'Fetching dashboard values', 'error', 'No dashboard context available')
                     yield {'type': 'error', 'message': 'Cannot get dashboard values without dashboard context'}
@@ -573,6 +658,7 @@ class TTYDOrchestrator:
                 max_tables=request.max_tables,
                 boost_product_ids=boost_product_ids,
                 task_id=task_id,
+                thread_id=request.thread_id,
             ):
                 yield event
 
@@ -591,6 +677,7 @@ class TTYDOrchestrator:
         max_tables: int,
         boost_product_ids: List[str],
         task_id: str,
+        thread_id: Optional[int] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """Stream TEXT_TO_SQL processing with detailed progress"""
         def emit(step_id: str, label: str, status: str, content: str = None) -> Dict:
@@ -747,6 +834,19 @@ class TTYDOrchestrator:
             'is_valid': is_valid,
             'error': error_msg if not is_valid else None,
         }
+
+        # Save to thread for conversation context
+        if thread_id:
+            await self.repository.add_message(
+                thread_id=thread_id,
+                role="assistant",
+                question=original_question,
+                sql=sql if is_valid else None,
+                reasoning=reasoning,
+                retrieved_tables=schema_context["tables"],
+                error=error_msg if not is_valid else None,
+                intent="TEXT_TO_SQL",
+            )
 
     # -------------------------------------------------------------------------
     # Helper Methods

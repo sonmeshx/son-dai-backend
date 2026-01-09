@@ -170,7 +170,28 @@ Provide your response in Markdown format directly (no code block wrapper).
                     },
                 }
 
-            # Otherwise, search for relevant dashboards
+            # Check if this is a "list all dashboards" type question
+            list_keywords = [
+                "what dashboards", "which dashboards", "list dashboards",
+                "all dashboards", "available dashboards", "dashboards do we have",
+                "dashboards are there", "show dashboards", "see dashboards",
+            ]
+            question_lower = question.lower()
+            is_list_question = any(kw in question_lower for kw in list_keywords)
+
+            if is_list_question and intent == IntentType.DASHBOARD_INFO:
+                # Use direct listing instead of semantic search for "list all" questions
+                dashboards = await self.dashboard_tile_retriever.list_all_dashboards(
+                    organization=context.organization,
+                    limit=20,
+                )
+                return {
+                    "type": "dashboard_list",
+                    "count": len(dashboards),
+                    "dashboards": dashboards,
+                }
+
+            # Otherwise, search for relevant dashboards using semantic search
             search_result = await self.dashboard_tile_retriever.search(
                 query=question,
                 organization=context.organization,
@@ -284,6 +305,17 @@ Please provide a helpful answer based on the context above."""
                 parts.append("**Tiles:**")
                 for t in tiles[:10]:
                     parts.append(f"  - {t.get('name')} ({t.get('product')})")
+
+        elif context_type == "dashboard_list":
+            dashboards = retrieved_context.get("dashboards", [])
+            if dashboards:
+                parts.append(f"**Available Dashboards ({len(dashboards)}):**")
+                for d in dashboards:
+                    parts.append(f"  - **{d.dashboard_name}** ({d.tile_count} tiles)")
+                    if d.products:
+                        parts.append(f"    Products: {', '.join(d.products[:5])}")
+            else:
+                parts.append("No dashboards found for this organization.")
 
         elif context_type == "search_result":
             search_result: ContextSearchResult = retrieved_context.get("search_result")

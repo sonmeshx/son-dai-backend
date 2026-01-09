@@ -805,7 +805,7 @@ class TileStreamService:
         subscription = None
         start_time = datetime.now(timezone.utc)
 
-        logger.info(f"[NATS-TILE] START request_id={request_id[:8]} at {start_time.strftime('%H:%M:%S.%f')[:-3]}")
+        logger.debug(f"[NATS-TILE] START request_id={request_id[:8]} at {start_time.strftime('%H:%M:%S.%f')[:-3]}")
 
         try:
             nats_client = self.nats_service.nats_client
@@ -871,7 +871,7 @@ class TileStreamService:
             try:
                 result = await asyncio.wait_for(result_future, timeout=timeout)
                 elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
-                logger.info(f"[NATS-TILE] DONE request_id={request_id[:8]} in {elapsed:.2f}s")
+                logger.debug(f"[NATS-TILE] DONE request_id={request_id[:8]} in {elapsed:.2f}s")
                 return result
             except asyncio.TimeoutError:
                 elapsed = (datetime.now(timezone.utc) - start_time).total_seconds()
