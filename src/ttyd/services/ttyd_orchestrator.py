@@ -1,6 +1,5 @@
 """TTYD Orchestrator - Main service that coordinates all TTYD operations"""
 import logging
-from dataclasses import dataclass
 from typing import Optional, Dict, Any, List, AsyncIterator
 from uuid import uuid4
 
@@ -39,39 +38,6 @@ from src.ttyd.capabilities.dashboard_data_capability import DashboardDataCapabil
 from src.ttyd.capabilities.sql_capability import SQLCapability
 
 logger = logging.getLogger(__name__)
-
-
-# Response messages - centralized for consistency
-GREETING_RESPONSE = (
-    "Hello! I'm your data assistant. I can help you explore and analyze your data. "
-    "Try asking questions like:\n\n"
-    "- \"Show me the top 10 customers by revenue\"\n"
-    "- \"What were our total sales last month?\"\n"
-    "- \"How many orders do we have by status?\"\n\n"
-    "What would you like to know about your data?"
-)
-
-MISLEADING_RESPONSE = (
-    "I'm designed to help you with data-related questions. "
-    "I can help you analyze your data, generate reports, or explore your database. "
-    "Try asking something like \"What were our top products last month?\" or \"Show me customer trends.\""
-)
-
-
-@dataclass
-class IntentHandlerResult:
-    """Result from an intent handler"""
-    handled: bool = False
-    answer: Optional[str] = None
-    sql: Optional[str] = None
-    reasoning: Optional[str] = None
-    tables: List[str] = None
-    error: Optional[str] = None
-    is_valid: bool = True
-
-    def __post_init__(self):
-        if self.tables is None:
-            self.tables = []
 
 
 class TTYDOrchestrator:
@@ -276,107 +242,6 @@ class TTYDOrchestrator:
         logger.info(f"MDL uploaded and indexed for {organization}")
 
     # -------------------------------------------------------------------------
-    # Intent Handlers - Text-to-SQL (used by legacy fallback)
-    # -------------------------------------------------------------------------
-
-    async def _handle_text_to_sql(
-        self,
-        user: AuthenticatedUser,
-        question: str,
-        organization: str,
-        ttyd_context: TTYDContext,
-        conversation_history: List[Dict],
-        max_tables: int,
-        boost_product_ids: List[str],
-    ) -> IntentHandlerResult:
-        """Handle TEXT_TO_SQL intent - generate and validate SQL"""
-        logger.info(f"Retrieving relevant schema for: {question}")
-
-        # Get table names from tile metrics to ensure they're included
-        required_table_names = list(ttyd_context.get_boost_table_names())
-
-        # Also include tables from previous queries in conversation (for follow-up questions)
-        if ttyd_context.conversation.last_tables:
-            for table in ttyd_context.conversation.last_tables:
-                if table not in required_table_names:
-                    required_table_names.append(table)
-            logger.info(f"Including tables from conversation history: {ttyd_context.conversation.last_tables}")
-
-        if required_table_names:
-            logger.info(f"Required tables for schema retrieval: {required_table_names}")
-
-        schema_context = await self.schema_retriever.retrieve_relevant_schema(
-            question=question,
-            organization=organization,
-            conversation_history=conversation_history,
-            max_tables=max_tables,
-            boost_product_ids=boost_product_ids,
-            required_table_names=required_table_names,
-        )
-
-        prompt_context = ttyd_context.to_prompt_context()
-
-        # Generate reasoning plan
-        logger.info(f"Generating reasoning plan")
-        reasoning_plan = await self.sql_reasoning_generator.generate_reasoning(
-            question=question,
-            ddls=schema_context["ddls"],
-            relationships=schema_context["relationships"],
-            metadata=schema_context["metadata"],
-            conversation_history=conversation_history,
-            additional_context=prompt_context if prompt_context else None,
-        )
-
-        # Generate SQL
-        logger.info(f"Generating SQL from reasoning plan")
-        sql, reasoning = await self.sql_generator.generate_sql(
-            question=question,
-            ddls=schema_context["ddls"],
-            relationships=schema_context["relationships"],
-            metadata=schema_context["metadata"],
-            reasoning_plan=reasoning_plan,
-            conversation_history=conversation_history,
-        )
-
-        # Post-process SQL
-        sql, fixes_applied = SQLPostProcessor.process_sql(sql, ddls=schema_context["ddls"])
-        if fixes_applied:
-            logger.info(f"Applied automatic fixes: {fixes_applied}")
-            reasoning += f"\n\nAutomatic fixes applied: {', '.join(fixes_applied)}"
-
-        # Validate SQL
-        logger.info("Validating generated SQL")
-        is_valid, error_msg = await self.sql_validator.validate_sql(user, sql)
-
-        # Attempt correction if needed
-        if not is_valid and error_msg:
-            logger.info(f"Attempting SQL correction for error: {error_msg}")
-            try:
-                sql, reasoning = await self.sql_validator.correct_sql(
-                    question=question,
-                    failed_sql=sql,
-                    error_message=error_msg,
-                    ddls=schema_context["ddls"],
-                    relationships=schema_context["relationships"],
-                )
-                is_valid, error_msg = await self.sql_validator.validate_sql(user, sql)
-                if is_valid:
-                    logger.info("SQL correction successful")
-                else:
-                    logger.warning(f"SQL correction failed: {error_msg}")
-            except Exception as e:
-                logger.error(f"SQL correction threw exception: {e}")
-
-        return IntentHandlerResult(
-            handled=True,
-            sql=sql if is_valid else None,
-            reasoning=reasoning,
-            tables=schema_context["tables"],
-            is_valid=is_valid,
-            error=error_msg if not is_valid else None,
-        )
-
-    # -------------------------------------------------------------------------
     # Main API Methods
     # -------------------------------------------------------------------------
 
@@ -431,22 +296,15 @@ class TTYDOrchestrator:
                 dashboard_context=dashboard_context,
             )
 
-            boost_product_ids = ttyd_context.get_boost_product_ids()
-
             # Route to appropriate handler
             result = await self._route_intent(
                 intent=intent_result.intent,
-                user=user,
                 question=intent_result.rephrased_question,
-                organization=organization,
                 ttyd_context=ttyd_context,
-                conversation_history=conversation_history,
-                max_tables=request.max_tables,
-                boost_product_ids=boost_product_ids,
             )
 
             # Save to thread if needed
-            if request.thread_id and result.handled:
+            if request.thread_id and result.success:
                 await self._save_to_thread(
                     thread_id=request.thread_id,
                     question=request.question,
@@ -457,8 +315,8 @@ class TTYDOrchestrator:
                 task_id=task_id,
                 sql=result.sql,
                 reasoning=result.reasoning or result.answer,
-                retrieved_tables=result.tables,
-                status=TaskStatus.COMPLETED if result.is_valid else TaskStatus.FAILED,
+                retrieved_tables=result.retrieved_tables,
+                status=TaskStatus.COMPLETED if result.success else TaskStatus.FAILED,
                 error=result.error,
             )
 
@@ -540,7 +398,7 @@ class TTYDOrchestrator:
                     result = await capability.execute(ttyd_context, intent_result.rephrased_question, intent_type)
                     yield {'type': 'answer', 'content': result.answer}
                 else:
-                    yield {'type': 'answer', 'content': GREETING_RESPONSE if intent_result.intent == UserIntent.GREETING else MISLEADING_RESPONSE}
+                    yield {'type': 'error', 'message': f'No handler for {intent_type.value}'}
                 yield {'type': 'done', 'task_id': task_id}
                 return
 
@@ -855,19 +713,12 @@ class TTYDOrchestrator:
     async def _route_intent(
         self,
         intent: UserIntent,
-        user: AuthenticatedUser,
         question: str,
-        organization: str,
         ttyd_context: TTYDContext,
-        conversation_history: List[Dict],
-        max_tables: int,
-        boost_product_ids: List[str],
-    ) -> IntentHandlerResult:
+    ) -> CapabilityResult:
         """Route to appropriate capability based on intent"""
-        # Map UserIntent to IntentType
         intent_type = self._map_user_intent_to_intent_type(intent)
 
-        # Find capability to handle this intent
         capability = await self.capability_registry.find_handler(
             context=ttyd_context,
             intent=intent_type,
@@ -875,60 +726,18 @@ class TTYDOrchestrator:
         )
 
         if not capability:
-            logger.warning(f"No capability found for {intent_type}, falling back to legacy handlers")
-            # Fallback to legacy handlers for backwards compatibility
-            return await self._legacy_route_intent(
-                intent=intent,
-                user=user,
-                question=question,
-                organization=organization,
-                ttyd_context=ttyd_context,
-                conversation_history=conversation_history,
-                max_tables=max_tables,
-                boost_product_ids=boost_product_ids,
+            logger.error(f"No capability found for intent: {intent_type.value}")
+            return CapabilityResult(
+                success=False,
+                intent=intent_type,
+                error=f"No handler available for {intent_type.value}",
             )
 
-        # Execute capability
         logger.info(f"Routing to capability '{capability.name}' for intent {intent_type.value}")
-        result = await capability.execute(
+        return await capability.execute(
             context=ttyd_context,
             question=question,
             intent=intent_type,
-        )
-
-        # Convert CapabilityResult to IntentHandlerResult for backwards compatibility
-        return IntentHandlerResult(
-            handled=True,
-            answer=result.answer,
-            sql=result.sql,
-            reasoning=result.reasoning,
-            tables=result.retrieved_tables,
-            is_valid=result.success,
-            error=result.error,
-        )
-
-    async def _legacy_route_intent(
-        self,
-        intent: UserIntent,
-        user: AuthenticatedUser,
-        question: str,
-        organization: str,
-        ttyd_context: TTYDContext,
-        conversation_history: List[Dict],
-        max_tables: int,
-        boost_product_ids: List[str],
-    ) -> IntentHandlerResult:
-        """Legacy intent routing - fallback for TEXT_TO_SQL when capability not found"""
-        # All intents should now be handled by capabilities
-        # This fallback only handles TEXT_TO_SQL for backwards compatibility
-        return await self._handle_text_to_sql(
-            user=user,
-            question=question,
-            organization=organization,
-            ttyd_context=ttyd_context,
-            conversation_history=conversation_history,
-            max_tables=max_tables,
-            boost_product_ids=boost_product_ids,
         )
 
     def _build_tile_context(self, ttyd_context: TTYDContext) -> Optional[Dict[str, Any]]:
@@ -951,7 +760,7 @@ class TTYDOrchestrator:
         self,
         thread_id: int,
         question: str,
-        result: IntentHandlerResult,
+        result: CapabilityResult,
     ):
         """Save result to conversation thread"""
         await self.repository.add_message(
@@ -960,7 +769,7 @@ class TTYDOrchestrator:
             question=question,
             sql=result.sql,
             reasoning=result.reasoning or result.answer,
-            retrieved_tables=result.tables,
+            retrieved_tables=result.retrieved_tables,
             error=result.error,
             answer_content=result.answer,
             answer_status="FINISHED" if result.answer else None,

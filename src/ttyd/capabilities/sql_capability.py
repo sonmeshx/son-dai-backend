@@ -1,10 +1,9 @@
 """SQL Capability - Handles TEXT_TO_SQL intent."""
 
 import logging
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, Dict, List
 from uuid import uuid4
 
-from src.models.sql_users import AuthenticatedUser
 from src.ttyd.capabilities.base import (
     Capability,
     CapabilityResult,

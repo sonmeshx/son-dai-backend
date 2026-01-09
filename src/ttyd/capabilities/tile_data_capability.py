@@ -20,7 +20,7 @@ from src.ttyd.capabilities.base import (
 )
 from src.ttyd.context.models import TTYDContext
 from src.ttyd.domain import DomainRegistry
-from src.ttyd.services.dashboard_tile_retriever import DashboardTileRetriever, TileMatch
+from src.ttyd.services.dashboard_tile_retriever import DashboardTileRetriever
 from src.config import config
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ class TileDataCapability(Capability):
     - TILE_DATA: "What's the current value?", "What number is showing?"
     """
 
-    ANSWER_PROMPT_BASE = """You are a domain expert analyst providing tile insights.
+    ANSWER_PROMPT_BASE = """You are a friendly domain expert talking to a business colleague.
 
 {domain_context}
 
@@ -49,27 +49,23 @@ class TileDataCapability(Capability):
 ### USER QUESTION ###
 {question}
 
-### INSTRUCTIONS ###
-Analyze the tile data using your domain expertise. The data includes:
-- Current VALUES with optional comparisons to predictions and historical averages (7D Avg, 30D Avg)
-- Use domain knowledge to interpret what the metrics mean
+### HOW TO RESPOND ###
+Write a natural, conversational response like you're talking to a colleague. Include ALL the metrics from the data above, but weave them into your explanation naturally.
 
-Structure your response as:
+Style guidelines:
+- Be warm and helpful, not robotic
+- Use plain language (e.g., "total headcount" becomes "total headcount" in natural speech, not "Total_Headcount")
+- Mention the actual numbers - they matter!
+- Include 7-day averages, 30-day averages, predictions, and month-to-date values when available
+- Compare current values to averages or predictions if they show something interesting
+- Keep it concise - 3-5 sentences is usually enough
+- End with a brief insight or what to watch for
 
-1. **Current Status** (1 sentence): What the tile is showing right now
+Example tone: "Right now we're seeing 145 equipment hours, which is slightly above the 7-day average of 138. The 30-day trend shows..."
 
-2. **Analysis**:
-   - Compare current value to predictions/averages if available
-   - Apply domain-specific thresholds to flag concerns
-   - Explain business significance
+Respond naturally:"""
 
-3. **Recommendation** (1 bullet): What action, if any, is needed
-
-Be concise - 3-4 sentences maximum. Use domain terminology appropriately.
-
-Provide your analysis:"""
-
-    ANSWER_PROMPT_GENERIC = """You are a data analyst explaining tile metrics to a user.
+    ANSWER_PROMPT_GENERIC = """You are a friendly data analyst talking to a business colleague.
 
 ### TILE DATA ###
 {tile_data}
@@ -77,24 +73,27 @@ Provide your analysis:"""
 ### USER QUESTION ###
 {question}
 
-### INSTRUCTIONS ###
-Analyze the tile data and provide insights. The data includes:
-- Current VALUES with optional comparisons to predictions and historical averages (7D Avg, 30D Avg)
+### HOW TO RESPOND ###
+Write a natural, conversational response like you're talking to a colleague. Include ALL the metrics from the data above, but weave them into your explanation naturally.
 
-Structure your response as:
+Style guidelines:
+- Be warm and helpful, not robotic
+- Use plain language (e.g., "total headcount" becomes "total headcount" in natural speech)
+- Mention the actual numbers - they matter!
+- Include 7-day averages, 30-day averages, predictions, and month-to-date values when available
+- Compare current values to averages or predictions if they show something interesting
+- Keep it concise - 3-5 sentences is usually enough
+- End with a brief insight or observation
 
-1. **Current Status** (1 sentence): What the tile is showing
+Example tone: "The current value is 2,450 units, tracking close to the 7-day average of 2,380. Month-to-date we're at..."
 
-2. **Analysis**:
-   - Compare current value to predictions/averages if available
-   - Highlight significant deviations (current >> prediction or current << average)
-   - Note any concerning or positive trends
+Respond naturally:"""
 
-3. **Takeaway** (1 bullet): Key insight or action if needed
-
-Be concise - 3-4 sentences maximum.
-
-Provide your analysis:"""
+    # Suffixes to strip from metric names when grouping
+    METRIC_SUFFIXES = [
+        " 7D Avg", " 30D Avg", " 7 Day Avg", " 30 Day Avg",
+        " This Month Sum", " Month Sum", " Prediction"
+    ]
 
     def __init__(
         self,
@@ -107,6 +106,104 @@ Provide your analysis:"""
         self.nats_service = nats_service
         self.openai = openai_client
         self.dashboard_tile_retriever = dashboard_tile_retriever
+
+    def _group_metrics(
+        self, metric_values: List[Dict[str, Any]]
+    ) -> tuple[Dict[str, Any], Dict[str, Any], Dict[str, Dict[str, Any]]]:
+        """Group metrics by type (values, predictions, references)."""
+        values = {}
+        predictions = {}
+        references = {}
+
+        for mv in metric_values:
+            name = mv.get("metric_name", "Unknown")
+            value = mv.get("value")
+            metric_type = mv.get("metric_type", "VALUE")
+            status = mv.get("status", "error")
+
+            if status != "success" or value is None:
+                continue
+
+            base_name, qualifier = self._extract_base_name(name)
+
+            if metric_type == "VALUE":
+                values[base_name] = value
+            elif metric_type == "PREDICTION":
+                predictions[base_name] = value
+            elif metric_type == "REFERENCE":
+                if base_name not in references:
+                    references[base_name] = {}
+                references[base_name][qualifier or "ref"] = value
+
+        return values, predictions, references
+
+    def _extract_base_name(self, name: str) -> tuple[str, Optional[str]]:
+        """Extract base metric name and qualifier from full name."""
+        for suffix in self.METRIC_SUFFIXES:
+            if name.endswith(suffix):
+                return name[:-len(suffix)].strip(), suffix.strip()
+        return name, None
+
+    def _format_metric_line(
+        self,
+        base_name: str,
+        value: Any,
+        predictions: Dict[str, Any],
+        references: Dict[str, Dict[str, Any]],
+    ) -> str:
+        """Format a single metric line with predictions and references."""
+        if isinstance(value, (int, float)):
+            formatted_value = f"{value:,.2f}"
+        else:
+            formatted_value = str(value)
+
+        line = f"- **{base_name}**: {formatted_value}"
+
+        if base_name in predictions:
+            pred_val = predictions[base_name]
+            if isinstance(pred_val, (int, float)):
+                line += f" (predicted: {pred_val:,.2f})"
+
+        if base_name in references:
+            refs = references[base_name]
+            ref_parts = []
+            for ref_name, ref_val in refs.items():
+                if isinstance(ref_val, (int, float)):
+                    ref_parts.append(f"{ref_name}: {ref_val:,.2f}")
+            if ref_parts:
+                line += f" [{', '.join(ref_parts)}]"
+
+        return line
+
+    def _format_all_metrics(
+        self,
+        values: Dict[str, Any],
+        predictions: Dict[str, Any],
+        references: Dict[str, Dict[str, Any]],
+    ) -> str:
+        """Format all metrics (values, predictions, and standalone references) as lines."""
+        lines = []
+
+        # Format VALUE metrics with their predictions and references
+        for base_name, value in values.items():
+            lines.append(self._format_metric_line(base_name, value, predictions, references))
+
+        # Add predictions without corresponding values
+        for base_name, pred_value in predictions.items():
+            if base_name not in values:
+                if isinstance(pred_value, (int, float)):
+                    lines.append(f"- **{base_name} (Predicted)**: {pred_value:,.2f}")
+
+        # Add reference metrics without corresponding values (7D Avg, 30D Avg, This Month, etc.)
+        for base_name, ref_values in references.items():
+            if base_name not in values:
+                for ref_type, ref_value in ref_values.items():
+                    if isinstance(ref_value, (int, float)):
+                        lines.append(f"- **{base_name} ({ref_type})**: {ref_value:,.2f}")
+                    else:
+                        lines.append(f"- **{base_name} ({ref_type})**: {ref_value}")
+
+        return "\n".join(lines)
 
     @property
     def name(self) -> str:
@@ -326,7 +423,6 @@ Provide your analysis:"""
         tile_results: List[Dict[str, Any]],
     ) -> str:
         """Format answer for multiple related tiles."""
-        # Build summary of all tiles
         tiles_summary = f"Found {len(tile_results)} related tiles:\n\n"
 
         for result in tile_results:
@@ -339,70 +435,18 @@ Provide your analysis:"""
             if tile.product_name:
                 tiles_summary += f"Data Product: {tile.product_name}\n"
 
-            # Group metrics by type
-            values = {}
-            predictions = {}
-            references = {}
+            values, predictions, references = self._group_metrics(metric_values)
 
-            for mv in metric_values:
-                name = mv.get("metric_name", "Unknown")
-                value = mv.get("value")
-                metric_type = mv.get("metric_type", "VALUE")
-                status = mv.get("status", "error")
-
-                if status != "success" or value is None:
-                    continue
-
-                base_name = name
-                qualifier = None
-                for suffix in [" 7D Avg", " 30D Avg", " 7 Day Avg", " 30 Day Avg",
-                               " This Month Sum", " Month Sum", " Prediction"]:
-                    if name.endswith(suffix):
-                        base_name = name[:-len(suffix)].strip()
-                        qualifier = suffix.strip()
-                        break
-
-                if metric_type == "VALUE":
-                    values[base_name] = value
-                elif metric_type == "PREDICTION":
-                    predictions[base_name] = value
-                elif metric_type == "REFERENCE":
-                    if base_name not in references:
-                        references[base_name] = {}
-                    references[base_name][qualifier or "ref"] = value
-
-            # Format metrics
-            for base_name, current_value in values.items():
-                if isinstance(current_value, (int, float)):
-                    formatted_value = f"{current_value:,.2f}"
-                else:
-                    formatted_value = str(current_value)
-
-                line = f"- **{base_name}**: {formatted_value}"
-
-                if base_name in predictions:
-                    pred_val = predictions[base_name]
-                    if isinstance(pred_val, (int, float)):
-                        line += f" (predicted: {pred_val:,.2f})"
-
-                if base_name in references:
-                    refs = references[base_name]
-                    ref_parts = []
-                    for ref_name, ref_val in refs.items():
-                        if isinstance(ref_val, (int, float)):
-                            ref_parts.append(f"{ref_name}: {ref_val:,.2f}")
-                    if ref_parts:
-                        line += f" [{', '.join(ref_parts)}]"
-
-                tiles_summary += line + "\n"
-
-            if not values and not predictions:
+            metrics_text = self._format_all_metrics(values, predictions, references)
+            if metrics_text:
+                tiles_summary += metrics_text + "\n"
+            else:
                 tiles_summary += "- No metric values available\n"
 
             tiles_summary += "\n"
 
         # Use LLM to generate insightful answer
-        prompt = f"""You are a data analyst helping users understand related tiles and their data.
+        prompt = f"""You are a friendly analyst talking to a colleague about their data.
 
 ### RELATED TILES DATA ###
 {tiles_summary}
@@ -410,17 +454,17 @@ Provide your analysis:"""
 ### USER QUESTION ###
 {question}
 
-### INSTRUCTIONS ###
-The user asked about related tiles. Provide a helpful response that:
+### HOW TO RESPOND ###
+Write a natural, conversational response. The user searched for tiles related to their question - help them understand what you found.
 
-1. **Overview**: Briefly list the related tiles found and what they measure
-2. **Key Values**: Highlight the most important current values
-3. **Connections**: Explain how these tiles relate to each other or the user's question
-4. **Recommendation**: Suggest which tile(s) might be most relevant
+Guidelines:
+- Mention the key numbers from each tile naturally
+- If you found multiple tiles, briefly explain how they connect
+- Point out which tile seems most relevant to their question
+- Keep it concise and friendly - 3-5 sentences is ideal
+- Include averages and predictions when they add context
 
-Be concise - aim for 4-6 sentences total. Focus on answering what the user asked.
-
-Provide your analysis:"""
+Respond naturally:"""
 
         model_name = config.azure_openai_deployment_name or config.openai_model
 
@@ -505,81 +549,19 @@ Provide your analysis:"""
         metric_values: List[Dict[str, Any]],
     ) -> str:
         """Format metric values as natural language answer with domain context."""
+        values, predictions, references = self._group_metrics(metric_values)
 
-        # Group metrics by type for better context
-        values = {}  # metric_base_name -> current value
-        predictions = {}  # metric_base_name -> predicted value
-        references = {}  # metric_base_name -> {7d_avg, 30d_avg, etc}
-
-        for mv in metric_values:
-            name = mv.get("metric_name", "Unknown")
-            value = mv.get("value")
-            metric_type = mv.get("metric_type", "VALUE")
-            status = mv.get("status", "error")
-
-            if status != "success" or value is None:
-                continue
-
-            # Extract base name and qualifier (e.g., "Weight 7D Avg" -> "Weight", "7D Avg")
-            base_name = name
-            qualifier = None
-
-            for suffix in [" 7D Avg", " 30D Avg", " 7 Day Avg", " 30 Day Avg",
-                           " This Month Sum", " Month Sum", " Prediction"]:
-                if name.endswith(suffix):
-                    base_name = name[:-len(suffix)].strip()
-                    qualifier = suffix.strip()
-                    break
-
-            if metric_type == "VALUE":
-                values[base_name] = value
-            elif metric_type == "PREDICTION":
-                predictions[base_name] = value
-            elif metric_type == "REFERENCE":
-                if base_name not in references:
-                    references[base_name] = {}
-                references[base_name][qualifier or "ref"] = value
-
-        # Build tile data summary with grouped metrics
+        # Build tile data summary
         tile_summary = f"**Tile: {tile.name}**\n"
         if tile.product_name:
             tile_summary += f"Data Product: {tile.product_name}\n"
         tile_summary += "\n"
 
-        for base_name, current_value in values.items():
-            # Format the current value
-            if isinstance(current_value, (int, float)):
-                formatted_value = f"{current_value:,.2f}"
-            else:
-                formatted_value = str(current_value)
+        metrics_text = self._format_all_metrics(values, predictions, references)
+        if metrics_text:
+            tile_summary += metrics_text + "\n"
 
-            line = f"- **{base_name}**: {formatted_value}"
-
-            # Add prediction comparison if available
-            if base_name in predictions:
-                pred_val = predictions[base_name]
-                if isinstance(pred_val, (int, float)):
-                    line += f" (predicted: {pred_val:,.2f})"
-
-            # Add reference comparisons if available
-            if base_name in references:
-                refs = references[base_name]
-                ref_parts = []
-                for ref_name, ref_val in refs.items():
-                    if isinstance(ref_val, (int, float)):
-                        ref_parts.append(f"{ref_name}: {ref_val:,.2f}")
-                if ref_parts:
-                    line += f" [{', '.join(ref_parts)}]"
-
-            tile_summary += line + "\n"
-
-        # Add any predictions without corresponding values
-        for base_name, pred_value in predictions.items():
-            if base_name not in values:
-                if isinstance(pred_value, (int, float)):
-                    tile_summary += f"- **{base_name} (Predicted)**: {pred_value:,.2f}\n"
-
-        if not values and not predictions:
+        if not metrics_text:
             return f"The tile **{tile.name}** doesn't have any metric values available right now."
 
         # Detect domain from tile name or product name for domain-specific analysis
