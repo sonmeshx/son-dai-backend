@@ -40,6 +40,9 @@ class Config(pydantic_settings.BaseSettings):
     nats_url: str = pydantic.Field(default="")
     nats_subject_prefix: str = pydantic.Field(default="")
     nats_stream_name: str = pydantic.Field(default="")
+    nats_nkeys_enabled: bool = pydantic.Field(default=False)
+    nats_nkeys_secret: str = pydantic.Field(default="")
+    nats_auto_create_stream: bool = pydantic.Field(default=True)
 
     @property
     def postgres_dsn(self: t.Self) -> str:

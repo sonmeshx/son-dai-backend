@@ -40,6 +40,13 @@ class NATSClient:
         # Get subject prefix from environment (e.g., "dev", "demo", "prod")
         self.subject_prefix = config.nats_subject_prefix
 
+        if config.nats_nkeys_enabled:
+            if not config.nats_nkeys_secret:
+                raise ValueError("NATS_NKEYS_SECRET is not set")
+            self.nkeys_seed_str = config.nats_nkeys_secret
+        else:
+            self.nkeys_seed_str = None
+
     def build_subject(self, subject: str) -> str:
         """Build subject with prefix if configured"""
         if self.subject_prefix:
@@ -86,6 +93,8 @@ class NATSClient:
                     servers=[self.server_url],
                     name="dai-backend",
 
+                    nkeys_seed_str=self.nkeys_seed_str,
+
                     # Reconnection settings - let NATS handle reconnection automatically
                     allow_reconnect=True,
                     max_reconnect_attempts=-1,  # Infinite retries
@@ -126,6 +135,8 @@ class NATSClient:
 
     async def _ensure_stream_exists(self) -> None:
         """Ensure the stream exists (called only once on first connection)"""
+        if not config.nats_auto_create_stream:
+            return
         try:
             stream_name = config.nats_stream_name
             js = await self.get_jetstream()
