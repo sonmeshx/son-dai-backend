@@ -14,18 +14,48 @@ logger = logging.getLogger(__name__)
 class UserIntent(str, Enum):
     """User intent categories"""
 
+    # Data query intents
     TEXT_TO_SQL = "TEXT_TO_SQL"
+    TILE_DATA = "TILE_DATA"  # Get current tile values and explain
+    DASHBOARD_DATA = "DASHBOARD_DATA"  # Get all tiles data in dashboard
+
+    # RAG intents
+    DASHBOARD_INFO = "DASHBOARD_INFO"  # Questions about dashboards
+    SCHEMA_QUESTION = "SCHEMA_QUESTION"  # Questions about data structure
+    CONTEXT_EXPLANATION = "CONTEXT_EXPLANATION"  # Explain current context
+
+    # Simple intents
     GENERAL = "GENERAL"
+    GREETING = "GREETING"
     MISLEADING_QUERY = "MISLEADING_QUERY"
 
 
 class IntentClassificationResult:
-    """Result of intent classification"""
+    """Result of intent classification - supports multiple intents for compound questions"""
 
-    def __init__(self, intent: UserIntent, rephrased_question: str, reasoning: str):
-        self.intent = intent
+    def __init__(
+        self,
+        intent: UserIntent,
+        rephrased_question: str,
+        reasoning: str,
+        secondary_intents: List[UserIntent] = None,
+        sub_questions: List[str] = None,
+    ):
+        self.intent = intent  # Primary intent
         self.rephrased_question = rephrased_question
         self.reasoning = reasoning
+        self.secondary_intents = secondary_intents or []  # Additional intents for compound questions
+        self.sub_questions = sub_questions or []  # Broken down sub-questions if compound
+
+    @property
+    def all_intents(self) -> List[UserIntent]:
+        """Get all intents (primary + secondary) in execution order"""
+        return [self.intent] + self.secondary_intents
+
+    @property
+    def is_compound(self) -> bool:
+        """Check if this is a compound question with multiple intents"""
+        return len(self.secondary_intents) > 0
 
 
 class IntentClassifier:
@@ -38,6 +68,8 @@ class IntentClassifier:
         self,
         question: str,
         conversation_history: Optional[List[Dict[str, str]]] = None,
+        tile_context: Optional[Dict[str, str]] = None,
+        dashboard_context: Optional[Dict[str, str]] = None,
     ) -> IntentClassificationResult:
         """
         Classify user intent and rephrase question if needed
@@ -45,6 +77,8 @@ class IntentClassifier:
         Args:
             question: User's current question
             conversation_history: Previous Q&A pairs for context
+            tile_context: Optional tile context (tile_name, product_name, metrics)
+            dashboard_context: Optional dashboard context (dashboard_name)
 
         Returns:
             IntentClassificationResult with intent, rephrased question, and reasoning
@@ -56,6 +90,8 @@ class IntentClassifier:
         user_prompt = IntentClassificationPrompts.build_user_prompt(
             question=question,
             conversation_history=conversation_history,
+            tile_context=tile_context,
+            dashboard_context=dashboard_context,
         )
 
         try:
@@ -82,20 +118,35 @@ class IntentClassifier:
             intent_str = result.get("intent", "GENERAL")
             rephrased_question = result.get("rephrased_question", question)
             reasoning = result.get("reasoning", "")
+            secondary_intents_str = result.get("secondary_intents", [])
+            sub_questions = result.get("sub_questions", [])
 
-            # Validate intent
+            # Validate primary intent
             try:
                 intent = UserIntent(intent_str)
             except ValueError:
                 logger.warning(f"Invalid intent: {intent_str}, defaulting to GENERAL")
                 intent = UserIntent.GENERAL
 
-            logger.info(f"Intent: {intent}, Rephrased: {rephrased_question}")
+            # Validate secondary intents
+            secondary_intents = []
+            for sec_intent_str in secondary_intents_str:
+                try:
+                    secondary_intents.append(UserIntent(sec_intent_str))
+                except ValueError:
+                    logger.warning(f"Invalid secondary intent: {sec_intent_str}, skipping")
+
+            logger.info(
+                f"Intent: {intent}, Secondary: {secondary_intents}, "
+                f"Rephrased: {rephrased_question}"
+            )
 
             return IntentClassificationResult(
                 intent=intent,
                 rephrased_question=rephrased_question,
                 reasoning=reasoning,
+                secondary_intents=secondary_intents,
+                sub_questions=sub_questions,
             )
 
         except json.JSONDecodeError as e:

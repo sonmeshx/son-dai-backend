@@ -23,9 +23,18 @@ class SQLReasoningGenerator:
         relationships: List[str],
         metadata: Dict[str, Any],
         conversation_history: List[Dict[str, str]] = None,
+        additional_context: str = None,
     ) -> str:
         """
         Generate step-by-step reasoning plan for SQL generation
+
+        Args:
+            question: The user's question
+            ddls: DDL statements for relevant tables
+            relationships: Table relationships
+            metadata: Table metadata (quality scores, owners)
+            conversation_history: Previous conversation for context
+            additional_context: Additional context (e.g., dashboard/tile info)
 
         Returns: reasoning plan as markdown text
         """
@@ -39,6 +48,10 @@ class SQLReasoningGenerator:
             metadata=metadata,
             conversation_history=conversation_history,
         )
+
+        # Append additional context if provided
+        if additional_context:
+            user_prompt += f"\n\nAdditional context:\n{additional_context}"
 
         # Use Azure deployment name if configured, otherwise use model name
         model_name = config.azure_openai_deployment_name or config.openai_model

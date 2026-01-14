@@ -146,6 +146,10 @@ Plain markdown bullet points (numbered steps with titles):
                     parts.append(f"Question: {turn['question']}")
                 if turn.get("sql"):
                     parts.append(f"SQL: {turn['sql'][:150]}...")  # Truncate
+                # Include result summary for follow-up context
+                # CRITICAL: This enables "why/reasons" questions to know WHAT happened
+                if turn.get("result_summary"):
+                    parts.append(f"Result: {turn['result_summary']}")
             parts.append("")
 
         # Add database schema

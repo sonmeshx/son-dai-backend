@@ -5,7 +5,7 @@
 ```bash
 docker-compose up -d
 uv run uvicorn src.main:app --reload
-cd nats consumer && uv run start.py
+cd nats-consumer && uv run start.py
 ```
 
 A microservice for handling data operations and user feedback.
@@ -52,27 +52,11 @@ uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
 uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-**Option 3: Using the development script**
-```bash
-./dev.sh start dev        # From src directory
-./dev.sh start dev-root   # From root directory
-./dev.sh start docker     # Using Docker
-```
-
 ### Development Commands
 
-The project includes a convenient development script (`dev.sh`) and Makefile with useful commands:
+The project includes a Makefile with useful commands:
 
-```bash
-# Using the development script
-./dev.sh start dev        # Start in development mode
-./dev.sh start docker     # Start with Docker
-./dev.sh stop docker      # Stop Docker containers
-./dev.sh install          # Install dependencies
-./dev.sh build            # Build Docker image
-./dev.sh logs             # Show Docker logs
-
-# Using Make
+```
 make dev                   # Start in development mode (from src)
 make dev-root             # Start in development mode (from root)
 make docker-up            # Start Docker services

@@ -813,7 +813,7 @@ class DashboardStreamService:
                     lines.append(f"{child_prefix}   Error: {log.error}")
 
         lines.append(f"{'='*80}\n")
-        logger.info("\n".join(lines))
+        logger.debug("\n".join(lines))
 
     def _sse(self, event: Any) -> str:
         """Format event as SSE message"""

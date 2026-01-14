@@ -1,6 +1,14 @@
 """API Request Models"""
+from enum import Enum
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
+
+
+class TTYDScopeType(str, Enum):
+    """Scope of the TTYD query."""
+    TILE = "tile"
+    DASHBOARD = "dashboard"
+    ORGANIZATION = "organization"
 
 
 class AskRequest(BaseModel):
@@ -14,6 +22,20 @@ class AskRequest(BaseModel):
     max_tables: Optional[int] = Field(
         default=10,
         description="Maximum number of tables to retrieve"
+    )
+
+    # Context fields for dashboard/tile awareness
+    dashboard_id: Optional[int] = Field(
+        default=None,
+        description="Dashboard ID for context (prioritizes dashboard's products)"
+    )
+    tile_id: Optional[int] = Field(
+        default=None,
+        description="Tile ID for context (prioritizes tile's product)"
+    )
+    scope: Optional[TTYDScopeType] = Field(
+        default=None,
+        description="Query scope: tile, dashboard, or organization"
     )
 
 
@@ -43,3 +65,22 @@ class UploadMDLRequest(BaseModel):
     """Request to upload and index MDL from JSON"""
     organization: str = Field(..., description="Organization identifier")
     mdl_json: Dict[str, Any] = Field(..., description="MDL JSON data")
+
+
+class CreateThreadRequest(BaseModel):
+    """Request to create a new conversation thread"""
+    title: Optional[str] = Field(default=None, description="Thread title")
+
+
+class CreateMessageRequest(BaseModel):
+    """Request to add a message to a thread"""
+    question: str = Field(..., description="User's question")
+    sql: Optional[str] = Field(default=None, description="Generated SQL")
+    reasoning: Optional[str] = Field(default=None, description="AI reasoning")
+    data: Optional[Dict[str, Any]] = Field(default=None, description="Query result data")
+    retrieved_tables: Optional[List[str]] = Field(default=None, description="Retrieved table names")
+    error: Optional[str] = Field(default=None, description="Error message if failed")
+    answer_content: Optional[str] = Field(default=None, description="Natural language answer")
+    # Context fields for triggering AI response
+    dashboard_id: Optional[int] = Field(default=None, description="Dashboard ID for context")
+    tile_id: Optional[int] = Field(default=None, description="Tile ID for context")
