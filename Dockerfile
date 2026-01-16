@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.13-alpine3.22 AS builder
+FROM ghcr.io/meshxdata/python:3.13-alpine3.22 AS builder
 
 # Install build dependencies
 RUN apk add --no-cache \
@@ -23,7 +23,7 @@ RUN --mount=type=secret,id=netrc,dst=/root/.netrc \
     uv sync --frozen --no-dev
 
 # Final stage - minimal runtime image
-FROM python:3.13-alpine3.22
+FROM ghcr.io/meshxdata/python:3.13-alpine3.22
 
 # Set environment variables early (doesn't create layers)
 ENV PROJECT_LOCATION="/app" \
