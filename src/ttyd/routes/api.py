@@ -807,8 +807,6 @@ async def preview_message_data(
     thread_id: int,
     message_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_async_session),
-    nats_service: NATSService = Depends(get_nats_service),
 ):
     """
     Re-execute the SQL from a message and return preview data.
@@ -817,36 +815,46 @@ async def preview_message_data(
     Returns the query results with columns and data.
     """
     try:
-        repository = TTYDRepository(session)
+        # Use short-lived session for initial validation to avoid holding connections
+        # during the 30-second polling window
+        async with get_async_session_context() as session:
+            repository = TTYDRepository(session)
 
-        # Verify thread belongs to user
-        thread = await repository.get_thread(thread_id)
-        if not thread or thread.user_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Thread {thread_id} not found",
-            )
+            # Verify thread belongs to user
+            thread = await repository.get_thread(thread_id)
+            if not thread or thread.user_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Thread {thread_id} not found",
+                )
 
-        message = await repository.get_message(message_id)
-        if not message or message.thread_id != thread_id:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Message {message_id} not found",
-            )
+            message = await repository.get_message(message_id)
+            if not message or message.thread_id != thread_id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Message {message_id} not found",
+                )
 
-        if not message.sql:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Message has no SQL to execute",
-            )
+            if not message.sql:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Message has no SQL to execute",
+                )
 
-        # Execute the SQL
+            # Capture SQL before session closes
+            sql_to_execute = message.sql
+
+        # Execute the SQL - create NATS service without session dependency
+        # since execute_query_task doesn't need it
+        nats_client = await get_nats_client()
+        nats_service = NATSService(nats_client, session=None)
+
         def parse_callback(response):
             return response.data
 
         task = await nats_service.execute_query_task(
             user=current_user,
-            sql_query=message.sql,
+            sql_query=sql_to_execute,
             callback=parse_callback,
         )
 
