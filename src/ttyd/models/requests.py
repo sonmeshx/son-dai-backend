@@ -84,3 +84,8 @@ class CreateMessageRequest(BaseModel):
     # Context fields for triggering AI response
     dashboard_id: Optional[int] = Field(default=None, description="Dashboard ID for context")
     tile_id: Optional[int] = Field(default=None, description="Tile ID for context")
+
+
+class InstantRecommendationsRequest(BaseModel):
+    """Request to generate instant question recommendations"""
+    previous_questions: List[str] = Field(..., description="List of previously asked questions")

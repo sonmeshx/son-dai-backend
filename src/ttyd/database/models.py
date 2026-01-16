@@ -26,6 +26,7 @@ class TTYDConversationThread(SQLModel, table=True):
     user_id: int = Field(index=True, description="User who owns this thread")
     organization: str = Field(index=True, description="Organization context")
     title: Optional[str] = Field(default=None, description="Thread title")
+    summary: Optional[str] = Field(default=None, description="Thread summary (first question or auto-generated)")
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
