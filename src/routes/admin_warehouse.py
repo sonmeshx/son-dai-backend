@@ -22,7 +22,7 @@ from src.utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/admin/warehouse", tags=["admin", "warehouse"])
+router = APIRouter(prefix="/api/v1/admin/warehouse", tags=["warehouse"])
 
 
 class WarehouseSyncResponse(BaseModel):
