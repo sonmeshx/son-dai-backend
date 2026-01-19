@@ -183,3 +183,52 @@ class TTYDRepository:
                 history.append(turn)
 
         return history
+
+    async def update_thread(
+        self,
+        thread_id: int,
+        title: Optional[str] = None,
+        summary: Optional[str] = None,
+    ) -> Optional[TTYDConversationThread]:
+        """Update thread title and/or summary"""
+        thread = await self.get_thread(thread_id)
+        if not thread:
+            return None
+
+        if title is not None:
+            thread.title = title
+        if summary is not None:
+            thread.summary = summary
+        thread.updated_at = datetime.utcnow()
+
+        await self.session.commit()
+        await self.session.refresh(thread)
+        return thread
+
+    async def delete_thread(self, thread_id: int) -> bool:
+        """Delete a thread and all its messages"""
+        thread = await self.get_thread(thread_id)
+        if not thread:
+            return False
+
+        # Delete all messages first
+        stmt = select(TTYDConversationMessage).where(
+            col(TTYDConversationMessage.thread_id) == thread_id
+        )
+        result = await self.session.execute(stmt)
+        messages = result.scalars().all()
+        for msg in messages:
+            await self.session.delete(msg)
+
+        # Delete the thread
+        await self.session.delete(thread)
+        await self.session.commit()
+        return True
+
+    async def get_message(self, message_id: int) -> Optional[TTYDConversationMessage]:
+        """Get a single message by ID"""
+        stmt = select(TTYDConversationMessage).where(
+            col(TTYDConversationMessage.id) == message_id
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()

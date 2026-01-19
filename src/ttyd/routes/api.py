@@ -23,15 +23,16 @@ from src.models.sql_task_registry import TaskResponse
 from src.models.sql_metric_value import MetricValue
 from src.sources.nats import NATSService
 from src.sources.nats.singleton import get_nats_client
-from src.db.database import get_async_session
+from src.db.database import get_async_session, get_async_session_context
 from src.utils.auth import get_current_user
 from src.services.service_tasks import TasksService
 from src.config import config
-from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, UploadMDLRequest, CreateThreadRequest, CreateMessageRequest
+from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, UploadMDLRequest, CreateThreadRequest, CreateMessageRequest, InstantRecommendationsRequest
 from src.ttyd.models.responses import AskResponse, ExecuteResponse, TaskStatus
 from src.ttyd.services.ttyd_orchestrator import TTYDOrchestrator
 from src.ttyd.services.answer_generator import AnswerGenerator
 from src.ttyd.services.result_summarizer import ResultSummarizer
+from src.ttyd.services.question_generator import QuestionGenerator
 from src.ttyd.database.repository import TTYDRepository
 
 router = APIRouter(prefix="/ttyd", tags=["ttyd"])
@@ -197,7 +198,6 @@ async def stream_answer_from_question(
     current_user: AuthenticatedUser = Depends(get_current_user),
     orchestrator: TTYDOrchestrator = Depends(get_ttyd_orchestrator),
     openai_client: AsyncOpenAI = Depends(get_openai_client),
-    session: AsyncSession = Depends(get_async_session),
 ):
     """
     Complete pipeline: Question → Thinking → SQL → Execution → Answer (Streamed)
@@ -268,16 +268,22 @@ async def stream_answer_from_question(
 
             task_id = await orchestrator.execute_sql(user=current_user, sql=sql_query)
 
-            # Phase 3: Poll for results
-            tasks_service = TasksService(session)
+            # Phase 3: Poll for results using short-lived sessions
+            # IMPORTANT: We use get_async_session_context() to get a fresh session for each poll
+            # This prevents connection pool exhaustion during the 60-second polling window
             max_polls = 60
             poll_count = 0
+            result = None
 
             while poll_count < max_polls:
                 await asyncio.sleep(1)
                 poll_count += 1
 
-                result = await tasks_service.get_task_result(current_user, task_id)
+                # Use a short-lived session for each poll to avoid holding connections
+                async with get_async_session_context() as poll_session:
+                    tasks_service = TasksService(poll_session)
+                    result = await tasks_service.get_task_result(current_user, task_id)
+
                 if not result:
                     continue
 
@@ -316,22 +322,23 @@ async def stream_answer_from_question(
                         answer_chunks.append(chunk)
                         yield f"data: {json.dumps({'type': 'answer', 'content': chunk})}\n\n"
 
-                    # Save to thread with result summary for follow-up context
+                    # Save to thread with result summary - use short-lived session
                     if request.thread_id:
-                        repository = TTYDRepository(session)
-                        full_answer = "".join(answer_chunks)
-                        await repository.add_message(
-                            thread_id=request.thread_id,
-                            role="assistant",
-                            question=request.question,
-                            sql=sql_query,
-                            reasoning=reasoning_content,
-                            retrieved_tables=tables_content,
-                            answer_content=full_answer,
-                            answer_status="FINISHED",
-                            result_summary=result_summary,
-                            intent="TEXT_TO_SQL",
-                        )
+                        async with get_async_session_context() as save_session:
+                            repository = TTYDRepository(save_session)
+                            full_answer = "".join(answer_chunks)
+                            await repository.add_message(
+                                thread_id=request.thread_id,
+                                role="assistant",
+                                question=request.question,
+                                sql=sql_query,
+                                reasoning=reasoning_content,
+                                retrieved_tables=tables_content,
+                                answer_content=full_answer,
+                                answer_status="FINISHED",
+                                result_summary=result_summary,
+                                intent="TEXT_TO_SQL",
+                            )
                         logger.info(f"Saved message with result_summary to thread {request.thread_id}")
 
                     yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'completed'})}\n\n"
@@ -741,7 +748,7 @@ async def get_thread(
         return {
             "id": thread.id,
             "title": thread.title,
-            "summary": getattr(thread, 'summary', None),
+            "summary": thread.summary,
             "created_at": thread.created_at,
             "updated_at": thread.updated_at,
             "responses": messages,
@@ -754,4 +761,358 @@ async def get_thread(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error retrieving thread: {str(e)}",
+        )
+
+
+@router.get("/threads/{thread_id}/messages/{message_id}")
+async def get_thread_message(
+    thread_id: int,
+    message_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """Get a single message by ID"""
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        message = await repository.get_message(message_id)
+        if not message or message.thread_id != thread_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Message {message_id} not found",
+            )
+
+        return message
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting message: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving message: {str(e)}",
+        )
+
+
+@router.post("/threads/{thread_id}/messages/{message_id}/preview")
+async def preview_message_data(
+    thread_id: int,
+    message_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """
+    Re-execute the SQL from a message and return preview data.
+
+    This is equivalent to the GraphQL previewData mutation.
+    Returns the query results with columns and data.
+    """
+    try:
+        # Use short-lived session for initial validation to avoid holding connections
+        # during the 30-second polling window
+        async with get_async_session_context() as session:
+            repository = TTYDRepository(session)
+
+            # Verify thread belongs to user
+            thread = await repository.get_thread(thread_id)
+            if not thread or thread.user_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Thread {thread_id} not found",
+                )
+
+            message = await repository.get_message(message_id)
+            if not message or message.thread_id != thread_id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Message {message_id} not found",
+                )
+
+            if not message.sql:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Message has no SQL to execute",
+                )
+
+            # Capture SQL before session closes
+            sql_to_execute = message.sql
+
+        # Execute the SQL - create NATS service without session dependency
+        # since execute_query_task doesn't need it
+        nats_client = await get_nats_client()
+        nats_service = NATSService(nats_client, session=None)
+
+        def parse_callback(response):
+            return response.data
+
+        task = await nats_service.execute_query_task(
+            user=current_user,
+            sql_query=sql_to_execute,
+            callback=parse_callback,
+        )
+
+        # Poll for results (with timeout) using short-lived sessions
+        max_polls = 30
+        poll_count = 0
+
+        while poll_count < max_polls:
+            await asyncio.sleep(1)
+            poll_count += 1
+
+            # Use short-lived session for each poll to avoid holding connections
+            async with get_async_session_context() as poll_session:
+                tasks_service = TasksService(poll_session)
+                result = await tasks_service.get_task_result(current_user, task.task_id)
+
+            if result:
+                if isinstance(result, MetricValue):
+                    return {
+                        "columns": result.value.get("columns", []) if result.value else [],
+                        "data": result.value.get("rows", []) if result.value else [],
+                    }
+                elif isinstance(result, TaskResponse) and result.status.value == "FAILED":
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail=result.error_message or "Query execution failed",
+                    )
+
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Query execution timed out",
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error previewing data: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error previewing data: {str(e)}",
+        )
+
+
+@router.get("/threads/{thread_id}/messages/{message_id}/native-sql")
+async def get_native_sql(
+    thread_id: int,
+    message_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """
+    Get the native SQL for a message.
+
+    For TTYD, the SQL stored is already the native SQL,
+    so this simply returns it.
+    """
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        message = await repository.get_message(message_id)
+        if not message or message.thread_id != thread_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Message {message_id} not found",
+            )
+
+        if not message.sql:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Message has no SQL",
+            )
+
+        return {"sql": message.sql}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting native SQL: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving native SQL: {str(e)}",
+        )
+
+
+@router.get("/suggested-questions")
+async def get_suggested_questions(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    openai_client: AsyncOpenAI = Depends(get_openai_client),
+    qdrant_client: QdrantClient = Depends(get_qdrant_client),
+):
+    """
+    Get suggested questions for starting a new conversation.
+
+    Returns a list of questions based on the available data schema.
+    """
+    try:
+        repository = TTYDRepository(session)
+        organization = config.foundation_organization
+
+        # Get MDL for schema context
+        mdl = await repository.get_mdl(organization)
+        if not mdl:
+            return {"questions": []}
+
+        # Build schema context from MDL
+        schema_parts = []
+        for model in mdl.models[:10]:  # Limit to first 10 models
+            columns = [f"{c.name} ({c.type})" for c in (model.columns or [])[:5]]
+            schema_parts.append(f"Table: {model.name}\nColumns: {', '.join(columns)}")
+
+        schema_context = "\n\n".join(schema_parts)
+
+        # Generate questions
+        question_generator = QuestionGenerator(openai_client, repository)
+        questions = await question_generator.generate_suggested_questions(
+            schema_context=schema_context,
+            max_questions=5,
+        )
+
+        return {"questions": questions}
+
+    except Exception as e:
+        logger.error(f"Error getting suggested questions: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error generating suggestions: {str(e)}",
+        )
+
+
+@router.get("/threads/{thread_id}/recommendations")
+async def get_thread_recommendations(
+    thread_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    openai_client: AsyncOpenAI = Depends(get_openai_client),
+):
+    """
+    Get recommended follow-up questions for a thread.
+
+    Based on the conversation history, generates relevant follow-up questions.
+    """
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        # Generate recommendations
+        question_generator = QuestionGenerator(openai_client, repository)
+        questions = await question_generator.generate_thread_recommendations(
+            thread_id=thread_id,
+            max_questions=3,
+        )
+
+        return {
+            "status": "FINISHED",
+            "questions": questions,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting thread recommendations: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error generating recommendations: {str(e)}",
+        )
+
+
+@router.post("/threads/{thread_id}/recommendations/generate")
+async def generate_thread_recommendations(
+    thread_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    openai_client: AsyncOpenAI = Depends(get_openai_client),
+):
+    """
+    Trigger generation of recommended questions for a thread.
+
+    This is a synchronous operation that returns the generated questions.
+    """
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        # Generate recommendations
+        question_generator = QuestionGenerator(openai_client, repository)
+        questions = await question_generator.generate_thread_recommendations(
+            thread_id=thread_id,
+            max_questions=3,
+        )
+
+        return {
+            "status": "FINISHED",
+            "questions": questions,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error generating thread recommendations: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error generating recommendations: {str(e)}",
+        )
+
+
+@router.post("/instant-recommendations")
+async def create_instant_recommendations(
+    request: InstantRecommendationsRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    openai_client: AsyncOpenAI = Depends(get_openai_client),
+):
+    """
+    Generate instant question recommendations based on previous questions.
+
+    This is useful for suggesting related questions without a full thread context.
+    """
+    try:
+        repository = TTYDRepository(session)
+
+        # Generate recommendations
+        question_generator = QuestionGenerator(openai_client, repository)
+        questions = await question_generator.generate_instant_recommendations(
+            previous_questions=request.previous_questions,
+            max_questions=3,
+        )
+
+        return {
+            "status": "FINISHED",
+            "questions": questions,
+        }
+
+    except Exception as e:
+        logger.error(f"Error generating instant recommendations: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error generating recommendations: {str(e)}",
         )
