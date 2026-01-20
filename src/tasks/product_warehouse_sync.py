@@ -57,6 +57,7 @@ class ProductWarehouseSyncJob:
             "products_total": 0,
             "products_created": 0,
             "products_updated": 0,
+            "products_deleted": 0,
             "products_failed": 0,
             "errors": [],
         }
@@ -113,6 +114,32 @@ class ProductWarehouseSyncJob:
                         {"product": product_data.get("name"), "error": str(e)}
                     )
 
+            # Mark products not in Foundation as inactive
+            foundation_uuids = {
+                p.model_dump().get("identifier") for p in products
+            }
+            warehouse_products = (
+                await self.warehouse_service.get_products_by_organization(
+                    organization_id, include_inactive=False
+                )
+            )
+
+            for wp in warehouse_products:
+                if wp.product_uuid not in foundation_uuids:
+                    logger.info(
+                        f"SYNC: Deactivating product '{wp.name}' (uuid={wp.product_uuid}) "
+                        f"- no longer exists in Foundation"
+                    )
+                    wp.is_active = False
+                    wp.updated_at = datetime.now()
+                    stats["products_deleted"] += 1
+
+            if stats["products_deleted"] > 0:
+                logger.info(
+                    f"SYNC: Deactivated {stats['products_deleted']} products "
+                    f"that no longer exist in Foundation"
+                )
+
             # Update sync log with success
             end_time = datetime.now()
             duration = (end_time - start_time).total_seconds()
@@ -126,6 +153,7 @@ class ProductWarehouseSyncJob:
                     "products_total": stats["products_total"],
                     "products_created": stats["products_created"],
                     "products_updated": stats["products_updated"],
+                    "products_deleted": stats["products_deleted"],
                     "products_failed": stats["products_failed"],
                 },
             )
