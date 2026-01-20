@@ -344,6 +344,7 @@ name = "dashboards"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "aiohttp" },
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "auth0-python" },
@@ -376,10 +377,12 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "sqlglot", extra = ["rs"] },
     { name = "sqlmodel" },
+    { name = "starlette" },
     { name = "trino" },
     { name = "trio" },
     { name = "typer" },
     { name = "types-python-dateutil" },
+    { name = "urllib3" },
     { name = "uuid" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -393,10 +396,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", specifier = ">=3.12.13" },
     { name = "alembic", specifier = ">=1.16.4" },
     { name = "asyncpg", specifier = "==0.30.0" },
     { name = "auth0-python", specifier = ">=4.9.0" },
-    { name = "authlib", specifier = ">=1.5.2" },
+    { name = "authlib", specifier = ">=1.6.0" },
     { name = "boto3", specifier = "==1.37.5" },
     { name = "cachetools", specifier = ">=5.3.0" },
     { name = "colorlog", specifier = ">=6.8.0" },
@@ -425,10 +429,12 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0.0" },
     { name = "sqlglot", extras = ["rs"], specifier = ">=27.10.0" },
     { name = "sqlmodel", specifier = ">=0.0.24" },
+    { name = "starlette", specifier = ">=0.45.3" },
     { name = "trino", specifier = "==0.333.0" },
     { name = "trio", specifier = "==0.28.0" },
     { name = "typer", specifier = "==0.15.1" },
     { name = "types-python-dateutil", specifier = ">=2.9.0.20250822" },
+    { name = "urllib3", specifier = ">=2.5.0" },
     { name = "uuid", specifier = "==1.30" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.22.0" },
 ]
