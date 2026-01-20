@@ -28,7 +28,21 @@ from src.utils.auth import get_current_user
 from src.services.service_tasks import TasksService
 from src.config import config
 from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, UploadMDLRequest, CreateThreadRequest, CreateMessageRequest, InstantRecommendationsRequest
-from src.ttyd.models.responses import AskResponse, ExecuteResponse, TaskStatus
+from src.ttyd.models.responses import (
+    AskResponse,
+    ExecuteResponse,
+    TaskStatus,
+    ThreadResponse,
+    ThreadListResponse,
+    ThreadDetailResponse,
+    MessageResponse,
+    MessageListResponse,
+    CreateMessageResponse,
+    PreviewDataResponse,
+    NativeSqlResponse,
+    SuggestedQuestionsResponse,
+    RecommendationsResponse,
+)
 from src.ttyd.services.ttyd_orchestrator import TTYDOrchestrator
 from src.ttyd.services.answer_generator import AnswerGenerator
 from src.ttyd.services.result_summarizer import ResultSummarizer
@@ -526,18 +540,18 @@ async def export_mdl(
         )
 
 
-@router.get("/threads")
+@router.get("/threads", response_model=ThreadListResponse)
 async def list_threads(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     limit: int = 20,
-):
+) -> ThreadListResponse:
     """List user's conversation threads"""
     try:
         repository = TTYDRepository(session)
         threads = await repository.get_user_threads(current_user.id, limit=limit)
 
-        return {"threads": threads}
+        return ThreadListResponse(threads=threads)
 
     except Exception as e:
         logger.error(f"Error listing threads: {e}", exc_info=True)
@@ -547,13 +561,13 @@ async def list_threads(
         )
 
 
-@router.get("/threads/{thread_id}/messages")
+@router.get("/threads/{thread_id}/messages", response_model=MessageListResponse)
 async def get_thread_messages(
     thread_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     limit: int = 50,
-):
+) -> MessageListResponse:
     """Get messages for a conversation thread"""
     try:
         repository = TTYDRepository(session)
@@ -568,7 +582,7 @@ async def get_thread_messages(
 
         messages = await repository.get_thread_messages(thread_id, limit=limit)
 
-        return {"messages": messages}
+        return MessageListResponse(messages=messages)
 
     except HTTPException:
         raise
@@ -580,12 +594,12 @@ async def get_thread_messages(
         )
 
 
-@router.post("/threads", status_code=status.HTTP_201_CREATED)
+@router.post("/threads", status_code=status.HTTP_201_CREATED, response_model=ThreadResponse)
 async def create_thread(
     request: CreateThreadRequest = None,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-):
+) -> ThreadResponse:
     """Create a new conversation thread"""
     try:
         repository = TTYDRepository(session)
@@ -596,7 +610,7 @@ async def create_thread(
             user_id=current_user.id, organization=organization, title=title
         )
 
-        return thread
+        return ThreadResponse.model_validate(thread)
 
     except Exception as e:
         logger.error(f"Error creating thread: {e}", exc_info=True)
@@ -636,14 +650,14 @@ async def delete_thread(
         )
 
 
-@router.patch("/threads/{thread_id}")
+@router.patch("/threads/{thread_id}", response_model=ThreadResponse)
 async def update_thread(
     thread_id: int,
     title: str = None,
     summary: str = None,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-):
+) -> ThreadResponse:
     """Update a conversation thread (title/summary)"""
     try:
         repository = TTYDRepository(session)
@@ -659,7 +673,7 @@ async def update_thread(
         updated_thread = await repository.update_thread(
             thread_id, title=title, summary=summary
         )
-        return updated_thread
+        return ThreadResponse.model_validate(updated_thread)
 
     except HTTPException:
         raise
@@ -671,13 +685,13 @@ async def update_thread(
         )
 
 
-@router.post("/threads/{thread_id}/messages", status_code=status.HTTP_201_CREATED)
+@router.post("/threads/{thread_id}/messages", status_code=status.HTTP_201_CREATED, response_model=CreateMessageResponse)
 async def create_thread_message(
     thread_id: int,
     request: CreateMessageRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-):
+) -> CreateMessageResponse:
     """Add a message to a conversation thread"""
     try:
         repository = TTYDRepository(session)
@@ -711,9 +725,12 @@ async def create_thread_message(
                 answer_content=request.answer_content,
                 answer_status="FINISHED" if request.answer_content else None,
             )
-            return {"user_message": user_message, "assistant_message": assistant_message}
+            return CreateMessageResponse(
+                user_message=MessageResponse.model_validate(user_message),
+                assistant_message=MessageResponse.model_validate(assistant_message),
+            )
 
-        return {"user_message": user_message}
+        return CreateMessageResponse(user_message=MessageResponse.model_validate(user_message))
 
     except HTTPException:
         raise
@@ -725,12 +742,12 @@ async def create_thread_message(
         )
 
 
-@router.get("/threads/{thread_id}")
+@router.get("/threads/{thread_id}", response_model=ThreadDetailResponse)
 async def get_thread(
     thread_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-):
+) -> ThreadDetailResponse:
     """Get a single thread with its messages"""
     try:
         repository = TTYDRepository(session)
@@ -745,14 +762,14 @@ async def get_thread(
 
         messages = await repository.get_thread_messages(thread_id)
 
-        return {
-            "id": thread.id,
-            "title": thread.title,
-            "summary": thread.summary,
-            "created_at": thread.created_at,
-            "updated_at": thread.updated_at,
-            "responses": messages,
-        }
+        return ThreadDetailResponse(
+            id=thread.id,
+            title=thread.title,
+            summary=thread.summary,
+            created_at=thread.created_at,
+            updated_at=thread.updated_at,
+            messages=messages,
+        )
 
     except HTTPException:
         raise
@@ -764,13 +781,13 @@ async def get_thread(
         )
 
 
-@router.get("/threads/{thread_id}/messages/{message_id}")
+@router.get("/threads/{thread_id}/messages/{message_id}", response_model=MessageResponse)
 async def get_thread_message(
     thread_id: int,
     message_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-):
+) -> MessageResponse:
     """Get a single message by ID"""
     try:
         repository = TTYDRepository(session)
@@ -790,7 +807,7 @@ async def get_thread_message(
                 detail=f"Message {message_id} not found",
             )
 
-        return message
+        return MessageResponse.model_validate(message)
 
     except HTTPException:
         raise
@@ -802,12 +819,12 @@ async def get_thread_message(
         )
 
 
-@router.post("/threads/{thread_id}/messages/{message_id}/preview")
+@router.post("/threads/{thread_id}/messages/{message_id}/preview", response_model=PreviewDataResponse)
 async def preview_message_data(
     thread_id: int,
     message_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
-):
+) -> PreviewDataResponse:
     """
     Re-execute the SQL from a message and return preview data.
 
@@ -873,10 +890,10 @@ async def preview_message_data(
 
             if result:
                 if isinstance(result, MetricValue):
-                    return {
-                        "columns": result.value.get("columns", []) if result.value else [],
-                        "data": result.value.get("rows", []) if result.value else [],
-                    }
+                    return PreviewDataResponse(
+                        columns=result.value.get("columns", []) if result.value else [],
+                        data=result.value.get("rows", []) if result.value else [],
+                    )
                 elif isinstance(result, TaskResponse) and result.status.value == "FAILED":
                     raise HTTPException(
                         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -898,13 +915,13 @@ async def preview_message_data(
         )
 
 
-@router.get("/threads/{thread_id}/messages/{message_id}/native-sql")
+@router.get("/threads/{thread_id}/messages/{message_id}/native-sql", response_model=NativeSqlResponse)
 async def get_native_sql(
     thread_id: int,
     message_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
-):
+) -> NativeSqlResponse:
     """
     Get the native SQL for a message.
 
@@ -935,7 +952,7 @@ async def get_native_sql(
                 detail="Message has no SQL",
             )
 
-        return {"sql": message.sql}
+        return NativeSqlResponse(sql=message.sql)
 
     except HTTPException:
         raise
@@ -947,13 +964,13 @@ async def get_native_sql(
         )
 
 
-@router.get("/suggested-questions")
+@router.get("/suggested-questions", response_model=SuggestedQuestionsResponse)
 async def get_suggested_questions(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     openai_client: AsyncOpenAI = Depends(get_openai_client),
     qdrant_client: QdrantClient = Depends(get_qdrant_client),
-):
+) -> SuggestedQuestionsResponse:
     """
     Get suggested questions for starting a new conversation.
 
@@ -966,7 +983,7 @@ async def get_suggested_questions(
         # Get MDL for schema context
         mdl = await repository.get_mdl(organization)
         if not mdl:
-            return {"questions": []}
+            return SuggestedQuestionsResponse(questions=[])
 
         # Build schema context from MDL
         schema_parts = []
@@ -983,7 +1000,7 @@ async def get_suggested_questions(
             max_questions=5,
         )
 
-        return {"questions": questions}
+        return SuggestedQuestionsResponse(questions=questions)
 
     except Exception as e:
         logger.error(f"Error getting suggested questions: {e}", exc_info=True)
@@ -993,13 +1010,13 @@ async def get_suggested_questions(
         )
 
 
-@router.get("/threads/{thread_id}/recommendations")
+@router.get("/threads/{thread_id}/recommendations", response_model=RecommendationsResponse)
 async def get_thread_recommendations(
     thread_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     openai_client: AsyncOpenAI = Depends(get_openai_client),
-):
+) -> RecommendationsResponse:
     """
     Get recommended follow-up questions for a thread.
 
@@ -1023,10 +1040,7 @@ async def get_thread_recommendations(
             max_questions=3,
         )
 
-        return {
-            "status": "FINISHED",
-            "questions": questions,
-        }
+        return RecommendationsResponse(status="FINISHED", questions=questions)
 
     except HTTPException:
         raise
@@ -1038,13 +1052,13 @@ async def get_thread_recommendations(
         )
 
 
-@router.post("/threads/{thread_id}/recommendations/generate")
+@router.post("/threads/{thread_id}/recommendations/generate", response_model=RecommendationsResponse)
 async def generate_thread_recommendations(
     thread_id: int,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     openai_client: AsyncOpenAI = Depends(get_openai_client),
-):
+) -> RecommendationsResponse:
     """
     Trigger generation of recommended questions for a thread.
 
@@ -1068,10 +1082,7 @@ async def generate_thread_recommendations(
             max_questions=3,
         )
 
-        return {
-            "status": "FINISHED",
-            "questions": questions,
-        }
+        return RecommendationsResponse(status="FINISHED", questions=questions)
 
     except HTTPException:
         raise
@@ -1083,13 +1094,13 @@ async def generate_thread_recommendations(
         )
 
 
-@router.post("/instant-recommendations")
+@router.post("/instant-recommendations", response_model=RecommendationsResponse)
 async def create_instant_recommendations(
     request: InstantRecommendationsRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     openai_client: AsyncOpenAI = Depends(get_openai_client),
-):
+) -> RecommendationsResponse:
     """
     Generate instant question recommendations based on previous questions.
 
@@ -1105,10 +1116,7 @@ async def create_instant_recommendations(
             max_questions=3,
         )
 
-        return {
-            "status": "FINISHED",
-            "questions": questions,
-        }
+        return RecommendationsResponse(status="FINISHED", questions=questions)
 
     except Exception as e:
         logger.error(f"Error generating instant recommendations: {e}", exc_info=True)

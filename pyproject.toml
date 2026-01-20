@@ -71,8 +71,8 @@ extend-ignore = ["E203", "W503"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 filterwarnings = [
-    "ignore:Using extra keyword arguments on `Field` is deprecated.*:DeprecationWarning:pydantic.*",
-    "ignore:.*pydantic.*deprecated.*:DeprecationWarning",
+    "ignore:Field name \"schema\" in \"ProductMetadata\" shadows an attribute in parent \"BaseModel\":UserWarning",
+    "ignore:Using extra keyword arguments on `Field` is deprecated.*:DeprecationWarning",
 ]
 
 [tool.uv.sources]
