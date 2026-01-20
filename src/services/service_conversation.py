@@ -1,11 +1,10 @@
 import logging
-from datetime import datetime, UTC
 from typing import List, Optional
 
-from sqlalchemy import and_, desc, select, func
+from sqlalchemy import and_, desc, select
 from sqlalchemy.orm import selectinload
 
-from ..db.database import BaseRepository, DbSessionDep
+from ..db.database import BaseRepository
 from ..models.sql_conversations import (
     Conversation,
     ConversationCreate,
@@ -17,7 +16,6 @@ from ..models.sql_conversation_messages import (
     ConversationMessage,
     ConversationMessageCreate,
     ConversationMessageResponse,
-    MessageRole,
 )
 from ..models.sql_conversation_artifacts import (
     ConversationArtifact,
@@ -49,7 +47,7 @@ class ConversationService(BaseRepository):
 
         self.session.add(conversation)
         await self.session.commit()
-        await self.session.refresh(conversation)
+        await self.session.refresh(conversation, ["messages", "artifacts"])
 
         logger.info(
             f"Created conversation {conversation.id} for user {user_id} "
