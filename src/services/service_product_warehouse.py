@@ -92,12 +92,13 @@ class ProductWarehouseService:
     async def get_product_by_uuid(
         self, product_uuid: str
     ) -> Optional[ProductWarehouse]:
-        """Get a single product by UUID"""
+        """Get a single active product by UUID"""
         start_time = time.time()
 
         try:
             statement = select(ProductWarehouse).where(
-                ProductWarehouse.product_uuid == product_uuid
+                ProductWarehouse.product_uuid == product_uuid,
+                ProductWarehouse.is_active == True,
             )
             result = await self.session.execute(statement)
             product = result.scalar_one_or_none()
@@ -115,11 +116,14 @@ class ProductWarehouseService:
             raise
 
     async def get_product_by_urn(self, urn: str) -> Optional[ProductWarehouse]:
-        """Get a single product by URN"""
+        """Get a single active product by URN"""
         start_time = time.time()
 
         try:
-            statement = select(ProductWarehouse).where(ProductWarehouse.urn == urn)
+            statement = select(ProductWarehouse).where(
+                ProductWarehouse.urn == urn,
+                ProductWarehouse.is_active == True,
+            )
             result = await self.session.execute(statement)
             product = result.scalar_one_or_none()
 
@@ -193,8 +197,12 @@ class ProductWarehouseService:
         start_time = time.time()
 
         try:
-            # Check if product exists
-            existing = await self.get_product_by_uuid(product_uuid)
+            # Check if product exists (including inactive, for reactivation)
+            statement = select(ProductWarehouse).where(
+                ProductWarehouse.product_uuid == product_uuid
+            )
+            result = await self.session.execute(statement)
+            existing = result.scalar_one_or_none()
 
             # Serialize datetime objects in product_data to ISO format strings
             serialized_product_data = _serialize_datetime_objects(product_data)
