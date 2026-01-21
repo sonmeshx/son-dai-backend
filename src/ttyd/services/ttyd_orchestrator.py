@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.sql_users import AuthenticatedUser
 from src.sources.nats import NATSService
+from src.services.service_product import ProductService
 from src.ttyd.database.repository import TTYDRepository
 from src.ttyd.services.mdl_generator import MDLGenerator
 from src.ttyd.services.vector_indexer import VectorIndexer
@@ -67,7 +68,8 @@ class TTYDOrchestrator:
         )
 
         # Initialize services
-        self.mdl_generator = MDLGenerator(nats_service)
+        product_service = ProductService(nats_service, session)
+        self.mdl_generator = MDLGenerator(product_service)
         self.vector_indexer = VectorIndexer(qdrant_client, openai_client)
         self.schema_retriever = SchemaRetriever(qdrant_client, openai_client)
         self.sql_reasoning_generator = SQLReasoningGenerator(openai_client)
