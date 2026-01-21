@@ -4,17 +4,17 @@ from typing import List, Optional, Dict
 
 from src.ttyd.models.mdl import MDL, ModelMDL, ColumnMDL, RelationshipMDL, JoinType
 from src.models.sql_users import AuthenticatedUser
-from src.sources.nats import NATSService
+from src.services.service_product import ProductService
 from nats_models import ProductMetadata
 
 logger = logging.getLogger(__name__)
 
 
 class MDLGenerator:
-    """Generate MDL from Foundation data products via NATS"""
+    """Generate MDL from Foundation data products via warehouse (with NATS fallback)"""
 
-    def __init__(self, nats_service: NATSService):
-        self.nats_service = nats_service
+    def __init__(self, product_service: ProductService):
+        self.product_service = product_service
 
     async def generate_mdl(
         self, user: AuthenticatedUser, organization: str
@@ -23,15 +23,15 @@ class MDLGenerator:
         Generate complete MDL from Foundation data products
 
         Flow:
-        1. Get all data products via NATS
-        2. Get metadata for each product via NATS
+        1. Get all data products from warehouse (with NATS fallback)
+        2. Get metadata for each product from warehouse (with NATS fallback)
         3. Transform to MDL format
         4. Infer relationships from naming patterns
         """
         logger.info(f"Generating MDL for organization: {organization}")
 
-        # Get all data products
-        products = await self.nats_service.get_products_by_organization(
+        # Get all data products from warehouse (falls back to NATS if not available)
+        products = await self.product_service.get_products_by_organization(
             user=user, organization_id=organization
         )
 
@@ -41,10 +41,10 @@ class MDLGenerator:
         models = []
         for product in products:
             try:
-                metadata = await self.nats_service.get_product_metadata(
+                metadata = await self.product_service.get_product_metadata(
                     user=user,
-                    product_uuid=product.identifier,
                     organization_id=organization,
+                    product_uuid=product.identifier,
                 )
 
                 model = self._transform_product_to_model(metadata)

@@ -2,6 +2,8 @@ import logging
 from contextlib import asynccontextmanager
 
 import colorlog
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.interval import IntervalTrigger
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -65,10 +67,40 @@ logging.getLogger("asyncpg").setLevel(logging.WARNING)
 
 logger = logging.getLogger(__name__)
 
+# Global scheduler instance
+scheduler: AsyncIOScheduler = None
+
+
+async def scheduled_warehouse_sync():
+    """Scheduled task to sync warehouse data from NATS"""
+    from .tasks.product_warehouse_sync import run_full_warehouse_sync
+
+    logger.info("SCHEDULER: Starting scheduled warehouse sync...")
+    try:
+        results = await run_full_warehouse_sync(
+            session=None,
+            organization_id=config.foundation_organization,
+            user=None,
+        )
+
+        if "error" in results:
+            logger.error(f"SCHEDULER: Warehouse sync failed: {results['error']}")
+        else:
+            products_sync = results.get("products_sync", {})
+            logger.info(
+                f"SCHEDULER: Warehouse sync completed - "
+                f"total: {products_sync.get('products_total', 0)}, "
+                f"created: {products_sync.get('products_created', 0)}, "
+                f"updated: {products_sync.get('products_updated', 0)}"
+            )
+    except Exception as e:
+        logger.error(f"SCHEDULER: Warehouse sync error: {e}", exc_info=True)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan setup and teardown"""
+    global scheduler
     logger.info("Starting application...")
 
     # Initialize PostgreSQL
@@ -88,14 +120,27 @@ async def lifespan(app: FastAPI):
         logger.error(f"NATS initialization failed: {e}")
         logger.warning("Application will attempt to connect to NATS on first use")
 
-    # Note: Warehouse sync is handled by cron job (scripts/sync_warehouse.py)
-    # API will automatically fall back to NATS if warehouse is empty
-    logger.info("WAREHOUSE: Sync is managed by cron job during non-peak hours")
+    # Initialize scheduler for warehouse sync (every 4 hours)
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(
+        scheduled_warehouse_sync,
+        trigger=IntervalTrigger(hours=4),
+        id="warehouse_sync",
+        name="Warehouse Sync (every 4 hours)",
+        replace_existing=True,
+    )
+    scheduler.start()
+    logger.info("SCHEDULER: Warehouse sync scheduled to run every 4 hours")
 
     yield
 
     # Cleanup on shutdown
     logger.info("Shutting down application...")
+
+    if scheduler:
+        scheduler.shutdown(wait=False)
+        logger.info("SCHEDULER: Shutdown complete")
+
     if nats_client:
         try:
             from .sources.nats.singleton import close_nats_client

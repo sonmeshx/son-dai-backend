@@ -12,7 +12,7 @@ _tmp_dir = '/app/tmp'
 os.environ['TMPDIR'] = _tmp_dir
 tempfile.tempdir = _tmp_dir
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
 from qdrant_client import QdrantClient
 from openai import AsyncOpenAI
@@ -27,7 +27,7 @@ from src.db.database import get_async_session, get_async_session_context
 from src.utils.auth import get_current_user
 from src.services.service_tasks import TasksService
 from src.config import config
-from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, UploadMDLRequest, CreateThreadRequest, CreateMessageRequest, InstantRecommendationsRequest
+from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, CreateThreadRequest, CreateMessageRequest, InstantRecommendationsRequest
 from src.ttyd.models.responses import (
     AskResponse,
     ExecuteResponse,
@@ -416,21 +416,40 @@ async def index_mdl(
 
 @router.post("/upload-mdl", status_code=status.HTTP_202_ACCEPTED)
 async def upload_mdl(
-    request: UploadMDLRequest,
+    organization: str = Form(..., description="Organization identifier", example="meshx"),
+    file: UploadFile = File(..., description="MDL JSON file"),
     current_user: AuthenticatedUser = Depends(get_current_user),
     orchestrator: TTYDOrchestrator = Depends(get_ttyd_orchestrator),
 ):
     """
-    Upload and index MDL from JSON file
+    Upload and index MDL from a JSON file
 
     This endpoint allows you to upload a pre-downloaded MDL JSON file
     instead of fetching from Foundation. Useful for faster re-indexing.
+
+    - **organization**: Organization identifier
+    - **file**: MDL JSON file (.json)
     """
+    if not file.filename.endswith(".json"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File must be a JSON file (.json)",
+        )
+
     try:
-        await orchestrator.upload_mdl(request.organization, request.mdl_json)
+        content = await file.read()
+        mdl_json = json.loads(content)
+    except json.JSONDecodeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid JSON file: {str(e)}",
+        )
+
+    try:
+        await orchestrator.upload_mdl(organization, mdl_json)
 
         return {
-            "message": f"MDL uploaded and indexed for organization: {request.organization}",
+            "message": f"MDL uploaded and indexed for organization: {organization}",
             "status": "completed",
         }
 
