@@ -797,18 +797,6 @@ class TTYDOrchestrator:
             'error': error_msg if not is_valid else None,
         }
 
-        # Save to thread for conversation context
-        if thread_id and repository:
-            await repository.add_message(
-                thread_id=thread_id,
-                role="assistant",
-                question=original_question,
-                sql=sql if is_valid else None,
-                reasoning=reasoning,
-                retrieved_tables=schema_context["tables"],
-                error=error_msg if not is_valid else None,
-                intent="TEXT_TO_SQL",
-            )
 
     # -------------------------------------------------------------------------
     # Helper Methods
