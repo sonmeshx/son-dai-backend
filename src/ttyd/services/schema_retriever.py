@@ -262,23 +262,21 @@ class SchemaRetriever:
                 )[0]
 
                 if results:
-                    # Add to table_results at the front (high priority)
+                    # Append to table_results (don't displace semantic search results)
                     result = results[0]
                     result.payload["_required"] = True
                     result.payload["_source"] = "tile_metric"
-                    # Give it a high score since it's explicitly required
-                    if hasattr(result, "score"):
-                        result.score = 1.0
-                    table_results.insert(0, result)
+                    table_results.append(result)
                 else:
                     logger.warning(f"Required table '{table_name}' not found in vector store")
 
             except Exception as e:
                 logger.error(f"Error fetching required table '{table_name}': {e}")
 
-        # Trim to max_tables if we exceeded
-        if len(table_results) > max_tables:
-            table_results = table_results[:max_tables]
+        # Note: We don't trim to max_tables here anymore.
+        # Required tables are explicitly needed (e.g., tile metrics the user is viewing),
+        # so we include them even if it exceeds max_tables slightly.
+        # This prevents semantic search results from being displaced.
 
         return table_results
 
