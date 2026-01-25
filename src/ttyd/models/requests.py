@@ -15,6 +15,10 @@ class AskRequest(BaseModel):
     """Request to convert natural language to SQL"""
     question: str = Field(..., description="Natural language question")
     thread_id: Optional[int] = Field(default=None, description="Conversation thread ID")
+    user_message_id: Optional[int] = Field(
+        default=None,
+        description="Existing user message ID to update with intent (if not provided, creates new user message)"
+    )
     conversation_history: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="Previous questions and SQL for context"

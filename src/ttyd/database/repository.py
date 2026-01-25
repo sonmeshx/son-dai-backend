@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from sqlmodel import col
 
-from src.ttyd.database.models import MDLStorage, TTYDConversationThread, TTYDConversationMessage
+from src.ttyd.database.models import MDLStorage, TTYDConversationThread, TTYDConversationMessage, TTYDAuditLog
 from src.ttyd.models.mdl import MDL
 
 logger = logging.getLogger(__name__)
@@ -232,3 +232,106 @@ class TTYDRepository:
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def update_message(
+        self,
+        message_id: int,
+        intent: Optional[str] = None,
+    ) -> Optional[TTYDConversationMessage]:
+        """Update an existing message (e.g., to add intent to user message)"""
+        message = await self.get_message(message_id)
+        if not message:
+            return None
+
+        if intent is not None:
+            message.intent = intent
+
+        # Update thread timestamp
+        thread = await self.get_thread(message.thread_id)
+        if thread:
+            thread.updated_at = datetime.utcnow()
+
+        await self.session.commit()
+        await self.session.refresh(message)
+        return message
+
+    # -------------------------------------------------------------------------
+    # Audit Log Operations
+    # -------------------------------------------------------------------------
+
+    async def create_audit_log(
+        self,
+        request_id: str,
+        user_id: int,
+        organization: str,
+        question: str,
+        thread_id: Optional[int] = None,
+        dashboard_id: Optional[int] = None,
+        tile_id: Optional[int] = None,
+        scope: Optional[str] = None,
+    ) -> TTYDAuditLog:
+        """Create a new audit log entry at the start of a request"""
+        audit_log = TTYDAuditLog(
+            request_id=request_id,
+            user_id=user_id,
+            organization=organization,
+            question=question,
+            thread_id=thread_id,
+            dashboard_id=dashboard_id,
+            tile_id=tile_id,
+            scope=scope,
+            final_status="pending",
+        )
+        self.session.add(audit_log)
+        await self.session.commit()
+        await self.session.refresh(audit_log)
+        return audit_log
+
+    async def get_audit_log(self, request_id: str) -> Optional[TTYDAuditLog]:
+        """Get audit log by request ID"""
+        stmt = select(TTYDAuditLog).where(col(TTYDAuditLog.request_id) == request_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def update_audit_log(
+        self,
+        request_id: str,
+        **kwargs,
+    ) -> Optional[TTYDAuditLog]:
+        """Update audit log with new values"""
+        audit_log = await self.get_audit_log(request_id)
+        if not audit_log:
+            logger.warning(f"Audit log not found for request_id: {request_id}")
+            return None
+
+        for key, value in kwargs.items():
+            if hasattr(audit_log, key) and value is not None:
+                setattr(audit_log, key, value)
+
+        await self.session.commit()
+        await self.session.refresh(audit_log)
+        return audit_log
+
+    async def get_audit_logs(
+        self,
+        user_id: Optional[int] = None,
+        organization: Optional[str] = None,
+        final_status: Optional[str] = None,
+        intent: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[TTYDAuditLog]:
+        """Query audit logs with filters"""
+        stmt = select(TTYDAuditLog)
+
+        if user_id is not None:
+            stmt = stmt.where(col(TTYDAuditLog.user_id) == user_id)
+        if organization is not None:
+            stmt = stmt.where(col(TTYDAuditLog.organization) == organization)
+        if final_status is not None:
+            stmt = stmt.where(col(TTYDAuditLog.final_status) == final_status)
+        if intent is not None:
+            stmt = stmt.where(col(TTYDAuditLog.intent) == intent)
+
+        stmt = stmt.order_by(desc(TTYDAuditLog.created_at)).limit(limit)
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())

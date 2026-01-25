@@ -24,7 +24,6 @@ async def get_nats_client() -> NATSClient:
     global _nats_client_instance
 
     if _nats_client_instance is None:
-        logger.info("Creating new NATS client singleton instance")
         _nats_client_instance = NATSClient()
         await _nats_client_instance.connect()
     elif not _nats_client_instance.is_connected():

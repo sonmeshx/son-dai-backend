@@ -100,6 +100,10 @@ class SQLGenerator:
         if sql_matches:
             sql = sql_matches[-1].group(1).strip()
             logger.debug(f"Extracted SQL from ```sql block, length: {len(sql)}")
+            # Check if extracted content is an ERROR message (LLM put error in code block)
+            if sql.upper().startswith("ERROR:"):
+                error_msg = sql[6:].strip()
+                raise ValueError(f"Cannot generate SQL: {error_msg}")
         elif "```" in content:
             # Try generic code block - find the LAST occurrence
             code_pattern = r"```\s*(.*?)\s*```"
@@ -107,6 +111,10 @@ class SQLGenerator:
             if code_matches:
                 sql = code_matches[-1].group(1).strip()
                 logger.debug(f"Extracted SQL from generic code block, length: {len(sql)}")
+                # Check if extracted content is an ERROR message
+                if sql.upper().startswith("ERROR:"):
+                    error_msg = sql[6:].strip()
+                    raise ValueError(f"Cannot generate SQL: {error_msg}")
         elif "SQL:" in content:
             # Fallback: extract after SQL: marker
             sql_part = content.split("SQL:")[-1]
@@ -119,6 +127,21 @@ class SQLGenerator:
 
         # Final cleanup: remove any remaining markdown artifacts
         sql = self._clean_sql_artifacts(sql)
+
+        # Final check for ERROR message after all extraction and cleanup
+        if sql.upper().startswith("ERROR:"):
+            error_msg = sql[6:].strip()
+            raise ValueError(f"Cannot generate SQL: {error_msg}")
+
+        # Detect fake "message" queries that just return an error explanation as text
+        # Pattern: SELECT '...' AS message or SELECT "..." AS message
+        sql_upper = sql.upper().strip()
+        if re.match(r"^SELECT\s+['\"].*['\"]\s+AS\s+MESSAGE\s*$", sql_upper, re.IGNORECASE | re.DOTALL):
+            # Extract the message content
+            match = re.search(r"SELECT\s+['\"](.+?)['\"]\s+AS\s+MESSAGE", sql, re.IGNORECASE | re.DOTALL)
+            if match:
+                error_msg = match.group(1).strip()
+                raise ValueError(f"Cannot generate SQL: {error_msg}")
 
         # Validate that we got actual SQL, not JSON or other formats
         if sql.startswith("{") or sql.startswith("["):

@@ -134,7 +134,8 @@ class ProductMetadata(BaseModel):
 
     model_config = ConfigDict(
         json_encoders={datetime: lambda v: v.isoformat()},
-        ser_json_timedelta='iso8601'
+        ser_json_timedelta='iso8601',
+        populate_by_name=True,  # Allow both 'schema' and 'schema_' when parsing
     )
 
     # Required fields (matching Foundation's response)
@@ -151,7 +152,7 @@ class ProductMetadata(BaseModel):
     last_updated: Optional[str] = None  # ISO datetime string from Foundation
     update_frequency: Optional[str] = None
     quality: Optional[str] = None
-    schema: Optional[List[Dict[str, Any]]] = None  # Schema data (Foundation uses 'schema', not 'schema_data')
+    schema: Optional[List[Dict[str, Any]]] = Field(default=None)  # Schema data (Foundation uses 'schema', not 'schema_data')
     relates_to: Optional[List[Any]] = None
     lineage: Optional[Dict[str, Any]] = None
     rows: Optional[int] = None

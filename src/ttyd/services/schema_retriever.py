@@ -27,8 +27,6 @@ class SchemaRetriever:
         organization: str,
         conversation_history: Optional[List[Dict[str, str]]] = None,
         max_tables: int = None,
-        _enable_column_pruning: bool = None,
-        boost_product_ids: Optional[List[str]] = None,
         required_table_names: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
@@ -39,8 +37,6 @@ class SchemaRetriever:
             organization: Organization identifier
             conversation_history: Previous conversation for context
             max_tables: Maximum tables to retrieve
-            _enable_column_pruning: Whether to use LLM column pruning (not yet implemented)
-            boost_product_ids: Product IDs to boost in results (from tile/dashboard context)
             required_table_names: Table names to always include (from tile metric parameters).
                                   These tables are known to be relevant and should be included
                                   even if vector search doesn't find them.
@@ -61,9 +57,9 @@ class SchemaRetriever:
         # Embed query
         query_vector = await self._embed_query(query_text)
 
-        # Stage 1: Search for relevant tables (with optional boosting)
+        # Stage 1: Search for relevant tables
         table_results = self._search_tables(
-            query_vector, organization, max_tables, boost_product_ids
+            query_vector, organization, max_tables
         )
 
         # Stage 2: Ensure required tables are included (from tile metrics)
@@ -79,6 +75,11 @@ class SchemaRetriever:
         # Build DDL statements
         ddls = self._build_ddls(table_results, column_chunks)
 
+        # Debug: Log DDLs being sent to LLM
+        logger.info(f"Generated {len(ddls)} DDLs for tables: {table_names}")
+        for ddl in ddls:
+            logger.debug(f"DDL:\n{ddl}")
+
         # Extract relationships
         relationships = self._extract_relationships(column_chunks)
 
@@ -93,6 +94,10 @@ class SchemaRetriever:
                 },
                 "owners": {
                     r.payload["model_name"]: r.payload.get("owner", "")
+                    for r in table_results
+                },
+                "display_names": {
+                    r.payload["model_name"]: r.payload.get("display_name", r.payload["model_name"])
                     for r in table_results
                 },
             },
@@ -131,17 +136,8 @@ class SchemaRetriever:
         query_vector: List[float],
         organization: str,
         limit: int,
-        boost_product_ids: Optional[List[str]] = None,
     ) -> List[Any]:
-        """
-        Search for relevant tables using vector similarity.
-
-        If boost_product_ids is provided, results from those products will be
-        boosted in ranking (useful for tile/dashboard context awareness).
-        """
-        # Fetch extra results to ensure we have enough after boosting
-        fetch_limit = limit * 2 if boost_product_ids else limit
-
+        """Search for relevant tables using vector similarity."""
         # Use query_points for Qdrant client 1.11+
         results = self.qdrant.query_points(
             collection_name=self.collection_name,
@@ -156,37 +152,9 @@ class SchemaRetriever:
                     ),
                 ]
             ),
-            limit=fetch_limit,
-            score_threshold=0.2,  # Lowered from 0.3 (WrenAI uses no threshold, filters later)
+            limit=limit,
+            score_threshold=0.2,
         ).points
-
-        # Apply boosting if product IDs provided
-        if boost_product_ids and results:
-            boost_set = set(boost_product_ids)
-            boost_factor = 1.3  # 30% boost for context-relevant tables
-
-            boosted_results = []
-            for result in results:
-                # Check if this table's product matches boost list
-                product_id = result.payload.get("identifier") or result.payload.get("product_id")
-                original_score = result.score
-
-                if product_id and product_id in boost_set:
-                    # Create a modified result with boosted score
-                    # Note: We store original score in payload for transparency
-                    result.payload["_original_score"] = original_score
-                    result.payload["_boosted"] = True
-                    # Modify score (Qdrant ScoredPoint is mutable)
-                    result.score = min(original_score * boost_factor, 1.0)
-                    logger.debug(f"Boosted {result.payload.get('model_name')}: {original_score:.4f} -> {result.score:.4f}")
-
-                boosted_results.append(result)
-
-            # Re-sort by boosted score
-            boosted_results.sort(key=lambda x: x.score, reverse=True)
-            results = boosted_results[:limit]
-
-            logger.info(f"Applied context boost to {sum(1 for r in results if r.payload.get('_boosted'))} tables")
 
         logger.info(f"Found {len(results)} relevant tables")
 
@@ -196,8 +164,7 @@ class SchemaRetriever:
             for i, result in enumerate(results, 1):
                 table_name = result.payload.get("model_name", "unknown")
                 score = result.score
-                boosted = " (boosted)" if result.payload.get("_boosted") else ""
-                logger.info(f"  {i}. {table_name}: {score:.4f}{boosted}")
+                logger.info(f"  {i}. {table_name}: {score:.4f}")
 
         return results
 

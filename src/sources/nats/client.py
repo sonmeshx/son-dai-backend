@@ -86,7 +86,7 @@ class NATSClient:
                     logger.debug(f"[NATS-CLIENT] Already connected to {self.server_url}")
                     return
 
-                logger.info(f"[NATS-CLIENT] Attempting to connect to NATS server at {self.server_url} with prefix={self.subject_prefix}")
+                logger.debug(f"[NATS-CLIENT] Connecting to {self.server_url}...")
 
                 # Connect with proper options for reconnection and timeouts
                 self.nc = await nats.connect(
@@ -113,7 +113,6 @@ class NATSClient:
                     closed_cb=self._closed_callback,
                 )
 
-                logger.info(f"[NATS-CLIENT] Successfully connected to NATS server at {self.server_url}")
                 self._connected = True
 
                 # Note: JetStream context will be created lazily on first use
@@ -123,10 +122,6 @@ class NATSClient:
                 if not self._stream_checked:
                     await self._ensure_stream_exists()
                     self._stream_checked = True
-
-                logger.info(
-                    f"[NATS-CLIENT] Fully initialized and connected to {self.server_url}, subject_prefix={self.subject_prefix}"
-                )
 
             except Exception as e:
                 logger.error(f"[NATS-CLIENT] FAILED to connect to NATS server {self.server_url}: {e}")

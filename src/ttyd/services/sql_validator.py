@@ -153,39 +153,45 @@ class SQLValidator:
     async def _wait_for_task_completion(
         self, user: AuthenticatedUser, task_id: str, timeout: int = 30
     ):
-        """Poll for task completion"""
+        """Poll for task completion using short-lived sessions per poll iteration.
+
+        IMPORTANT: Uses a fresh session for each poll to avoid holding DB connections
+        during the sleep intervals. This prevents connection pool exhaustion when
+        multiple streaming requests are running concurrently.
+        """
         logger.debug(f"Waiting for task {task_id} completion (timeout: {timeout}s)")
 
-        # Use async context manager properly to ensure session is closed
-        async with get_async_session_context() as session:
-            tasks_service = TasksService(session)
-
-            for iteration in range(timeout):
+        for iteration in range(timeout):
+            # Create a short-lived session for each poll - don't hold connection during sleep
+            async with get_async_session_context() as session:
+                tasks_service = TasksService(session)
                 result = await tasks_service.get_task_result(user, task_id)
 
-                if result:
-                    # MetricValue means task completed successfully
-                    if isinstance(result, MetricValue):
-                        logger.info(f"Task {task_id} completed successfully (returned MetricValue) after {iteration} polls")
-                        return SimpleTaskResult(status=TaskStatus.COMPLETED, error_message=None)
+            # Session is now closed - safe to sleep without holding connection
 
-                    # TaskResponse means we can check status
-                    elif isinstance(result, TaskResponse):
-                        logger.debug(
-                            f"Task {task_id} poll #{iteration}: status={result.status}, "
-                            f"type={type(result.status)}"
-                        )
+            if result:
+                # MetricValue means task completed successfully
+                if isinstance(result, MetricValue):
+                    logger.info(f"Task {task_id} completed successfully (returned MetricValue) after {iteration} polls")
+                    return SimpleTaskResult(status=TaskStatus.COMPLETED, error_message=None)
 
-                        if result.status in [TaskStatus.COMPLETED, TaskStatus.FAILED]:
-                            logger.info(f"Task {task_id} finished with status {result.status} after {iteration} polls")
-                            return result
-                else:
-                    logger.debug(f"Task {task_id} poll #{iteration}: No result yet")
+                # TaskResponse means we can check status
+                elif isinstance(result, TaskResponse):
+                    logger.debug(
+                        f"Task {task_id} poll #{iteration}: status={result.status}, "
+                        f"type={type(result.status)}"
+                    )
 
-                await asyncio.sleep(1)
+                    if result.status in [TaskStatus.COMPLETED, TaskStatus.FAILED]:
+                        logger.info(f"Task {task_id} finished with status {result.status} after {iteration} polls")
+                        return result
+            else:
+                logger.debug(f"Task {task_id} poll #{iteration}: No result yet")
 
-            logger.warning(f"Task {task_id} timed out after {timeout} seconds")
-            return None
+            await asyncio.sleep(1)
+
+        logger.warning(f"Task {task_id} timed out after {timeout} seconds")
+        return None
 
     def _validate_trino_syntax(self, sql: str) -> Tuple[bool, Optional[str]]:
         """

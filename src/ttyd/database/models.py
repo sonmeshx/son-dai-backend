@@ -57,3 +57,60 @@ class TTYDConversationMessage(SQLModel, table=True):
     )
     intent: Optional[str] = Field(default=None, description="Classified intent: TEXT_TO_SQL, TILE_DATA, etc.")
     created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class TTYDAuditLog(SQLModel, table=True):
+    """Audit log for TTYD requests - tracks SQL generation, errors, and performance"""
+    __tablename__ = "ttyd_audit_logs"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    request_id: str = Field(index=True, description="Unique request identifier (UUID)")
+    user_id: int = Field(index=True, description="User who made the request")
+    organization: str = Field(index=True, description="Organization context")
+    thread_id: Optional[int] = Field(default=None, index=True, description="Conversation thread ID")
+
+    # Request details
+    question: str = Field(sa_column=Column(Text), description="User's question")
+    intent: Optional[str] = Field(default=None, index=True, description="Classified intent")
+    rephrased_question: Optional[str] = Field(sa_column=Column(Text), default=None, description="Rephrased question after intent classification")
+
+    # Context
+    dashboard_id: Optional[int] = Field(default=None, description="Dashboard context")
+    tile_id: Optional[int] = Field(default=None, description="Tile context")
+    scope: Optional[str] = Field(default=None, description="Query scope: tile, dashboard, organization")
+
+    # Schema retrieval
+    retrieved_tables: Optional[list] = Field(sa_column=Column(JSON), default=None, description="Tables retrieved for context")
+    required_tables: Optional[list] = Field(sa_column=Column(JSON), default=None, description="Tables required from context")
+
+    # SQL generation
+    reasoning: Optional[str] = Field(sa_column=Column(Text), default=None, description="SQL reasoning/plan")
+    generated_sql: Optional[str] = Field(sa_column=Column(Text), default=None, description="Generated SQL query")
+    corrected_sql: Optional[str] = Field(sa_column=Column(Text), default=None, description="Corrected SQL after validation failure")
+
+    # Validation
+    validation_status: Optional[str] = Field(default=None, description="valid, invalid, corrected, skipped")
+    validation_error: Optional[str] = Field(sa_column=Column(Text), default=None, description="Validation error message")
+
+    # Execution
+    execution_task_id: Optional[str] = Field(default=None, description="Task ID for SQL execution")
+    execution_status: Optional[str] = Field(default=None, description="pending, completed, failed, timeout")
+    execution_error: Optional[str] = Field(sa_column=Column(Text), default=None, description="Execution error message")
+    row_count: Optional[int] = Field(default=None, description="Number of rows returned")
+
+    # Response
+    answer_generated: bool = Field(default=False, description="Whether natural language answer was generated")
+    final_status: str = Field(default="pending", index=True, description="success, error, timeout, cancelled")
+    error_message: Optional[str] = Field(sa_column=Column(Text), default=None, description="Final error message if failed")
+
+    # Performance metrics (milliseconds)
+    duration_intent_ms: Optional[int] = Field(default=None, description="Time for intent classification")
+    duration_schema_ms: Optional[int] = Field(default=None, description="Time for schema retrieval")
+    duration_reasoning_ms: Optional[int] = Field(default=None, description="Time for reasoning generation")
+    duration_sql_gen_ms: Optional[int] = Field(default=None, description="Time for SQL generation")
+    duration_validation_ms: Optional[int] = Field(default=None, description="Time for SQL validation")
+    duration_execution_ms: Optional[int] = Field(default=None, description="Time for SQL execution")
+    duration_answer_ms: Optional[int] = Field(default=None, description="Time for answer generation")
+    duration_total_ms: Optional[int] = Field(default=None, description="Total request duration")
+
+    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)

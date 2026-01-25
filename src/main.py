@@ -115,7 +115,7 @@ async def lifespan(app: FastAPI):
     try:
         from .sources.nats.singleton import get_nats_client
         nats_client = await get_nats_client()
-        logger.info("NATS client initialized and connected")
+        logger.info(f"NATS connected to {nats_client.server_url} (prefix={nats_client.subject_prefix})")
     except Exception as e:
         logger.error(f"NATS initialization failed: {e}")
         logger.warning("Application will attempt to connect to NATS on first use")

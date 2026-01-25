@@ -63,6 +63,7 @@ async def get_products_by_organization(
     product_service: ProductService = Depends(get_product_service),
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(10, ge=1, le=100, description="Items per page"),
+    use_warehouse: bool = Query(True, description="Use warehouse (fast) or NATS (fresh from Foundation)"),
 ) -> ProductPaginatedResponse:
     """
     Get all products in a specific organization.
@@ -83,11 +84,11 @@ async def get_products_by_organization(
 
     organization = config.foundation_organization
     try:
-        logger.info(f"API: Getting products for organization '{organization}' (user_id: {user.id})")
+        logger.info(f"API: Getting products for organization '{organization}' (user_id: {user.id}, use_warehouse={use_warehouse})")
 
-        # Get products for the organization using ProductService with NATS
+        # Get products for the organization using ProductService
         products = await product_service.get_products_by_organization(
-            user, organization
+            user, organization, use_warehouse=use_warehouse
         )
         logger.info(f"API: Successfully received {len(products)} products from service")
 
@@ -120,13 +121,15 @@ async def get_product_metadata(
     session: DbSessionDep,
     user: AuthenticatedUser = Depends(get_current_user),
     product_service: ProductService = Depends(get_product_service),
+    use_warehouse: bool = Query(True, description="Use warehouse (fast) or NATS (fresh from Foundation)"),
 ) -> ProductMetadata:
     """
     Get product metadata by product UUID.
     """
     try:
         res = await product_service.get_product_metadata(
-            user=user, product_uuid=product_uuid, organization_id=config.foundation_organization
+            user=user, product_uuid=product_uuid, organization_id=config.foundation_organization,
+            use_warehouse=use_warehouse
         )
 
         # Validate the response using Pydantic model validation

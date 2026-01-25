@@ -298,6 +298,55 @@ class ProductWarehouseService:
             logger.error(f"Error getting metadata for product '{product_uuid}': {e}")
             raise
 
+    async def get_all_metadata_by_organization(
+        self, organization_id: str, include_inactive: bool = False
+    ) -> Dict[str, ProductMetadataWarehouse]:
+        """
+        Get all product metadata for an organization in one query.
+
+        Args:
+            organization_id: Organization ID
+            include_inactive: If True, include inactive products (default: False)
+
+        Returns:
+            Dict mapping product_uuid to metadata
+        """
+        start_time = time.time()
+
+        try:
+            # Join with ProductWarehouse to filter by is_active
+            statement = (
+                select(ProductMetadataWarehouse)
+                .join(
+                    ProductWarehouse,
+                    ProductMetadataWarehouse.product_uuid == ProductWarehouse.product_uuid,
+                )
+                .where(ProductMetadataWarehouse.organization_id == organization_id)
+            )
+
+            if not include_inactive:
+                statement = statement.where(ProductWarehouse.is_active == True)
+
+            result = await self.session.execute(statement)
+            metadata_list = result.scalars().all()
+
+            # Build dict mapping product_uuid -> metadata
+            metadata_dict = {m.product_uuid: m for m in metadata_list}
+
+            elapsed_ms = (time.time() - start_time) * 1000
+            logger.info(
+                f"WAREHOUSE: get_all_metadata_by_organization(org='{organization_id}') "
+                f"returned {len(metadata_dict)} metadata records in {elapsed_ms:.2f}ms"
+            )
+
+            return metadata_dict
+
+        except Exception as e:
+            logger.error(
+                f"Error getting all metadata for org '{organization_id}': {e}"
+            )
+            raise
+
     async def upsert_product_metadata(
         self, product_uuid: str, organization_id: str, metadata_data: Dict[str, Any]
     ) -> ProductMetadataWarehouse:

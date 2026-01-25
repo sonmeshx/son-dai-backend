@@ -207,13 +207,10 @@ Provide your response in Markdown format directly (no code block wrapper).
 
         # For SCHEMA_QUESTION, use schema retriever
         if intent == IntentType.SCHEMA_QUESTION:
-            boost_products = context.get_boost_product_ids()
             schema_context = await self.schema_retriever.retrieve_relevant_schema(
                 question=question,
                 organization=context.organization,
                 conversation_history=[],
-                max_tables=10,
-                boost_product_ids=boost_products,
             )
 
             return {

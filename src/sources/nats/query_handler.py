@@ -11,8 +11,10 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from nats_models import QueryRequest, QueryResponse
 from src.config import config
+from src.db.database import get_async_session_context
 from src.models.sql_task_registry import TaskResponse, TaskStatus
 from src.models.sql_users import AuthenticatedUser
+from src.services.service_tasks import TasksService
 
 if TYPE_CHECKING:
     from .service import NATSService
@@ -42,25 +44,14 @@ class QueryHandler:
             request_id = str(uuid.uuid4())
             task_id = request_id  # Keep task_id for backward compatibility
 
-            # Create task in registry if tasks service is available
-            if self.nats_service.tasks_service:
+            # Create task in registry using short-lived session
+            async with get_async_session_context() as session:
+                tasks_service = TasksService(session)
                 cache_key = f"nats_query_{task_id}"
-                task = await self.nats_service.tasks_service.create_task(
+                task = await tasks_service.create_task(
                     task_id=task_id, user=user, request_id=request_id, cache_key=cache_key
                 )
                 logger.info(f"Created task {task_id} in registry")
-            else:
-                # Create a minimal task response if no tasks service
-                task = TaskResponse(
-                    task_id=task_id,
-                    user_id=user.id,
-                    status=TaskStatus.PENDING,
-                    created_at=None,  # Will be set by the service
-                    updated_at=None,
-                    completed_at=None,
-                    error_message=None,
-                    expires_at=None,
-                )
 
             # Get NATS connection - ensure connected first
             nats_client = self.nats_service.nats_client
@@ -174,48 +165,50 @@ class QueryHandler:
                     if request_id in self.nats_service._response_handlers:
                         del self.nats_service._response_handlers[request_id]
 
-                # 2. Store the result (none or not) in the task
-                # Store result regardless of success/failure
-                result_data = response.data if response.status == "success" else None
-                success = await self.nats_service.tasks_service.store_task_result(
-                    task_id=request_id, user=user, data=result_data
-                )
-                if not success:
-                    logger.error(f"Failed to store result for request {request_id}")
-                # 3. Update task status and return it
-                if response.status == "success":
-                    await self.nats_service.tasks_service.update_task_status(
-                        task_id=request_id,
-                        user=user,
-                        status=TaskStatus.COMPLETED,
+                # 2. Store the result and update task status using short-lived session
+                async with get_async_session_context() as session:
+                    tasks_service = TasksService(session)
+                    result_data = response.data if response.status == "success" else None
+                    success = await tasks_service.store_task_result(
+                        task_id=request_id, user=user, data=result_data
                     )
-                else:
-                    await self.nats_service.tasks_service.update_task_status(
-                        task_id=request_id,
-                        user=user,
-                        status=TaskStatus.FAILED,
-                        error_message=response.error_message,
-                    )
+                    if not success:
+                        logger.error(f"Failed to store result for request {request_id}")
+                    # 3. Update task status
+                    if response.status == "success":
+                        await tasks_service.update_task_status(
+                            task_id=request_id,
+                            user=user,
+                            status=TaskStatus.COMPLETED,
+                        )
+                    else:
+                        await tasks_service.update_task_status(
+                            task_id=request_id,
+                            user=user,
+                            status=TaskStatus.FAILED,
+                            error_message=response.error_message,
+                        )
 
             except Exception as e:
                 logger.error(f"Error handling response for request {request_id}: {e}")
 
-                # Store error result and update task status
-                if self.nats_service.tasks_service:
-                    try:
+                # Store error result and update task status using short-lived session
+                try:
+                    async with get_async_session_context() as session:
+                        tasks_service = TasksService(session)
                         # Store error result (None data)
-                        await self.nats_service.tasks_service.store_task_result(
+                        await tasks_service.store_task_result(
                             task_id=request_id, user=user, data=None
                         )
                         # Update task status to failed
-                        await self.nats_service.tasks_service.update_task_status(
+                        await tasks_service.update_task_status(
                             task_id=request_id,
                             user=user,
                             status=TaskStatus.FAILED,
                             error_message=f"Error processing response: {e}",
                         )
-                    except Exception as update_error:
-                        logger.error(f"Failed to update task status: {update_error}")
+                except Exception as update_error:
+                    logger.error(f"Failed to update task status: {update_error}")
             finally:
                 # CRITICAL: Unsubscribe after processing response to prevent subscription leak
                 try:
