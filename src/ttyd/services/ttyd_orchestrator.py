@@ -59,13 +59,16 @@ class TTYDOrchestrator:
         # Initialize repository
         self.repository = TTYDRepository(session)
 
-        # Initialize local Trino validator for schema validation
-        trino_host = getattr(config, 'local_trino_host', 'localhost')
-        trino_port = getattr(config, 'local_trino_port', 8080)
-        self.local_trino_validator = LocalTrinoValidator(
-            trino_host=trino_host,
-            trino_port=trino_port,
-        )
+        # Initialize local Trino validator for schema validation (optional)
+        if config.local_trino_enabled:
+            trino_host = config.local_trino_host
+            trino_port = config.local_trino_port
+            self.local_trino_validator = LocalTrinoValidator(
+                trino_host=trino_host,
+                trino_port=trino_port,
+            )
+        else:
+            self.local_trino_validator = None
 
         # Initialize services
         product_service = ProductService(nats_service, session)
@@ -170,7 +173,8 @@ class TTYDOrchestrator:
 
         if force_rebuild:
             logger.info(f"Force rebuilding MDL for {organization}...")
-            self.local_trino_validator.reset()
+            if self.local_trino_validator:
+                self.local_trino_validator.reset()
         else:
             logger.info(f"MDL not indexed for {organization}, generating...")
 
@@ -221,6 +225,8 @@ class TTYDOrchestrator:
 
     def _ensure_trino_schema(self, mdl_storage):
         """Ensure Trino schema is initialized from existing MDL"""
+        if not self.local_trino_validator:
+            return
         if not self.local_trino_validator.schema_initialized:
             logger.info("Trino schema not initialized, initializing from existing MDL")
             mdl = MDL.model_validate(mdl_storage.mdl_json)
@@ -228,6 +234,8 @@ class TTYDOrchestrator:
 
     def _initialize_trino_schema(self, mdl: MDL):
         """Initialize local Trino schema for SQL validation"""
+        if not self.local_trino_validator:
+            return
         logger.info("Initializing local Trino schema for SQL validation")
         if self.local_trino_validator.initialize_schema(mdl.models):
             logger.info("Local Trino schema initialized successfully")
@@ -552,19 +560,9 @@ class TTYDOrchestrator:
         # Get table names from tile metrics to ensure they're included
         required_table_names = list(ttyd_context.get_boost_table_names())
         logger.info(f"Context: tile={ttyd_context.tile}, has_metric_info={bool(ttyd_context.tile and ttyd_context.tile.metric_info)}")
-        logger.info(f"Conversation context: thread_id={ttyd_context.conversation.thread_id}, last_tables={ttyd_context.conversation.last_tables}, last_sql={bool(ttyd_context.conversation.last_sql)}")
-
-        # Also include tables from previous queries in conversation (for follow-up questions)
-        if ttyd_context.conversation.last_tables:
-            for table in ttyd_context.conversation.last_tables:
-                if table not in required_table_names:
-                    required_table_names.append(table)
-            logger.info(f"Including tables from conversation history: {ttyd_context.conversation.last_tables}")
 
         if required_table_names:
             logger.info(f"Required tables for schema retrieval: {required_table_names}")
-        else:
-            logger.info("No required tables from tile metrics or conversation history")
 
         schema_context = await self.schema_retriever.retrieve_relevant_schema(
             question=question,

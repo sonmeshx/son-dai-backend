@@ -188,31 +188,18 @@ class TTYDContext:
 
     def get_boost_table_names(self) -> List[str]:
         """
-        Get table names from tile metrics that should be boosted/included
-        in schema retrieval.
+        Get table names from tile metrics that should be included in schema retrieval.
 
-        When user is viewing a tile, we know exactly which tables power that tile.
-        These tables should be prioritized in schema retrieval, even if vector
-        search doesn't find them by semantic similarity.
-
-        Also includes tables from ALL dashboard tiles when dashboard context is
-        available, since users may reference any tile by name in their question.
+        Only includes tables from the specific tile the user is viewing.
+        If no tile is selected, returns empty list and relies on semantic search.
         """
         table_names = []
 
-        # Tables from current tile's metrics (highest priority)
+        # Only include tables from the current tile's metrics
         if self.tile and self.tile.metric_info:
             for info in self.tile.metric_info:
                 if info.table_name and info.table_name not in table_names:
                     table_names.append(info.table_name)
-
-        # Tables from ALL dashboard tiles (when user may reference by name)
-        if self.dashboard:
-            for tile in self.dashboard.tiles:
-                if tile.metric_info:
-                    for info in tile.metric_info:
-                        if info.table_name and info.table_name not in table_names:
-                            table_names.append(info.table_name)
 
         return table_names
 

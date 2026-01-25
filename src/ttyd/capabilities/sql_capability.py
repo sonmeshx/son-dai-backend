@@ -98,13 +98,6 @@ class SQLCapability(Capability):
             # Get table names from tile metrics to ensure they're included
             required_table_names = list(context.get_boost_table_names())
 
-            # Also include tables from previous queries (for follow-up questions)
-            if context.conversation.last_tables:
-                for table in context.conversation.last_tables:
-                    if table not in required_table_names:
-                        required_table_names.append(table)
-                logger.info(f"Including tables from conversation: {context.conversation.last_tables}")
-
             if required_table_names:
                 logger.info(f"Required tables for schema retrieval: {required_table_names}")
 
