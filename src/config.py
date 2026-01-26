@@ -56,11 +56,11 @@ class Config(pydantic_settings.BaseSettings):
     # max_size: maximum total connections (min_size + max_overflow)
     # Recommended: min=10-20, max=40-60 for production workloads
     postgres_pool_min_size: int = pydantic.Field(
-        default=10,
+        default=20,
         description="Minimum number of database connections in the pool",
     )
     postgres_pool_max_size: int = pydantic.Field(
-        default=40,
+        default=100,
         description="Maximum total database connections (pool_size + max_overflow)",
     )
 

@@ -87,13 +87,8 @@ class SQLCapability(Capability):
             # Build conversation history from context
             conversation_history = self._build_conversation_history(context)
 
-            # Get boost product IDs from context (for tile/dashboard awareness)
-            boost_product_ids = context.get_boost_product_ids()
-
-            # Step 1: Retrieve relevant schema with context boosting
+            # Step 1: Retrieve relevant schema
             logger.info(f"Retrieving schema for: {question}")
-            if boost_product_ids:
-                logger.info(f"Boosting products: {boost_product_ids}")
 
             # Get table names from tile metrics to ensure they're included
             required_table_names = list(context.get_boost_table_names())
@@ -105,8 +100,6 @@ class SQLCapability(Capability):
                 question=question,
                 organization=context.organization,
                 conversation_history=conversation_history,
-                max_tables=10,
-                boost_product_ids=boost_product_ids,
                 required_table_names=required_table_names,
             )
 

@@ -103,25 +103,35 @@ SUMMARY:"""
 
     def _format_data_for_analysis(
         self,
-        data: List[Dict[str, Any]],
+        data: List[Any],
         total_rows: int,
     ) -> str:
-        """Format query results for LLM analysis."""
+        """Format query results for LLM analysis.
+
+        Handles both dict-style rows (List[Dict]) and array-style rows (List[List]).
+        """
         if not data:
             return "No data"
 
-        # Get column names
-        columns = list(data[0].keys())
         lines = []
+        first_row = data[0]
 
-        # Header
-        lines.append(" | ".join(columns))
-        lines.append("-" * 50)
-
-        # Data rows
-        for row in data:
-            values = [str(row.get(col, "")) for col in columns]
-            lines.append(" | ".join(values))
+        # Check if data is dict-style or array-style
+        if isinstance(first_row, dict):
+            # Dict-style: List[Dict[str, Any]]
+            columns = list(first_row.keys())
+            lines.append(" | ".join(str(c) for c in columns))
+            lines.append("-" * 50)
+            for row in data:
+                values = [str(row.get(col, "")) for col in columns]
+                lines.append(" | ".join(values))
+        else:
+            # Array-style: List[List[Any]] - no column names available
+            for row in data:
+                if isinstance(row, (list, tuple)):
+                    lines.append(" | ".join(str(v) for v in row))
+                else:
+                    lines.append(str(row))
 
         # Add note if truncated
         if total_rows > len(data):
@@ -131,24 +141,29 @@ SUMMARY:"""
 
     def _generate_basic_summary(
         self,
-        data: List[Dict[str, Any]],
+        data: List[Any],
         total_rows: int,
     ) -> str:
-        """Generate a basic summary without LLM (fallback)."""
+        """Generate a basic summary without LLM (fallback).
+
+        Handles both dict-style rows (List[Dict]) and array-style rows (List[List]).
+        """
         if not data:
             return "Query returned no results."
 
-        columns = list(data[0].keys())
         summary_parts = [f"Query returned {total_rows} row(s)"]
+        first_row = data[0]
 
-        # Try to identify numeric columns and their ranges
-        for col in columns:
-            values = [row.get(col) for row in data if row.get(col) is not None]
-            if values and all(isinstance(v, (int, float)) for v in values):
-                min_val = min(values)
-                max_val = max(values)
-                if min_val != max_val:
-                    summary_parts.append(f"{col} ranges from {min_val} to {max_val}")
+        # Only analyze dict-style data for numeric ranges
+        if isinstance(first_row, dict):
+            columns = list(first_row.keys())
+            for col in columns:
+                values = [row.get(col) for row in data if isinstance(row, dict) and row.get(col) is not None]
+                if values and all(isinstance(v, (int, float)) for v in values):
+                    min_val = min(values)
+                    max_val = max(values)
+                    if min_val != max_val:
+                        summary_parts.append(f"{col} ranges from {min_val} to {max_val}")
 
         return ". ".join(summary_parts) + "."
 

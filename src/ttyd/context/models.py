@@ -165,27 +165,6 @@ class TTYDContext:
             return sorted_products[0].product_id
         return None
 
-    def get_boost_product_ids(self) -> List[str]:
-        """
-        Get product IDs that should be boosted in schema retrieval.
-
-        Products from the current tile/dashboard should rank higher
-        in vector search results.
-        """
-        boost_ids = []
-
-        # Tile product gets highest boost
-        if self.tile:
-            boost_ids.append(self.tile.product_id)
-
-        # Dashboard products get secondary boost
-        if self.dashboard:
-            for tile in self.dashboard.tiles:
-                if tile.product_id not in boost_ids:
-                    boost_ids.append(tile.product_id)
-
-        return boost_ids
-
     def get_boost_table_names(self) -> List[str]:
         """
         Get table names from tile metrics that should be included in schema retrieval.

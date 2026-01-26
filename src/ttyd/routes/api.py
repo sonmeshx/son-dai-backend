@@ -52,12 +52,22 @@ from src.ttyd.database.repository import TTYDRepository
 router = APIRouter(prefix="/ttyd", tags=["ttyd"])
 logger = logging.getLogger(__name__)
 
+# Semaphore to limit concurrent streaming requests
+# This prevents connection pool exhaustion when many requests arrive simultaneously
+# Adjust based on pool size: pool_max (100) / connections_per_request (~2-3) ≈ 30-40
+MAX_CONCURRENT_STREAMS = 30
+_streaming_semaphore = asyncio.Semaphore(MAX_CONCURRENT_STREAMS)
+
 
 async def get_nats_service(
     current_user: AuthenticatedUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_async_session),
 ) -> NATSService:
-    """Dependency to get NATS service instance"""
+    """Dependency to get NATS service instance.
+
+    Note: Session is not passed here to avoid holding DB connections during
+    long-running streaming requests. Task polling uses get_async_session_context()
+    for short-lived sessions instead.
+    """
     access_token = current_user.access_token
     if not access_token:
         raise HTTPException(
@@ -65,7 +75,7 @@ async def get_nats_service(
             detail="Access token is required",
         )
     nats_client = await get_nats_client()
-    return NATSService(nats_client, session)
+    return NATSService(nats_client)
 
 
 def get_qdrant_client() -> QdrantClient:
@@ -92,13 +102,17 @@ def get_openai_client() -> AsyncOpenAI:
 
 
 async def get_ttyd_orchestrator(
-    session: AsyncSession = Depends(get_async_session),
     nats_service: NATSService = Depends(get_nats_service),
     qdrant_client: QdrantClient = Depends(get_qdrant_client),
     openai_client: AsyncOpenAI = Depends(get_openai_client),
 ) -> TTYDOrchestrator:
-    """Dependency to get TTYD orchestrator"""
-    return TTYDOrchestrator(session, nats_service, qdrant_client, openai_client)
+    """Dependency to get TTYD orchestrator.
+
+    Note: Session is not injected here to avoid holding DB connections during
+    long-running streaming requests. The orchestrator creates short-lived sessions
+    internally via get_async_session_context().
+    """
+    return TTYDOrchestrator(nats_service, qdrant_client, openai_client)
 
 
 @router.post("/ask", response_model=AskResponse)
@@ -229,6 +243,7 @@ async def stream_answer_from_question(
     - organization: Organization context
     - max_tables: Max tables to retrieve (optional)
     - thread_id: Conversation thread ID (optional)
+    - user_message_id: Existing user message ID to update (optional)
 
     Returns: Server-Sent Events (SSE) stream with:
     - thinking: Step-by-step progress with status (pending/in_progress/completed/error)
@@ -236,6 +251,7 @@ async def stream_answer_from_question(
     - sql: Generated SQL query
     - tables: Retrieved table names
     - answer: Streamed answer tokens
+    - user_message: Created/updated user message info
     - done: Completion signal
     - error: Error messages
     """
@@ -245,134 +261,160 @@ async def stream_answer_from_question(
         sql_query = None
         reasoning_content = None
         tables_content = None
+        user_message_handled = False
 
-        try:
-            # Phase 1: Stream thinking steps from orchestrator
-            async for event in orchestrator.ask_question_streaming(
-                user=current_user, organization=organization, request=request
-            ):
-                # Forward all events to client
-                yield f"data: {json.dumps(event)}\n\n"
+        # Acquire semaphore to limit concurrent streams and prevent pool exhaustion
+        async with _streaming_semaphore:
+            try:
+                # Phase 1: Stream thinking steps from orchestrator
+                async for event in orchestrator.ask_question_streaming(
+                    user=current_user, organization=organization, request=request
+                ):
+                    # Forward all events to client
+                    yield f"data: {json.dumps(event)}\n\n"
 
-                # Capture data for later phases
-                if event.get('type') == 'sql':
-                    sql_query = event.get('content')
-                elif event.get('type') == 'reasoning':
-                    reasoning_content = event.get('content')
-                elif event.get('type') == 'tables':
-                    tables_content = event.get('content')
-                elif event.get('type') == 'result':
-                    sql_query = event.get('sql')
-                    reasoning_content = event.get('reasoning')
-                    tables_content = event.get('tables')
-                elif event.get('type') == 'done':
-                    # Non-SQL intents end here
-                    return
-                elif event.get('type') == 'error':
-                    # Error occurred, stream ends
-                    return
+                    # Handle user message creation/update after intent is classified
+                    if event.get('type') == 'intent' and request.thread_id and not user_message_handled:
+                        user_message_handled = True
+                        intent_value = event.get('intent')
+                        async with get_async_session_context() as msg_session:
+                            repository = TTYDRepository(msg_session)
+                            if request.user_message_id:
+                                # Update existing user message with intent
+                                await repository.update_message(
+                                    message_id=request.user_message_id,
+                                    intent=intent_value,
+                                )
+                                yield f"data: {json.dumps({'type': 'user_message', 'id': request.user_message_id, 'action': 'updated'})}\n\n"
+                            else:
+                                # Create new user message with intent
+                                user_msg = await repository.add_message(
+                                    thread_id=request.thread_id,
+                                    role="user",
+                                    question=request.question,
+                                    intent=intent_value,
+                                )
+                                yield f"data: {json.dumps({'type': 'user_message', 'id': user_msg.id, 'action': 'created'})}\n\n"
 
-            # Phase 2: Execute SQL if we have one
-            if not sql_query:
-                yield f"data: {json.dumps({'type': 'done'})}\n\n"
-                return
+                    # Capture data for later phases
+                    if event.get('type') == 'sql':
+                        sql_query = event.get('content')
+                    elif event.get('type') == 'reasoning':
+                        reasoning_content = event.get('content')
+                    elif event.get('type') == 'tables':
+                        tables_content = event.get('content')
+                    elif event.get('type') == 'result':
+                        sql_query = event.get('sql')
+                        reasoning_content = event.get('reasoning')
+                        tables_content = event.get('tables')
+                    elif event.get('type') == 'done':
+                        # Non-SQL intents end here
+                        return
+                    elif event.get('type') == 'error':
+                        # Error occurred, stream ends
+                        return
 
-            # Emit execution thinking step
-            yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'in_progress'})}\n\n"
-
-            task_id = await orchestrator.execute_sql(user=current_user, sql=sql_query)
-
-            # Phase 3: Poll for results using short-lived sessions
-            # IMPORTANT: We use get_async_session_context() to get a fresh session for each poll
-            # This prevents connection pool exhaustion during the 60-second polling window
-            max_polls = 60
-            poll_count = 0
-            result = None
-
-            while poll_count < max_polls:
-                await asyncio.sleep(1)
-                poll_count += 1
-
-                # Use a short-lived session for each poll to avoid holding connections
-                async with get_async_session_context() as poll_session:
-                    tasks_service = TasksService(poll_session)
-                    result = await tasks_service.get_task_result(current_user, task_id)
-
-                if not result:
-                    continue
-
-                # Check if completed (result is MetricValue)
-                if isinstance(result, MetricValue):
-                    yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'completed'})}\n\n"
-
-                    result_data = result.value
-                    rows = result_data.get("rows", []) if result_data else []
-
-                    # Phase 4: Generate result summary for follow-up context (in background)
-                    result_summary = None
-                    if rows and request.thread_id:
-                        try:
-                            result_summarizer = ResultSummarizer(openai_client)
-                            result_summary = await result_summarizer.summarize_results(
-                                question=request.question,
-                                sql=sql_query,
-                                data=rows,
-                            )
-                            logger.info(f"Generated result summary for thread {request.thread_id}")
-                        except Exception as e:
-                            logger.warning(f"Failed to generate result summary: {e}")
-
-                    # Phase 5: Stream answer generation
-                    yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'in_progress'})}\n\n"
-
-                    answer_generator = AnswerGenerator(openai_client)
-                    answer_chunks = []
-
-                    async for chunk in answer_generator.generate_answer_streaming(
-                        question=request.question,
-                        sql=sql_query,
-                        result_data=result_data,
-                    ):
-                        answer_chunks.append(chunk)
-                        yield f"data: {json.dumps({'type': 'answer', 'content': chunk})}\n\n"
-
-                    # Save to thread with result summary - use short-lived session
-                    if request.thread_id:
-                        async with get_async_session_context() as save_session:
-                            repository = TTYDRepository(save_session)
-                            full_answer = "".join(answer_chunks)
-                            await repository.add_message(
-                                thread_id=request.thread_id,
-                                role="assistant",
-                                question=request.question,
-                                sql=sql_query,
-                                reasoning=reasoning_content,
-                                retrieved_tables=tables_content,
-                                answer_content=full_answer,
-                                answer_status="FINISHED",
-                                result_summary=result_summary,
-                                intent="TEXT_TO_SQL",
-                            )
-                        logger.info(f"Saved message with result_summary to thread {request.thread_id}")
-
-                    yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'completed'})}\n\n"
+                # Phase 2: Execute SQL if we have one
+                if not sql_query:
                     yield f"data: {json.dumps({'type': 'done'})}\n\n"
                     return
 
-                # Check if failed
-                if isinstance(result, TaskResponse):
-                    if result.status.value == "FAILED":
-                        yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'error', 'content': result.error_message})}\n\n"
-                        yield f"data: {json.dumps({'type': 'error', 'message': result.error_message or 'Query execution failed', 'sql': sql_query})}\n\n"
+                # Emit execution thinking step
+                yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'in_progress'})}\n\n"
+
+                task_id = await orchestrator.execute_sql(user=current_user, sql=sql_query)
+
+                # Phase 3: Poll for results using short-lived sessions
+                # IMPORTANT: We use get_async_session_context() to get a fresh session for each poll
+                # This prevents connection pool exhaustion during the 60-second polling window
+                max_polls = 60
+                poll_count = 0
+                result = None
+
+                while poll_count < max_polls:
+                    await asyncio.sleep(1)
+                    poll_count += 1
+
+                    # Use a short-lived session for each poll to avoid holding connections
+                    async with get_async_session_context() as poll_session:
+                        tasks_service = TasksService(poll_session)
+                        result = await tasks_service.get_task_result(current_user, task_id)
+
+                    if not result:
+                        continue
+
+                    # Check if completed (result is MetricValue)
+                    if isinstance(result, MetricValue):
+                        yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'completed'})}\n\n"
+
+                        result_data = result.value
+                        rows = result_data.get("rows", []) if result_data else []
+
+                        # Phase 4: Generate result summary for follow-up context (in background)
+                        result_summary = None
+                        if rows and request.thread_id:
+                            try:
+                                result_summarizer = ResultSummarizer(openai_client)
+                                result_summary = await result_summarizer.summarize_results(
+                                    question=request.question,
+                                    sql=sql_query,
+                                    data=rows,
+                                )
+                                logger.info(f"Generated result summary for thread {request.thread_id}")
+                            except Exception as e:
+                                logger.warning(f"Failed to generate result summary: {e}")
+
+                        # Phase 5: Stream answer generation
+                        yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'in_progress'})}\n\n"
+
+                        answer_generator = AnswerGenerator(openai_client)
+                        answer_chunks = []
+
+                        async for chunk in answer_generator.generate_answer_streaming(
+                            question=request.question,
+                            sql=sql_query,
+                            result_data=result_data,
+                        ):
+                            answer_chunks.append(chunk)
+                            yield f"data: {json.dumps({'type': 'answer', 'content': chunk})}\n\n"
+
+                        # Save to thread with result summary - use short-lived session
+                        if request.thread_id:
+                            async with get_async_session_context() as save_session:
+                                repository = TTYDRepository(save_session)
+                                full_answer = "".join(answer_chunks)
+                                await repository.add_message(
+                                    thread_id=request.thread_id,
+                                    role="assistant",
+                                    question=request.question,
+                                    sql=sql_query,
+                                    reasoning=reasoning_content,
+                                    retrieved_tables=tables_content,
+                                    answer_content=full_answer,
+                                    answer_status="FINISHED",
+                                    result_summary=result_summary,
+                                    intent="TEXT_TO_SQL",
+                                )
+                            logger.info(f"Saved message with result_summary to thread {request.thread_id}")
+
+                        yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'answer', 'label': 'Generating answer', 'status': 'completed'})}\n\n"
+                        yield f"data: {json.dumps({'type': 'done'})}\n\n"
                         return
 
-            # Timeout
-            yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'error', 'content': 'Timeout'})}\n\n"
-            yield f"data: {json.dumps({'type': 'error', 'message': 'Query execution timed out', 'sql': sql_query})}\n\n"
+                    # Check if failed
+                    if isinstance(result, TaskResponse):
+                        if result.status.value == "FAILED":
+                            yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'error', 'content': result.error_message})}\n\n"
+                            yield f"data: {json.dumps({'type': 'error', 'message': result.error_message or 'Query execution failed', 'sql': sql_query})}\n\n"
+                            return
 
-        except Exception as e:
-            logger.error(f"Error in answer stream: {e}", exc_info=True)
-            yield f"data: {json.dumps({'type': 'error', 'message': str(e), 'error_type': type(e).__name__})}\n\n"
+                # Timeout
+                yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'error', 'content': 'Timeout'})}\n\n"
+                yield f"data: {json.dumps({'type': 'error', 'message': 'Query execution timed out', 'sql': sql_query})}\n\n"
+
+            except Exception as e:
+                logger.error(f"Error in answer stream: {e}", exc_info=True)
+                yield f"data: {json.dumps({'type': 'error', 'message': str(e), 'error_type': type(e).__name__})}\n\n"
 
     return StreamingResponse(
         generate_stream(),
@@ -416,7 +458,7 @@ async def index_mdl(
 
 @router.post("/upload-mdl", status_code=status.HTTP_202_ACCEPTED)
 async def upload_mdl(
-    organization: str = Form(..., description="Organization identifier", example="meshx"),
+    organization: str = Form(..., description="Organization identifier", examples=["meshx"]),
     file: UploadFile = File(..., description="MDL JSON file"),
     current_user: AuthenticatedUser = Depends(get_current_user),
     orchestrator: TTYDOrchestrator = Depends(get_ttyd_orchestrator),

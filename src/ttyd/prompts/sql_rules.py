@@ -91,4 +91,6 @@ Return your corrected SQL in a markdown code block:
 CRITICAL:
 - Return ONLY the SQL code block, no explanations
 - SQL must fix the error and be executable
+- If the error indicates missing columns/tables that don't exist in the schema, return: ERROR: <explanation>
+- NEVER generate fake queries like "SELECT '...' AS message" - return ERROR instead
 """

@@ -8,8 +8,10 @@ Run this periodically (e.g., every 2-4 hours) via cron or Kubernetes CronJob.
 """
 
 import asyncio
+import json
 import logging
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, List
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +24,9 @@ from src.services.service_product_warehouse import ProductWarehouseService
 from src.sources.nats import create_nats_service
 
 logger = logging.getLogger(__name__)
+
+# Debug file path for capturing Foundation data
+DEBUG_SYNC_FILE = Path("/tmp/foundation_sync_debug.json")
 
 
 class ProductWarehouseSyncJob:
@@ -75,6 +80,17 @@ class ProductWarehouseSyncJob:
                 logger.info(
                     f"SYNC: Received {len(products)} products from NATS for org '{organization_id}'"
                 )
+
+                # # DEBUG: Write products from Foundation to file
+                # debug_data = {
+                #     "sync_time": datetime.now().isoformat(),
+                #     "organization_id": organization_id,
+                #     "sync_type": "products",
+                #     "products": [p.model_dump() for p in products],
+                # }
+                # with open(DEBUG_SYNC_FILE, "w") as f:
+                #     json.dump(debug_data, f, indent=2, default=str)
+                # logger.info(f"SYNC DEBUG: Wrote {len(products)} products to {DEBUG_SYNC_FILE}")
 
             finally:
                 await nats_service.cleanup()
@@ -238,6 +254,27 @@ class ProductWarehouseSyncJob:
                             product_uuid=product_uuid,
                             timeout=30.0,
                         )
+
+                        # # DEBUG: Append metadata from Foundation to file
+                        # metadata_dump = metadata.model_dump()
+                        # try:
+                        #     existing_debug = {"metadata": []}
+                        #     if DEBUG_SYNC_FILE.exists():
+                        #         with open(DEBUG_SYNC_FILE, "r") as f:
+                        #             existing_debug = json.load(f)
+                        #     if "metadata" not in existing_debug:
+                        #         existing_debug["metadata"] = []
+                        #     existing_debug["metadata"].append({
+                        #         "product_uuid": product_uuid,
+                        #         "sanitized_name": metadata_dump.get("sanitized_name"),
+                        #         "name": metadata_dump.get("name"),
+                        #         "identifier": metadata_dump.get("identifier"),
+                        #         "schema_count": len(metadata_dump.get("schema") or []),
+                        #     })
+                        #     with open(DEBUG_SYNC_FILE, "w") as f:
+                        #         json.dump(existing_debug, f, indent=2, default=str)
+                        # except Exception as debug_err:
+                        #     logger.warning(f"SYNC DEBUG: Failed to write metadata debug: {debug_err}")
 
                         # Check if metadata exists
                         existing = await self.warehouse_service.get_product_metadata(

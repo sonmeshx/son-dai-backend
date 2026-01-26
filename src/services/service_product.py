@@ -370,3 +370,65 @@ class ProductService:
                 f"total={total_elapsed_ms:.2f}ms"
             )
             raise
+
+    async def get_all_metadata_by_organization(
+        self, organization_id: str
+    ) -> dict[str, ProductMetadata]:
+        """
+        Get all product metadata for an organization in one query.
+
+        Args:
+            organization_id: Organization ID
+
+        Returns:
+            Dict mapping product_uuid to ProductMetadata
+        """
+        overall_start = time.time()
+
+        try:
+            if self.warehouse_service:
+                logger.info(
+                    f"[BENCHMARK] ProductService.get_all_metadata_by_organization: "
+                    f"Fetching all metadata for org '{organization_id}'"
+                )
+
+                warehouse_start = time.time()
+                metadata_dict = await self.warehouse_service.get_all_metadata_by_organization(
+                    organization_id=organization_id
+                )
+                warehouse_elapsed_ms = (time.time() - warehouse_start) * 1000
+
+                # Convert to ProductMetadata
+                convert_start = time.time()
+                result = {
+                    uuid: ProductMetadata.model_validate(m.metadata_data)
+                    for uuid, m in metadata_dict.items()
+                }
+                convert_elapsed_ms = (time.time() - convert_start) * 1000
+
+                total_elapsed_ms = (time.time() - overall_start) * 1000
+
+                logger.info(
+                    f"[BENCHMARK] ProductService.get_all_metadata_by_organization: "
+                    f"SUCCESS | org='{organization_id}' | count={len(result)} | "
+                    f"warehouse_query={warehouse_elapsed_ms:.2f}ms | "
+                    f"model_conversion={convert_elapsed_ms:.2f}ms | "
+                    f"total={total_elapsed_ms:.2f}ms"
+                )
+                return result
+
+            # Fallback: return empty dict if no warehouse
+            logger.warning(
+                f"[BENCHMARK] ProductService.get_all_metadata_by_organization: "
+                f"No warehouse service available for org '{organization_id}'"
+            )
+            return {}
+
+        except Exception as e:
+            total_elapsed_ms = (time.time() - overall_start) * 1000
+            logger.error(
+                f"[BENCHMARK] ProductService.get_all_metadata_by_organization: "
+                f"FAILED | org='{organization_id}' | error={str(e)} | "
+                f"total={total_elapsed_ms:.2f}ms"
+            )
+            raise

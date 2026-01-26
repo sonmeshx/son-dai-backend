@@ -1,4 +1,6 @@
 import logging
+import time
+from typing import Dict, Tuple
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -17,6 +19,36 @@ security = HTTPBearer()
 
 logger = logging.getLogger(__name__)
 
+# Simple in-memory cache for authenticated users
+# Key: access_token, Value: (AuthenticatedUser, expiry_timestamp)
+# Cache TTL: 5 minutes - balances DB load reduction with user data freshness
+_user_cache: Dict[str, Tuple[AuthenticatedUser, float]] = {}
+_CACHE_TTL_SECONDS = 300  # 5 minutes
+
+
+def _get_cached_user(access_token: str) -> AuthenticatedUser | None:
+    """Get user from cache if not expired."""
+    if access_token in _user_cache:
+        user, expiry = _user_cache[access_token]
+        if time.time() < expiry:
+            return user
+        # Expired, remove from cache
+        del _user_cache[access_token]
+    return None
+
+
+def _cache_user(access_token: str, user: AuthenticatedUser) -> None:
+    """Cache authenticated user with TTL."""
+    expiry = time.time() + _CACHE_TTL_SECONDS
+    _user_cache[access_token] = (user, expiry)
+
+    # Simple cleanup: remove expired entries if cache gets large
+    if len(_user_cache) > 1000:
+        current_time = time.time()
+        expired_keys = [k for k, (_, exp) in _user_cache.items() if current_time >= exp]
+        for k in expired_keys:
+            del _user_cache[k]
+
 
 class UserAuthentication:
     """Authentication service for users
@@ -33,16 +65,21 @@ class UserAuthentication:
         token: HTTPAuthorizationCredentials,
     ) -> AuthenticatedUser:
         """
-        Dependency that verifies the JWT token and returns the current
-        AuthenticatedUser object.
-        Automatically creates a new user if one doesn't exist.
+        Verify JWT token and return the authenticated user.
 
-        This dependency can be used in any endpoint that requires authentication
-        and needs access to the current user's information.
+        Uses caching to avoid repeated DB lookups. Cache hits return immediately
+        without using the session. Cache misses use the provided session.
         """
-        user_token = await self.auth0_service.verify(token.credentials)
         access_token = token.credentials
-        # Extract user ID from token
+
+        # Check cache first - no DB needed for cache hits
+        cached_user = _get_cached_user(access_token)
+        if cached_user:
+            logger.debug(f"User {cached_user.username} found in cache")
+            return cached_user
+
+        # Cache miss - verify token and lookup user in DB
+        user_token = await self.auth0_service.verify(access_token)
         username = user_token.sub
         if not username:
             raise HTTPException(
@@ -50,88 +87,17 @@ class UserAuthentication:
                 detail="Token subject (sub) is required",
             )
 
-        # TODO: check token validity and cache it
-        # TODO: user permissions goes here
-        # TODO: dep injection
         user_service = UserService(session)
         user = await user_service.get_by_username(username)
+
         if not user:
             logger.info("User not found, creating new user")
-            # Get user info from Auth0
-            user_info = await self.auth0_service.get_user_info(token.credentials)
-            email = user_info.email
-            if not email:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Email is required in token to create new user",
-                )
+            user = await self._create_new_user(session, user_service, username, token)
 
-            logger.debug(f"Checking if user already exists with email: {email}")
-            # Check if user already exists with this email
-            existing_user_by_email = await user_service.find_by(User, email=email)
-            if existing_user_by_email:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="User with email already exists",
-                )
+        # Ensure user is in default organization
+        await self._ensure_user_in_organization(session, user_service, user)
 
-            # Extract name from token if available
-            name = user_info.name or user_info.given_name + " " + user_info.family_name
-            if not name.strip():
-                name = email.split("@")[0]  # Use email prefix as fallback
-
-            # Create new user using repository
-            new_user = User(
-                email=email,
-                name=name,
-                username=username,
-                picture=user_info.picture,
-                theme="system",
-                language="en",
-                timezone="UTC",
-            )
-
-            try:
-                # Add the user to the database and return it
-                user = await user_service.add(new_user)
-            except Exception as add_error:
-                # Check if the error is due to a constraint violation
-                if (
-                    "duplicate key" in str(add_error).lower()
-                    or "unique constraint" in str(add_error).lower()
-                ):
-                    # User might have been created by another request
-                    existing_user = await user_service.get_by_username(username)
-                    if existing_user:
-                        user = existing_user
-                    else:
-                        raise add_error
-                else:
-                    raise add_error
-
-        # TODO this is temporary
-        # Add user to default organisation
-        default_org_name = config.foundation_organization
-        logger.debug(f"Adding user {user.id} to organisation {default_org_name} by default")
-        organization_service = OrganizationService(session)
-        organization = await organization_service.get_by_name(
-            Organization,
-            default_org_name,
-        )
-
-        if not organization:
-            org_service = OrganizationService(session)
-            new_org = Organization(name=default_org_name)
-            organization = await org_service.create(new_org)
-        is_user_in_organization = await user_service.is_user_in_organization(
-            user.id, organization.id
-        )
-        if not is_user_in_organization:
-            await user_service.add_user_to_organization(
-                user.id, organization.id, OrganizationRole.MEMBER
-            )
-
-        # Create AuthenticatedUser with access token
+        # Create AuthenticatedUser
         authenticated_user = AuthenticatedUser(
             id=user.id,
             username=user.username,
@@ -143,7 +109,90 @@ class UserAuthentication:
             picture=user.picture,
             access_token=access_token,
         )
+
+        # Cache the user
+        _cache_user(access_token, authenticated_user)
+
         return authenticated_user
+
+    async def _create_new_user(
+        self,
+        session,
+        user_service: UserService,
+        username: str,
+        token: HTTPAuthorizationCredentials,
+    ) -> User:
+        """Create a new user from Auth0 info."""
+        user_info = await self.auth0_service.get_user_info(token.credentials)
+        email = user_info.email
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email is required in token to create new user",
+            )
+
+        logger.debug(f"Checking if user already exists with email: {email}")
+        existing_user_by_email = await user_service.find_by(User, email=email)
+        if existing_user_by_email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User with email already exists",
+            )
+
+        # Extract name from token if available
+        name = user_info.name or user_info.given_name + " " + user_info.family_name
+        if not name.strip():
+            name = email.split("@")[0]
+
+        new_user = User(
+            email=email,
+            name=name,
+            username=username,
+            picture=user_info.picture,
+            theme="system",
+            language="en",
+            timezone="UTC",
+        )
+
+        try:
+            return await user_service.add(new_user)
+        except Exception as add_error:
+            if (
+                "duplicate key" in str(add_error).lower()
+                or "unique constraint" in str(add_error).lower()
+            ):
+                existing_user = await user_service.get_by_username(username)
+                if existing_user:
+                    return existing_user
+            raise add_error
+
+    async def _ensure_user_in_organization(
+        self,
+        session,
+        user_service: UserService,
+        user: User,
+    ) -> None:
+        """Ensure user is in the default organization."""
+        default_org_name = config.foundation_organization
+        logger.debug(f"Ensuring user {user.id} is in organisation {default_org_name}")
+
+        organization_service = OrganizationService(session)
+        organization = await organization_service.get_by_name(
+            Organization,
+            default_org_name,
+        )
+
+        if not organization:
+            new_org = Organization(name=default_org_name)
+            organization = await organization_service.create(new_org)
+
+        is_user_in_organization = await user_service.is_user_in_organization(
+            user.id, organization.id
+        )
+        if not is_user_in_organization:
+            await user_service.add_user_to_organization(
+                user.id, organization.id, OrganizationRole.MEMBER
+            )
 
 
 # Global instance for easy access
@@ -157,11 +206,8 @@ async def get_current_user(
     """
     FastAPI dependency that provides the current authenticated user.
 
-    This function can be used as a dependency in any endpoint that requires
-    authentication.
-
-    It automatically verifies the JWT token and returns the current
-    AuthenticatedUser object.
+    Uses caching - most requests hit cache and return immediately without
+    touching the database. Only cache misses use the session.
 
     Usage:
         @router.get("/protected")
@@ -169,12 +215,6 @@ async def get_current_user(
             user: AuthenticatedUser = Depends(get_current_user)
         ):
             return {"message": f"Hello {user.name}!"}
-
-    Returns:
-        AuthenticatedUser: The current authenticated user with access token
-
-    Raises:
-        HTTPException: If authentication fails or user is not found
     """
     return await auth.verify(session, credentials)
 
