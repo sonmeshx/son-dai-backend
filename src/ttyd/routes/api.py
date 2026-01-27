@@ -12,7 +12,7 @@ _tmp_dir = '/app/tmp'
 os.environ['TMPDIR'] = _tmp_dir
 tempfile.tempdir = _tmp_dir
 
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Response
 from fastapi.responses import StreamingResponse
 from qdrant_client import QdrantClient
 from openai import AsyncOpenAI
@@ -261,11 +261,46 @@ async def stream_answer_from_question(
         sql_query = None
         reasoning_content = None
         tables_content = None
-        user_message_handled = False
 
         # Acquire semaphore to limit concurrent streams and prevent pool exhaustion
         async with _streaming_semaphore:
             try:
+                user_message_id = request.user_message_id
+
+                # Idempotency: Check if question was already answered
+                if request.thread_id:
+                    async with get_async_session_context() as check_session:
+                        repository = TTYDRepository(check_session)
+
+                        # Check for existing answer
+                        if await repository.is_question_answered(request.thread_id, request.question):
+                            existing = await repository.find_assistant_message_for_question(
+                                thread_id=request.thread_id,
+                                question=request.question,
+                            )
+                            if existing and existing.answer_status == "FINISHED":
+                                logger.info(f"Returning existing answer for question in thread {request.thread_id}")
+                                if existing.reasoning:
+                                    yield f"data: {json.dumps({'type': 'reasoning', 'content': existing.reasoning})}\n\n"
+                                if existing.sql:
+                                    yield f"data: {json.dumps({'type': 'sql', 'content': existing.sql})}\n\n"
+                                if existing.retrieved_tables:
+                                    yield f"data: {json.dumps({'type': 'tables', 'content': existing.retrieved_tables})}\n\n"
+                                if existing.answer_content:
+                                    yield f"data: {json.dumps({'type': 'answer', 'content': existing.answer_content})}\n\n"
+                                yield f"data: {json.dumps({'type': 'done'})}\n\n"
+                                return
+
+                        # Idempotent user message creation
+                        if not user_message_id:
+                            user_msg, created = await repository.find_or_create_user_message(
+                                thread_id=request.thread_id,
+                                question=request.question,
+                            )
+                            user_message_id = user_msg.id
+                            action = 'created' if created else 'existing'
+                            yield f"data: {json.dumps({'type': 'user_message', 'id': user_message_id, 'action': action})}\n\n"
+
                 # Phase 1: Stream thinking steps from orchestrator
                 async for event in orchestrator.ask_question_streaming(
                     user=current_user, organization=organization, request=request
@@ -273,28 +308,15 @@ async def stream_answer_from_question(
                     # Forward all events to client
                     yield f"data: {json.dumps(event)}\n\n"
 
-                    # Handle user message creation/update after intent is classified
-                    if event.get('type') == 'intent' and request.thread_id and not user_message_handled:
-                        user_message_handled = True
+                    # Update user message with intent after classification
+                    if event.get('type') == 'intent' and request.thread_id and user_message_id:
                         intent_value = event.get('intent')
                         async with get_async_session_context() as msg_session:
                             repository = TTYDRepository(msg_session)
-                            if request.user_message_id:
-                                # Update existing user message with intent
-                                await repository.update_message(
-                                    message_id=request.user_message_id,
-                                    intent=intent_value,
-                                )
-                                yield f"data: {json.dumps({'type': 'user_message', 'id': request.user_message_id, 'action': 'updated'})}\n\n"
-                            else:
-                                # Create new user message with intent
-                                user_msg = await repository.add_message(
-                                    thread_id=request.thread_id,
-                                    role="user",
-                                    question=request.question,
-                                    intent=intent_value,
-                                )
-                                yield f"data: {json.dumps({'type': 'user_message', 'id': user_msg.id, 'action': 'created'})}\n\n"
+                            await repository.update_message(
+                                message_id=user_message_id,
+                                intent=intent_value,
+                            )
 
                     # Capture data for later phases
                     if event.get('type') == 'sql':
@@ -746,14 +768,20 @@ async def update_thread(
         )
 
 
-@router.post("/threads/{thread_id}/messages", status_code=status.HTTP_201_CREATED, response_model=CreateMessageResponse)
+@router.post("/threads/{thread_id}/messages", response_model=CreateMessageResponse)
 async def create_thread_message(
     thread_id: int,
     request: CreateMessageRequest,
+    response: Response,
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> CreateMessageResponse:
-    """Add a message to a conversation thread"""
+    """Add a message to a conversation thread (idempotent).
+
+    If a user message with the same question already exists in the thread,
+    returns the existing message with 200 OK instead of creating a duplicate.
+    New messages return 201 Created.
+    """
     try:
         repository = TTYDRepository(session)
 
@@ -765,12 +793,14 @@ async def create_thread_message(
                 detail=f"Thread {thread_id} not found",
             )
 
-        # Add user message
-        user_message = await repository.add_message(
+        # Idempotent: find or create user message
+        user_message, created = await repository.find_or_create_user_message(
             thread_id=thread_id,
-            role="user",
             question=request.question,
         )
+
+        # Set status code based on whether message was created or found
+        response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
 
         # If we have assistant response data, add assistant message too
         if request.sql or request.reasoning or request.data or request.error or request.answer_content:
@@ -789,6 +819,17 @@ async def create_thread_message(
             return CreateMessageResponse(
                 user_message=MessageResponse.model_validate(user_message),
                 assistant_message=MessageResponse.model_validate(assistant_message),
+            )
+
+        # Check if there's already an assistant response for this question
+        existing_assistant = await repository.find_assistant_message_for_question(
+            thread_id=thread_id,
+            question=request.question,
+        )
+        if existing_assistant:
+            return CreateMessageResponse(
+                user_message=MessageResponse.model_validate(user_message),
+                assistant_message=MessageResponse.model_validate(existing_assistant),
             )
 
         return CreateMessageResponse(user_message=MessageResponse.model_validate(user_message))
