@@ -205,14 +205,13 @@ Provide your response in Markdown format directly (no code block wrapper).
                 "search_result": search_result,
             }
 
-        # For SCHEMA_QUESTION, use schema retriever
+        # For SCHEMA_QUESTION, list all available tables
+        # (semantic search is for TEXT_TO_SQL, not for schema discovery)
         if intent == IntentType.SCHEMA_QUESTION:
-            schema_context = await self.schema_retriever.retrieve_relevant_schema(
-                question=question,
+            schema_context = self.schema_retriever.list_all_tables(
                 organization=context.organization,
-                conversation_history=[],
+                limit=50,
             )
-
             return {
                 "type": "schema",
                 "count": len(schema_context.get("tables", [])),
@@ -321,15 +320,19 @@ Please provide a helpful answer based on the context above."""
 
         elif context_type == "schema":
             schema = retrieved_context.get("schema", {})
+            display_names = schema.get("metadata", {}).get("display_names", {})
+            descriptions = schema.get("metadata", {}).get("descriptions", {})
             if schema.get("tables"):
-                parts.append(f"**Available Tables:** {', '.join(schema['tables'])}")
-            if schema.get("ddls"):
-                parts.append("\n**Schema Details:**")
-                for ddl in schema["ddls"][:5]:
-                    # Truncate long DDLs
-                    if len(ddl) > 500:
-                        ddl = ddl[:500] + "..."
-                    parts.append(ddl)
+                parts.append(f"**Available Data Tables ({len(schema['tables'])}):**")
+                for table_name in schema["tables"]:
+                    friendly_name = display_names.get(table_name, table_name)
+                    description = descriptions.get(table_name, "")
+                    if description:
+                        parts.append(f"  - **{friendly_name}**: {description[:100]}")
+                    else:
+                        parts.append(f"  - **{friendly_name}**")
+            else:
+                parts.append("No data tables found for this organization.")
 
         elif context_type == "general":
             search_result: ContextSearchResult = retrieved_context.get("search_result")

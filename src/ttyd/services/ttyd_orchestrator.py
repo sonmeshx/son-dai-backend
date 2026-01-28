@@ -28,7 +28,6 @@ from src.ttyd.services.dashboard_tile_retriever import DashboardTileRetriever
 from src.ttyd.context.models import TTYDContext, TTYDScope, UserPreferences
 from src.config import config
 from src.ttyd.models.requests import AskRequest
-from src.ttyd.models.responses import AskResponse, TaskStatus
 from src.ttyd.models.mdl import MDL
 from src.db.database import get_async_session_context
 
@@ -273,88 +272,6 @@ class TTYDOrchestrator:
     # Main API Methods
     # -------------------------------------------------------------------------
 
-    async def ask_question(
-        self,
-        user: AuthenticatedUser,
-        organization: str,
-        request: AskRequest
-    ) -> AskResponse:
-        """Process natural language question and generate SQL (non-streaming)"""
-        task_id = str(uuid4())
-
-        try:
-            async with get_async_session_context() as session:
-                context_provider = ContextProvider(session)
-                repository = TTYDRepository(session)
-                capability_registry = self._init_capabilities(session)
-
-                # Build context
-                scope = TTYDScope(request.scope.value) if request.scope else None
-                ttyd_context = await context_provider.build_context(
-                    user_id=user.id,
-                    organization=organization,
-                    dashboard_id=request.dashboard_id,
-                    tile_id=request.tile_id,
-                    thread_id=request.thread_id,
-                    scope=scope,
-                    request_id=task_id,
-                )
-                # Add authenticated user to context for capabilities that need it
-                ttyd_context.user = user
-
-                if ttyd_context.has_location_context:
-                    logger.info(
-                        f"Context: tile_id={request.tile_id}, dashboard_id={request.dashboard_id}"
-                    )
-
-                # Get conversation history
-                conversation_history = []
-                if request.thread_id:
-                    conversation_history = await repository.get_conversation_history(
-                        request.thread_id, limit=5
-                    )
-
-                # Classify intent
-                tile_context = self._build_tile_context(ttyd_context)
-                dashboard_context = self._build_dashboard_context(ttyd_context)
-
-                intent_result = await self.intent_classifier.classify_intent(
-                    question=request.question,
-                    conversation_history=conversation_history,
-                    tile_context=tile_context,
-                    dashboard_context=dashboard_context,
-                )
-
-                # Route to appropriate handler
-                result = await self._route_intent(
-                    intent=intent_result.intent,
-                    question=intent_result.rephrased_question,
-                    ttyd_context=ttyd_context,
-                    capability_registry=capability_registry,
-                )
-
-                # Save to thread if needed
-                if request.thread_id and result.success:
-                    await self._save_to_thread(
-                        thread_id=request.thread_id,
-                        question=request.question,
-                        result=result,
-                        repository=repository,
-                    )
-
-            return AskResponse(
-                task_id=task_id,
-                sql=result.sql,
-                reasoning=result.reasoning or result.answer,
-                retrieved_tables=result.retrieved_tables,
-                status=TaskStatus.COMPLETED if result.success else TaskStatus.FAILED,
-                error=result.error,
-            )
-
-        except Exception as e:
-            logger.error(f"Error in ask_question: {e}", exc_info=True)
-            return AskResponse(task_id=task_id, status=TaskStatus.FAILED, error=str(e))
-
     async def ask_question_streaming(
         self,
         user: AuthenticatedUser,
@@ -496,27 +413,17 @@ class TTYDOrchestrator:
                         yield {'type': 'answer', 'content': result.answer}
                         if result.data:
                             yield {'type': 'data', 'content': result.data}
-                        # Save to thread with result_summary for conversation context
+                        # Generate result_summary for conversation context (saving handled by api.py)
                         if request.thread_id and result.answer:
-                            # Generate summary for follow-up context
-                            result_summary = None
                             try:
                                 summarizer = ResultSummarizer(self.openai_client)
                                 result_summary = await summarizer.summarize_from_answer(
                                     question=request.question,
                                     answer_content=result.answer,
                                 )
+                                yield {'type': 'result_summary', 'content': result_summary}
                             except Exception as e:
                                 logger.warning(f"Failed to generate result summary: {e}")
-                            await repository.add_message(
-                                thread_id=request.thread_id,
-                                role="assistant",
-                                question=request.question,
-                                answer_content=result.answer,
-                                answer_status="FINISHED",
-                                result_summary=result_summary,
-                                intent=intent_result.intent.value,
-                            )
                         await audit.success()
                     else:
                         yield emit('tile_data', 'Fetching tile values', 'error', 'No tile context available')
@@ -537,27 +444,17 @@ class TTYDOrchestrator:
                         yield {'type': 'answer', 'content': result.answer}
                         if result.data:
                             yield {'type': 'data', 'content': result.data}
-                        # Save to thread with result_summary for conversation context
+                        # Generate result_summary for conversation context (saving handled by api.py)
                         if request.thread_id and result.answer:
-                            # Generate summary for follow-up context (captures key values like "predicted headcount is 178")
-                            result_summary = None
                             try:
                                 summarizer = ResultSummarizer(self.openai_client)
                                 result_summary = await summarizer.summarize_from_answer(
                                     question=request.question,
                                     answer_content=result.answer,
                                 )
+                                yield {'type': 'result_summary', 'content': result_summary}
                             except Exception as e:
                                 logger.warning(f"Failed to generate result summary: {e}")
-                            await repository.add_message(
-                                thread_id=request.thread_id,
-                                role="assistant",
-                                question=request.question,
-                                answer_content=result.answer,
-                                answer_status="FINISHED",
-                                result_summary=result_summary,
-                                intent=intent_result.intent.value,
-                            )
                         await audit.success()
                     else:
                         yield emit('dashboard_data', 'Fetching dashboard values', 'error', 'No dashboard context available')
@@ -802,37 +699,6 @@ class TTYDOrchestrator:
     # Helper Methods
     # -------------------------------------------------------------------------
 
-    async def _route_intent(
-        self,
-        intent: UserIntent,
-        question: str,
-        ttyd_context: TTYDContext,
-        capability_registry: CapabilityRegistry,
-    ) -> CapabilityResult:
-        """Route to appropriate capability based on intent"""
-        intent_type = self._map_user_intent_to_intent_type(intent)
-
-        capability = await capability_registry.find_handler(
-            context=ttyd_context,
-            intent=intent_type,
-            question=question,
-        )
-
-        if not capability:
-            logger.error(f"No capability found for intent: {intent_type.value}")
-            return CapabilityResult(
-                success=False,
-                intent=intent_type,
-                error=f"No handler available for {intent_type.value}",
-            )
-
-        logger.info(f"Routing to capability '{capability.name}' for intent {intent_type.value}")
-        return await capability.execute(
-            context=ttyd_context,
-            question=question,
-            intent=intent_type,
-        )
-
     def _build_tile_context(self, ttyd_context: TTYDContext) -> Optional[Dict[str, Any]]:
         """Build tile context dict for intent classifier"""
         if not ttyd_context.tile:
@@ -873,26 +739,6 @@ class TTYDOrchestrator:
                 result = result.replace(model_name, display_name)
 
         return result
-
-    async def _save_to_thread(
-        self,
-        thread_id: int,
-        question: str,
-        result: CapabilityResult,
-        repository: TTYDRepository,
-    ):
-        """Save result to conversation thread"""
-        await repository.add_message(
-            thread_id=thread_id,
-            role="assistant",
-            question=question,
-            sql=result.sql,
-            reasoning=result.reasoning or result.answer,
-            retrieved_tables=result.retrieved_tables,
-            error=result.error,
-            answer_content=result.answer,
-            answer_status="FINISHED" if result.answer else None,
-        )
 
     async def execute_sql(
         self,

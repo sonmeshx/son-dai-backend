@@ -1,5 +1,6 @@
 """Tile Data Capability - Executes tile queries to get current values from Foundation."""
 
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -469,13 +470,21 @@ Respond naturally:"""
         model_name = config.azure_openai_deployment_name or config.openai_model
 
         try:
-            response = await self.openai.chat.completions.create(
-                model=model_name,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.3,
-                max_tokens=500,
+            logger.info(f"Generating multi-tile answer with model {model_name}, prompt length: {len(prompt)} chars")
+            response = await asyncio.wait_for(
+                self.openai.chat.completions.create(
+                    model=model_name,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.3,
+                    max_tokens=500,
+                ),
+                timeout=30.0,
             )
+            logger.info("LLM response received successfully")
             return response.choices[0].message.content.strip()
+        except asyncio.TimeoutError:
+            logger.warning("LLM call timed out after 30s, returning raw summary")
+            return tiles_summary
         except Exception as e:
             logger.warning(f"LLM failed to format answer: {e}, returning raw summary")
             return tiles_summary
@@ -588,15 +597,23 @@ Respond naturally:"""
             )
 
         try:
-            response = await self.openai.chat.completions.create(
-                model=model_name,
-                messages=[
-                    {"role": "user", "content": prompt},
-                ],
-                temperature=0.3,
-                max_tokens=400,  # Allow space for structured response
+            logger.info(f"Generating tile answer with model {model_name}, prompt length: {len(prompt)} chars")
+            response = await asyncio.wait_for(
+                self.openai.chat.completions.create(
+                    model=model_name,
+                    messages=[
+                        {"role": "user", "content": prompt},
+                    ],
+                    temperature=0.3,
+                    max_tokens=400,
+                ),
+                timeout=30.0,
             )
+            logger.info("LLM response received successfully")
             return response.choices[0].message.content.strip()
+        except asyncio.TimeoutError:
+            logger.warning("LLM call timed out after 30s, returning raw summary")
+            return tile_summary
         except Exception as e:
             logger.warning(f"LLM failed to format answer: {e}, returning raw summary")
             return tile_summary

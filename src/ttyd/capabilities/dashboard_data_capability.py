@@ -1,4 +1,5 @@
 """Dashboard Data Capability - Get data from all tiles in a dashboard"""
+import asyncio
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -409,13 +410,21 @@ Provide your analysis:"""
         model_name = config.azure_openai_deployment_name or config.openai_model
 
         try:
-            response = await self.openai.chat.completions.create(
-                model=model_name,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.3,
-                max_tokens=600,
+            logger.info(f"Generating multi-dashboard answer with model {model_name}, prompt length: {len(prompt)} chars")
+            response = await asyncio.wait_for(
+                self.openai.chat.completions.create(
+                    model=model_name,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.3,
+                    max_tokens=600,
+                ),
+                timeout=30.0,
             )
+            logger.info("LLM response received successfully")
             return response.choices[0].message.content.strip()
+        except asyncio.TimeoutError:
+            logger.warning("LLM call timed out after 30s, returning raw summary")
+            return dashboards_summary
         except Exception as e:
             logger.warning(f"LLM failed to format answer: {e}, returning raw summary")
             return dashboards_summary
@@ -641,15 +650,23 @@ Provide your analysis:"""
             )
 
         try:
-            response = await self.openai.chat.completions.create(
-                model=model_name,
-                messages=[
-                    {"role": "user", "content": prompt},
-                ],
-                temperature=0.3,
-                max_tokens=700,  # Allow space for domain-informed structured response
+            logger.info(f"Generating answer with model {model_name}, prompt length: {len(prompt)} chars")
+            response = await asyncio.wait_for(
+                self.openai.chat.completions.create(
+                    model=model_name,
+                    messages=[
+                        {"role": "user", "content": prompt},
+                    ],
+                    temperature=0.3,
+                    max_tokens=700,
+                ),
+                timeout=30.0,  # 30 second timeout for LLM call
             )
+            logger.info("LLM response received successfully")
             return response.choices[0].message.content.strip()
+        except asyncio.TimeoutError:
+            logger.warning("LLM call timed out after 30s, returning raw summary")
+            return dashboard_summary
         except Exception as e:
             logger.warning(f"LLM failed to format answer: {e}, returning raw summary")
             return dashboard_summary

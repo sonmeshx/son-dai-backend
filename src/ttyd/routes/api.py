@@ -29,7 +29,6 @@ from src.services.service_tasks import TasksService
 from src.config import config
 from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, CreateThreadRequest, CreateMessageRequest, InstantRecommendationsRequest
 from src.ttyd.models.responses import (
-    AskResponse,
     ExecuteResponse,
     TaskStatus,
     ThreadResponse,
@@ -113,49 +112,6 @@ async def get_ttyd_orchestrator(
     internally via get_async_session_context().
     """
     return TTYDOrchestrator(nats_service, qdrant_client, openai_client)
-
-
-@router.post("/ask", response_model=AskResponse)
-async def ask_question(
-    request: AskRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    orchestrator: TTYDOrchestrator = Depends(get_ttyd_orchestrator),
-) -> AskResponse:
-    """
-    Convert natural language question to SQL
-
-    This endpoint:
-    1. Builds context from dashboard/tile (if provided)
-    2. Retrieves relevant database schema using vector search
-    3. Boosts results from tile/dashboard products for better relevance
-    4. Generates SQL using GPT-4
-    5. Validates SQL via NATS dry-run
-    6. Returns SQL with reasoning (not executed yet)
-
-    Context Parameters (optional):
-    - dashboard_id: ID of the dashboard user is viewing (prioritizes dashboard's products)
-    - tile_id: ID of the tile user is viewing (prioritizes tile's product)
-    - scope: Query scope - "tile", "dashboard", or "organization"
-
-    When dashboard_id or tile_id is provided, the schema retrieval will
-    boost relevance of tables associated with those products, improving
-    query accuracy for context-aware questions.
-    """
-    try:
-        organization = config.foundation_organization
-
-        response = await orchestrator.ask_question(
-            user=current_user, organization=organization, request=request
-        )
-
-        return response
-
-    except Exception as e:
-        logger.error(f"Error in ask_question: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error processing question: {str(e)}",
-        )
 
 
 @router.post("/execute", response_model=ExecuteResponse)
@@ -261,6 +217,9 @@ async def stream_answer_from_question(
         sql_query = None
         reasoning_content = None
         tables_content = None
+        answer_content = None
+        intent_value = None
+        result_summary = None
 
         # Acquire semaphore to limit concurrent streams and prevent pool exhaustion
         async with _streaming_semaphore:
@@ -308,15 +267,17 @@ async def stream_answer_from_question(
                     # Forward all events to client
                     yield f"data: {json.dumps(event)}\n\n"
 
-                    # Update user message with intent after classification
-                    if event.get('type') == 'intent' and request.thread_id and user_message_id:
+                    # Capture intent for saving
+                    if event.get('type') == 'intent':
                         intent_value = event.get('intent')
-                        async with get_async_session_context() as msg_session:
-                            repository = TTYDRepository(msg_session)
-                            await repository.update_message(
-                                message_id=user_message_id,
-                                intent=intent_value,
-                            )
+                        # Update user message with intent after classification
+                        if request.thread_id and user_message_id:
+                            async with get_async_session_context() as msg_session:
+                                repository = TTYDRepository(msg_session)
+                                await repository.update_message(
+                                    message_id=user_message_id,
+                                    intent=intent_value,
+                                )
 
                     # Capture data for later phases
                     if event.get('type') == 'sql':
@@ -325,12 +286,36 @@ async def stream_answer_from_question(
                         reasoning_content = event.get('content')
                     elif event.get('type') == 'tables':
                         tables_content = event.get('content')
+                    elif event.get('type') == 'answer':
+                        # Capture answer content (for non-SQL intents, this is the full answer)
+                        if answer_content is None:
+                            answer_content = event.get('content', '')
+                        else:
+                            answer_content += event.get('content', '')
                     elif event.get('type') == 'result':
                         sql_query = event.get('sql')
                         reasoning_content = event.get('reasoning')
                         tables_content = event.get('tables')
+                    elif event.get('type') == 'result_summary':
+                        result_summary = event.get('content')
                     elif event.get('type') == 'done':
-                        # Non-SQL intents end here
+                        # Save assistant message for ALL intent types (consolidated save point)
+                        if request.thread_id and answer_content:
+                            async with get_async_session_context() as save_session:
+                                repository = TTYDRepository(save_session)
+                                await repository.add_message(
+                                    thread_id=request.thread_id,
+                                    role="assistant",
+                                    question=request.question,
+                                    sql=sql_query,
+                                    reasoning=reasoning_content,
+                                    retrieved_tables=tables_content,
+                                    answer_content=answer_content,
+                                    answer_status="FINISHED",
+                                    result_summary=result_summary,
+                                    intent=intent_value,
+                                )
+                            logger.info(f"Saved assistant message for intent {intent_value} to thread {request.thread_id}")
                         return
                     elif event.get('type') == 'error':
                         # Error occurred, stream ends
@@ -415,7 +400,7 @@ async def stream_answer_from_question(
                                     answer_content=full_answer,
                                     answer_status="FINISHED",
                                     result_summary=result_summary,
-                                    intent="TEXT_TO_SQL",
+                                    intent=intent_value or "TEXT_TO_SQL",
                                 )
                             logger.info(f"Saved message with result_summary to thread {request.thread_id}")
 
