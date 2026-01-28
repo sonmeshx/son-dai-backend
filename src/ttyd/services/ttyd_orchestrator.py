@@ -178,15 +178,16 @@ class TTYDOrchestrator:
 
         if mdl_storage and mdl_storage.indexed_at and not force_rebuild:
             logger.info(f"MDL already indexed for {organization}")
-            self._ensure_trino_schema(mdl_storage)
+            # Initialize Trino schema from existing MDL (e.g., after app restart)
+            if self.local_trino_validator and not self.local_trino_validator.schema_initialized:
+                mdl = MDL.model_validate(mdl_storage.mdl_json)
+                self._initialize_trino_schema(mdl)
             # Also ensure dashboards are indexed (check if collection has data)
             await self._ensure_dashboards_indexed(organization, session)
             return
 
         if force_rebuild:
             logger.info(f"Force rebuilding MDL for {organization}...")
-            if self.local_trino_validator:
-                self.local_trino_validator.reset()
         else:
             logger.info(f"MDL not indexed for {organization}, generating...")
 
@@ -238,20 +239,17 @@ class TTYDOrchestrator:
         except Exception as e:
             logger.warning(f"Failed to ensure dashboards indexed: {e}")
 
-    def _ensure_trino_schema(self, mdl_storage):
-        """Ensure Trino schema is initialized from existing MDL"""
-        if not self.local_trino_validator:
-            return
-        if not self.local_trino_validator.schema_initialized:
-            logger.info("Trino schema not initialized, initializing from existing MDL")
-            mdl = MDL.model_validate(mdl_storage.mdl_json)
-            self._initialize_trino_schema(mdl)
-
     def _initialize_trino_schema(self, mdl: MDL):
-        """Initialize local Trino schema for SQL validation"""
+        """Initialize local Trino schema for SQL validation.
+
+        Always resets and reinitializes the schema to ensure it's up-to-date
+        with the latest MDL.
+        """
         if not self.local_trino_validator:
             return
         logger.info("Initializing local Trino schema for SQL validation")
+        # Always reset first to ensure clean state
+        self.local_trino_validator.reset()
         if self.local_trino_validator.initialize_schema(mdl.models):
             logger.info("Local Trino schema initialized successfully")
         else:
@@ -266,6 +264,8 @@ class TTYDOrchestrator:
             await repository.save_mdl(organization, mdl)
             await self.vector_indexer.index_mdl(mdl, organization)
             await repository.mark_mdl_indexed(organization)
+        # Update local Trino schema with new MDL
+        self._initialize_trino_schema(mdl)
         logger.info(f"MDL uploaded and indexed for {organization}")
 
     # -------------------------------------------------------------------------
@@ -310,6 +310,13 @@ class TTYDOrchestrator:
                 context_provider = ContextProvider(session)
                 repository = TTYDRepository(session)
                 capability_registry = self._init_capabilities(session)
+
+                # Ensure Trino schema is initialized (lazy init after app restart)
+                if self.local_trino_validator and not self.local_trino_validator.schema_initialized:
+                    mdl_storage = await repository.get_mdl_storage(organization)
+                    if mdl_storage and mdl_storage.mdl_json:
+                        mdl = MDL.model_validate(mdl_storage.mdl_json)
+                        self._initialize_trino_schema(mdl)
 
                 # Build context
                 yield emit('context', 'Building context', 'in_progress')
@@ -640,7 +647,7 @@ class TTYDOrchestrator:
         yield emit('validate', 'Validating query', 'in_progress')
         if audit:
             audit.start_phase('validation')
-        is_valid, error_msg = await self.sql_validator.validate_sql(user, sql)
+        is_valid, error_msg, validation_task_id = await self.sql_validator.validate_sql(user, sql)
         corrected_sql = None
 
         if not is_valid and error_msg:
@@ -655,7 +662,7 @@ class TTYDOrchestrator:
                     relationships=schema_context["relationships"],
                 )
                 sql = corrected_sql
-                is_valid, error_msg = await self.sql_validator.validate_sql(user, sql)
+                is_valid, error_msg, validation_task_id = await self.sql_validator.validate_sql(user, sql)
                 if is_valid:
                     yield emit('correct', 'Correcting query', 'completed')
                 else:
@@ -692,6 +699,7 @@ class TTYDOrchestrator:
             'tables': schema_context["tables"],
             'is_valid': is_valid,
             'error': error_msg if not is_valid else None,
+            'validation_task_id': validation_task_id if is_valid else None,
         }
 
 

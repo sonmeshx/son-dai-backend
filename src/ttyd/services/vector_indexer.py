@@ -141,51 +141,48 @@ class VectorIndexer:
         return chunks
 
     def _build_table_description_content(self, model: ModelMDL) -> str:
-        """Build content for table description chunk (WrenAI-style structured dict)"""
-        # Build rich structured dictionary for better embedding quality
-        # WrenAI Key: Include ALL semantic information that helps matching
+        """Build content for table description chunk optimized for semantic search.
 
-        # Column names with their types and descriptions (critical for semantic search)
-        column_details = []
-        for col in model.columns:
-            col_str = f"{col.name} ({col.type})"
-            if col.description:
-                col_str += f": {col.description}"
-            column_details.append(col_str)
+        Key insight: Keep embedding content concise and focused on high-value semantic
+        signals. Verbose column details dilute the embedding quality.
+        """
+        # Use display_name for better semantic matching with user queries
+        table_name = model.display_name or model.name
 
-        content_dict = {
-            "name": model.name,
-            "description": model.description or "",
-            "columns": ", ".join([col.name for col in model.columns]),  # Just names for quick scanning
-            "column_details": " | ".join(column_details),  # Rich details for semantic matching
-            "owner": model.owner or "",
-            "tags": model.tags or [],
-        }
+        # Build concise content - prioritize table name and description
+        # These are the primary signals for semantic matching
+        content_parts = [table_name]
 
-        # Add additional metadata that helps with semantic search
-        if model.data_quality_score:
-            content_dict["data_quality_score"] = model.data_quality_score
+        if model.description:
+            content_parts.append(model.description)
 
-        if model.primary_key:
-            content_dict["primary_key"] = model.primary_key
+        # Add column names only (not verbose details) - they help with keyword matching
+        # but too much detail dilutes the semantic signal
+        column_names = [col.display_name or col.name for col in model.columns]
+        if column_names:
+            content_parts.append(f"Columns: {', '.join(column_names)}")
 
-        # Add display name if different from name
-        if model.display_name and model.display_name != model.name:
-            content_dict["display_name"] = model.display_name
+        # Tags can help with domain matching
+        if model.tags:
+            content_parts.append(f"Tags: {', '.join(model.tags)}")
 
-        # Return string representation of dict for embedding
-        return str(content_dict)
+        return "\n".join(content_parts)
 
     def _build_column_chunk_content(
         self, model: ModelMDL, columns: List[ColumnMDL], mdl: MDL
     ) -> str:
-        """Build content for column chunk (structured JSON format)"""
+        """Build content for column chunk (structured JSON format).
+
+        Note: This content is used for DDL generation, not semantic search.
+        We keep the technical column names here for accurate SQL generation,
+        but include display_name in the alias for reference.
+        """
         # Build structured column data
         structured_columns = []
         for col in columns:
             column_data = {
                 "type": "COLUMN",
-                "name": col.name,
+                "name": col.name,  # Keep technical name for DDL generation
                 "data_type": col.type,
                 "is_primary_key": col.is_primary_key,
                 "comment": {
@@ -197,9 +194,11 @@ class VectorIndexer:
             structured_columns.append(column_data)
 
         # Store as structured JSON string
+        # Use technical table name for DDL generation
         content = json.dumps({
             "type": "TABLE_COLUMNS",
-            "table_name": model.name,
+            "table_name": model.name,  # Technical name for SQL
+            "display_name": model.display_name or model.name,  # For reference
             "columns": structured_columns
         }, indent=2)
 
