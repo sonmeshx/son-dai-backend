@@ -157,6 +157,86 @@ class TTYDRepository:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def find_user_message(
+        self, thread_id: int, question: str
+    ) -> Optional[TTYDConversationMessage]:
+        """Find existing user message with the same question in a thread.
+
+        Used for idempotency - if the same question is submitted again,
+        return the existing message instead of creating a duplicate.
+        """
+        stmt = (
+            select(TTYDConversationMessage)
+            .where(
+                col(TTYDConversationMessage.thread_id) == thread_id,
+                col(TTYDConversationMessage.role) == "user",
+                col(TTYDConversationMessage.question) == question,
+            )
+            .order_by(desc(TTYDConversationMessage.created_at))
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def find_or_create_user_message(
+        self,
+        thread_id: int,
+        question: str,
+    ) -> tuple[TTYDConversationMessage, bool]:
+        """Find existing user message or create new one (idempotent).
+
+        Returns:
+            Tuple of (message, created) where created is True if new message was created
+        """
+        existing = await self.find_user_message(thread_id, question)
+        if existing:
+            return existing, False
+
+        message = await self.add_message(
+            thread_id=thread_id,
+            role="user",
+            question=question,
+        )
+        return message, True
+
+    async def find_assistant_message_for_question(
+        self, thread_id: int, question: str
+    ) -> Optional[TTYDConversationMessage]:
+        """Find assistant message that answers a specific question.
+
+        Returns the most recent assistant message for this question,
+        regardless of status (could be STREAMING, FINISHED, or FAILED).
+        """
+        stmt = (
+            select(TTYDConversationMessage)
+            .where(
+                col(TTYDConversationMessage.thread_id) == thread_id,
+                col(TTYDConversationMessage.role) == "assistant",
+                col(TTYDConversationMessage.question) == question,
+            )
+            .order_by(desc(TTYDConversationMessage.created_at))
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def is_question_answered(
+        self, thread_id: int, question: str
+    ) -> bool:
+        """Check if a question has been fully answered (FINISHED status)."""
+        stmt = (
+            select(TTYDConversationMessage)
+            .where(
+                col(TTYDConversationMessage.thread_id) == thread_id,
+                col(TTYDConversationMessage.role) == "assistant",
+                col(TTYDConversationMessage.question) == question,
+                col(TTYDConversationMessage.answer_status) == "FINISHED",
+            )
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none() is not None
+
     async def get_conversation_history(
         self, thread_id: int, limit: int = 5
     ) -> List[dict]:
