@@ -1096,10 +1096,12 @@ async def get_thread_recommendations(
 
         # Generate recommendations
         question_generator = QuestionGenerator(openai_client, repository)
-        questions = await question_generator.generate_thread_recommendations(
+        recommendations = await question_generator.generate_thread_recommendations(
             thread_id=thread_id,
             max_questions=3,
         )
+        # Extract just the question strings from the response dicts
+        questions = [r["question"] for r in recommendations if isinstance(r, dict) and "question" in r]
 
         return RecommendationsResponse(status="FINISHED", questions=questions)
 
@@ -1138,10 +1140,12 @@ async def generate_thread_recommendations(
 
         # Generate recommendations
         question_generator = QuestionGenerator(openai_client, repository)
-        questions = await question_generator.generate_thread_recommendations(
+        recommendations = await question_generator.generate_thread_recommendations(
             thread_id=thread_id,
             max_questions=3,
         )
+        # Extract just the question strings from the response dicts
+        questions = [r["question"] for r in recommendations if isinstance(r, dict) and "question" in r]
 
         return RecommendationsResponse(status="FINISHED", questions=questions)
 
@@ -1172,10 +1176,12 @@ async def create_instant_recommendations(
 
         # Generate recommendations
         question_generator = QuestionGenerator(openai_client, repository)
-        questions = await question_generator.generate_instant_recommendations(
+        recommendations = await question_generator.generate_instant_recommendations(
             previous_questions=request.previous_questions,
             max_questions=3,
         )
+        # Extract just the question strings from the response dicts
+        questions = [r["question"] for r in recommendations if isinstance(r, dict) and "question" in r]
 
         return RecommendationsResponse(status="FINISHED", questions=questions)
 

@@ -4,6 +4,7 @@ from typing import List, Optional
 from openai import AsyncOpenAI
 
 from src.ttyd.database.repository import TTYDRepository
+from src.config import config
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +56,9 @@ Return as JSON array with format:
 Return ONLY the JSON array, no other text."""
 
         try:
+            model_name = config.azure_openai_deployment_name or config.openai_model
             response = await self.openai.chat.completions.create(
-                model="gpt-4o-mini",
+                model=model_name,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.7,
                 max_tokens=1000,
@@ -119,8 +121,9 @@ Return as JSON array with format:
 Return ONLY the JSON array, no other text."""
 
         try:
+            model_name = config.azure_openai_deployment_name or config.openai_model
             response = await self.openai.chat.completions.create(
-                model="gpt-4o-mini",
+                model=model_name,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.7,
                 max_tokens=500,
@@ -176,8 +179,9 @@ Return as JSON array with format:
 Return ONLY the JSON array, no other text."""
 
         try:
+            model_name = config.azure_openai_deployment_name or config.openai_model
             response = await self.openai.chat.completions.create(
-                model="gpt-4o-mini",
+                model=model_name,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.7,
                 max_tokens=500,
