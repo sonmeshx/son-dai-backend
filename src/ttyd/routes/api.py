@@ -1097,10 +1097,13 @@ async def get_suggested_questions(
 
         # Generate questions
         question_generator = QuestionGenerator(openai_client, repository)
-        questions = await question_generator.generate_suggested_questions(
+        question_data = await question_generator.generate_suggested_questions(
             schema_context=schema_context,
             max_questions=5,
         )
+
+        # Extract question strings from the response dicts
+        questions = [q["question"] for q in question_data if isinstance(q, dict) and "question" in q]
 
         return SuggestedQuestionsResponse(questions=questions)
 
