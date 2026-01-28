@@ -103,6 +103,60 @@ class SchemaRetriever:
             },
         }
 
+    def list_all_tables(
+        self,
+        organization: str,
+        limit: int = 50,
+    ) -> Dict[str, Any]:
+        """
+        List all available tables for an organization (no semantic search).
+
+        Used for "what data do I have access to?" type questions where
+        the user wants to see all available tables, not just semantically
+        similar ones.
+
+        Returns:
+            {
+                "tables": ["table1", "table2", ...],
+                "metadata": {
+                    "display_names": {"table1": "Friendly Name 1", ...},
+                    "descriptions": {"table1": "Description...", ...}
+                }
+            }
+        """
+        results = self.qdrant.scroll(
+            collection_name=self.collection_name,
+            scroll_filter=Filter(
+                must=[
+                    FieldCondition(
+                        key="organization", match=MatchValue(value=organization)
+                    ),
+                    FieldCondition(
+                        key="type", match=MatchValue(value="TABLE_DESCRIPTION")
+                    ),
+                ]
+            ),
+            limit=limit,
+        )[0]
+
+        logger.info(f"Listed {len(results)} tables for organization {organization}")
+
+        table_names = [r.payload.get("model_name") for r in results]
+
+        return {
+            "tables": table_names,
+            "metadata": {
+                "display_names": {
+                    r.payload.get("model_name"): r.payload.get("display_name", r.payload.get("model_name"))
+                    for r in results
+                },
+                "descriptions": {
+                    r.payload.get("model_name"): r.payload.get("description", "")
+                    for r in results
+                },
+            },
+        }
+
     def _build_query_context(
         self, question: str, history: Optional[List[Dict[str, str]]]
     ) -> str:
