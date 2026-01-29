@@ -110,6 +110,9 @@ class MessageResponse(BaseModel):
     answer_status: Optional[str] = None
     result_summary: Optional[str] = None
     intent: Optional[str] = None
+    dashboard_id: Optional[int] = None
+    tile_id: Optional[int] = None
+    scope: Optional[str] = None
     created_at: datetime
 
 
