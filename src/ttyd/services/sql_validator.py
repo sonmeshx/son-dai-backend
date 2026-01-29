@@ -39,11 +39,14 @@ class SQLValidator:
 
     async def validate_sql(
         self, user: AuthenticatedUser, sql: str
-    ) -> Tuple[bool, Optional[str]]:
+    ) -> Tuple[bool, Optional[str], Optional[str]]:
         """
-        Validate SQL via local Trino (if available) then NATS dry-run
+        Validate SQL via local Trino (if available) then NATS execution.
 
-        Returns: (is_valid, error_message)
+        Returns: (is_valid, error_message, task_id)
+
+        The task_id is returned when validation succeeds so the caller can
+        reuse the task result instead of executing the query again.
         """
         try:
             # Sanitize SQL: Remove all semicolons (Trino doesn't need them and they can cause errors)
@@ -53,7 +56,7 @@ class SQLValidator:
             syntax_valid, syntax_error = self._validate_trino_syntax(sanitized_sql)
             if not syntax_valid:
                 logger.warning(f"Trino syntax validation failed: {syntax_error}")
-                return False, f"SQL syntax error: {syntax_error}"
+                return False, f"SQL syntax error: {syntax_error}", None
 
             # Step 2: Local Trino validation (if available)
             # This catches column/table errors with detailed error messages
@@ -62,7 +65,7 @@ class SQLValidator:
                 local_valid, local_error = self.local_trino_validator.validate_sql(sanitized_sql)
                 if not local_valid:
                     logger.warning(f"Local Trino validation failed: {local_error}")
-                    return False, local_error or "SQL validation failed against schema"
+                    return False, local_error or "SQL validation failed against schema", None
                 logger.info("Local Trino validation passed")
 
             # Step 3: Prepare for execution validation
@@ -79,11 +82,12 @@ class SQLValidator:
             result = await self._wait_for_task_completion(user, task.task_id, timeout=60)
 
             if result and result.status == TaskStatus.COMPLETED:
-                return True, None
+                # Return task_id so caller can reuse the result
+                return True, None, task.task_id
             elif result:
-                return False, result.error_message or "Validation failed"
+                return False, result.error_message or "Validation failed", None
             else:
-                return False, "Validation timeout"
+                return False, "Validation timeout", None
 
         except Exception as e:
             error_msg = str(e)
@@ -95,11 +99,11 @@ class SQLValidator:
                 # If local validation passed, consider it valid (fall back to local validation only)
                 if self.local_trino_validator:
                     logger.info("Using local validation result only due to NATS connection issue")
-                    return True, None  # Local validation already passed
+                    return True, None, None  # Local validation already passed, no task_id
                 else:
-                    return False, "Unable to validate SQL: NATS connection unavailable"
+                    return False, "Unable to validate SQL: NATS connection unavailable", None
 
-            return False, error_msg
+            return False, error_msg, None
 
     async def correct_sql(
         self,

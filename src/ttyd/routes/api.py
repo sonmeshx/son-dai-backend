@@ -220,6 +220,7 @@ async def stream_answer_from_question(
         answer_content = None
         intent_value = None
         result_summary = None
+        validation_task_id = None
 
         # Acquire semaphore to limit concurrent streams and prevent pool exhaustion
         async with _streaming_semaphore:
@@ -296,6 +297,7 @@ async def stream_answer_from_question(
                         sql_query = event.get('sql')
                         reasoning_content = event.get('reasoning')
                         tables_content = event.get('tables')
+                        validation_task_id = event.get('validation_task_id')
                     elif event.get('type') == 'result_summary':
                         result_summary = event.get('content')
                     elif event.get('type') == 'done':
@@ -329,7 +331,12 @@ async def stream_answer_from_question(
                 # Emit execution thinking step
                 yield f"data: {json.dumps({'type': 'thinking', 'step_id': 'execute', 'label': 'Running query', 'status': 'in_progress'})}\n\n"
 
-                task_id = await orchestrator.execute_sql(user=current_user, sql=sql_query)
+                # Reuse validation task result if available (validation already executed the query)
+                if validation_task_id:
+                    task_id = validation_task_id
+                    logger.info(f"Reusing validation task result: {task_id}")
+                else:
+                    task_id = await orchestrator.execute_sql(user=current_user, sql=sql_query)
 
                 # Phase 3: Poll for results using short-lived sessions
                 # IMPORTANT: We use get_async_session_context() to get a fresh session for each poll

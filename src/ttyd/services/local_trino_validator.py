@@ -218,10 +218,14 @@ class LocalTrinoValidator:
                 pass
 
     def cleanup_schema(self):
-        """Drop all tables in the local schema"""
+        """Drop all tables in the local schema (only if we know it's initialized)"""
         if not self.schema_initialized:
             return
 
+        self._drop_schema()
+
+    def _drop_schema(self):
+        """Actually drop the schema in Trino"""
         try:
             conn = self._get_connection()
             cursor = conn.cursor()
@@ -233,13 +237,18 @@ class LocalTrinoValidator:
             conn.close()
 
             self.schema_initialized = False
-            logger.info(f"Cleaned up local Trino schema {self.catalog}.{self.schema}")
+            logger.info(f"Dropped local Trino schema {self.catalog}.{self.schema}")
 
         except Exception as e:
-            logger.error(f"Failed to cleanup local Trino schema: {e}")
+            logger.error(f"Failed to drop local Trino schema: {e}")
 
     def reset(self):
-        """Reset the validator state (cleanup schema and mark as uninitialized)"""
-        self.cleanup_schema()
+        """Reset the validator state - always drops schema unconditionally.
+
+        This is important because after app restart, schema_initialized is False
+        but Trino may still have stale tables from before the restart.
+        """
+        # Always drop schema, regardless of schema_initialized flag
+        self._drop_schema()
         self.schema_initialized = False
         logger.info("Local Trino validator reset")
