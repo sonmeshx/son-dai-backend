@@ -223,6 +223,9 @@ class TestMessageResponse:
         mock_message.answer_status = None
         mock_message.result_summary = None
         mock_message.intent = None
+        mock_message.dashboard_id = None
+        mock_message.tile_id = None
+        mock_message.scope = None
         mock_message.created_at = now
 
         response = MessageResponse.model_validate(mock_message)
