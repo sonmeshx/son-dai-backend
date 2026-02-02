@@ -1,171 +1,202 @@
 # DAI Backend
 
-### Run Locally
+Data Analytics Intelligence API backend.
+
+## Quick Start
 
 ```bash
 docker-compose up -d
-uv run uvicorn src.main:app --reload
-cd nats-consumer && uv run start.py
-```
-
-A microservice for handling data operations and user feedback.
-
-## Documentation
-
-- [Dashboard-Tile Many-to-Many Relationship](docs/dashboard_tile_relationship.md) - Detailed explanation of the dashboard and tile relationship architecture
-- [Architecture](docs/architecture.md) - System architecture overview
-- [Schema](docs/schema.md) - Database schema documentation
-- [User Routes](docs/user_routes.md) - User management API documentation
-
-## Local Development Setup
-
-### Prerequisites
-- Python 3.13+ environment with uv package installed
-- PostgreSQL
-- Trino (for data queries)
-- Ollama (for LLM functionality)
-
-### Environment Variables
-Copy `.env.local` to `.env` and update values as needed:
-
-```bash
-cp .env.local .env
-```
-
-### Installation
-
-1. Install dependencies:
-```bash
 uv sync
+uv run uvicorn src.main:app --reload
 ```
 
-2. Start the development server:
+## Architecture
 
-**Option 1: From the src directory (recommended)**
+### System Overview
+
+```
+                                    ┌─────────────────────────────────────────────────────────────┐
+                                    │                         CLIENTS                             │
+                                    │                   (Web App, Mobile, CLI)                    │
+                                    └───────────────────────────┬─────────────────────────────────┘
+                                                                │
+                                                                ▼
+┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                              DAI BACKEND (FastAPI)                                            │
+│                                                                                                               │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │                                           ROUTES LAYER                                                  │  │
+│  │                                                                                                         │  │
+│  │   /dashboards    /tiles    /metrics    /conversations    /data    /products    /me    /organizations   │  │
+│  │                                                                                                         │  │
+│  │   ┌───────────────────────────────────────────────────────────────────────────────────────────────┐     │  │
+│  │   │                              /ttyd  (Talk To Your Data)                                       │     │  │
+│  │   │        /answer/stream    /execute    /threads    /index-mdl    /export-mdl                    │     │  │
+│  │   └───────────────────────────────────────────────────────────────────────────────────────────────┘     │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+│                                                       │                                                       │
+│                                                       ▼                                                       │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │                                          SERVICES LAYER                                                 │  │
+│  │                                                                                                         │  │
+│  │   Dashboard    Tile     Metric     Conversation    SQL Manager    Product    User    Cache             │  │
+│  │   Stream       Stream   Service    Service         Service        Warehouse  Service Service           │  │
+│  │                                                                                                         │  │
+│  │   ┌───────────────────────────────────────────────────────────────────────────────────────────────┐     │  │
+│  │   │                                    TTYD ORCHESTRATOR                                          │     │  │
+│  │   │                                                                                               │     │  │
+│  │   │   Intent        Schema         SQL            SQL           Answer        Result              │     │  │
+│  │   │   Classifier    Retriever      Generator      Validator     Generator     Summarizer          │     │  │
+│  │   │                                                                                               │     │  │
+│  │   │   ┌─────────────────────────────────────────────────────────────────────────────────────┐     │     │  │
+│  │   │   │                              CAPABILITIES                                           │     │     │  │
+│  │   │   │     SQL        TileData      DashboardData      RAG         Simple                  │     │     │  │
+│  │   │   │     Capability Capability    Capability         Capability  Capability              │     │     │  │
+│  │   │   └─────────────────────────────────────────────────────────────────────────────────────┘     │     │  │
+│  │   └───────────────────────────────────────────────────────────────────────────────────────────────┘     │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+│                                                       │                                                       │
+│                                                       ▼                                                       │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │                                           DATA LAYER                                                    │  │
+│  │                                                                                                         │  │
+│  │      Repository Pattern    │    SQLAlchemy/SQLModel    │    Async Sessions    │    Connection Pool     │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                         │                          │                          │
+                         ▼                          ▼                          ▼
+          ┌──────────────────────┐    ┌──────────────────────┐    ┌──────────────────────┐
+          │      PostgreSQL      │    │        NATS          │    │       Qdrant         │
+          │                      │    │                      │    │                      │
+          │  Users, Orgs         │    │  Query Execution     │    │  Vector Search       │
+          │  Dashboards, Tiles   │    │  Product Discovery   │    │  Schema Embeddings   │
+          │  Conversations       │    │  Metadata Sync       │    │  Tile Embeddings     │
+          │  MDL Storage         │    │                      │    │                      │
+          │  Audit Logs          │    │         │            │    │                      │
+          └──────────────────────┘    └─────────┼────────────┘    └──────────────────────┘
+                                                │
+                                                ▼
+                                   ┌──────────────────────┐
+                                   │     Foundation       │
+                                   │                      │
+                                   │   Product Catalog    │
+                                   │   Schema Metadata    │──────────▶  Trino (Data Warehouse)
+                                   │   Query Execution    │
+                                   └──────────────────────┘
+
+          ┌──────────────────────┐                        ┌──────────────────────┐
+          │       Auth0          │                        │       OpenAI         │
+          │                      │                        │                      │
+          │  JWT Verification    │                        │  GPT-4 (SQL Gen)     │
+          │  User Identity       │                        │  Embeddings          │
+          └──────────────────────┘                        │  Intent Classification│
+                                                          └──────────────────────┘
+```
+
+### TTYD Pipeline (Text-to-SQL)
+
+```
+User Question
+      │
+      ▼
+┌─────────────────┐
+│ Intent Classify │────▶ GREETING/MISLEADING ────▶ SimpleCapability ────▶ Response
+└────────┬────────┘
+         │
+         ├────▶ TILE_DATA ────────────────────────▶ TileDataCapability ────▶ Response
+         │
+         ├────▶ DASHBOARD_DATA ───────────────────▶ DashboardDataCapability ▶ Response
+         │
+         ├────▶ SCHEMA_QUESTION/DASHBOARD_INFO ───▶ RAGCapability ─────────▶ Response
+         │
+         └────▶ TEXT_TO_SQL
+                    │
+                    ▼
+         ┌─────────────────────────────────────────────────────────────────────────┐
+         │                         SQL CAPABILITY PIPELINE                         │
+         │                                                                         │
+         │   Schema Retrieval ──▶ SQL Generation ──▶ SQL Validation ──▶ Execute   │
+         │        (Qdrant)           (OpenAI)          (Trino)          (NATS)    │
+         │                                                                         │
+         │                              │                                          │
+         │                              ▼                                          │
+         │                     Result Summarization                                │
+         │                              │                                          │
+         │                              ▼                                          │
+         │                     Answer Generation (SSE Stream)                      │
+         └─────────────────────────────────────────────────────────────────────────┘
+```
+
+### Directory Structure
+
+```
+src/
+├── main.py                     # FastAPI app, lifespan, middleware
+├── config.py                   # Environment configuration
+├── routes/                     # API endpoints
+│   ├── dashboards.py           # Dashboard CRUD & streaming
+│   ├── tiles.py                # Tile management & streaming
+│   ├── metrics.py              # Metric definitions
+│   ├── conversations.py        # Chat history
+│   ├── data.py                 # Raw data queries
+│   ├── products.py             # Data product catalog
+│   ├── organizations.py        # Org management
+│   └── me.py                   # User profile
+├── services/                   # Business logic
+│   ├── service_dashboard_*.py  # Dashboard operations
+│   ├── service_tile*.py        # Tile operations
+│   ├── service_sql_*.py        # SQL consolidation
+│   ├── service_product*.py     # Product sync
+│   └── service_cache.py        # Query caching
+├── ttyd/                       # Talk-to-Your-Data module
+│   ├── routes/                 # /ttyd/* endpoints
+│   ├── services/
+│   │   ├── ttyd_orchestrator.py    # Main coordinator
+│   │   ├── intent_classifier.py    # Intent detection
+│   │   ├── schema_retriever.py     # Vector search
+│   │   ├── sql_generator.py        # SQL from NL
+│   │   ├── sql_validator.py        # Syntax validation
+│   │   ├── answer_generator.py     # NL response
+│   │   └── vector_indexer.py       # Embedding indexing
+│   ├── capabilities/           # Intent handlers
+│   │   ├── sql_capability.py
+│   │   ├── rag_capability.py
+│   │   ├── tile_data_capability.py
+│   │   └── dashboard_data_capability.py
+│   ├── prompts/                # LLM prompt templates
+│   ├── context/                # Request context models
+│   └── database/               # TTYD models & repository
+├── db/                         # PostgreSQL setup
+├── models/                     # SQLModel definitions
+├── sources/nats/               # NATS client & handlers
+└── utils/                      # Auth, helpers
+```
+
+## Stack
+
+| Component | Technology |
+|-----------|------------|
+| API | FastAPI + Uvicorn |
+| Database | PostgreSQL (SQLAlchemy/SQLModel) |
+| Migrations | Alembic |
+| Data Warehouse | Trino (via Foundation) |
+| Messaging | NATS |
+| Vector DB | Qdrant |
+| LLM | OpenAI GPT-4 |
+| Auth | Auth0 (JWT) |
+| Storage | AWS S3 |
+
+## Development
+
 ```bash
-cd src
-uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uv sync                                           # Install
+uv run uvicorn src.main:app --reload              # Run
+pytest                                            # Test
+alembic upgrade head                              # Migrate
+alembic revision --autogenerate -m "description"  # New migration
 ```
 
-**Option 2: From the root directory**
-```bash
-uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
-```
+## API Docs
 
-### Development Commands
-
-The project includes a Makefile with useful commands:
-
-```
-make dev                   # Start in development mode (from src)
-make dev-root             # Start in development mode (from root)
-make docker-up            # Start Docker services
-make docker-down          # Stop Docker services
-make install-deps         # Install dependencies
-```
-
-### Docker Development
-
-To run the entire stack with Docker:
-
-```bash
-# Build and start all services
-docker-compose up -d
-
-# View logs
-docker-compose logs -f app
-
-# Stop services
-docker-compose down
-```
-
-The Docker setup includes:
-- **app**: FastAPI backend service
-- **mongo**: MongoDB database
-- **postgres**: PostgreSQL database  
-- **nats**: NATS messaging system
-
-## Security Model
-
-### Authentication
-The service uses JWT-based authentication with the following features:
-
-1. **Token Validation**
-   - All API endpoints (except public ones) require a valid JWT token
-   - Tokens are validated using the `TokenIntrospector` class
-   - Token validation checks:
-     - Signature verification using HS256 algorithm
-     - Token expiration
-     - Valid issuer ("fndtn")
-
-2. **User Context**
-   - Each request includes user information from the JWT token
-   - User data includes:
-     - User ID (sub)
-     - Organization membership
-     - Token expiration
-
-### Authorization
-
-1. **Organization-Based Access Control**
-   - Users are associated with organizations through the PostgreSQL database
-   - Data access is restricted to the user's organizations
-   - Organization membership is checked for all data operations
-   - Users can only access dashboards and tiles from their organizations
-
-2. **Dashboard Access Control**
-   - Dashboards can be marked as public or private
-   - Public dashboards are accessible to all authenticated users
-   - Private dashboards require organization membership
-   - Access is checked at both dashboard and tile level
-
-3. **API Endpoints Security**
-   - Public endpoints (no auth required):
-     - Health check
-     - Documentation
-   - Protected endpoints (auth required):
-     - Dashboard data
-     - User management
-     - Feedback submission
-     - Data operations
-
-### Feedback System
-
-The feedback system uses Zendesk for ticket management:
-
-1. **Feedback Submission**
-   - Users can submit feedback with:
-     - Rating (thumbs up/down)
-     - Comments
-     - Screenshots (optional)
-   - Feedback is sent directly to Zendesk
-   - No local storage of feedback data
-
-2. **File Attachments**
-   - Screenshots are uploaded to Zendesk
-   - Files are processed in two steps:
-     1. Upload to get a token
-     2. Attach token to the ticket
-
-## API Documentation
-
-Once the server is running, you can access:
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
-
-## Development Guidelines
-
-1. **Code Style**
-   - Follow PEP 8 guidelines
-   - Use type hints
-   - Document all public functions and classes
-
-2. **Testing**
-   - Write unit tests for new features
-   - Run tests with: `pytest`
-
-3. **Security**
-   - Never commit sensitive data
-   - Use environment variables for configuration
-   - Validate all user input
-   - Follow the principle of least privilege
+- Swagger: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
