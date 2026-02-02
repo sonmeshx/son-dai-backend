@@ -85,9 +85,9 @@ class CreateMessageRequest(BaseModel):
     retrieved_tables: Optional[List[str]] = Field(default=None, description="Retrieved table names")
     error: Optional[str] = Field(default=None, description="Error message if failed")
     answer_content: Optional[str] = Field(default=None, description="Natural language answer")
-    # Context fields for triggering AI response
     dashboard_id: Optional[int] = Field(default=None, description="Dashboard ID for context")
     tile_id: Optional[int] = Field(default=None, description="Tile ID for context")
+    scope: Optional[TTYDScopeType] = Field(default=None, description="Query scope: tile, dashboard, organization")
 
 
 class InstantRecommendationsRequest(BaseModel):

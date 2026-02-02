@@ -56,6 +56,9 @@ class TTYDConversationMessage(SQLModel, table=True):
         description="Summary of query results for follow-up context"
     )
     intent: Optional[str] = Field(default=None, description="Classified intent: TEXT_TO_SQL, TILE_DATA, etc.")
+    dashboard_id: Optional[int] = Field(default=None, description="Dashboard context when message was created")
+    tile_id: Optional[int] = Field(default=None, description="Tile context when message was created")
+    scope: Optional[str] = Field(default=None, description="Query scope: tile, dashboard, organization")
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

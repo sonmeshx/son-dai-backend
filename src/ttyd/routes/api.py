@@ -251,11 +251,14 @@ async def stream_answer_from_question(
                                 yield f"data: {json.dumps({'type': 'done'})}\n\n"
                                 return
 
-                        # Idempotent user message creation
+                        # Idempotent user message creation with context
                         if not user_message_id:
                             user_msg, created = await repository.find_or_create_user_message(
                                 thread_id=request.thread_id,
                                 question=request.question,
+                                dashboard_id=request.dashboard_id,
+                                tile_id=request.tile_id,
+                                scope=request.scope.value if request.scope else None,
                             )
                             user_message_id = user_msg.id
                             action = 'created' if created else 'existing'
@@ -271,13 +274,16 @@ async def stream_answer_from_question(
                     # Capture intent for saving
                     if event.get('type') == 'intent':
                         intent_value = event.get('intent')
-                        # Update user message with intent after classification
+                        # Update user message with intent and context after classification
                         if request.thread_id and user_message_id:
                             async with get_async_session_context() as msg_session:
                                 repository = TTYDRepository(msg_session)
                                 await repository.update_message(
                                     message_id=user_message_id,
                                     intent=intent_value,
+                                    dashboard_id=request.dashboard_id,
+                                    tile_id=request.tile_id,
+                                    scope=request.scope.value if request.scope else None,
                                 )
 
                     # Capture data for later phases
@@ -316,6 +322,9 @@ async def stream_answer_from_question(
                                     answer_status="FINISHED",
                                     result_summary=result_summary,
                                     intent=intent_value,
+                                    dashboard_id=request.dashboard_id,
+                                    tile_id=request.tile_id,
+                                    scope=request.scope.value if request.scope else None,
                                 )
                             logger.info(f"Saved assistant message for intent {intent_value} to thread {request.thread_id}")
                         return
@@ -408,6 +417,9 @@ async def stream_answer_from_question(
                                     answer_status="FINISHED",
                                     result_summary=result_summary,
                                     intent=intent_value or "TEXT_TO_SQL",
+                                    dashboard_id=request.dashboard_id,
+                                    tile_id=request.tile_id,
+                                    scope=request.scope.value if request.scope else None,
                                 )
                             logger.info(f"Saved message with result_summary to thread {request.thread_id}")
 
@@ -785,10 +797,14 @@ async def create_thread_message(
                 detail=f"Thread {thread_id} not found",
             )
 
-        # Idempotent: find or create user message
+        # Idempotent: find or create user message with context
+        scope_value = request.scope.value if request.scope else None
         user_message, created = await repository.find_or_create_user_message(
             thread_id=thread_id,
             question=request.question,
+            dashboard_id=request.dashboard_id,
+            tile_id=request.tile_id,
+            scope=scope_value,
         )
 
         # Set status code based on whether message was created or found
@@ -807,6 +823,9 @@ async def create_thread_message(
                 error=request.error,
                 answer_content=request.answer_content,
                 answer_status="FINISHED" if request.answer_content else None,
+                dashboard_id=request.dashboard_id,
+                tile_id=request.tile_id,
+                scope=scope_value,
             )
             return CreateMessageResponse(
                 user_message=MessageResponse.model_validate(user_message),

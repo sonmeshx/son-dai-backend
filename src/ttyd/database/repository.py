@@ -117,6 +117,9 @@ class TTYDRepository:
         answer_status: Optional[str] = None,
         result_summary: Optional[str] = None,
         intent: Optional[str] = None,
+        dashboard_id: Optional[int] = None,
+        tile_id: Optional[int] = None,
+        scope: Optional[str] = None,
     ) -> TTYDConversationMessage:
         """Add message to thread"""
         message = TTYDConversationMessage(
@@ -132,6 +135,9 @@ class TTYDRepository:
             answer_status=answer_status,
             result_summary=result_summary,
             intent=intent,
+            dashboard_id=dashboard_id,
+            tile_id=tile_id,
+            scope=scope,
         )
         self.session.add(message)
 
@@ -182,6 +188,9 @@ class TTYDRepository:
         self,
         thread_id: int,
         question: str,
+        dashboard_id: Optional[int] = None,
+        tile_id: Optional[int] = None,
+        scope: Optional[str] = None,
     ) -> tuple[TTYDConversationMessage, bool]:
         """Find existing user message or create new one (idempotent).
 
@@ -196,6 +205,9 @@ class TTYDRepository:
             thread_id=thread_id,
             role="user",
             question=question,
+            dashboard_id=dashboard_id,
+            tile_id=tile_id,
+            scope=scope,
         )
         return message, True
 
@@ -313,20 +325,16 @@ class TTYDRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def update_message(
-        self,
-        message_id: int,
-        intent: Optional[str] = None,
-    ) -> Optional[TTYDConversationMessage]:
-        """Update an existing message (e.g., to add intent to user message)"""
+    async def update_message(self, message_id: int, **kwargs) -> Optional[TTYDConversationMessage]:
+        """Update an existing message with provided fields."""
         message = await self.get_message(message_id)
         if not message:
             return None
 
-        if intent is not None:
-            message.intent = intent
+        for key, value in kwargs.items():
+            if hasattr(message, key):
+                setattr(message, key, value)
 
-        # Update thread timestamp
         thread = await self.get_thread(message.thread_id)
         if thread:
             thread.updated_at = datetime.utcnow()
