@@ -27,7 +27,15 @@ from src.db.database import get_async_session, get_async_session_context
 from src.utils.auth import get_current_user
 from src.services.service_tasks import TasksService
 from src.config import config
-from src.ttyd.models.requests import AskRequest, ExecuteRequest, IndexMDLRequest, CreateThreadRequest, CreateMessageRequest, InstantRecommendationsRequest
+from src.ttyd.models.requests import (
+    AskRequest,
+    ExecuteRequest,
+    IndexMDLRequest,
+    CreateThreadRequest,
+    CreateMessageRequest,
+    InstantRecommendationsRequest,
+    SubmitFeedbackRequest,
+)
 from src.ttyd.models.responses import (
     ExecuteResponse,
     TaskStatus,
@@ -41,6 +49,7 @@ from src.ttyd.models.responses import (
     NativeSqlResponse,
     SuggestedQuestionsResponse,
     RecommendationsResponse,
+    FeedbackResponse,
 )
 from src.ttyd.services.ttyd_orchestrator import TTYDOrchestrator
 from src.ttyd.services.answer_generator import AnswerGenerator
@@ -1074,6 +1083,125 @@ async def get_native_sql(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error retrieving native SQL: {str(e)}",
+        )
+
+
+# =============================================================================
+# Feedback Endpoints (DAI-736)
+# =============================================================================
+
+
+@router.post(
+    "/threads/{thread_id}/messages/{message_id}/feedback",
+    response_model=FeedbackResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def submit_feedback(
+    thread_id: int,
+    message_id: int,
+    request: SubmitFeedbackRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+) -> FeedbackResponse:
+    """
+    Submit feedback (thumbs up/down) on an AI response.
+
+    One feedback per user per message. If feedback already exists, it will be updated.
+    """
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        # Get the message
+        message = await repository.get_message(message_id)
+        if not message or message.thread_id != thread_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Message {message_id} not found",
+            )
+
+        # Verify it's an assistant message
+        if message.role != "assistant":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Feedback can only be submitted for AI responses",
+            )
+
+        # Upsert feedback with snapshots
+        feedback = await repository.upsert_feedback(
+            message_id=message_id,
+            user_id=current_user.id,
+            organization=thread.organization,
+            rating=request.rating.value,
+            remarks=request.remarks,
+            question_snapshot=message.question or "",
+            response_snapshot=message.answer_content,
+            sql_snapshot=message.sql,
+        )
+
+        return FeedbackResponse.model_validate(feedback)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error submitting feedback: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error submitting feedback: {str(e)}",
+        )
+
+
+@router.get(
+    "/threads/{thread_id}/messages/{message_id}/feedback",
+    response_model=FeedbackResponse,
+    responses={204: {"description": "No feedback found"}},
+)
+async def get_feedback(
+    thread_id: int,
+    message_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+):
+    """Get current user's feedback for a specific message."""
+    try:
+        repository = TTYDRepository(session)
+
+        # Verify thread belongs to user
+        thread = await repository.get_thread(thread_id)
+        if not thread or thread.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Thread {thread_id} not found",
+            )
+
+        # Get the message
+        message = await repository.get_message(message_id)
+        if not message or message.thread_id != thread_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Message {message_id} not found",
+            )
+
+        feedback = await repository.get_feedback(message_id, current_user.id)
+        if not feedback:
+            return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+        return FeedbackResponse.model_validate(feedback)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting feedback: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error getting feedback: {str(e)}",
         )
 
 

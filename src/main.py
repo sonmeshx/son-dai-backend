@@ -20,7 +20,7 @@ from .routes.organizations import router as organization_router
 from .routes.products import router as products_router
 from .routes.shared_dashboards import router as shared_dashboard_router
 from .routes.tiles import router as tiles_router
-from .ttyd.routes import router as ttyd_router
+from .ttyd.routes import router as ttyd_router, admin_router as ttyd_admin_router
 from .utils.auth import public_endpoint
 
 load_dotenv()
@@ -187,6 +187,7 @@ app.include_router(data_router)
 app.include_router(conversation_router)
 app.include_router(admin_warehouse_router)
 app.include_router(ttyd_router)
+app.include_router(ttyd_admin_router)
 
 
 @app.websocket("/ws")

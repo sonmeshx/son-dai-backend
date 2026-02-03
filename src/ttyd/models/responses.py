@@ -167,3 +167,95 @@ class RecommendationsResponse(BaseModel):
     """Response model for thread recommendations"""
     status: str
     questions: List[str]
+
+
+# =============================================================================
+# Feedback Response Models (DAI-736)
+# =============================================================================
+
+
+class FeedbackResponse(BaseModel):
+    """Response model for user feedback on AI response"""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    message_id: int
+    user_id: int
+    rating: str
+    remarks: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class FeedbackSummaryItem(BaseModel):
+    """Individual feedback item in admin summary"""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    message_id: int
+    user_id: int
+    organization: str
+    rating: str
+    remarks: Optional[str] = None
+    question_snapshot: str
+    response_snapshot: Optional[str] = None
+    sql_snapshot: Optional[str] = None
+    created_at: datetime
+
+
+class FeedbackStats(BaseModel):
+    """Aggregated feedback statistics"""
+    thumbs_up: int = 0
+    thumbs_down: int = 0
+    total: int = 0
+
+
+class FeedbackSummaryResponse(BaseModel):
+    """Admin feedback summary response"""
+    items: List[FeedbackSummaryItem]
+    total: int
+    page: int
+    page_size: int
+    stats: FeedbackStats
+
+
+# =============================================================================
+# Conversation Export Response Models (DAI-741)
+# =============================================================================
+
+
+class ConversationExportItem(BaseModel):
+    """Single item in conversation export"""
+    timestamp: Optional[str] = None
+    user_id: int
+    organization: str
+    conversation_id: int
+    message_id: int
+    user_prompt: Optional[str] = None
+    ai_response: Optional[str] = None
+    context: Optional[str] = None
+    dashboard_id: Optional[int] = None
+    tile_id: Optional[int] = None
+    sql_generated: Optional[str] = None
+    error_status: Optional[str] = None
+    intent: Optional[str] = None
+    feedback_rating: Optional[str] = None
+    feedback_remarks: Optional[str] = None
+
+
+class WeeklyReportResponse(BaseModel):
+    """Weekly report summary metrics"""
+    period_start: datetime
+    period_end: datetime
+    total_prompts: int
+    unique_users: int
+    error_count: int
+    error_rate: float
+    feedback: FeedbackStats
+
+
+class ConversationExportResponse(BaseModel):
+    """Response for conversation data export"""
+    items: List[ConversationExportItem]
+    total: int
+    metrics: Optional[WeeklyReportResponse] = None

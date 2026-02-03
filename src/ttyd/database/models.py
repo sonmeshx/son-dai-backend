@@ -1,8 +1,24 @@
 """Database models for TTYD"""
-from datetime import datetime
+from datetime import datetime, UTC
+from enum import Enum
 from typing import Optional
 from sqlmodel import SQLModel, Field, JSON, Column
 from sqlalchemy import Text
+
+
+def utc_now() -> datetime:
+    """Return current UTC datetime (timezone-naive for database compatibility).
+
+    Uses datetime.now(UTC) to avoid deprecated utcnow(), then strips timezone
+    for compatibility with TIMESTAMP WITHOUT TIME ZONE columns.
+    """
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+class FeedbackRating(str, Enum):
+    """Feedback rating options for AI responses"""
+    THUMBS_UP = "thumbs_up"
+    THUMBS_DOWN = "thumbs_down"
 
 
 class MDLStorage(SQLModel, table=True):
@@ -14,8 +30,8 @@ class MDLStorage(SQLModel, table=True):
     mdl_json: dict = Field(sa_column=Column(JSON), description="MDL as JSON")
     version: int = Field(default=1, description="MDL version number")
     indexed_at: Optional[datetime] = Field(default=None, description="When indexed to vector DB")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
 
 
 class TTYDConversationThread(SQLModel, table=True):
@@ -27,8 +43,8 @@ class TTYDConversationThread(SQLModel, table=True):
     organization: str = Field(index=True, description="Organization context")
     title: Optional[str] = Field(default=None, description="Thread title")
     summary: Optional[str] = Field(default=None, description="Thread summary (first question or auto-generated)")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
 
 
 class TTYDConversationMessage(SQLModel, table=True):
@@ -59,7 +75,7 @@ class TTYDConversationMessage(SQLModel, table=True):
     dashboard_id: Optional[int] = Field(default=None, description="Dashboard context when message was created")
     tile_id: Optional[int] = Field(default=None, description="Tile context when message was created")
     scope: Optional[str] = Field(default=None, description="Query scope: tile, dashboard, organization")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class TTYDAuditLog(SQLModel, table=True):
@@ -116,4 +132,40 @@ class TTYDAuditLog(SQLModel, table=True):
     duration_answer_ms: Optional[int] = Field(default=None, description="Time for answer generation")
     duration_total_ms: Optional[int] = Field(default=None, description="Total request duration")
 
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: datetime = Field(default_factory=utc_now, index=True)
+
+
+class TTYDMessageFeedback(SQLModel, table=True):
+    """User feedback on AI responses (thumbs up/down with optional remarks)"""
+    __tablename__ = "ttyd_message_feedback"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    message_id: int = Field(foreign_key="ttyd_conversation_messages.id", index=True)
+    user_id: int = Field(index=True, description="User who provided feedback")
+    organization: str = Field(index=True, description="Organization context")
+
+    rating: str = Field(description="thumbs_up or thumbs_down")
+    remarks: Optional[str] = Field(
+        sa_column=Column(Text),
+        default=None,
+        description="Optional user remarks (max 500 chars)"
+    )
+
+    # Snapshots for training context (denormalized for data science use)
+    question_snapshot: str = Field(
+        sa_column=Column(Text),
+        description="User question at time of feedback"
+    )
+    response_snapshot: Optional[str] = Field(
+        sa_column=Column(Text),
+        default=None,
+        description="AI response at time of feedback"
+    )
+    sql_snapshot: Optional[str] = Field(
+        sa_column=Column(Text),
+        default=None,
+        description="Generated SQL at time of feedback"
+    )
+
+    created_at: datetime = Field(default_factory=utc_now, index=True)
+    updated_at: datetime = Field(default_factory=utc_now)
