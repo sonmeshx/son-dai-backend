@@ -1,5 +1,9 @@
 # TTYD (Talk To Your Data) Implementation Analysis
 
+> **Status**: Reference document for TTYD architecture and implementation.  
+> **Related**: See [TTYD_ORCHESTRATOR_ASSESSMENT.md](TTYD_ORCHESTRATOR_ASSESSMENT.md) for orchestrator quality assessment.  
+> **Testing**: See `dai-backend/evals/` for the evaluation framework (334 tests).
+
 Comprehensive analysis of the TTYD implementation in dai-backend.
 
 ---

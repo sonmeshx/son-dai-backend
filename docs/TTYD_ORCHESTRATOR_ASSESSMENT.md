@@ -5,6 +5,9 @@
 **Complexity**: High  
 **Quality Rating**: 7/10
 
+> **Testing**: The orchestrator is now covered by 334 evaluation tests in `dai-backend/evals/`.  
+> See [TTYD_EVALUATION_FRAMEWORK_DESIGN.md](TTYD_EVALUATION_FRAMEWORK_DESIGN.md) for the evaluation framework.
+
 ---
 
 ## Executive Summary
