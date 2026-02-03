@@ -118,6 +118,20 @@ lsof -i :8080  # Trino
 
 Check NATS health at http://localhost:8222/healthz
 
+### Connecting to Remote NATS (Kubernetes)
+
+To connect your local backend to a remote NATS server running in Kubernetes:
+
+```bash
+# Port-forward NATS from Kubernetes cluster
+kubectl port-forward svc/nats 4222:4222 -n <namespace>
+```
+
+Then update your `.env` to use the forwarded port:
+```
+MX_NATS_URL=nats://localhost:4222
+```
+
 ### Qdrant Issues
 
 Check Qdrant dashboard at http://localhost:6333/dashboard

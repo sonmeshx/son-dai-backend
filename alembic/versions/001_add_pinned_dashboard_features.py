@@ -17,6 +17,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Increase alembic_version.version_num column length to support descriptive revision IDs
+    op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(128)")
+
     # Get connection and inspector for idempotency checks
     conn = op.get_bind()
     inspector = sa.inspect(conn)
