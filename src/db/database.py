@@ -63,6 +63,17 @@ async_session = async_sessionmaker(
 )
 
 
+def create_db_and_tables():
+    """Create all database tables"""
+    SQLModel.metadata.create_all(engine)
+
+
+async def create_db_and_tables_async():
+    """Create all database tables asynchronously"""
+    async with async_engine.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.create_all)
+
+
 # TODO: can be removed
 def get_session() -> Generator[Session, None, None]:
     """Get a database session (synchronous)"""
