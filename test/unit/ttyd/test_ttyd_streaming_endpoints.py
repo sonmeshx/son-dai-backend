@@ -9,7 +9,7 @@ import json
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from contextlib import asynccontextmanager
-from datetime import datetime, UTC
+from datetime import datetime, timezone, UTC
 
 from src.models.sql_metric_value import MetricValue
 from src.utils.auth import get_current_user
@@ -272,9 +272,9 @@ class TestSessionManagement:
 
         @asynccontextmanager
         async def tracking_session_context():
-            session_entries.append(datetime.now())
+            session_entries.append(datetime.now(timezone.utc))
             yield AsyncMock()
-            session_exits.append(datetime.now())
+            session_exits.append(datetime.now(timezone.utc))
 
         mock_repo = MagicMock()
         mock_repo.get_thread = AsyncMock(return_value=mock_thread)

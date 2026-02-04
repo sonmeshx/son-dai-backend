@@ -10,7 +10,7 @@ NOT NATS directly.
 
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import delete, select, update
@@ -225,10 +225,10 @@ class ProductWarehouseService:
                 existing.description = description
                 existing.owner = owner
                 existing.is_active = is_active
-                existing.last_synced_at = datetime.now()
+                existing.last_synced_at = datetime.now(timezone.utc)
                 existing.sync_status = "synced"
                 existing.sync_error = None
-                existing.updated_at = datetime.now()
+                existing.updated_at = datetime.now(timezone.utc)
 
                 await self.session.flush()
                 await self.session.refresh(existing)
@@ -251,7 +251,7 @@ class ProductWarehouseService:
                     description=description,
                     owner=owner,
                     is_active=is_active,
-                    last_synced_at=datetime.now(),
+                    last_synced_at=datetime.now(timezone.utc),
                     sync_status="synced",
                 )
 
@@ -392,10 +392,10 @@ class ProductWarehouseService:
                 existing.rows = rows
                 existing.columns = columns
                 existing.update_frequency = update_frequency
-                existing.last_synced_at = datetime.now()
+                existing.last_synced_at = datetime.now(timezone.utc)
                 existing.sync_status = "synced"
                 existing.sync_error = None
-                existing.updated_at = datetime.now()
+                existing.updated_at = datetime.now(timezone.utc)
 
                 await self.session.flush()
                 await self.session.refresh(existing)
@@ -417,7 +417,7 @@ class ProductWarehouseService:
                     rows=rows,
                     columns=columns,
                     update_frequency=update_frequency,
-                    last_synced_at=datetime.now(),
+                    last_synced_at=datetime.now(timezone.utc),
                     sync_status="synced",
                 )
 
@@ -519,10 +519,10 @@ class ProductWarehouseService:
                 existing.data_quality_scores_by_dimension = (
                     data_quality_scores_by_dimension
                 )
-                existing.last_synced_at = datetime.now()
+                existing.last_synced_at = datetime.now(timezone.utc)
                 existing.sync_status = "synced"
                 existing.sync_error = None
-                existing.updated_at = datetime.now()
+                existing.updated_at = datetime.now(timezone.utc)
 
                 await self.session.flush()
                 await self.session.refresh(existing)
@@ -543,7 +543,7 @@ class ProductWarehouseService:
                     quality_score_percentage=quality_score_percentage,
                     quality_data=serialized_quality_data,
                     data_quality_scores_by_dimension=data_quality_scores_by_dimension,
-                    last_synced_at=datetime.now(),
+                    last_synced_at=datetime.now(timezone.utc),
                     sync_status="synced",
                 )
 
@@ -576,7 +576,7 @@ class ProductWarehouseService:
             sync_log = ProductSyncLog(
                 sync_type=sync_type,
                 organization_id=organization_id,
-                started_at=datetime.now(),
+                started_at=datetime.now(timezone.utc),
                 status="running",
             )
 
@@ -608,7 +608,7 @@ class ProductWarehouseService:
             for key, value in updates.items():
                 setattr(sync_log, key, value)
 
-            sync_log.updated_at = datetime.now()
+            sync_log.updated_at = datetime.now(timezone.utc)
 
             await self.session.flush()
             await self.session.refresh(sync_log)

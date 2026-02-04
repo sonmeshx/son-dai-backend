@@ -130,17 +130,15 @@ class SQLCapability(Capability):
             )
 
             # Step 4: Post-process SQL
-            sql, fixes_applied = SQLPostProcessor.process_sql(
-                sql, ddls=schema_context["ddls"]
-            )
+            sql, fixes_applied = SQLPostProcessor.process_sql(sql)
             if fixes_applied:
                 logger.info(f"Applied fixes: {fixes_applied}")
                 reasoning += f"\n\nAutomatic fixes applied: {', '.join(fixes_applied)}"
 
             # Step 5: Validate SQL
             logger.info(f"Validating SQL")
-            is_valid, error_msg = await self._sql_validator.validate_sql(
-                user=None,  # Will need to pass user from context
+            is_valid, error_msg, _ = await self._sql_validator.validate_sql(
+                user=context.user,
                 sql=sql,
             )
 
@@ -155,8 +153,8 @@ class SQLCapability(Capability):
                         ddls=schema_context["ddls"],
                         relationships=schema_context["relationships"],
                     )
-                    is_valid, error_msg = await self._sql_validator.validate_sql(
-                        user=None, sql=sql
+                    is_valid, error_msg, _ = await self._sql_validator.validate_sql(
+                        user=context.user, sql=sql
                     )
                 except Exception as e:
                     logger.error(f"Correction failed: {e}")
