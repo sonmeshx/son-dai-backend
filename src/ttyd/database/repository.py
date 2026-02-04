@@ -1,6 +1,6 @@
 """Repository for TTYD database operations"""
 import logging
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
@@ -75,7 +75,7 @@ class TTYDRepository:
         """Mark MDL as indexed to vector database"""
         mdl_storage = await self.get_mdl_storage(organization)
         if mdl_storage:
-            mdl_storage.indexed_at = datetime.utcnow()
+            mdl_storage.indexed_at = datetime.now(timezone.utc)
             await self.session.commit()
 
     async def create_thread(
@@ -152,7 +152,7 @@ class TTYDRepository:
         # Update thread timestamp
         thread = await self.get_thread(thread_id)
         if thread:
-            thread.updated_at = datetime.utcnow()
+            thread.updated_at = datetime.now(timezone.utc)
 
         await self.session.commit()
         await self.session.refresh(message)
@@ -299,7 +299,7 @@ class TTYDRepository:
             thread.title = title
         if summary is not None:
             thread.summary = summary
-        thread.updated_at = datetime.utcnow()
+        thread.updated_at = datetime.now(timezone.utc)
 
         await self.session.commit()
         await self.session.refresh(thread)
@@ -345,7 +345,7 @@ class TTYDRepository:
 
         thread = await self.get_thread(message.thread_id)
         if thread:
-            thread.updated_at = datetime.utcnow()
+            thread.updated_at = datetime.now(timezone.utc)
 
         await self.session.commit()
         await self.session.refresh(message)

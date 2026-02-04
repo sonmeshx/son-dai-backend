@@ -10,7 +10,7 @@ Run this periodically (e.g., every 2-4 hours) via cron or Kubernetes CronJob.
 import asyncio
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List
 
@@ -49,7 +49,7 @@ class ProductWarehouseSyncJob:
         Returns:
             Sync statistics
         """
-        start_time = datetime.now()
+        start_time = datetime.now(timezone.utc)
 
         # Create sync log entry
         sync_log = await self.warehouse_service.create_sync_log(
@@ -83,7 +83,7 @@ class ProductWarehouseSyncJob:
 
                 # # DEBUG: Write products from Foundation to file
                 # debug_data = {
-                #     "sync_time": datetime.now().isoformat(),
+                #     "sync_time": datetime.now(timezone.utc).isoformat(),
                 #     "organization_id": organization_id,
                 #     "sync_type": "products",
                 #     "products": [p.model_dump() for p in products],
@@ -147,7 +147,7 @@ class ProductWarehouseSyncJob:
                         f"- no longer exists in Foundation"
                     )
                     wp.is_active = False
-                    wp.updated_at = datetime.now()
+                    wp.updated_at = datetime.now(timezone.utc)
                     stats["products_deleted"] += 1
 
             if stats["products_deleted"] > 0:
@@ -157,7 +157,7 @@ class ProductWarehouseSyncJob:
                 )
 
             # Update sync log with success
-            end_time = datetime.now()
+            end_time = datetime.now(timezone.utc)
             duration = (end_time - start_time).total_seconds()
 
             await self.warehouse_service.update_sync_log(
@@ -186,7 +186,7 @@ class ProductWarehouseSyncJob:
 
         except Exception as e:
             # Update sync log with error
-            end_time = datetime.now()
+            end_time = datetime.now(timezone.utc)
             duration = (end_time - start_time).total_seconds()
 
             await self.warehouse_service.update_sync_log(
@@ -223,7 +223,7 @@ class ProductWarehouseSyncJob:
         Returns:
             Sync statistics
         """
-        start_time = datetime.now()
+        start_time = datetime.now(timezone.utc)
 
         # Create sync log
         sync_log = await self.warehouse_service.create_sync_log(
@@ -307,7 +307,7 @@ class ProductWarehouseSyncJob:
                 await nats_service.cleanup()
 
             # Update sync log
-            end_time = datetime.now()
+            end_time = datetime.now(timezone.utc)
             duration = (end_time - start_time).total_seconds()
 
             await self.warehouse_service.update_sync_log(
@@ -331,7 +331,7 @@ class ProductWarehouseSyncJob:
             return stats
 
         except Exception as e:
-            end_time = datetime.now()
+            end_time = datetime.now(timezone.utc)
             duration = (end_time - start_time).total_seconds()
 
             await self.warehouse_service.update_sync_log(
@@ -373,7 +373,7 @@ async def run_full_warehouse_sync(
     logger.info("WAREHOUSE SYNC: Starting full sync job")
     logger.info("=" * 80)
 
-    start_time = datetime.now()
+    start_time = datetime.now(timezone.utc)
     org_id = organization_id or config.foundation_organization
 
     results = {
@@ -403,7 +403,7 @@ async def run_full_warehouse_sync(
                 return {
                     **results,
                     "error": "No user found in database",
-                    "completed_at": datetime.now().isoformat(),
+                    "completed_at": datetime.now(timezone.utc).isoformat(),
                 }
 
             # Create an AuthenticatedUser (without token - will need to be provided by caller)
@@ -424,7 +424,7 @@ async def run_full_warehouse_sync(
             return {
                 **results,
                 "error": "User has no access token - please provide authenticated user",
-                "completed_at": datetime.now().isoformat(),
+                "completed_at": datetime.now(timezone.utc).isoformat(),
             }
 
         try:
@@ -461,7 +461,7 @@ async def run_full_warehouse_sync(
         async with get_async_session_context() as new_session:
             await _run_sync(new_session)
 
-    end_time = datetime.now()
+    end_time = datetime.now(timezone.utc)
     duration = (end_time - start_time).total_seconds()
 
     results["completed_at"] = end_time.isoformat()

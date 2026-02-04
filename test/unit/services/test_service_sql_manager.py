@@ -7,7 +7,7 @@ Tests the "fetch wide, filter locally" approach:
 3. Parse response and split results per metric
 """
 
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -70,7 +70,7 @@ class TestConsolidatedQueryGroup:
     ) -> MetricQuerySpec:
         """Helper to create a MetricQuerySpec"""
         if date_range is None:
-            today = datetime.now().date()
+            today = datetime.now(timezone.utc).date()
             date_range = (today - timedelta(days=6), today)
 
         metric = MagicMock(spec=Metric)
@@ -157,7 +157,7 @@ class TestConsolidatedQueryGroup:
         table_key = TableKey("trino", "dbt_marts", "fct_revenue")
         group = ConsolidatedQueryGroup(table_key=table_key)
 
-        today = datetime.now().date()
+        today = datetime.now(timezone.utc).date()
 
         # Metric 1: 7 days
         spec1 = self.create_metric_spec(1, date_range=(today - timedelta(days=6), today))
@@ -228,7 +228,7 @@ class TestSQLManager:
             create_reference_metric(3, "fct_costs", "cost"),
         ]
 
-        groups = manager.group_metrics_by_table(metrics, datetime.now())
+        groups = manager.group_metrics_by_table(metrics, datetime.now(timezone.utc))
 
         assert len(groups) == 2  # Two different tables
 
@@ -242,7 +242,7 @@ class TestSQLManager:
         table_key = TableKey("trino", "dbt_marts", "fct_revenue")
         group = ConsolidatedQueryGroup(table_key=table_key)
 
-        today = datetime.now().date()
+        today = datetime.now(timezone.utc).date()
 
         metric = MagicMock(spec=Metric)
         metric.id = 1
@@ -486,7 +486,7 @@ class TestSQLManager:
             create_reference_metric(4, "fct_costs", "cost"),
         ]
 
-        groups = manager.group_metrics_by_table(metrics, datetime.now())
+        groups = manager.group_metrics_by_table(metrics, datetime.now(timezone.utc))
         consolidatable = manager.get_consolidatable_groups(groups)
         non_consolidatable = manager.get_non_consolidatable_metrics(metrics, groups)
 
@@ -526,7 +526,7 @@ class TestDbSchemaParameterHandling:
             "start_date": "7_DAY_AGO",
         }
 
-        groups = manager.group_metrics_by_table([metric], datetime.now())
+        groups = manager.group_metrics_by_table([metric], datetime.now(timezone.utc))
 
         assert len(groups) == 1
         table_key = list(groups.keys())[0]
@@ -549,7 +549,7 @@ class TestDbSchemaParameterHandling:
             "start_date": "7_DAY_AGO",
         }
 
-        groups = manager.group_metrics_by_table([metric], datetime.now())
+        groups = manager.group_metrics_by_table([metric], datetime.now(timezone.utc))
 
         assert len(groups) == 1
         table_key = list(groups.keys())[0]
@@ -572,7 +572,7 @@ class TestDbSchemaParameterHandling:
             "start_date": "7_DAY_AGO",
         }
 
-        groups = manager.group_metrics_by_table([metric], datetime.now())
+        groups = manager.group_metrics_by_table([metric], datetime.now(timezone.utc))
 
         table_key = list(groups.keys())[0]
         assert table_key.schema == "correct_schema"
@@ -611,7 +611,7 @@ class TestDbSchemaParameterHandling:
             "start_date": "7_DAY_AGO",
         }
 
-        groups = manager.group_metrics_by_table([metric1, metric2], datetime.now())
+        groups = manager.group_metrics_by_table([metric1, metric2], datetime.now(timezone.utc))
 
         # Both metrics should be in the same group
         assert len(groups) == 1
@@ -635,7 +635,7 @@ class TestDbSchemaParameterHandling:
             "start_date": "7_DAY_AGO",
         }
 
-        groups = manager.group_metrics_by_table([metric], datetime.now())
+        groups = manager.group_metrics_by_table([metric], datetime.now(timezone.utc))
 
         table_key = list(groups.keys())[0]
         assert table_key.schema == "foundation"  # Default value
@@ -676,7 +676,7 @@ class TestWhereClauseHandling:
             create_metric(2, "region = 'US'"),  # Same where clause
         ]
 
-        groups = manager.group_metrics_by_table(metrics, datetime.now())
+        groups = manager.group_metrics_by_table(metrics, datetime.now(timezone.utc))
         consolidatable = manager.get_consolidatable_groups(groups)
 
         assert len(consolidatable) == 1
@@ -707,7 +707,7 @@ class TestWhereClauseHandling:
             create_metric(2, "region = 'EU'"),  # Different where clause!
         ]
 
-        groups = manager.group_metrics_by_table(metrics, datetime.now())
+        groups = manager.group_metrics_by_table(metrics, datetime.now(timezone.utc))
         consolidatable = manager.get_consolidatable_groups(groups)
         non_consolidatable = manager.get_non_consolidatable_metrics(metrics, groups)
 
@@ -737,7 +737,7 @@ class TestWhereClauseHandling:
 
         metrics = [create_metric(1), create_metric(2)]
 
-        groups = manager.group_metrics_by_table(metrics, datetime.now())
+        groups = manager.group_metrics_by_table(metrics, datetime.now(timezone.utc))
         consolidatable = manager.get_consolidatable_groups(groups)
 
         assert len(consolidatable) == 1
@@ -770,7 +770,7 @@ class TestWhereClauseHandling:
             create_metric(2, None),  # No where_clause
         ]
 
-        groups = manager.group_metrics_by_table(metrics, datetime.now())
+        groups = manager.group_metrics_by_table(metrics, datetime.now(timezone.utc))
         consolidatable = manager.get_consolidatable_groups(groups)
 
         # Should NOT be consolidatable
@@ -972,7 +972,7 @@ class TestEmptyAndEdgeCases:
             create_metric(4, "REFERENCE"),  # Should be included
         ]
 
-        groups = manager.group_metrics_by_table(metrics, datetime.now())
+        groups = manager.group_metrics_by_table(metrics, datetime.now(timezone.utc))
 
         # Only REFERENCE metrics should be grouped
         assert len(groups) == 1

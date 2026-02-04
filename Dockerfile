@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM ghcr.io/meshxdata/python:3.13-alpine3.22 AS builder
+FROM ghcr.io/meshxdata/python:3.13-alpine3.23 AS builder
 
 # Install build dependencies
 RUN apk add --no-cache \
