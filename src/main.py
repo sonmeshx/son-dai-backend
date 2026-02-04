@@ -7,9 +7,10 @@ from apscheduler.triggers.interval import IntervalTrigger
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import create_engine, inspect, text
 
 from .config import config
-from .db.database import create_db_and_tables_async
+from .db.database import DATABASE_URL
 from .routes.admin_warehouse import router as admin_warehouse_router
 from .routes.conversations import router as conversation_router
 from .routes.dashboards import router as dashboard_router
@@ -103,12 +104,32 @@ async def lifespan(app: FastAPI):
     global scheduler
     logger.info("Starting application...")
 
-    # Initialize PostgreSQL
+    # Verify database migrations are up to date
     try:
-        await create_db_and_tables_async()
-        logger.info("PostgreSQL tables created/verified")
+        db_engine = create_engine(DATABASE_URL)
+        with db_engine.connect() as conn:
+            inspector = inspect(conn)
+            tables = inspector.get_table_names()
+
+            if not tables:
+                raise RuntimeError(
+                    "Database is empty. Please run migrations first: uv run alembic upgrade head"
+                )
+
+            if "alembic_version" not in tables:
+                raise RuntimeError(
+                    "Database exists but alembic_version table is missing. "
+                    "Please run migrations: uv run alembic upgrade head"
+                )
+
+            # Check current migration version
+            result = conn.execute(text("SELECT version_num FROM alembic_version"))
+            version = result.scalar()
+            logger.info(f"PostgreSQL connected (migration: {version})")
+    except RuntimeError:
+        raise
     except Exception as e:
-        logger.error(f"PostgreSQL initialization failed: {e}")
+        logger.error(f"PostgreSQL connection failed: {e}")
 
     # Initialize NATS connection early
     nats_client = None
