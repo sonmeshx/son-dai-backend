@@ -6,7 +6,7 @@ Provides mock infrastructure for DB-free testing, similar to v1-spike's compat.p
 import os
 import logging
 from typing import Dict, List, Optional, Any, Callable
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -204,11 +204,11 @@ class MockNATSService:
             task_id=task_id,
             user_id=user.id,
             status=TaskStatus.COMPLETED,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
-            completed_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(timezone.utc),
             error_message=None,
-            expires_at=datetime.utcnow(),
+            expires_at=datetime.now(timezone.utc),
         )
     
     async def execute_query(
@@ -430,7 +430,7 @@ class TestableTTYDOrchestrator:
             organization=organization,
             mdl_json=mdl.model_dump(by_alias=True, mode="json"),
             version=1,
-            indexed_at=datetime.utcnow(),
+            indexed_at=datetime.now(timezone.utc),
         )
         self.session.mdl_storage[organization] = mdl_storage
     

@@ -410,7 +410,8 @@ class TestTileDataCapability:
         assert can_handle
     
     @pytest.mark.asyncio
-    async def test_tile_data_without_context(self, testable_orchestrator, test_user, test_organization):
+    async def test_tile_data_without_context_but_with_retriever(self, testable_orchestrator, test_user, test_organization):
+        """Tile capability CAN handle without context IF it has a retriever to search for tiles."""
         from src.ttyd.capabilities.base import IntentType
         from src.ttyd.capabilities.tile_data_capability import TileDataCapability
         
@@ -426,6 +427,36 @@ class TestTileDataCapability:
             user=test_user,
             organization=test_organization,
             scope=TTYDScope.ORGANIZATION,
+            # No tile context - but retriever can search
+        )
+        
+        can_handle = await tile_capability.can_handle(
+            context=context,
+            intent=IntentType.TILE_DATA,
+            question="What's the current value?",
+        )
+        # CAN handle without tile context if retriever is available (can search)
+        assert can_handle
+    
+    @pytest.mark.asyncio
+    async def test_tile_data_without_context_or_retriever(self, testable_orchestrator, test_user, test_organization):
+        """Tile capability CANNOT handle without context AND without retriever."""
+        from src.ttyd.capabilities.base import IntentType
+        from src.ttyd.capabilities.tile_data_capability import TileDataCapability
+        
+        # Create capability WITHOUT retriever
+        tile_capability = TileDataCapability(
+            session=testable_orchestrator.session,
+            nats_service=testable_orchestrator.nats,
+            openai_client=testable_orchestrator.openai,
+            dashboard_tile_retriever=None,  # No retriever
+        )
+        
+        context = TTYDContext(
+            user_id=test_user.id,
+            user=test_user,
+            organization=test_organization,
+            scope=TTYDScope.ORGANIZATION,
             # No tile context
         )
         
@@ -434,7 +465,7 @@ class TestTileDataCapability:
             intent=IntentType.TILE_DATA,
             question="What's the current value?",
         )
-        # Should not handle without tile context
+        # Should NOT handle without tile context AND without retriever
         assert not can_handle
 
 
@@ -488,7 +519,8 @@ class TestDashboardDataCapability:
         assert can_handle
     
     @pytest.mark.asyncio
-    async def test_dashboard_data_without_context(self, testable_orchestrator, test_user, test_organization):
+    async def test_dashboard_data_without_context_but_with_retriever(self, testable_orchestrator, test_user, test_organization):
+        """Dashboard capability CAN handle without context IF it has a retriever to search."""
         from src.ttyd.capabilities.base import IntentType
         from src.ttyd.capabilities.dashboard_data_capability import DashboardDataCapability
         
@@ -504,6 +536,36 @@ class TestDashboardDataCapability:
             user=test_user,
             organization=test_organization,
             scope=TTYDScope.ORGANIZATION,
+            # No dashboard context - but retriever can search
+        )
+        
+        can_handle = await dashboard_capability.can_handle(
+            context=context,
+            intent=IntentType.DASHBOARD_DATA,
+            question="Summarize this dashboard",
+        )
+        # CAN handle without dashboard context if retriever is available (can search)
+        assert can_handle
+    
+    @pytest.mark.asyncio
+    async def test_dashboard_data_without_context_or_retriever(self, testable_orchestrator, test_user, test_organization):
+        """Dashboard capability CANNOT handle without context AND without retriever."""
+        from src.ttyd.capabilities.base import IntentType
+        from src.ttyd.capabilities.dashboard_data_capability import DashboardDataCapability
+        
+        # Create capability WITHOUT retriever
+        dashboard_capability = DashboardDataCapability(
+            session=testable_orchestrator.session,
+            nats_service=testable_orchestrator.nats,
+            openai_client=testable_orchestrator.openai,
+            dashboard_tile_retriever=None,  # No retriever
+        )
+        
+        context = TTYDContext(
+            user_id=test_user.id,
+            user=test_user,
+            organization=test_organization,
+            scope=TTYDScope.ORGANIZATION,
             # No dashboard context
         )
         
@@ -512,7 +574,7 @@ class TestDashboardDataCapability:
             intent=IntentType.DASHBOARD_DATA,
             question="Summarize this dashboard",
         )
-        # Should not handle without dashboard context
+        # Should NOT handle without dashboard context AND without retriever
         assert not can_handle
 
 
