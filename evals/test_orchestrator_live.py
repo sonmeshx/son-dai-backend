@@ -724,3 +724,227 @@ class TestAuditLogging:
         # Error may or may not be in events
         error_events = [e for e in events if e.get("type") == "error"]
         assert len(events) == 0 or len(error_events) >= 0
+
+
+# =============================================================================
+# Event Sequence Tests (merged from test_streaming_live.py)
+# =============================================================================
+
+class TestEventSequenceDetailed:
+    """Detailed tests for event emission order."""
+    
+    @pytest.mark.asyncio
+    async def test_thinking_before_intent(self, testable_orchestrator, test_user, test_organization, setup_mdl_and_qdrant):
+        """Thinking events should come before intent event."""
+        request = AskRequest(
+            question="Which hubs have the most volume?",
+            organization=test_organization,
+        )
+        
+        events = []
+        async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+            user=test_user,
+            organization=test_organization,
+            request=request,
+        ):
+            events.append(event)
+        
+        # Find first thinking and intent events
+        thinking_indices = [i for i, e in enumerate(events) if e.get("type") == "thinking" and e.get("step_id") == "intent"]
+        intent_indices = [i for i, e in enumerate(events) if e.get("type") == "intent"]
+        
+        if thinking_indices and intent_indices:
+            assert min(thinking_indices) < min(intent_indices)
+    
+    @pytest.mark.asyncio
+    async def test_intent_before_sql(self, testable_orchestrator, test_user, test_organization, setup_mdl_and_qdrant):
+        """Intent event should come before SQL event."""
+        request = AskRequest(
+            question="Which hubs have the most volume?",
+            organization=test_organization,
+        )
+        
+        events = []
+        async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+            user=test_user,
+            organization=test_organization,
+            request=request,
+        ):
+            events.append(event)
+        
+        intent_indices = [i for i, e in enumerate(events) if e.get("type") == "intent"]
+        sql_indices = [i for i, e in enumerate(events) if e.get("type") == "sql"]
+        
+        if intent_indices and sql_indices:
+            assert min(intent_indices) < min(sql_indices)
+    
+    @pytest.mark.asyncio
+    async def test_sql_before_answer(self, testable_orchestrator, test_user, test_organization, setup_mdl_and_qdrant):
+        """SQL event should come before answer event."""
+        request = AskRequest(
+            question="Which hubs have the most volume?",
+            organization=test_organization,
+        )
+        
+        events = []
+        async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+            user=test_user,
+            organization=test_organization,
+            request=request,
+        ):
+            events.append(event)
+        
+        sql_indices = [i for i, e in enumerate(events) if e.get("type") == "sql"]
+        answer_indices = [i for i, e in enumerate(events) if e.get("type") == "answer"]
+        
+        if sql_indices and answer_indices:
+            assert min(sql_indices) < min(answer_indices)
+    
+    @pytest.mark.asyncio
+    async def test_thinking_status_progression(self, testable_orchestrator, test_user, test_organization, setup_mdl_and_qdrant):
+        """Thinking events should progress: pending → in_progress → completed."""
+        request = AskRequest(
+            question="Which hubs have the most volume?",
+            organization=test_organization,
+        )
+        
+        thinking_events = []
+        async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+            user=test_user,
+            organization=test_organization,
+            request=request,
+        ):
+            if event.get("type") == "thinking":
+                thinking_events.append(event)
+        
+        if len(thinking_events) > 1:
+            first_status = thinking_events[0].get("status")
+            assert first_status in ["pending", "in_progress"]
+            
+            last_status = thinking_events[-1].get("status")
+            assert last_status in ["completed", "error"]
+    
+    @pytest.mark.asyncio
+    async def test_done_at_end(self, testable_orchestrator, test_user, test_organization, setup_mdl_and_qdrant):
+        """Done event should be at the end."""
+        request = AskRequest(
+            question="Which hubs have the most volume?",
+            organization=test_organization,
+        )
+        
+        events = []
+        async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+            user=test_user,
+            organization=test_organization,
+            request=request,
+        ):
+            events.append(event)
+        
+        done_indices = [i for i, e in enumerate(events) if e.get("type") == "done"]
+        
+        if done_indices:
+            assert max(done_indices) == len(events) - 1
+
+
+# =============================================================================
+# Event Structure Tests (merged from test_streaming_live.py)
+# =============================================================================
+
+class TestEventStructure:
+    """Tests for event type structures."""
+    
+    @pytest.mark.asyncio
+    async def test_thinking_event_has_required_fields(self, testable_orchestrator, test_user, test_organization, setup_mdl_and_qdrant):
+        """Thinking events should have step_id, label, status."""
+        request = AskRequest(
+            question="Which hubs have the most volume?",
+            organization=test_organization,
+        )
+        
+        thinking_events = []
+        async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+            user=test_user,
+            organization=test_organization,
+            request=request,
+        ):
+            if event.get("type") == "thinking":
+                thinking_events.append(event)
+        
+        if thinking_events:
+            assert "step_id" in thinking_events[0]
+            assert "label" in thinking_events[0]
+            assert "status" in thinking_events[0]
+    
+    @pytest.mark.asyncio
+    async def test_error_event_has_message(self, testable_orchestrator, test_user, test_organization):
+        """Error events should have message field."""
+        request = AskRequest(
+            question="",
+            organization=test_organization,
+        )
+        
+        error_events = []
+        try:
+            async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+                user=test_user,
+                organization=test_organization,
+                request=request,
+            ):
+                if event.get("type") == "error":
+                    error_events.append(event)
+        except Exception:
+            pass
+        
+        if error_events:
+            assert "message" in error_events[0]
+
+
+# =============================================================================
+# Streaming Error Tests (merged from test_streaming_live.py)
+# =============================================================================
+
+class TestStreamingErrors:
+    """Tests for error handling in streaming."""
+    
+    @pytest.mark.asyncio
+    async def test_error_doesnt_block_streaming(self, testable_orchestrator, test_user, test_organization):
+        """Errors should not block streaming of other events."""
+        request = AskRequest(
+            question="Which hubs have the most volume?",
+            organization=test_organization,
+        )
+        
+        events = []
+        async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+            user=test_user,
+            organization=test_organization,
+            request=request,
+        ):
+            events.append(event)
+            if len(events) > 10:
+                break
+        
+        assert len(events) > 0
+    
+    @pytest.mark.asyncio
+    async def test_timeout_handling(self, testable_orchestrator, test_user, test_organization, setup_mdl_and_qdrant):
+        """Should handle timeouts gracefully."""
+        request = AskRequest(
+            question="Show me " + " and ".join([f"column_{i}" for i in range(50)]),
+            organization=test_organization,
+        )
+        
+        events = []
+        try:
+            async for event in testable_orchestrator.orchestrator.ask_question_streaming(
+                user=test_user,
+                organization=test_organization,
+                request=request,
+            ):
+                events.append(event)
+                if len(events) > 50:
+                    break
+        except Exception:
+            pass
+        
+        assert True  # Should handle timeout gracefully

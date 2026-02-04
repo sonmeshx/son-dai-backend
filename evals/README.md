@@ -2,7 +2,7 @@
 
 Live LLM evaluation tests for TTYD components, following the v1-spike evaluation pattern.
 
-**Total Tests: 334** | **Status: COMPLETE ✅**
+**Total Tests: 418** | **Status: COMPLETE ✅**
 
 ## Overview
 
@@ -10,13 +10,14 @@ This evaluation framework provides **behavioral testing** with pytest assertions
 
 | Category | Tests | Description |
 |----------|-------|-------------|
-| Layer 1 (Component) | 157 | Intent, Schema, SQL, Capabilities |
+| Layer 1 (Component) | 242 | Intent, Schema, SQL, Capabilities, Services |
 | Layer 2 (Integration) | 60 | Flows, Context, Conversation |
-| Layer 3 (End-to-End) | 65 | Orchestrator, Streaming, Context-Aware |
+| Layer 3 (End-to-End) | 59 | Orchestrator, Context-Aware |
 | Connectivity | 4 | API health checks |
 | Adversarial | 23 | Security, Edge Cases, Robustness |
-| Regression | 16 | Known Production Issues |
-| Semantic Equivalence | 8 | Phrasing Equivalence |
+| Regression | 7 | Known Production Issues |
+| Semantic Equivalence | 6 | Phrasing Equivalence |
+| Stability | 17 | Intent & SQL generation consistency |
 
 ## Quick Start
 
@@ -111,15 +112,18 @@ uv run pytest evals/test_semantic_equivalence_live.py -v
 
 ## Test Files
 
-### Layer 1: Component Tests (157 tests)
+### Layer 1: Component Tests (242 tests)
 
 | File | Tests | What it Tests |
 |------|-------|---------------|
-| `test_intent_classifier_live.py` | 50 | Intent classification for all types |
+| `test_intent_classifier_live.py` | 74 | Intent classification for all 9 types + stability |
 | `test_schema_retriever_live.py` | 20 | Vector search, table retrieval |
-| `test_sql_generation_live.py` | 30 | SQL generation quality |
+| `test_sql_generation_live.py` | 45 | SQL generation + structural assertions + safety |
 | `test_sql_validation_live.py` | 17 | 3-level SQL validation |
-| `test_capabilities_live.py` | 40 | All capability execution |
+| `test_capabilities_live.py` | 42 | All capability execution |
+| `test_result_summarizer_live.py` | 14 | Result summarization for context |
+| `test_answer_generator_live.py` | 17 | Natural language answer generation |
+| `test_question_generator_live.py` | 13 | Suggested question generation |
 
 ### Layer 2: Integration Tests (60 tests)
 
@@ -129,22 +133,21 @@ uv run pytest evals/test_semantic_equivalence_live.py -v
 | `test_context_live.py` | 15 | Context building |
 | `test_conversation_live.py` | 20 | Multi-turn conversations |
 
-### Layer 3: End-to-End Tests (65 tests)
+### Layer 3: End-to-End Tests (59 tests)
 
 | File | Tests | What it Tests |
 |------|-------|---------------|
-| `test_orchestrator_live.py` | 30 | Complete orchestrator flow |
-| `test_streaming_live.py` | 15 | Streaming event behavior |
+| `test_orchestrator_live.py` | 39 | Complete orchestrator flow + streaming events |
 | `test_context_aware_live.py` | 20 | Tile/dashboard awareness |
 
-### Advanced Testing Patterns (51 tests)
+### Advanced Testing Patterns (40 tests)
 
 | File | Tests | What it Tests |
 |------|-------|---------------|
 | `test_connectivity.py` | 4 | API connectivity (run first!) |
 | `test_adversarial_live.py` | 23 | SQL injection, edge cases, robustness |
-| `test_regression_live.py` | 16 | Known production issues |
-| `test_semantic_equivalence_live.py` | 8 | Phrasing → SQL equivalence |
+| `test_regression_live.py` | 7 | Known production issues |
+| `test_semantic_equivalence_live.py` | 6 | Phrasing → SQL equivalence |
 
 
 ---
@@ -216,7 +219,6 @@ The Mock Foundation bridges NATS and Trino:
 | `conftest.py` | Pytest configuration and fixtures |
 | `compat.py` | Mock infrastructure (InMemorySession, MockNATS, etc.) |
 | `fixtures.py` | Test data (users, MDL, contexts) |
-| `perf_tracker.py` | Performance and cost tracking |
 | `regression_cases.py` | Regression test case definitions |
 | `mock_foundation.py` | NATS → Trino query executor |
 | `start_eval_infra.sh` | Start Docker infrastructure |
@@ -302,7 +304,10 @@ Tests that different phrasings produce equivalent SQL:
 | `test_adversarial_live.py` | GPT-4 | ~$1.00 |
 | `test_regression_live.py` | GPT-4 | ~$0.50 |
 | `test_semantic_equivalence_live.py` | GPT-4 | ~$0.50 |
-| **Total** | | **~$10-12 per run** |
+| `test_result_summarizer_live.py` | GPT-4 | ~$0.30 |
+| `test_answer_generator_live.py` | GPT-4 | ~$0.50 |
+| `test_question_generator_live.py` | GPT-4 | ~$0.40 |
+| **Total** | | **~$11-14 per run** |
 
 ---
 

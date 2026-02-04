@@ -278,116 +278,15 @@ def intent_type():
 
 
 # =============================================================================
-# Artifact Collection
+# Repository Fixtures
 # =============================================================================
 
 @pytest.fixture
-def artifact_collector(request):
-    """Fixture to collect and save artifacts for manual inspection."""
-    from evals.artifacts import get_collector
+def ttyd_repository():
+    """Create TTYDRepository with mock session."""
+    from evals.compat import InMemorySession
+    from src.ttyd.database.repository import TTYDRepository
     
-    collector = get_collector()
-    test_name = request.node.nodeid
-    
-    class TestArtifacts:
-        def save_sql(self, sql: str, metadata: dict = None):
-            """Save generated SQL as artifact."""
-            collector.add_artifact(test_name, "sql", sql, metadata)
-        
-        def save_answer(self, answer: str, question: str = None, metadata: dict = None):
-            """Save generated answer as artifact."""
-            meta = metadata or {}
-            if question:
-                meta["question"] = question
-            collector.add_artifact(test_name, "answer", answer, meta)
-        
-        def save_reasoning(self, reasoning: str, question: str, sql: str = None):
-            """Save reasoning chain as artifact."""
-            collector.add_artifact(test_name, "reasoning", reasoning, {"question": question, "sql": sql})
-        
-        def save_log(self, log: str):
-            """Save execution log as artifact."""
-            collector.add_artifact(test_name, "log", log)
-    
-    return TestArtifacts()
+    session = InMemorySession()
+    return TTYDRepository(session)
 
-
-@pytest.fixture(autouse=True)
-def auto_save_artifacts(request):
-    """Automatically save artifacts after each test if results are available.
-    
-    This fixture captures SQL, answers, and reasoning from test results
-    and saves them for manual inspection.
-    """
-    yield
-    
-    # After test completes, check if there are artifacts to save
-    try:
-        from evals.artifacts import get_collector
-        collector = get_collector()
-        test_name = request.node.nodeid
-        
-        # Check if test has any artifacts to save
-        # (tests can set these via the artifact_collector fixture or directly)
-        if hasattr(request.node, 'user_properties'):
-            for key, value in request.node.user_properties:
-                if key == 'sql':
-                    collector.add_artifact(test_name, "sql", value, {})
-                elif key == 'answer':
-                    collector.add_artifact(test_name, "answer", value, {})
-                elif key == 'reasoning':
-                    collector.add_artifact(test_name, "reasoning", value, {})
-    except Exception:
-        pass  # Don't fail tests if artifact saving fails
-
-
-# =============================================================================
-# Performance Tracking Fixtures
-# =============================================================================
-
-@pytest.fixture(scope="session")
-def perf_tracker():
-    """Performance tracker for monitoring latency and cost."""
-    from evals.perf_tracker import PerformanceTracker
-    tracker = PerformanceTracker()
-    yield tracker
-    # Print summary at end of session
-    if tracker.session_metrics.total_tests > 0:
-        tracker.print_summary()
-        tracker.save_report()
-
-
-@pytest.fixture
-def track_performance(perf_tracker, request):
-    """Fixture to track individual test performance.
-    
-    Usage:
-        def test_something(track_performance):
-            with track_performance:
-                result = await some_api_call()
-    """
-    test_name = request.node.name
-    return perf_tracker.track(test_name)
-
-
-def pytest_sessionfinish(session, exitstatus):
-    """Save all artifacts after test session completes."""
-    try:
-        from evals.artifacts import get_collector, ARTIFACTS_DIR
-        collector = get_collector()
-        if collector.artifacts:
-            collector.save_all()
-            print(f"\nArtifacts saved to: {ARTIFACTS_DIR}")
-    except ImportError:
-        pass  # artifacts module not available
-    
-    # Save performance report
-    try:
-        from evals.perf_tracker import get_tracker
-        tracker = get_tracker()
-        if tracker.session_metrics.total_tests > 0:
-            tracker.print_summary()
-            report_path = tracker.save_report()
-            print(f"Performance report saved to: {report_path}")
-    except ImportError:
-        pass  # perf_tracker module not available

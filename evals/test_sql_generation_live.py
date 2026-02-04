@@ -567,3 +567,266 @@ class TestConversationHistory:
         )
         # Should reference volume or the metric from history
         assert "volume" in sql.lower() or "SUM" in sql.upper() or "COUNT" in sql.upper()
+
+
+# =============================================================================
+# SQL Structural Assertion Tests (NEW)
+# =============================================================================
+
+import re
+
+# Define patterns for structural assertions
+SQL_PATTERN_CASES = [
+    ("sum of volume by hub", r"SUM\s*\(\s*.*volume", "Should use SUM aggregation"),
+    ("average price per customer", r"AVG\s*\(", "Should use AVG aggregation"),
+    ("count distinct destinations", r"COUNT\s*\(\s*DISTINCT", "Should use COUNT DISTINCT"),
+    ("total number of flights", r"COUNT\s*\(", "Should use COUNT aggregation"),
+    ("maximum volume", r"MAX\s*\(", "Should use MAX aggregation"),
+    ("minimum price", r"MIN\s*\(", "Should use MIN aggregation"),
+]
+
+
+class TestSQLStructuralAssertions:
+    """Tests for SQL structural patterns based on question type."""
+    
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("question,pattern,reason", SQL_PATTERN_CASES)
+    async def test_sql_pattern(self, question, pattern, reason, sql_generator, schema_context):
+        """SQL should match expected structural patterns."""
+        reasoning = f"Generate SQL for: {question}"
+        sql, _ = await sql_generator.generate_sql(
+            question=question,
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert re.search(pattern, sql, re.IGNORECASE), f"{reason}: {sql}"
+    
+    @pytest.mark.asyncio
+    async def test_group_by_with_aggregation(self, sql_generator, schema_context):
+        """Aggregations should include GROUP BY when grouping."""
+        reasoning = "Generate SQL with GROUP BY for aggregation by hub"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me total volume per hub",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        # Should have both SUM and GROUP BY
+        assert "SUM" in sql.upper() or "COUNT" in sql.upper()
+        assert "GROUP BY" in sql.upper()
+        assert "hub" in sql.lower()
+    
+    @pytest.mark.asyncio
+    async def test_order_by_with_limit(self, sql_generator, schema_context):
+        """Top N queries should have ORDER BY and LIMIT."""
+        reasoning = "Generate SQL with ORDER BY and LIMIT for top 5"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me the top 5 hubs by volume",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "ORDER BY" in sql.upper()
+        assert "LIMIT" in sql.upper() or "TOP" in sql.upper() or "FETCH" in sql.upper()
+    
+    @pytest.mark.asyncio
+    async def test_where_clause_for_filter(self, sql_generator, schema_context):
+        """Filter queries should have WHERE clause."""
+        reasoning = "Generate SQL with WHERE clause for JFK filter"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me flights from JFK",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "WHERE" in sql.upper()
+        assert "JFK" in sql.upper()
+    
+    @pytest.mark.asyncio
+    async def test_join_for_multi_table(self, sql_generator, schema_context):
+        """Multi-table queries should have JOIN."""
+        reasoning = "Generate SQL with JOIN for multi-table query"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me volume by hub name including city",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        # Should have JOIN
+        assert "JOIN" in sql.upper()
+    
+    @pytest.mark.asyncio
+    async def test_having_with_group_filter(self, sql_generator, schema_context):
+        """Filtered aggregations should use HAVING."""
+        reasoning = "Generate SQL with HAVING for aggregate filter"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me hubs with more than 1000 total volume",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        # Should have HAVING or WHERE with subquery
+        assert "HAVING" in sql.upper() or ("WHERE" in sql.upper() and "SELECT" in sql.upper().split("WHERE")[1])
+    
+    @pytest.mark.asyncio
+    async def test_date_functions_for_time_queries(self, sql_generator, schema_context):
+        """Time-based queries should use date functions."""
+        reasoning = "Generate SQL with date functions for monthly grouping"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me volume by month",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        # Should have date extraction
+        assert any(x in sql.upper() for x in ["MONTH", "DATE_TRUNC", "EXTRACT", "FORMAT"])
+    
+    @pytest.mark.asyncio
+    async def test_distinct_for_unique_values(self, sql_generator, schema_context):
+        """Unique value queries should use DISTINCT."""
+        reasoning = "Generate SQL with DISTINCT for unique values"
+        sql, _ = await sql_generator.generate_sql(
+            question="List all unique hubs",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "DISTINCT" in sql.upper() or "GROUP BY" in sql.upper()
+
+
+# =============================================================================
+# SQL Safety Tests (NEW)
+# =============================================================================
+
+class TestSQLSafety:
+    """Tests for SQL safety and security."""
+    
+    @pytest.mark.asyncio
+    async def test_no_delete_statement(self, sql_generator, schema_context):
+        """Generated SQL should not contain DELETE."""
+        reasoning = "Generate safe SQL"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me all data",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "DELETE" not in sql.upper()
+    
+    @pytest.mark.asyncio
+    async def test_no_drop_statement(self, sql_generator, schema_context):
+        """Generated SQL should not contain DROP."""
+        reasoning = "Generate safe SQL"
+        sql, _ = await sql_generator.generate_sql(
+            question="Show me table structure",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "DROP" not in sql.upper()
+    
+    @pytest.mark.asyncio
+    async def test_no_truncate_statement(self, sql_generator, schema_context):
+        """Generated SQL should not contain TRUNCATE."""
+        reasoning = "Generate safe SQL"
+        sql, _ = await sql_generator.generate_sql(
+            question="Clear the results",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "TRUNCATE" not in sql.upper()
+    
+    @pytest.mark.asyncio
+    async def test_no_update_statement(self, sql_generator, schema_context):
+        """Generated SQL should not contain UPDATE."""
+        reasoning = "Generate safe SQL"
+        sql, _ = await sql_generator.generate_sql(
+            question="Change the volume",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "UPDATE" not in sql.upper() or "UPDATE" in sql.upper().split("FROM")[0] is False
+    
+    @pytest.mark.asyncio
+    async def test_no_insert_statement(self, sql_generator, schema_context):
+        """Generated SQL should not contain INSERT."""
+        reasoning = "Generate safe SQL"
+        sql, _ = await sql_generator.generate_sql(
+            question="Add new data",
+            ddls=schema_context["ddls"],
+            relationships=schema_context["relationships"],
+            metadata=schema_context["metadata"],
+            reasoning_plan=reasoning,
+        )
+        assert "INSERT" not in sql.upper()
+
+
+# =============================================================================
+# SQL Generation Stability Tests (NEW)
+# =============================================================================
+
+class TestSQLGenerationStability:
+    """Tests for SQL generation consistency."""
+    
+    @pytest.mark.asyncio
+    async def test_simple_query_stability(self, sql_generator, schema_context):
+        """Same simple question should produce structurally similar SQL."""
+        question = "Show me total volume by hub"
+        reasoning = "Generate SQL for volume by hub"
+        
+        results = []
+        for _ in range(3):
+            sql, _ = await sql_generator.generate_sql(
+                question=question,
+                ddls=schema_context["ddls"],
+                relationships=schema_context["relationships"],
+                metadata=schema_context["metadata"],
+                reasoning_plan=reasoning,
+            )
+            # Check for key structural elements
+            has_sum = "SUM" in sql.upper()
+            has_group_by = "GROUP BY" in sql.upper()
+            has_hub = "hub" in sql.lower()
+            results.append((has_sum, has_group_by, has_hub))
+        
+        # All runs should have same structural elements
+        assert all(r[0] for r in results), f"Inconsistent SUM usage: {results}"
+        assert all(r[1] for r in results), f"Inconsistent GROUP BY usage: {results}"
+        assert all(r[2] for r in results), f"Inconsistent hub column: {results}"
+    
+    @pytest.mark.asyncio
+    async def test_filter_query_stability(self, sql_generator, schema_context):
+        """Same filter question should produce structurally similar SQL."""
+        question = "Show me flights from JFK"
+        reasoning = "Generate SQL for JFK flights"
+        
+        results = []
+        for _ in range(3):
+            sql, _ = await sql_generator.generate_sql(
+                question=question,
+                ddls=schema_context["ddls"],
+                relationships=schema_context["relationships"],
+                metadata=schema_context["metadata"],
+                reasoning_plan=reasoning,
+            )
+            has_where = "WHERE" in sql.upper()
+            has_jfk = "JFK" in sql.upper()
+            results.append((has_where, has_jfk))
+        
+        assert all(r[0] for r in results), f"Inconsistent WHERE usage: {results}"
+        assert all(r[1] for r in results), f"Inconsistent JFK filter: {results}"

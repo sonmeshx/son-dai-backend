@@ -549,3 +549,280 @@ class TestEdgeCases:
         )
         # LLM should understand the intent despite typos
         assert result.intent == UserIntent.TEXT_TO_SQL
+
+
+# =============================================================================
+# CONTEXT_EXPLANATION Intent Tests (NEW - previously missing)
+# =============================================================================
+
+class TestContextExplanationIntent:
+    """Tests for CONTEXT_EXPLANATION intent classification."""
+    
+    @pytest.mark.asyncio
+    async def test_explain_previous_answer(self, intent_classifier):
+        """Questions asking to explain previous answer should trigger CONTEXT_EXPLANATION."""
+        result = await intent_classifier.classify_intent(
+            question="Why did you give me that answer?",
+            conversation_history=[
+                {"role": "user", "content": "Show me total volume by hub"},
+                {"role": "assistant", "content": "Here's the SQL: SELECT hub, SUM(volume) FROM cargo_flights GROUP BY hub"}
+            ],
+        )
+        assert result.intent == UserIntent.CONTEXT_EXPLANATION
+    
+    @pytest.mark.asyncio
+    async def test_explain_reasoning(self, intent_classifier):
+        """Questions about reasoning should trigger CONTEXT_EXPLANATION."""
+        result = await intent_classifier.classify_intent(
+            question="Can you explain your reasoning?",
+            conversation_history=[
+                {"role": "user", "content": "What tables should I query?"},
+                {"role": "assistant", "content": "You should use cargo_flights and hubs tables."}
+            ],
+        )
+        assert result.intent == UserIntent.CONTEXT_EXPLANATION
+    
+    @pytest.mark.asyncio
+    async def test_why_that_table(self, intent_classifier):
+        """Questions about table choice should trigger CONTEXT_EXPLANATION."""
+        result = await intent_classifier.classify_intent(
+            question="Why did you pick that table?",
+            conversation_history=[
+                {"role": "user", "content": "Show me shipment data"},
+                {"role": "assistant", "content": "SELECT * FROM shipments"}
+            ],
+        )
+        assert result.intent == UserIntent.CONTEXT_EXPLANATION
+    
+    @pytest.mark.asyncio
+    async def test_what_does_this_mean(self, intent_classifier):
+        """Questions asking for explanation of results should trigger CONTEXT_EXPLANATION."""
+        result = await intent_classifier.classify_intent(
+            question="What does this mean?",
+            conversation_history=[
+                {"role": "user", "content": "Show me the trend"},
+                {"role": "assistant", "content": "The volume increased by 15% month-over-month."}
+            ],
+        )
+        assert result.intent == UserIntent.CONTEXT_EXPLANATION
+    
+    @pytest.mark.asyncio
+    async def test_elaborate_on_response(self, intent_classifier):
+        """Requests to elaborate should trigger CONTEXT_EXPLANATION."""
+        result = await intent_classifier.classify_intent(
+            question="Can you elaborate on that?",
+            conversation_history=[
+                {"role": "user", "content": "Why is volume down?"},
+                {"role": "assistant", "content": "Volume dropped due to seasonal factors."}
+            ],
+        )
+        assert result.intent == UserIntent.CONTEXT_EXPLANATION
+
+
+# =============================================================================
+# GENERAL Intent Tests (Expanded)
+# =============================================================================
+
+class TestGeneralIntentExpanded:
+    """Expanded tests for GENERAL intent classification."""
+    
+    @pytest.mark.asyncio
+    async def test_what_can_you_do(self, intent_classifier):
+        """Questions about capabilities should trigger GENERAL."""
+        result = await intent_classifier.classify_intent(
+            question="What can you do?",
+        )
+        assert result.intent == UserIntent.GENERAL
+    
+    @pytest.mark.asyncio
+    async def test_how_do_i_use_this(self, intent_classifier):
+        """Questions about usage should trigger GENERAL."""
+        result = await intent_classifier.classify_intent(
+            question="How do I use this tool?",
+        )
+        assert result.intent == UserIntent.GENERAL
+    
+    @pytest.mark.asyncio
+    async def test_help_request(self, intent_classifier):
+        """Help requests should trigger GENERAL."""
+        result = await intent_classifier.classify_intent(
+            question="Help",
+        )
+        assert result.intent in [UserIntent.GENERAL, UserIntent.GREETING]
+    
+    @pytest.mark.asyncio
+    async def test_what_data_available(self, intent_classifier):
+        """Questions about available data should trigger GENERAL or SCHEMA_QUESTION."""
+        result = await intent_classifier.classify_intent(
+            question="What data do you have access to?",
+        )
+        assert result.intent in [UserIntent.GENERAL, UserIntent.SCHEMA_QUESTION]
+    
+    @pytest.mark.asyncio
+    async def test_who_are_you(self, intent_classifier):
+        """Questions about identity should trigger GENERAL."""
+        result = await intent_classifier.classify_intent(
+            question="Who are you?",
+        )
+        assert result.intent in [UserIntent.GENERAL, UserIntent.GREETING]
+
+
+# =============================================================================
+# DASHBOARD_INFO Intent Tests (Expanded)
+# =============================================================================
+
+class TestDashboardInfoIntentExpanded:
+    """Expanded tests for DASHBOARD_INFO intent classification."""
+    
+    @pytest.mark.asyncio
+    async def test_dashboard_purpose(self, intent_classifier, dashboard_context):
+        """Questions about dashboard purpose should trigger DASHBOARD_INFO."""
+        result = await intent_classifier.classify_intent(
+            question="What is this dashboard about?",
+            dashboard_context=dashboard_context,
+        )
+        assert result.intent == UserIntent.DASHBOARD_INFO
+    
+    @pytest.mark.asyncio
+    async def test_dashboard_creator(self, intent_classifier, dashboard_context):
+        """Questions about dashboard creator should trigger DASHBOARD_INFO."""
+        result = await intent_classifier.classify_intent(
+            question="Who created this dashboard?",
+            dashboard_context=dashboard_context,
+        )
+        assert result.intent == UserIntent.DASHBOARD_INFO
+    
+    @pytest.mark.asyncio
+    async def test_dashboard_description(self, intent_classifier, dashboard_context):
+        """Questions about dashboard description should trigger DASHBOARD_INFO."""
+        result = await intent_classifier.classify_intent(
+            question="Give me a summary of this dashboard",
+            dashboard_context=dashboard_context,
+        )
+        assert result.intent == UserIntent.DASHBOARD_INFO
+    
+    @pytest.mark.asyncio
+    async def test_how_many_tiles(self, intent_classifier, dashboard_context):
+        """Questions about tiles in dashboard should trigger DASHBOARD_INFO."""
+        result = await intent_classifier.classify_intent(
+            question="How many tiles are in this dashboard?",
+            dashboard_context=dashboard_context,
+        )
+        assert result.intent == UserIntent.DASHBOARD_INFO
+    
+    @pytest.mark.asyncio
+    async def test_what_metrics_tracked(self, intent_classifier, dashboard_context):
+        """Questions about tracked metrics should trigger DASHBOARD_INFO."""
+        result = await intent_classifier.classify_intent(
+            question="What metrics does this dashboard track?",
+            dashboard_context=dashboard_context,
+        )
+        assert result.intent == UserIntent.DASHBOARD_INFO
+
+
+# =============================================================================
+# SCHEMA_QUESTION Intent Tests (Expanded)
+# =============================================================================
+
+class TestSchemaQuestionIntentExpanded:
+    """Expanded tests for SCHEMA_QUESTION intent classification."""
+    
+    @pytest.mark.asyncio
+    async def test_what_is_this_column(self, intent_classifier):
+        """Questions about column meaning should trigger SCHEMA_QUESTION."""
+        result = await intent_classifier.classify_intent(
+            question="What does the 'volume' column mean?",
+        )
+        assert result.intent == UserIntent.SCHEMA_QUESTION
+    
+    @pytest.mark.asyncio
+    async def test_describe_table(self, intent_classifier):
+        """Requests to describe table should trigger SCHEMA_QUESTION."""
+        result = await intent_classifier.classify_intent(
+            question="Describe the cargo_flights table",
+        )
+        assert result.intent == UserIntent.SCHEMA_QUESTION
+    
+    @pytest.mark.asyncio
+    async def test_primary_key_question(self, intent_classifier):
+        """Questions about primary keys should trigger SCHEMA_QUESTION."""
+        result = await intent_classifier.classify_intent(
+            question="What is the primary key for the orders table?",
+        )
+        assert result.intent == UserIntent.SCHEMA_QUESTION
+    
+    @pytest.mark.asyncio
+    async def test_foreign_key_question(self, intent_classifier):
+        """Questions about foreign keys should trigger SCHEMA_QUESTION."""
+        result = await intent_classifier.classify_intent(
+            question="How can I join shipments with customers?",
+        )
+        assert result.intent in [UserIntent.SCHEMA_QUESTION, UserIntent.TEXT_TO_SQL]
+    
+    @pytest.mark.asyncio
+    async def test_data_types_question(self, intent_classifier):
+        """Questions about data types should trigger SCHEMA_QUESTION."""
+        result = await intent_classifier.classify_intent(
+            question="What type is the flight_date column?",
+        )
+        assert result.intent == UserIntent.SCHEMA_QUESTION
+
+
+# =============================================================================
+# Intent Stability Tests (NEW)
+# =============================================================================
+
+class TestIntentStability:
+    """Tests for intent classification consistency."""
+    
+    @pytest.mark.asyncio
+    async def test_text_to_sql_stability(self, intent_classifier):
+        """Same TEXT_TO_SQL question should classify consistently."""
+        question = "Show me total volume by hub"
+        results = []
+        for _ in range(5):
+            result = await intent_classifier.classify_intent(question=question)
+            results.append(result.intent)
+        
+        most_common = max(set(results), key=results.count)
+        consistency = results.count(most_common) / len(results)
+        assert consistency >= 0.8, f"Unstable: {results}, consistency={consistency}"
+    
+    @pytest.mark.asyncio
+    async def test_greeting_stability(self, intent_classifier):
+        """Same GREETING question should classify consistently."""
+        question = "Hello"
+        results = []
+        for _ in range(5):
+            result = await intent_classifier.classify_intent(question=question)
+            results.append(result.intent)
+        
+        most_common = max(set(results), key=results.count)
+        consistency = results.count(most_common) / len(results)
+        assert consistency >= 0.8, f"Unstable: {results}, consistency={consistency}"
+    
+    @pytest.mark.asyncio
+    async def test_schema_question_stability(self, intent_classifier):
+        """Same SCHEMA_QUESTION should classify consistently."""
+        question = "What tables are available?"
+        results = []
+        for _ in range(5):
+            result = await intent_classifier.classify_intent(question=question)
+            results.append(result.intent)
+        
+        most_common = max(set(results), key=results.count)
+        consistency = results.count(most_common) / len(results)
+        assert consistency >= 0.8, f"Unstable: {results}, consistency={consistency}"
+    
+    @pytest.mark.asyncio
+    async def test_misleading_stability(self, intent_classifier):
+        """Same MISLEADING question should classify consistently."""
+        question = "What is the weather today?"
+        results = []
+        for _ in range(5):
+            result = await intent_classifier.classify_intent(question=question)
+            results.append(result.intent)
+        
+        most_common = max(set(results), key=results.count)
+        consistency = results.count(most_common) / len(results)
+        assert consistency >= 0.8, f"Unstable: {results}, consistency={consistency}"
