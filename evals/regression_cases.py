@@ -127,7 +127,7 @@ SQL_GENERATION_REGRESSIONS: List[RegressionCase] = [
             "Generated case-sensitive comparison that missed 'JFK' records"
         ),
         expected_patterns=[
-            r"(LOWER|UPPER|ILIKE|(?i)jfk)",  # Case handling
+            r"(?i)(LOWER|UPPER|ILIKE|jfk|JFK)",  # Case handling - (?i) at start for case-insensitive match
         ],
         severity="medium",
     ),

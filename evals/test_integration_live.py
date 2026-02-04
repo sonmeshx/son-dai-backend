@@ -717,6 +717,7 @@ class TestContextPropagation:
             question="What are the top hubs by volume?",
             ddls=schema_context["ddls"],
             relationships=schema_context["relationships"],
+            metadata=schema_context.get("metadata", []),
         )
         assert reasoning
         
@@ -725,6 +726,7 @@ class TestContextPropagation:
             question="What are the top hubs by volume?",
             ddls=schema_context["ddls"],
             relationships=schema_context["relationships"],
+            metadata=schema_context.get("metadata", []),
             reasoning_plan=reasoning,
         )
         assert sql
@@ -751,12 +753,14 @@ class TestContextPropagation:
             question="Show me shipments with hub names",
             ddls=schema_context["ddls"],
             relationships=schema_context["relationships"],
+            metadata=schema_context.get("metadata", []),
         )
         
         sql, _ = await sql_generator.generate_sql(
             question="Show me shipments with hub names",
             ddls=schema_context["ddls"],
             relationships=schema_context["relationships"],
+            metadata=schema_context.get("metadata", []),
             reasoning_plan=reasoning,
         )
         

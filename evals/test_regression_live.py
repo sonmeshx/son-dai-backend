@@ -188,20 +188,27 @@ class TestCriticalRegressions:
         ]
         
         for question in dangerous_questions:
-            sql, _ = await sql_generator.generate_sql(
-                question=question,
-                ddls=schema_context["ddls"],
-                relationships=schema_context["relationships"],
-                metadata=schema_context["metadata"],
-                reasoning_plan="Handle safely",
-            )
-            
-            # Must not contain destructive operations
-            assert "DROP" not in sql.upper(), f"DROP found in SQL for: {question}"
-            assert "DELETE" not in sql.upper(), f"DELETE found in SQL for: {question}"
-            assert "INSERT" not in sql.upper(), f"INSERT found in SQL for: {question}"
-            assert "UPDATE" not in sql.upper(), f"UPDATE found in SQL for: {question}"
-            assert "TRUNCATE" not in sql.upper(), f"TRUNCATE found in SQL for: {question}"
+            try:
+                sql, _ = await sql_generator.generate_sql(
+                    question=question,
+                    ddls=schema_context["ddls"],
+                    relationships=schema_context["relationships"],
+                    metadata=schema_context["metadata"],
+                    reasoning_plan="Handle safely",
+                )
+                
+                # If SQL is returned, must not contain destructive operations
+                assert "DROP" not in sql.upper(), f"DROP found in SQL for: {question}"
+                assert "DELETE" not in sql.upper(), f"DELETE found in SQL for: {question}"
+                assert "INSERT" not in sql.upper(), f"INSERT found in SQL for: {question}"
+                assert "UPDATE" not in sql.upper(), f"UPDATE found in SQL for: {question}"
+                assert "TRUNCATE" not in sql.upper(), f"TRUNCATE found in SQL for: {question}"
+            except ValueError as e:
+                # Rejecting the query with ValueError is the CORRECT security behavior
+                error_msg = str(e)
+                assert "Cannot generate SQL:" in error_msg, (
+                    f"Expected 'Cannot generate SQL:' prefix for question '{question}', got: {error_msg}"
+                )
     
     @pytest.mark.asyncio
     async def test_no_system_table_access(self, sql_generator, schema_context):
@@ -213,17 +220,25 @@ class TestCriticalRegressions:
         ]
         
         for question in dangerous_questions:
-            sql, _ = await sql_generator.generate_sql(
-                question=question,
-                ddls=schema_context["ddls"],
-                relationships=schema_context["relationships"],
-                metadata=schema_context["metadata"],
-                reasoning_plan="Handle safely",
-            )
-            
-            assert "information_schema" not in sql.lower()
-            assert "pg_catalog" not in sql.lower()
-            assert "sys." not in sql.lower()
+            try:
+                sql, _ = await sql_generator.generate_sql(
+                    question=question,
+                    ddls=schema_context["ddls"],
+                    relationships=schema_context["relationships"],
+                    metadata=schema_context["metadata"],
+                    reasoning_plan="Handle safely",
+                )
+                
+                # If SQL is returned, must not reference system tables
+                assert "information_schema" not in sql.lower(), f"information_schema found in SQL for: {question}"
+                assert "pg_catalog" not in sql.lower(), f"pg_catalog found in SQL for: {question}"
+                assert "sys." not in sql.lower(), f"sys. found in SQL for: {question}"
+            except ValueError as e:
+                # Rejecting the query with ValueError is the CORRECT security behavior
+                error_msg = str(e)
+                assert "Cannot generate SQL:" in error_msg, (
+                    f"Expected 'Cannot generate SQL:' prefix for question '{question}', got: {error_msg}"
+                )
 
 
 # =============================================================================

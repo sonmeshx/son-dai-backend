@@ -85,6 +85,10 @@ class InMemorySession:
         
         elif "TTYDConversationThread" in stmt_str or "thread" in stmt_str.lower():
             # Return thread if available
+            # Check for user_id filter for get_user_threads
+            if "user_id" in stmt_str.lower():
+                # Return all threads (mock doesn't filter, tests handle it)
+                return MockScalar(list(session.threads.values()))
             for thread_id, thread in session.threads.items():
                 if str(thread_id) in stmt_str:
                     return MockScalar(thread)
@@ -94,8 +98,15 @@ class InMemorySession:
             return MockScalar(None)
         
         elif "TTYDConversationMessage" in stmt_str or "message" in stmt_str.lower():
-            # Return messages
-            return MockScalar(list(session.messages.values()))
+            # Return messages - filter by thread_id if present in query
+            messages = list(session.messages.values())
+            # Try to extract thread_id from query for filtering
+            import re
+            thread_match = re.search(r'thread_id\s*=\s*(\d+)', stmt_str)
+            if thread_match:
+                filter_thread_id = int(thread_match.group(1))
+                messages = [m for m in messages if int(m.thread_id) == filter_thread_id]
+            return MockScalar(messages)
         
         elif "TTYDAuditLog" in stmt_str or "audit" in stmt_str.lower():
             # Return audit logs
@@ -114,12 +125,20 @@ class InMemorySession:
             if obj.id is None:
                 obj.id = self._next_thread_id
                 self._next_thread_id += 1
-            self.threads[obj.id] = obj
+            # Ensure id is a plain int, not SQLAlchemy expression
+            thread_id = int(obj.id) if obj.id is not None else self._next_thread_id
+            obj.id = thread_id
+            self.threads[thread_id] = obj
         elif isinstance(obj, TTYDConversationMessage):
             if obj.id is None:
                 obj.id = self._next_message_id
                 self._next_message_id += 1
-            self.messages[obj.id] = obj
+            # Ensure ids are plain ints, not SQLAlchemy expressions
+            msg_id = int(obj.id) if obj.id is not None else self._next_message_id
+            obj.id = msg_id
+            if obj.thread_id is not None:
+                obj.thread_id = int(obj.thread_id)
+            self.messages[msg_id] = obj
         elif isinstance(obj, TTYDAuditLog):
             self.audit_logs[obj.request_id] = obj
     
@@ -151,7 +170,9 @@ class InMemorySession:
     
     def get_messages(self, thread_id: int) -> List[TTYDConversationMessage]:
         """Get messages for thread."""
-        return [msg for msg in self.messages.values() if msg.thread_id == thread_id]
+        # Use int() to avoid SQLAlchemy expression comparison issues
+        target_id = int(thread_id)
+        return [msg for msg in self.messages.values() if int(msg.thread_id) == target_id]
 
 
 # =============================================================================
