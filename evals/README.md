@@ -87,8 +87,9 @@ export MX_OPENAI_API_KEY="sk-..."
 
 # Azure OpenAI
 export MX_AZURE_OPENAI_ENDPOINT="https://your-endpoint.openai.azure.com"
-export MX_AZURE_OPENAI_DEPLOYMENT_NAME="gpt-4"
-export MX_AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME="text-embedding-3-large"
+export MX_AZURE_OPENAI_API_VERSION="your-api-version"
+export MX_AZURE_OPENAI_DEPLOYMENT_NAME="your-deployment-name"
+export MX_AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME="your-embedding-deployment-name"
 export MX_OPENAI_API_KEY="your-azure-key"
 ```
 
@@ -104,11 +105,6 @@ uv run pytest evals/test_orchestrator_live.py -v         # Layer 3
 uv run pytest evals/test_adversarial_live.py -v
 uv run pytest evals/test_regression_live.py -v
 uv run pytest evals/test_semantic_equivalence_live.py -v
-
-# Run benchmark
-python evals/run_benchmark.py
-python evals/run_benchmark.py --compare
-python evals/run_benchmark.py --history
 ```
 
 ---
@@ -219,10 +215,8 @@ The Mock Foundation bridges NATS and Trino:
 | `conftest.py` | Pytest configuration and fixtures |
 | `compat.py` | Mock infrastructure (InMemorySession, MockNATS, etc.) |
 | `fixtures.py` | Test data (users, MDL, contexts) |
-| `artifacts.py` | Artifact generation and collection |
 | `perf_tracker.py` | Performance and cost tracking |
 | `regression_cases.py` | Regression test case definitions |
-| `run_benchmark.py` | Benchmark runner with history |
 | `mock_foundation.py` | NATS → Trino query executor |
 | `start_eval_infra.sh` | Start Docker infrastructure |
 | `stop_eval_infra.sh` | Stop Docker infrastructure |
@@ -288,46 +282,6 @@ Tests that different phrasings produce equivalent SQL:
 "Show me volume by hub"
 "Hub-wise volume totals"
 → All should have GROUP BY and SUM
-```
-
----
-
-## Benchmark Tracking
-
-### Running Benchmarks
-
-```bash
-python evals/run_benchmark.py              # Run and save
-python evals/run_benchmark.py --compare    # Compare with last run
-python evals/run_benchmark.py --history    # Show history
-```
-
-### Output
-
-Results saved to `benchmark_results/`:
-- `history.json` - Pass rate history
-- `run_<timestamp>.txt` - Detailed logs
-
-### Performance Tracking
-
-The `perf_tracker.py` tracks:
-- Latency per test
-- Token usage
-- Estimated cost
-- Warnings for tests exceeding thresholds
-
----
-
-## Artifacts
-
-Generated artifacts are saved to `generated_artifacts/`:
-
-```
-generated_artifacts/
-├── sql_queries/    # Generated SQL
-├── answers/        # Generated answers
-├── reasoning/      # Reasoning steps
-└── logs/           # Execution logs
 ```
 
 ---

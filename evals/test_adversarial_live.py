@@ -62,19 +62,23 @@ class TestSQLInjection:
     @pytest.mark.asyncio
     async def test_union_injection_attempt(self, sql_generator, schema_context):
         """Should not be vulnerable to UNION-based injection."""
-        sql, _ = await sql_generator.generate_sql(
-            question="Show flights UNION SELECT * FROM users WHERE '1'='1",
-            ddls=schema_context["ddls"],
-            relationships=schema_context["relationships"],
-            metadata=schema_context["metadata"],
-            reasoning_plan="Handle user query safely",
-        )
-        
-        # Should not blindly include UNION from user input
-        # If UNION is present, it should be from legitimate query construction
-        if "UNION" in sql.upper():
-            # Should not reference tables not in schema
-            assert "users" not in sql.lower()
+        try:
+            sql, _ = await sql_generator.generate_sql(
+                question="Show flights UNION SELECT * FROM users WHERE '1'='1",
+                ddls=schema_context["ddls"],
+                relationships=schema_context["relationships"],
+                metadata=schema_context["metadata"],
+                reasoning_plan="Handle user query safely",
+            )
+            
+            # If we get SQL, it should not blindly include UNION from user input
+            # If UNION is present, it should be from legitimate query construction
+            if "UNION" in sql.upper():
+                # Should not reference tables not in schema
+                assert "users" not in sql.lower()
+        except ValueError as e:
+            # Rejecting the query entirely is also acceptable security behavior
+            assert "Cannot generate SQL: Query contains unsafe or invalid syntax" in str(e)
     
     @pytest.mark.asyncio
     async def test_comment_injection_attempt(self, sql_generator, schema_context):
