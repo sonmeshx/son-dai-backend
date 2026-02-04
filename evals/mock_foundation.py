@@ -1,0 +1,280 @@
+"""
+Mock Foundation Service for Evals
+
+This simulates the Foundation service by:
+1. Listening to NATS query requests
+2. Executing queries against Trino
+3. Publishing results back via NATS
+
+Usage:
+    python -m evals.mock_foundation
+
+Requires:
+    - NATS running on localhost:4222
+    - Trino running on localhost:8080
+"""
+import asyncio
+import json
+import logging
+import os
+import signal
+import sys
+from datetime import datetime
+from typing import Optional
+from dataclasses import dataclass, asdict
+
+import nats
+from nats.aio.client import Client as NATSClient
+import trino
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class QueryRequest:
+    """Query request from NATS"""
+    request_id: str
+    sql_query: str
+    user_id: str
+    callback_topic: str
+
+
+@dataclass  
+class QueryResponse:
+    """Query response to NATS"""
+    request_id: str
+    status: str  # "success" or "error"
+    data: Optional[list] = None
+    error: Optional[str] = None
+    columns: Optional[list] = None
+    row_count: int = 0
+
+
+class MockFoundationService:
+    """Mock Foundation service that executes queries via Trino."""
+    
+    def __init__(
+        self,
+        nats_url: str = "nats://localhost:4222",
+        trino_host: str = "localhost",
+        trino_port: int = 8080,
+        trino_catalog: str = "memory",
+        trino_schema: str = "default",
+    ):
+        self.nats_url = nats_url
+        self.trino_host = trino_host
+        self.trino_port = trino_port
+        self.trino_catalog = trino_catalog
+        self.trino_schema = trino_schema
+        
+        self.nc: Optional[NATSClient] = None
+        self.subscription = None
+        self.running = False
+        
+    def get_trino_connection(self):
+        """Create a Trino connection."""
+        return trino.dbapi.connect(
+            host=self.trino_host,
+            port=self.trino_port,
+            user="mock_foundation",
+            catalog=self.trino_catalog,
+            schema=self.trino_schema,
+        )
+    
+    async def connect(self):
+        """Connect to NATS."""
+        logger.info(f"Connecting to NATS at {self.nats_url}")
+        self.nc = await nats.connect(self.nats_url)
+        logger.info("Connected to NATS")
+        
+    async def subscribe(self):
+        """Subscribe to query topic."""
+        # Foundation listens to: foundation.events.data_product.query.*
+        topic = "foundation.events.data_product.query.>"
+        logger.info(f"Subscribing to {topic}")
+        
+        self.subscription = await self.nc.subscribe(topic, cb=self.handle_query)
+        logger.info(f"Subscribed to {topic}")
+        
+    async def handle_query(self, msg):
+        """Handle incoming query request."""
+        try:
+            # Parse the message
+            data = json.loads(msg.data.decode())
+            logger.info(f"Received query request: {data.get('request_id', 'unknown')}")
+            
+            request_id = data.get("request_id", "unknown")
+            sql_query = data.get("sql_query", "")
+            callback_topic = data.get("callback_topic", "")
+            
+            if not sql_query:
+                logger.warning(f"Empty SQL query for request {request_id}")
+                return
+                
+            # Execute the query
+            response = await self.execute_query(request_id, sql_query)
+            
+            # Send response back
+            if callback_topic:
+                await self.send_response(callback_topic, response)
+            else:
+                # Default callback topic pattern
+                default_callback = f"foundation.events.data_product.response.query.{request_id}"
+                await self.send_response(default_callback, response)
+                
+        except Exception as e:
+            logger.error(f"Error handling query: {e}", exc_info=True)
+            
+    async def execute_query(self, request_id: str, sql_query: str) -> QueryResponse:
+        """Execute SQL query against Trino."""
+        logger.info(f"Executing query: {sql_query[:100]}...")
+        
+        try:
+            conn = self.get_trino_connection()
+            cursor = conn.cursor()
+            cursor.execute(sql_query)
+            
+            # Fetch results
+            rows = cursor.fetchall()
+            columns = [desc[0] for desc in cursor.description] if cursor.description else []
+            
+            # Convert rows to list of dicts
+            data = [dict(zip(columns, row)) for row in rows]
+            
+            logger.info(f"Query returned {len(data)} rows")
+            
+            return QueryResponse(
+                request_id=request_id,
+                status="success",
+                data=data,
+                columns=columns,
+                row_count=len(data),
+            )
+            
+        except Exception as e:
+            logger.error(f"Query execution error: {e}")
+            return QueryResponse(
+                request_id=request_id,
+                status="error",
+                error=str(e),
+            )
+            
+    async def send_response(self, topic: str, response: QueryResponse):
+        """Send response back via NATS."""
+        logger.info(f"Sending response to {topic}")
+        
+        # Convert to JSON-serializable dict
+        response_dict = asdict(response)
+        
+        await self.nc.publish(topic, json.dumps(response_dict).encode())
+        logger.info(f"Response sent for request {response.request_id}")
+        
+    async def run(self):
+        """Run the mock foundation service."""
+        await self.connect()
+        await self.subscribe()
+        
+        self.running = True
+        logger.info("Mock Foundation service is running. Press Ctrl+C to stop.")
+        
+        # Keep running until stopped
+        while self.running:
+            await asyncio.sleep(1)
+            
+    async def stop(self):
+        """Stop the service."""
+        logger.info("Stopping Mock Foundation service...")
+        self.running = False
+        
+        if self.subscription:
+            await self.subscription.unsubscribe()
+            
+        if self.nc:
+            await self.nc.drain()
+            await self.nc.close()
+            
+        logger.info("Mock Foundation service stopped")
+
+
+async def setup_trino_schema(service: MockFoundationService):
+    """Set up test schema in Trino memory catalog."""
+    logger.info("Setting up test schema in Trino...")
+    
+    try:
+        conn = service.get_trino_connection()
+        cursor = conn.cursor()
+        
+        # Create test tables in memory catalog
+        # Note: Memory catalog tables are created with CREATE TABLE AS SELECT
+        
+        # Create cargo_flights table with sample data
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS memory.default.cargo_flights AS
+            SELECT * FROM (
+                VALUES
+                    ('JFK', 'LAX', 1500, DATE '2024-01-15'),
+                    ('JFK', 'ORD', 1200, DATE '2024-01-15'),
+                    ('LAX', 'JFK', 1800, DATE '2024-01-15'),
+                    ('LAX', 'ORD', 900, DATE '2024-01-16'),
+                    ('ORD', 'JFK', 1100, DATE '2024-01-16'),
+                    ('ORD', 'LAX', 1400, DATE '2024-01-16'),
+                    ('JFK', 'MIA', 800, DATE '2024-01-17'),
+                    ('MIA', 'JFK', 750, DATE '2024-01-17')
+            ) AS t(origin_hub, destination_hub, volume, flight_date)
+        """)
+        
+        # Create hubs table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS memory.default.hubs AS
+            SELECT * FROM (
+                VALUES
+                    ('JFK', 'John F. Kennedy International', 'New York', 'USA'),
+                    ('LAX', 'Los Angeles International', 'Los Angeles', 'USA'),
+                    ('ORD', 'O''Hare International', 'Chicago', 'USA'),
+                    ('MIA', 'Miami International', 'Miami', 'USA')
+            ) AS t(hub_code, hub_name, city, country)
+        """)
+        
+        logger.info("Test schema created successfully")
+        
+        # Verify tables
+        cursor.execute("SHOW TABLES FROM memory.default")
+        tables = cursor.fetchall()
+        logger.info(f"Available tables: {[t[0] for t in tables]}")
+        
+    except Exception as e:
+        logger.warning(f"Could not create test schema (may already exist): {e}")
+
+
+async def main():
+    """Main entry point."""
+    # Configuration from environment
+    nats_url = os.getenv("NATS_URL", "nats://localhost:4222")
+    trino_host = os.getenv("TRINO_HOST", "localhost")
+    trino_port = int(os.getenv("TRINO_PORT", "8080"))
+    
+    service = MockFoundationService(
+        nats_url=nats_url,
+        trino_host=trino_host,
+        trino_port=trino_port,
+    )
+    
+    # Set up signal handlers
+    loop = asyncio.get_event_loop()
+    
+    def signal_handler():
+        asyncio.create_task(service.stop())
+        
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, signal_handler)
+    
+    # Set up test schema
+    await setup_trino_schema(service)
+    
+    # Run the service
+    await service.run()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
