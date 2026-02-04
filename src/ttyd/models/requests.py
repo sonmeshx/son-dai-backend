@@ -93,3 +93,19 @@ class CreateMessageRequest(BaseModel):
 class InstantRecommendationsRequest(BaseModel):
     """Request to generate instant question recommendations"""
     previous_questions: List[str] = Field(..., description="List of previously asked questions")
+
+
+class FeedbackRating(str, Enum):
+    """Feedback rating options"""
+    THUMBS_UP = "thumbs_up"
+    THUMBS_DOWN = "thumbs_down"
+
+
+class SubmitFeedbackRequest(BaseModel):
+    """Request to submit feedback on an AI response"""
+    rating: FeedbackRating = Field(..., description="thumbs_up or thumbs_down")
+    remarks: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="Optional remarks (max 500 characters)"
+    )

@@ -22,6 +22,17 @@ def upgrade() -> None:
     inspector = sa.inspect(conn)
     existing_tables = inspector.get_table_names()
 
+    # Increase alembic_version.version_num column length to support descriptive revision IDs
+    # Only run if alembic_version exists (it's created by Alembic before running migrations)
+    if 'alembic_version' in existing_tables:
+        # Check current column length
+        columns = {col['name']: col for col in inspector.get_columns('alembic_version')}
+        if 'version_num' in columns:
+            col_type = columns['version_num'].get('type')
+            # Only alter if it's the default VARCHAR(32)
+            if hasattr(col_type, 'length') and col_type.length and col_type.length < 128:
+                op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(128)")
+
     # Create user_dashboard_preference table
     if 'user_dashboard_preference' not in existing_tables:
         op.create_table(

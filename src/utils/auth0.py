@@ -14,7 +14,7 @@ class UserToken(BaseModel):
     sub: str
     aud: List[str]
     iss: str
-    scope: str
+    scope: Optional[str] = None
 
 
 class UserInfo(BaseModel):
@@ -74,7 +74,7 @@ class Auth0Service:
             sub=payload["sub"],
             aud=payload["aud"],
             iss=payload["iss"],
-            scope=payload["scope"],
+            scope=payload.get("scope"),
         )
 
     async def get_user_info(self, token: str) -> UserInfo:

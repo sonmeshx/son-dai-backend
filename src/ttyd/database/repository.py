@@ -6,7 +6,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from sqlmodel import col
 
-from src.ttyd.database.models import MDLStorage, TTYDConversationThread, TTYDConversationMessage, TTYDAuditLog
+from sqlalchemy import func
+
+from src.ttyd.database.models import (
+    MDLStorage,
+    TTYDConversationThread,
+    TTYDConversationMessage,
+    TTYDAuditLog,
+    TTYDMessageFeedback,
+)
 from src.ttyd.models.mdl import MDL
 
 logger = logging.getLogger(__name__)
@@ -423,3 +431,267 @@ class TTYDRepository:
         stmt = stmt.order_by(desc(TTYDAuditLog.created_at)).limit(limit)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    # -------------------------------------------------------------------------
+    # Feedback Operations (DAI-736)
+    # -------------------------------------------------------------------------
+
+    async def upsert_feedback(
+        self,
+        message_id: int,
+        user_id: int,
+        organization: str,
+        rating: str,
+        remarks: Optional[str],
+        question_snapshot: str,
+        response_snapshot: Optional[str] = None,
+        sql_snapshot: Optional[str] = None,
+    ) -> TTYDMessageFeedback:
+        """Create or update feedback for a message (one per user per message)."""
+        # Check for existing feedback
+        stmt = select(TTYDMessageFeedback).where(
+            col(TTYDMessageFeedback.message_id) == message_id,
+            col(TTYDMessageFeedback.user_id) == user_id,
+        )
+        result = await self.session.execute(stmt)
+        existing = result.scalar_one_or_none()
+
+        if existing:
+            # Update existing
+            existing.rating = rating
+            existing.remarks = remarks
+            existing.updated_at = datetime.now(UTC).replace(tzinfo=None)
+            await self.session.commit()
+            await self.session.refresh(existing)
+            return existing
+
+        # Create new
+        feedback = TTYDMessageFeedback(
+            message_id=message_id,
+            user_id=user_id,
+            organization=organization,
+            rating=rating,
+            remarks=remarks,
+            question_snapshot=question_snapshot,
+            response_snapshot=response_snapshot,
+            sql_snapshot=sql_snapshot,
+        )
+        self.session.add(feedback)
+        await self.session.commit()
+        await self.session.refresh(feedback)
+        return feedback
+
+    async def get_feedback(
+        self, message_id: int, user_id: int
+    ) -> Optional[TTYDMessageFeedback]:
+        """Get user's feedback for a specific message."""
+        stmt = select(TTYDMessageFeedback).where(
+            col(TTYDMessageFeedback.message_id) == message_id,
+            col(TTYDMessageFeedback.user_id) == user_id,
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_feedback_summary(
+        self,
+        organization: Optional[str] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+        rating: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[List[TTYDMessageFeedback], int]:
+        """Get feedback with filters for admin reporting. Returns (items, total_count)."""
+        stmt = select(TTYDMessageFeedback)
+        count_stmt = select(func.count()).select_from(TTYDMessageFeedback)
+
+        if organization:
+            stmt = stmt.where(col(TTYDMessageFeedback.organization) == organization)
+            count_stmt = count_stmt.where(col(TTYDMessageFeedback.organization) == organization)
+        if start_date:
+            stmt = stmt.where(col(TTYDMessageFeedback.created_at) >= start_date)
+            count_stmt = count_stmt.where(col(TTYDMessageFeedback.created_at) >= start_date)
+        if end_date:
+            stmt = stmt.where(col(TTYDMessageFeedback.created_at) <= end_date)
+            count_stmt = count_stmt.where(col(TTYDMessageFeedback.created_at) <= end_date)
+        if rating:
+            stmt = stmt.where(col(TTYDMessageFeedback.rating) == rating)
+            count_stmt = count_stmt.where(col(TTYDMessageFeedback.rating) == rating)
+
+        # Get total count
+        count_result = await self.session.execute(count_stmt)
+        total_count = count_result.scalar_one()
+
+        # Get paginated results
+        stmt = stmt.order_by(desc(TTYDMessageFeedback.created_at)).offset(offset).limit(limit)
+        result = await self.session.execute(stmt)
+
+        return list(result.scalars().all()), total_count
+
+    async def get_feedback_stats(
+        self,
+        organization: Optional[str] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> dict:
+        """Get aggregated feedback statistics."""
+        base_filters = []
+        if organization:
+            base_filters.append(col(TTYDMessageFeedback.organization) == organization)
+        if start_date:
+            base_filters.append(col(TTYDMessageFeedback.created_at) >= start_date)
+        if end_date:
+            base_filters.append(col(TTYDMessageFeedback.created_at) <= end_date)
+
+        # Count by rating
+        stmt = select(
+            TTYDMessageFeedback.rating,
+            func.count().label('count')
+        ).group_by(TTYDMessageFeedback.rating)
+
+        for f in base_filters:
+            stmt = stmt.where(f)
+
+        result = await self.session.execute(stmt)
+        rating_counts = {row.rating: row.count for row in result.all()}
+
+        return {
+            "thumbs_up": rating_counts.get("thumbs_up", 0),
+            "thumbs_down": rating_counts.get("thumbs_down", 0),
+            "total": sum(rating_counts.values()),
+        }
+
+    # -------------------------------------------------------------------------
+    # Conversation Export Operations (DAI-741)
+    # -------------------------------------------------------------------------
+
+    async def get_conversation_export_data(
+        self,
+        organization: Optional[str] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+        user_id: Optional[int] = None,
+        limit: int = 1000,
+        offset: int = 0,
+    ) -> List[dict]:
+        """Get conversation data for admin export with all required fields."""
+        from sqlalchemy.orm import aliased
+
+        # Build query joining messages with threads and feedback
+        stmt = (
+            select(
+                TTYDConversationMessage,
+                TTYDConversationThread.user_id.label('thread_user_id'),
+                TTYDConversationThread.organization.label('thread_organization'),
+                TTYDMessageFeedback.rating.label('feedback_rating'),
+                TTYDMessageFeedback.remarks.label('feedback_remarks'),
+            )
+            .select_from(TTYDConversationMessage)
+            .join(
+                TTYDConversationThread,
+                TTYDConversationMessage.thread_id == TTYDConversationThread.id
+            )
+            .outerjoin(
+                TTYDMessageFeedback,
+                TTYDConversationMessage.id == TTYDMessageFeedback.message_id
+            )
+            .where(TTYDConversationMessage.role == "assistant")
+        )
+
+        if organization:
+            stmt = stmt.where(TTYDConversationThread.organization == organization)
+        if start_date:
+            stmt = stmt.where(TTYDConversationMessage.created_at >= start_date)
+        if end_date:
+            stmt = stmt.where(TTYDConversationMessage.created_at <= end_date)
+        if user_id:
+            stmt = stmt.where(TTYDConversationThread.user_id == user_id)
+
+        stmt = stmt.order_by(desc(TTYDConversationMessage.created_at)).offset(offset).limit(limit)
+
+        result = await self.session.execute(stmt)
+        rows = result.all()
+
+        export_data = []
+        for row in rows:
+            msg = row[0]
+            export_data.append({
+                "timestamp": msg.created_at.isoformat() if msg.created_at else None,
+                "user_id": row.thread_user_id,
+                "organization": row.thread_organization,
+                "conversation_id": msg.thread_id,
+                "message_id": msg.id,
+                "user_prompt": msg.question,
+                "ai_response": msg.answer_content,
+                "context": msg.scope,
+                "dashboard_id": msg.dashboard_id,
+                "tile_id": msg.tile_id,
+                "sql_generated": msg.sql,
+                "error_status": msg.error,
+                "intent": msg.intent,
+                "feedback_rating": row.feedback_rating,
+                "feedback_remarks": row.feedback_remarks,
+            })
+
+        return export_data
+
+    async def get_weekly_report_metrics(
+        self,
+        organization: Optional[str] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> dict:
+        """Get aggregated metrics for weekly report."""
+        base_filters = []
+        if organization:
+            base_filters.append(TTYDConversationThread.organization == organization)
+        if start_date:
+            base_filters.append(TTYDConversationMessage.created_at >= start_date)
+        if end_date:
+            base_filters.append(TTYDConversationMessage.created_at <= end_date)
+
+        # Total prompts (user messages)
+        user_msg_stmt = (
+            select(func.count())
+            .select_from(TTYDConversationMessage)
+            .join(TTYDConversationThread)
+            .where(TTYDConversationMessage.role == "user")
+        )
+        for f in base_filters:
+            user_msg_stmt = user_msg_stmt.where(f)
+
+        # Unique users
+        unique_users_stmt = (
+            select(func.count(func.distinct(TTYDConversationThread.user_id)))
+            .select_from(TTYDConversationMessage)
+            .join(TTYDConversationThread)
+        )
+        for f in base_filters:
+            unique_users_stmt = unique_users_stmt.where(f)
+
+        # Error count (assistant messages with error field)
+        error_stmt = (
+            select(func.count())
+            .select_from(TTYDConversationMessage)
+            .join(TTYDConversationThread)
+            .where(TTYDConversationMessage.error.isnot(None))
+            .where(TTYDConversationMessage.role == "assistant")
+        )
+        for f in base_filters:
+            error_stmt = error_stmt.where(f)
+
+        # Execute all queries
+        total_prompts = (await self.session.execute(user_msg_stmt)).scalar_one()
+        unique_users = (await self.session.execute(unique_users_stmt)).scalar_one()
+        error_count = (await self.session.execute(error_stmt)).scalar_one()
+
+        # Get feedback stats
+        feedback_stats = await self.get_feedback_stats(organization, start_date, end_date)
+
+        return {
+            "total_prompts": total_prompts,
+            "unique_users": unique_users,
+            "error_count": error_count,
+            "error_rate": round(error_count / total_prompts * 100, 2) if total_prompts > 0 else 0,
+            "feedback": feedback_stats,
+        }

@@ -55,6 +55,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        version_num_length=128,  # Support longer descriptive revision IDs
     )
 
     with context.begin_transaction():
@@ -83,8 +84,23 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
 
+    # Create base SQLModel tables only if database is empty (fresh setup)
+    # This is safe for production - won't touch existing tables
+    with connectable.connect() as conn:
+        from sqlalchemy import inspect
+        inspector = inspect(conn)
+        existing_tables = inspector.get_table_names()
+
+        if not existing_tables:
+            SQLModel.metadata.create_all(connectable)
+
+    # Now run migrations
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            version_num_length=128,  # Support longer descriptive revision IDs
+        )
 
         with context.begin_transaction():
             context.run_migrations()

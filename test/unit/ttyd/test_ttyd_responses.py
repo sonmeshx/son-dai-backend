@@ -21,7 +21,15 @@ from src.ttyd.models.responses import (
     NativeSqlResponse,
     SuggestedQuestionsResponse,
     RecommendationsResponse,
+    FeedbackResponse,
+    FeedbackSummaryItem,
+    FeedbackStats,
+    FeedbackSummaryResponse,
+    ConversationExportItem,
+    WeeklyReportResponse,
+    ConversationExportResponse,
 )
+from src.ttyd.models.requests import SubmitFeedbackRequest, FeedbackRating
 
 
 class TestThreadResponse:
@@ -452,3 +460,415 @@ class TestRecommendationsResponse:
 
         with pytest.raises(ValidationError):
             RecommendationsResponse(questions=["Q1"])  # Missing status
+
+
+# =============================================================================
+# Feedback Response Model Tests (DAI-736)
+# =============================================================================
+
+
+class TestFeedbackResponse:
+    """Tests for FeedbackResponse model"""
+
+    def test_valid_feedback_response(self):
+        """Should create FeedbackResponse with all required fields"""
+        now = datetime.now(UTC)
+        response = FeedbackResponse(
+            id=1,
+            message_id=100,
+            user_id=123,
+            rating="thumbs_up",
+            remarks="Great answer!",
+            created_at=now,
+            updated_at=now,
+        )
+
+        assert response.id == 1
+        assert response.message_id == 100
+        assert response.user_id == 123
+        assert response.rating == "thumbs_up"
+        assert response.remarks == "Great answer!"
+        assert response.created_at == now
+        assert response.updated_at == now
+
+    def test_feedback_response_from_orm(self):
+        """Should create FeedbackResponse from ORM object using model_validate"""
+        now = datetime.now(UTC)
+        mock_feedback = MagicMock()
+        mock_feedback.id = 1
+        mock_feedback.message_id = 100
+        mock_feedback.user_id = 123
+        mock_feedback.rating = "thumbs_down"
+        mock_feedback.remarks = None
+        mock_feedback.created_at = now
+        mock_feedback.updated_at = now
+
+        response = FeedbackResponse.model_validate(mock_feedback)
+
+        assert response.id == 1
+        assert response.message_id == 100
+        assert response.rating == "thumbs_down"
+
+    def test_feedback_response_optional_remarks(self):
+        """Should allow remarks to be None"""
+        now = datetime.now(UTC)
+        response = FeedbackResponse(
+            id=1,
+            message_id=100,
+            user_id=123,
+            rating="thumbs_up",
+            remarks=None,
+            created_at=now,
+            updated_at=now,
+        )
+
+        assert response.remarks is None
+
+    def test_feedback_response_serialization(self):
+        """Should serialize to dict correctly"""
+        now = datetime.now(UTC)
+        response = FeedbackResponse(
+            id=1,
+            message_id=100,
+            user_id=123,
+            rating="thumbs_up",
+            remarks="Test",
+            created_at=now,
+            updated_at=now,
+        )
+
+        data = response.model_dump()
+        assert data["id"] == 1
+        assert data["rating"] == "thumbs_up"
+        assert data["remarks"] == "Test"
+
+
+class TestFeedbackSummaryItem:
+    """Tests for FeedbackSummaryItem model"""
+
+    def test_valid_feedback_summary_item(self):
+        """Should create FeedbackSummaryItem with all fields"""
+        now = datetime.now(UTC)
+        item = FeedbackSummaryItem(
+            id=1,
+            message_id=100,
+            user_id=123,
+            organization="test-org",
+            rating="thumbs_up",
+            remarks="Good!",
+            question_snapshot="What is revenue?",
+            response_snapshot="Revenue is $100",
+            sql_snapshot="SELECT SUM(revenue) FROM sales",
+            created_at=now,
+        )
+
+        assert item.id == 1
+        assert item.organization == "test-org"
+        assert item.question_snapshot == "What is revenue?"
+        assert item.response_snapshot == "Revenue is $100"
+        assert item.sql_snapshot == "SELECT SUM(revenue) FROM sales"
+
+    def test_feedback_summary_item_from_orm(self):
+        """Should create from ORM with model_validate"""
+        now = datetime.now(UTC)
+        mock_item = MagicMock()
+        mock_item.id = 1
+        mock_item.message_id = 100
+        mock_item.user_id = 123
+        mock_item.organization = "test-org"
+        mock_item.rating = "thumbs_down"
+        mock_item.remarks = None
+        mock_item.question_snapshot = "Test question"
+        mock_item.response_snapshot = None
+        mock_item.sql_snapshot = None
+        mock_item.created_at = now
+
+        item = FeedbackSummaryItem.model_validate(mock_item)
+
+        assert item.id == 1
+        assert item.organization == "test-org"
+
+    def test_feedback_summary_item_optional_fields(self):
+        """Should allow optional snapshots to be None"""
+        now = datetime.now(UTC)
+        item = FeedbackSummaryItem(
+            id=1,
+            message_id=100,
+            user_id=123,
+            organization="test-org",
+            rating="thumbs_up",
+            remarks=None,
+            question_snapshot="What is revenue?",
+            response_snapshot=None,
+            sql_snapshot=None,
+            created_at=now,
+        )
+
+        assert item.remarks is None
+        assert item.response_snapshot is None
+        assert item.sql_snapshot is None
+
+
+class TestFeedbackStats:
+    """Tests for FeedbackStats model"""
+
+    def test_valid_feedback_stats(self):
+        """Should create FeedbackStats with counts"""
+        stats = FeedbackStats(
+            thumbs_up=10,
+            thumbs_down=3,
+            total=13,
+        )
+
+        assert stats.thumbs_up == 10
+        assert stats.thumbs_down == 3
+        assert stats.total == 13
+
+    def test_feedback_stats_defaults(self):
+        """Should default all counts to 0"""
+        stats = FeedbackStats()
+
+        assert stats.thumbs_up == 0
+        assert stats.thumbs_down == 0
+        assert stats.total == 0
+
+    def test_feedback_stats_serialization(self):
+        """Should serialize correctly"""
+        stats = FeedbackStats(thumbs_up=5, thumbs_down=2, total=7)
+        data = stats.model_dump()
+
+        assert data == {"thumbs_up": 5, "thumbs_down": 2, "total": 7}
+
+
+class TestFeedbackSummaryResponse:
+    """Tests for FeedbackSummaryResponse model"""
+
+    def test_valid_summary_response(self):
+        """Should create with items, pagination, and stats"""
+        now = datetime.now(UTC)
+        items = [
+            FeedbackSummaryItem(
+                id=1, message_id=100, user_id=123, organization="test-org",
+                rating="thumbs_up", remarks=None, question_snapshot="Q1",
+                response_snapshot=None, sql_snapshot=None, created_at=now,
+            ),
+        ]
+        stats = FeedbackStats(thumbs_up=1, thumbs_down=0, total=1)
+
+        response = FeedbackSummaryResponse(
+            items=items,
+            total=1,
+            page=1,
+            page_size=50,
+            stats=stats,
+        )
+
+        assert len(response.items) == 1
+        assert response.total == 1
+        assert response.page == 1
+        assert response.page_size == 50
+        assert response.stats.thumbs_up == 1
+
+    def test_empty_summary_response(self):
+        """Should allow empty items list"""
+        stats = FeedbackStats()
+        response = FeedbackSummaryResponse(
+            items=[],
+            total=0,
+            page=1,
+            page_size=50,
+            stats=stats,
+        )
+
+        assert response.items == []
+        assert response.total == 0
+
+
+# =============================================================================
+# Conversation Export Response Model Tests (DAI-741)
+# =============================================================================
+
+
+class TestConversationExportItem:
+    """Tests for ConversationExportItem model"""
+
+    def test_valid_export_item(self):
+        """Should create with all required fields"""
+        item = ConversationExportItem(
+            timestamp="2024-01-15T10:30:00",
+            user_id=123,
+            organization="test-org",
+            conversation_id=1,
+            message_id=100,
+            user_prompt="What is revenue?",
+            ai_response="Revenue is $100",
+            context="dashboard",
+            dashboard_id=5,
+            tile_id=10,
+            sql_generated="SELECT SUM(revenue) FROM sales",
+            error_status=None,
+            intent="TEXT_TO_SQL",
+            feedback_rating="thumbs_up",
+            feedback_remarks="Good!",
+        )
+
+        assert item.user_id == 123
+        assert item.organization == "test-org"
+        assert item.user_prompt == "What is revenue?"
+        assert item.feedback_rating == "thumbs_up"
+
+    def test_export_item_all_optional_none(self):
+        """Should allow all optional fields to be None"""
+        item = ConversationExportItem(
+            timestamp=None,
+            user_id=123,
+            organization="test-org",
+            conversation_id=1,
+            message_id=100,
+            user_prompt=None,
+            ai_response=None,
+            context=None,
+            dashboard_id=None,
+            tile_id=None,
+            sql_generated=None,
+            error_status=None,
+            intent=None,
+            feedback_rating=None,
+            feedback_remarks=None,
+        )
+
+        assert item.timestamp is None
+        assert item.user_prompt is None
+        assert item.ai_response is None
+        assert item.feedback_rating is None
+
+
+class TestWeeklyReportResponse:
+    """Tests for WeeklyReportResponse model"""
+
+    def test_valid_weekly_report(self):
+        """Should create with all metrics"""
+        now = datetime.now(UTC)
+        stats = FeedbackStats(thumbs_up=10, thumbs_down=2, total=12)
+
+        report = WeeklyReportResponse(
+            period_start=now,
+            period_end=now,
+            total_prompts=100,
+            unique_users=25,
+            error_count=5,
+            error_rate=5.0,
+            feedback=stats,
+        )
+
+        assert report.total_prompts == 100
+        assert report.unique_users == 25
+        assert report.error_count == 5
+        assert report.error_rate == 5.0
+        assert report.feedback.thumbs_up == 10
+
+    def test_weekly_report_serialization(self):
+        """Should serialize correctly for API response"""
+        now = datetime.now(UTC)
+        stats = FeedbackStats(thumbs_up=5, thumbs_down=1, total=6)
+
+        report = WeeklyReportResponse(
+            period_start=now,
+            period_end=now,
+            total_prompts=50,
+            unique_users=10,
+            error_count=2,
+            error_rate=4.0,
+            feedback=stats,
+        )
+
+        data = report.model_dump()
+        assert data["total_prompts"] == 50
+        assert data["unique_users"] == 10
+        assert data["feedback"]["thumbs_up"] == 5
+
+
+class TestConversationExportResponse:
+    """Tests for ConversationExportResponse model"""
+
+    def test_valid_export_response(self):
+        """Should create with items, total, and metrics"""
+        now = datetime.now(UTC)
+        items = [
+            ConversationExportItem(
+                user_id=123, organization="test-org", conversation_id=1,
+                message_id=100,
+            ),
+        ]
+        stats = FeedbackStats()
+        metrics = WeeklyReportResponse(
+            period_start=now, period_end=now, total_prompts=10,
+            unique_users=5, error_count=1, error_rate=10.0, feedback=stats,
+        )
+
+        response = ConversationExportResponse(
+            items=items,
+            total=1,
+            metrics=metrics,
+        )
+
+        assert len(response.items) == 1
+        assert response.total == 1
+        assert response.metrics.total_prompts == 10
+
+    def test_export_response_optional_metrics(self):
+        """Should allow metrics to be None"""
+        items = [
+            ConversationExportItem(
+                user_id=123, organization="test-org", conversation_id=1,
+                message_id=100,
+            ),
+        ]
+
+        response = ConversationExportResponse(
+            items=items,
+            total=1,
+            metrics=None,
+        )
+
+        assert response.metrics is None
+
+
+# =============================================================================
+# Request Model Tests (DAI-736)
+# =============================================================================
+
+
+class TestSubmitFeedbackRequest:
+    """Tests for SubmitFeedbackRequest model"""
+
+    def test_valid_thumbs_up(self):
+        """Should accept thumbs_up rating"""
+        request = SubmitFeedbackRequest(rating=FeedbackRating.THUMBS_UP)
+
+        assert request.rating == FeedbackRating.THUMBS_UP
+        assert request.remarks is None
+
+    def test_valid_thumbs_down(self):
+        """Should accept thumbs_down rating"""
+        request = SubmitFeedbackRequest(
+            rating=FeedbackRating.THUMBS_DOWN,
+            remarks="Could be better",
+        )
+
+        assert request.rating == FeedbackRating.THUMBS_DOWN
+        assert request.remarks == "Could be better"
+
+    def test_invalid_rating(self):
+        """Should reject invalid rating values"""
+        with pytest.raises(ValidationError):
+            SubmitFeedbackRequest(rating="invalid_rating")
+
+    def test_remarks_max_length(self):
+        """Should enforce max_length=500 on remarks"""
+        long_remarks = "x" * 501
+        with pytest.raises(ValidationError):
+            SubmitFeedbackRequest(
+                rating=FeedbackRating.THUMBS_UP,
+                remarks=long_remarks,
+            )

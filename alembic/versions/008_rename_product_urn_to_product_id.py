@@ -16,6 +16,7 @@ product lookups.
 """
 
 from alembic import op
+import sqlalchemy as sa
 from sqlalchemy import text
 
 
@@ -28,23 +29,35 @@ depends_on = None
 
 def upgrade() -> None:
     """Rename product_urn column to product_id and convert URN to UUID."""
-    # Step 1: Extract UUID from URN format (last segment after colon)
-    # URN format: urn:meshx:{env}:data:{org}:data_product:{uuid} -> extract {uuid}
-    # If already a UUID (no colons), keep as-is
-    connection = op.get_bind()
-    connection.execute(
-        text("""
-            UPDATE tile
-            SET product_urn = CASE
-                WHEN product_urn LIKE 'urn:%' THEN
-                    REVERSE(SPLIT_PART(REVERSE(product_urn), ':', 1))
-                ELSE product_urn
-            END
-        """)
-    )
+    conn = op.get_bind()
+    inspector = sa.inspect(conn)
 
-    # Step 2: Rename the column
-    op.alter_column("tile", "product_urn", new_column_name="product_id")
+    # Check if tile table exists and has product_urn column
+    if "tile" not in inspector.get_table_names():
+        return
+
+    columns = [col["name"] for col in inspector.get_columns("tile")]
+
+    # If already has product_id, nothing to do (schema was created with current models)
+    if "product_id" in columns:
+        return
+
+    # If has product_urn, rename it
+    if "product_urn" in columns:
+        # Step 1: Extract UUID from URN format (last segment after colon)
+        conn.execute(
+            text("""
+                UPDATE tile
+                SET product_urn = CASE
+                    WHEN product_urn LIKE 'urn:%' THEN
+                        REVERSE(SPLIT_PART(REVERSE(product_urn), ':', 1))
+                    ELSE product_urn
+                END
+            """)
+        )
+
+        # Step 2: Rename the column
+        op.alter_column("tile", "product_urn", new_column_name="product_id")
 
 
 def downgrade() -> None:
