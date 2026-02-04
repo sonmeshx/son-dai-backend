@@ -15,6 +15,7 @@ from evals.regression_cases import (
     SQL_GENERATION_REGRESSIONS,
     CONTEXT_REGRESSIONS,
     SCHEMA_REGRESSIONS,
+    INTENT_REGRESSIONS,
     validate_sql_against_case,
     RegressionCase,
 )
@@ -169,6 +170,49 @@ class TestSchemaRegressions:
             f"Retrieved schema: {schema_text[:500]}...\n"
             f"Errors: {errors}"
         )
+
+
+# =============================================================================
+# Intent Classification Regression Tests
+# =============================================================================
+
+class TestIntentRegressions:
+    """Regression tests for intent classification issues."""
+    
+    @pytest.mark.parametrize(
+        "case",
+        INTENT_REGRESSIONS,
+        ids=lambda c: c.id
+    )
+    @pytest.mark.asyncio
+    async def test_intent_regression(self, case: RegressionCase, intent_classifier):
+        """Test intent classification regression case."""
+        from src.ttyd.capabilities.base import IntentType
+        
+        result = await intent_classifier.classify_intent(
+            question=case.question,
+            conversation_history=[],
+        )
+        
+        intent = result.intent
+        
+        # REG-INT-001: Rhetorical "Why is X?" should NOT be TEXT_TO_SQL
+        if case.id == "REG-INT-001":
+            assert intent != IntentType.TEXT_TO_SQL, (
+                f"\n[{case.id}] {case.description}\n"
+                f"Question: {case.question}\n"
+                f"Original failure: {case.failure_description}\n"
+                f"Got intent: {intent} (should NOT be TEXT_TO_SQL)"
+            )
+        
+        # REG-INT-002: Schema question should be SCHEMA_QUESTION
+        elif case.id == "REG-INT-002":
+            assert intent == IntentType.SCHEMA_QUESTION, (
+                f"\n[{case.id}] {case.description}\n"
+                f"Question: {case.question}\n"
+                f"Original failure: {case.failure_description}\n"
+                f"Got intent: {intent} (should be SCHEMA_QUESTION)"
+            )
 
 
 # =============================================================================

@@ -78,6 +78,12 @@ async def sql_validator(testable_orchestrator):
     return testable_orchestrator.orchestrator.sql_validator
 
 
+@pytest_asyncio.fixture
+async def openai_client(testable_orchestrator):
+    """Get OpenAI client from orchestrator."""
+    return testable_orchestrator.openai
+
+
 @pytest.fixture
 def test_user():
     """Test user fixture."""

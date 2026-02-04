@@ -2,7 +2,7 @@
 
 Live LLM evaluation tests for TTYD components, following the v1-spike evaluation pattern.
 
-**Total Tests: 418** | **Status: COMPLETE ✅**
+**Total Tests: 420** | **Status: COMPLETE ✅**
 
 ## Overview
 
@@ -15,7 +15,7 @@ This evaluation framework provides **behavioral testing** with pytest assertions
 | Layer 3 (End-to-End) | 59 | Orchestrator, Context-Aware |
 | Connectivity | 4 | API health checks |
 | Adversarial | 23 | Security, Edge Cases, Robustness |
-| Regression | 7 | Known Production Issues |
+| Regression | 18 | Known Production Issues |
 | Semantic Equivalence | 6 | Phrasing Equivalence |
 | Stability | 17 | Intent & SQL generation consistency |
 
