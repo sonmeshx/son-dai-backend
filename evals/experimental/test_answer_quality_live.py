@@ -10,7 +10,7 @@ These tests validate the deterministic answer quality evaluation approaches:
 """
 
 import pytest
-from evals.answer_quality import (
+from evals.experimental.answer_quality import (
     FactualGroundingChecker,
     EntityCoverageChecker,
     StructureChecker,
