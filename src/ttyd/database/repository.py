@@ -1,6 +1,6 @@
 """Repository for TTYD database operations"""
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
@@ -14,6 +14,7 @@ from src.ttyd.database.models import (
     TTYDConversationMessage,
     TTYDAuditLog,
     TTYDMessageFeedback,
+    utc_now,
 )
 from src.ttyd.models.mdl import MDL
 
@@ -75,7 +76,7 @@ class TTYDRepository:
         """Mark MDL as indexed to vector database"""
         mdl_storage = await self.get_mdl_storage(organization)
         if mdl_storage:
-            mdl_storage.indexed_at = datetime.now(timezone.utc)
+            mdl_storage.indexed_at = utc_now()
             await self.session.commit()
 
     async def create_thread(
@@ -152,7 +153,7 @@ class TTYDRepository:
         # Update thread timestamp
         thread = await self.get_thread(thread_id)
         if thread:
-            thread.updated_at = datetime.now(timezone.utc)
+            thread.updated_at = utc_now()
 
         await self.session.commit()
         await self.session.refresh(message)
@@ -299,7 +300,7 @@ class TTYDRepository:
             thread.title = title
         if summary is not None:
             thread.summary = summary
-        thread.updated_at = datetime.now(timezone.utc)
+        thread.updated_at = utc_now()
 
         await self.session.commit()
         await self.session.refresh(thread)
@@ -345,7 +346,7 @@ class TTYDRepository:
 
         thread = await self.get_thread(message.thread_id)
         if thread:
-            thread.updated_at = datetime.now(timezone.utc)
+            thread.updated_at = utc_now()
 
         await self.session.commit()
         await self.session.refresh(message)
@@ -460,7 +461,7 @@ class TTYDRepository:
             # Update existing
             existing.rating = rating
             existing.remarks = remarks
-            existing.updated_at = datetime.now(UTC).replace(tzinfo=None)
+            existing.updated_at = utc_now()
             await self.session.commit()
             await self.session.refresh(existing)
             return existing
