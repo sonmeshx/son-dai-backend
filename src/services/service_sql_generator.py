@@ -5,7 +5,7 @@ query generation in tile streaming.
 """
 
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Dict, Optional
 
@@ -59,7 +59,7 @@ class SQLQueryGenerator:
             Generated SQL query string
         """
         if date is None:
-            date = datetime.now()
+            date = datetime.now(timezone.utc)
 
         template_type_upper = template_type.upper()
 
