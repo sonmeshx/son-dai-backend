@@ -22,7 +22,7 @@ services:
       POSTGRES_PASSWORD: dai_password
       POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
     ports:
-                                                                                                                                  - "5433:5432"  # Use 5433 to avoid conflict with other postgres
+      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
