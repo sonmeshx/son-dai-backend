@@ -22,37 +22,79 @@ This evaluation framework provides **behavioral testing** with pytest assertions
 
 ### Prerequisites
 
-1. **Install Python 3.13+ and uv:**
-   ```bash
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   cd dai-backend
-   uv sync
-   ```
+1. **Docker** - Required for infrastructure services
+2. **Python 3.13+ and uv** - For running tests
+3. **OpenAI API Key** - For LLM calls
 
-2. **Set API key:**
-   ```bash
-   export OPENAI_API_KEY="your-key-here"
-   # OR
-   export MX_OPENAI_API_KEY="your-key-here"
-   
-   # For Azure OpenAI
-   export MX_AZURE_OPENAI_ENDPOINT="https://your-endpoint.openai.azure.com"
-   export MX_AZURE_OPENAI_DEPLOYMENT_NAME="gpt-4"
-   export MX_AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME="text-embedding-3-large"
-   export MX_OPENAI_API_KEY="your-azure-key"
-   ```
-
-See [SETUP.md](SETUP.md) for detailed setup and [ENV_SETUP.md](ENV_SETUP.md) for all environment variables.
-
-### Run Tests
+### Step 1: Install Dependencies
 
 ```bash
-# Quick connectivity check (run first!)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+cd dai-backend
+uv sync
+```
+
+### Step 2: Start Infrastructure
+
+```bash
+# Terminal 1: Start Docker services (PostgreSQL, NATS, Trino, Qdrant)
+./evals/start_eval_infra.sh
+```
+
+### Step 3: Start Mock Foundation
+
+```bash
+# Terminal 2: Start NATS → Trino bridge
+uv run python -m evals.mock_foundation
+```
+
+### Step 4: Run Evals
+
+```bash
+# Terminal 3: Run tests
+export DATABASE_URL='postgresql+asyncpg://dai_user:dai_password@localhost:5432/dashboards'
+export MX_LOCAL_TRINO_ENABLED=true
+export MX_LOCAL_TRINO_HOST=localhost
+export MX_LOCAL_TRINO_PORT=8080
+export MX_OPENAI_API_KEY='your-key'
+
+# Check connectivity first
 uv run pytest evals/test_connectivity.py -v
 
-# Run all eval tests
+# Run all evals
 uv run pytest evals/ -v
+```
 
+### Step 5: Stop Infrastructure
+
+```bash
+./evals/stop_eval_infra.sh
+```
+
+### SQL Validation (All 3 Levels)
+
+| Level | Method | What it Validates |
+|-------|--------|-------------------|
+| 1 | sqlglot | SQL syntax (Trino dialect) |
+| 2 | Local Trino | Tables, columns, schema exist |
+| 3 | Mock Foundation → NATS → Trino | Actual query execution |
+
+### API Key Options
+
+```bash
+# Direct OpenAI
+export MX_OPENAI_API_KEY="sk-..."
+
+# Azure OpenAI
+export MX_AZURE_OPENAI_ENDPOINT="https://your-endpoint.openai.azure.com"
+export MX_AZURE_OPENAI_DEPLOYMENT_NAME="gpt-4"
+export MX_AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME="text-embedding-3-large"
+export MX_OPENAI_API_KEY="your-azure-key"
+```
+
+### Run Specific Tests
+
+```bash
 # Run by layer
 uv run pytest evals/test_intent_classifier_live.py -v    # Layer 1
 uv run pytest evals/test_integration_live.py -v          # Layer 2
@@ -112,6 +154,64 @@ python evals/run_benchmark.py --history
 
 ## Infrastructure
 
+### Docker Services
+
+The full eval infrastructure runs via Docker Compose:
+
+| Service | Port | Purpose |
+|---------|------|---------|
+| PostgreSQL | 5432 | Task registry (query status tracking) |
+| NATS | 4222 | Message broker for query requests |
+| Trino | 8080 | SQL query engine |
+| Qdrant | 6333 | Vector database for schema search |
+
+### Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `start_eval_infra.sh` | Start all Docker services |
+| `stop_eval_infra.sh` | Stop all Docker services |
+| `mock_foundation.py` | NATS → Trino bridge (runs separately) |
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         Eval Tests                               │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+                                ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    SQL Validator (3 Levels)                      │
+├─────────────────────────────────────────────────────────────────┤
+│ Level 1: sqlglot        → Syntax check (no infra)               │
+│ Level 2: LocalTrino     → Schema validation (Trino Docker)       │
+│ Level 3: Mock Foundation → Execution (NATS→Trino→Results)        │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+         ┌──────────────────────┼──────────────────────┐
+         ▼                      ▼                      ▼
+    ┌─────────┐           ┌─────────┐           ┌─────────────┐
+    │  NATS   │ ───────── │ Mock    │ ───────── │   Trino     │
+    │ :4222   │  requests │Foundation│  queries  │   :8080     │
+    └─────────┘           └─────────┘           └─────────────┘
+                                │
+                                ▼
+                         ┌─────────────┐
+                         │ PostgreSQL  │ (task status)
+                         │   :5432     │
+                         └─────────────┘
+```
+
+### Mock Foundation (`mock_foundation.py`)
+
+The Mock Foundation bridges NATS and Trino:
+
+1. Listens to `foundation.events.data_product.query.*` on NATS
+2. Executes SQL against Trino
+3. Publishes results back via NATS
+4. Creates test tables (`cargo_flights`, `hubs`) in Trino's memory catalog
+
 ### Files
 
 | File | Purpose |
@@ -123,6 +223,9 @@ python evals/run_benchmark.py --history
 | `perf_tracker.py` | Performance and cost tracking |
 | `regression_cases.py` | Regression test case definitions |
 | `run_benchmark.py` | Benchmark runner with history |
+| `mock_foundation.py` | NATS → Trino query executor |
+| `start_eval_infra.sh` | Start Docker infrastructure |
+| `stop_eval_infra.sh` | Stop Docker infrastructure |
 
 ### Mock Infrastructure (`compat.py`)
 
@@ -276,6 +379,54 @@ generated_artifacts/
 4. **Azure authentication (401)** - Tests skip with auth error
    - Verify all Azure env vars are set
    - Check API key validity
+
+5. **PostgreSQL connection error** - Task registry unavailable
+   - Run `./evals/start_eval_infra.sh`
+   - Check port 5432 isn't already in use
+
+6. **NATS connection error** - Message broker unavailable
+   - Run `./evals/start_eval_infra.sh`
+   - Start Mock Foundation: `uv run python -m evals.mock_foundation`
+
+---
+
+## Troubleshooting Infrastructure
+
+### Port 5432 already in use
+```bash
+# Check what's using it
+docker ps | grep postgres
+
+# Stop conflicting container
+docker stop <container_name>
+
+# Restart infrastructure
+./evals/start_eval_infra.sh
+```
+
+### Mock Foundation not receiving queries
+```bash
+# Check NATS is running
+curl http://localhost:8222/healthz
+
+# Check Mock Foundation logs
+uv run python -m evals.mock_foundation
+# Look for "Subscribed to foundation.events.data_product.query.>"
+```
+
+### Trino tables not found
+```bash
+# Verify Trino is running
+curl http://localhost:8080/v1/info
+
+# Check tables exist (Mock Foundation creates them on startup)
+# Restart Mock Foundation to recreate tables
+```
+
+### Tests hanging on task polling
+- Ensure Mock Foundation is running
+- Check DATABASE_URL is set correctly
+- Verify PostgreSQL is accessible on port 5432
 
 ---
 
