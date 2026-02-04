@@ -54,6 +54,7 @@ uv run python -m evals.mock_foundation
 ```bash
 # Terminal 3: Run tests
 export DATABASE_URL='postgresql+asyncpg://dai_user:dai_password@localhost:5432/dashboards'
+export NATS_URL='nats://localhost:4222'
 export MX_LOCAL_TRINO_ENABLED=true
 export MX_LOCAL_TRINO_HOST=localhost
 export MX_LOCAL_TRINO_PORT=8080
@@ -65,6 +66,8 @@ uv run pytest evals/test_connectivity.py -v
 # Run all evals
 uv run pytest evals/ -v
 ```
+
+**Note:** Tests always use real NATS for SQL execution validation. The infrastructure must be running.
 
 ### Step 5: Stop Infrastructure
 
@@ -224,12 +227,13 @@ The Mock Foundation bridges NATS and Trino:
 | `start_eval_infra.sh` | Start Docker infrastructure |
 | `stop_eval_infra.sh` | Stop Docker infrastructure |
 
-### Mock Infrastructure (`compat.py`)
+### Test Infrastructure (`compat.py`)
 
-- **`InMemorySession`** - Mock database session
-- **`MockNATSService`** - Mock NATS with query results
+- **`InMemorySession`** - Mock database session for MDL/threads
 - **`MockQdrantClient`** - Mock Qdrant with configurable points
-- **`TestableTTYDOrchestrator`** - Wrapper with mocks + real OpenAI
+- **`TestableTTYDOrchestrator`** - Wrapper with real OpenAI + real NATS + mock Qdrant
+
+**Note:** Tests use real `NATSService` for SQL execution validation. Infrastructure must be running.
 
 ### Test Fixtures (`fixtures.py`)
 

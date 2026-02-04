@@ -29,6 +29,37 @@ os.environ.setdefault("MX_RELEASE_TAG", "test")
 pytest_plugins = ('pytest_asyncio',)
 
 
+# =============================================================================
+# Datetime patching for database compatibility
+# =============================================================================
+# The application uses timezone-aware datetimes (datetime.now(timezone.utc)) but
+# the SQLAlchemy models define naive datetime columns. This causes asyncpg to fail.
+# This fixture patches datetime.now to return naive datetimes for DB compatibility.
+
+from datetime import datetime as _original_datetime, timedelta, timezone
+from unittest.mock import patch
+
+class NaiveDatetime(_original_datetime):
+    """A datetime class that returns naive datetimes for UTC timezone."""
+    
+    @classmethod
+    def now(cls, tz=None):
+        result = _original_datetime.now(tz)
+        # If timezone-aware, convert to naive UTC
+        if result.tzinfo is not None:
+            # Convert to UTC and strip timezone
+            result = result.replace(tzinfo=None)
+        return result
+
+
+@pytest.fixture(autouse=True)
+def patch_datetime_for_db_compatibility():
+    """Patch datetime.now to return naive datetimes for database compatibility."""
+    with patch('src.services.service_tasks.datetime', NaiveDatetime), \
+         patch('src.services.service_cache.datetime', NaiveDatetime):
+        yield
+
+
 def pytest_configure(config):
     """Configure pytest for eval tests."""
     config.addinivalue_line(

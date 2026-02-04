@@ -401,17 +401,23 @@ class MockQdrantClient:
 # =============================================================================
 
 class TestableTTYDOrchestrator:
-    """Wrapper around TTYDOrchestrator with mock dependencies."""
+    """Wrapper around TTYDOrchestrator with real NATS and mock dependencies."""
     
     def __init__(self, use_real_openai: bool = True):
-        """Initialize testable orchestrator with mocks.
+        """Initialize testable orchestrator with real NATS.
         
         Args:
             use_real_openai: If True, use real OpenAI client. If False, would need mock (not implemented).
+        
+        Note: Always uses real NATSService. Requires NATS infrastructure to be running.
         """
         self.session = InMemorySession()
-        self.nats = MockNATSService()
         self.qdrant = MockQdrantClient()
+        self._nats_client = None  # For cleanup
+        self._db_session = None  # For cleanup
+        
+        # Always use real NATS service
+        self.nats = self._create_real_nats_service()
         
         if use_real_openai:
             api_key = os.getenv("OPENAI_API_KEY") or os.getenv("MX_OPENAI_API_KEY")
@@ -439,11 +445,47 @@ class TestableTTYDOrchestrator:
             openai_client=self.openai,
         )
     
+    def _create_real_nats_service(self):
+        """Create a real NATSService for execution validation."""
+        from src.sources.nats import NATSClient, NATSService
+        
+        nats_url = os.getenv("NATS_URL", "nats://localhost:4222")
+        database_url = os.getenv("DATABASE_URL")
+        
+        logger.info(f"Creating real NATSService connecting to {nats_url}")
+        
+        # Create NATS client
+        self._nats_client = NATSClient(server_url=nats_url)
+        
+        # Create database session for task tracking (optional)
+        db_session = None
+        if database_url:
+            try:
+                from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+                from sqlalchemy.orm import sessionmaker
+                
+                engine = create_async_engine(database_url, echo=False)
+                async_session_maker = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+                # Note: We can't await here, so session will be created per-call
+                logger.info("Database session configured for task tracking")
+            except Exception as e:
+                logger.warning(f"Could not create database session: {e}")
+        
+        return NATSService(nats_client=self._nats_client, session=db_session)
+    
     async def close(self):
         """Cleanup resources."""
         # Close OpenAI client if needed
         if hasattr(self.openai, 'close'):
             await self.openai.close()
+        
+        # Close NATS client if using real NATS
+        if self._nats_client is not None:
+            try:
+                await self._nats_client.disconnect()
+                logger.info("Closed real NATS connection")
+            except Exception as e:
+                logger.warning(f"Error closing NATS client: {e}")
     
     def setup_mdl(self, organization: str, mdl: MDL):
         """Set up MDL in mock storage."""
@@ -458,7 +500,3 @@ class TestableTTYDOrchestrator:
     def setup_qdrant_collection(self, collection_name: str, points: List[Dict[str, Any]]):
         """Set up Qdrant collection with mock points."""
         self.qdrant.add_mock_points(collection_name, points)
-    
-    def set_query_result(self, sql: str, result: Any):
-        """Set predefined result for a SQL query."""
-        self.nats.set_query_result(sql, result)

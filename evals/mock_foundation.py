@@ -90,8 +90,8 @@ class MockFoundationService:
         
     async def subscribe(self):
         """Subscribe to query topic."""
-        # Foundation listens to: foundation.events.data_product.query.*
-        topic = "foundation.events.data_product.query.>"
+        # Backend publishes to: foundation.events.data_product.request.query
+        topic = "foundation.events.data_product.request.>"
         logger.info(f"Subscribing to {topic}")
         
         self.subscription = await self.nc.subscribe(topic, cb=self.handle_query)
@@ -140,16 +140,23 @@ class MockFoundationService:
             columns = [desc[0] for desc in cursor.description] if cursor.description else []
             
             # Convert rows to list of dicts
-            data = [dict(zip(columns, row)) for row in rows]
+            row_data = [dict(zip(columns, row)) for row in rows]
             
-            logger.info(f"Query returned {len(data)} rows")
+            logger.info(f"Query returned {len(row_data)} rows")
+            
+            # Wrap in dict format expected by QueryResponse (BaseBrokerResponse)
+            data = {
+                "rows": row_data,
+                "columns": columns,
+                "row_count": len(row_data),
+            }
             
             return QueryResponse(
                 request_id=request_id,
                 status="success",
                 data=data,
                 columns=columns,
-                row_count=len(data),
+                row_count=len(row_data),
             )
             
         except Exception as e:
@@ -167,7 +174,16 @@ class MockFoundationService:
         # Convert to JSON-serializable dict
         response_dict = asdict(response)
         
-        await self.nc.publish(topic, json.dumps(response_dict).encode())
+        # Custom JSON encoder for date/datetime/Decimal objects
+        from decimal import Decimal
+        def json_serializer(obj):
+            if hasattr(obj, 'isoformat'):
+                return obj.isoformat()
+            if isinstance(obj, Decimal):
+                return float(obj)
+            raise TypeError(f'Object of type {type(obj).__name__} is not JSON serializable')
+        
+        await self.nc.publish(topic, json.dumps(response_dict, default=json_serializer).encode())
         logger.info(f"Response sent for request {response.request_id}")
         
     async def run(self):
@@ -208,25 +224,30 @@ async def setup_trino_schema(service: MockFoundationService):
         # Create test tables in memory catalog
         # Note: Memory catalog tables are created with CREATE TABLE AS SELECT
         
+        # Drop existing tables first to ensure schema is fresh
+        cursor.execute("DROP TABLE IF EXISTS memory.default.cargo_flights")
+        cursor.execute("DROP TABLE IF EXISTS memory.default.hubs")
+        
         # Create cargo_flights table with sample data
+        # Column names match the fixtures in evals/fixtures.py
         cursor.execute("""
-            CREATE TABLE IF NOT EXISTS memory.default.cargo_flights AS
+            CREATE TABLE memory.default.cargo_flights AS
             SELECT * FROM (
                 VALUES
-                    ('JFK', 'LAX', 1500, DATE '2024-01-15'),
-                    ('JFK', 'ORD', 1200, DATE '2024-01-15'),
-                    ('LAX', 'JFK', 1800, DATE '2024-01-15'),
-                    ('LAX', 'ORD', 900, DATE '2024-01-16'),
-                    ('ORD', 'JFK', 1100, DATE '2024-01-16'),
-                    ('ORD', 'LAX', 1400, DATE '2024-01-16'),
-                    ('JFK', 'MIA', 800, DATE '2024-01-17'),
-                    ('MIA', 'JFK', 750, DATE '2024-01-17')
-            ) AS t(origin_hub, destination_hub, volume, flight_date)
+                    (1, 'JFK', 1500.0, DATE '2024-01-15'),
+                    (2, 'JFK', 1200.0, DATE '2024-01-15'),
+                    (3, 'LAX', 1800.0, DATE '2024-01-15'),
+                    (4, 'LAX', 900.0, DATE '2024-01-16'),
+                    (5, 'ORD', 1100.0, DATE '2024-01-16'),
+                    (6, 'ORD', 1400.0, DATE '2024-01-16'),
+                    (7, 'MIA', 800.0, DATE '2024-01-17'),
+                    (8, 'MIA', 750.0, DATE '2024-01-17')
+            ) AS t(id, hub, volume, flight_date)
         """)
         
         # Create hubs table
         cursor.execute("""
-            CREATE TABLE IF NOT EXISTS memory.default.hubs AS
+            CREATE TABLE memory.default.hubs AS
             SELECT * FROM (
                 VALUES
                     ('JFK', 'John F. Kennedy International', 'New York', 'USA'),

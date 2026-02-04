@@ -16,6 +16,9 @@ from src.ttyd.models.mdl import MDL, ModelMDL, ColumnMDL, RelationshipMDL, JoinT
 
 def get_test_user(user_id: int = 1, organization: str = "test_org") -> AuthenticatedUser:
     """Get test user for evaluation."""
+    # Use a dummy JWT for test purposes (required for NATS execution validation)
+    # This is a valid JWT format but not cryptographically verified
+    test_token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0LXVzZXItaWQiLCJuYW1lIjoiVGVzdCBVc2VyIiwiaWF0IjoxNTE2MjM5MDIyfQ.test_signature"
     return AuthenticatedUser(
         id=user_id,
         username="test_user",
@@ -25,7 +28,7 @@ def get_test_user(user_id: int = 1, organization: str = "test_org") -> Authentic
         language="en",
         timezone="UTC",
         picture=None,
-        access_token=None,
+        access_token=test_token,
     )
 
 
