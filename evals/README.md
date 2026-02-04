@@ -2,7 +2,7 @@
 
 Live LLM evaluation tests for TTYD components, following the v1-spike evaluation pattern.
 
-**Total Tests: 370+** | **Status: COMPLETE ✅**
+**Total Tests: 334** | **Status: COMPLETE ✅**
 
 ## Overview
 
@@ -17,7 +17,6 @@ This evaluation framework provides **behavioral testing** with pytest assertions
 | Adversarial | 23 | Security, Edge Cases, Robustness |
 | Regression | 16 | Known Production Issues |
 | Semantic Equivalence | 8 | Phrasing Equivalence |
-| Answer Quality | 40+ | Deterministic answer evaluation |
 
 ## Quick Start
 
@@ -147,11 +146,6 @@ uv run pytest evals/test_semantic_equivalence_live.py -v
 | `test_regression_live.py` | 16 | Known production issues |
 | `test_semantic_equivalence_live.py` | 8 | Phrasing → SQL equivalence |
 
-### Answer Quality Tests (40+ tests)
-
-| File | Tests | What it Tests |
-|------|-------|---------------|
-| `test_answer_quality_live.py` | 40+ | Deterministic answer validation |
 
 ---
 
@@ -224,7 +218,6 @@ The Mock Foundation bridges NATS and Trino:
 | `fixtures.py` | Test data (users, MDL, contexts) |
 | `perf_tracker.py` | Performance and cost tracking |
 | `regression_cases.py` | Regression test case definitions |
-| `answer_quality.py` | Deterministic answer quality checkers |
 | `mock_foundation.py` | NATS → Trino query executor |
 | `start_eval_infra.sh` | Start Docker infrastructure |
 | `stop_eval_infra.sh` | Stop Docker infrastructure |
@@ -290,60 +283,6 @@ Tests that different phrasings produce equivalent SQL:
 "Show me volume by hub"
 "Hub-wise volume totals"
 → All should have GROUP BY and SUM
-```
-
-### Answer Quality Checkers (`answer_quality.py`)
-
-Deterministic (non-LLM) approaches to evaluate text answer quality:
-
-| Checker | What it Tests | Reliability |
-|---------|---------------|-------------|
-| **FactualGroundingChecker** | Numbers in answer match SQL results | ⭐⭐⭐⭐⭐ |
-| **EntityCoverageChecker** | Key entities from question/data appear | ⭐⭐⭐⭐ |
-| **StructureChecker** | Length, punctuation, completeness | ⭐⭐⭐⭐⭐ |
-| **TemplateChecker** | Answer matches expected pattern | ⭐⭐⭐⭐⭐ |
-| **NLIEntailmentChecker** | Answer entailed by data (requires transformers) | ⭐⭐⭐⭐ |
-
-#### Usage Example
-
-```python
-from evals.answer_quality import check_answer_quality, AnswerQualityChecker
-
-# Quick check
-report = check_answer_quality(
-    question="What is the volume by hub?",
-    answer="JFK has 5000 volume, LAX has 3500.",
-    sql_results=[{"hub": "JFK", "volume": 5000}, {"hub": "LAX", "volume": 3500}],
-)
-
-if not report.overall_passed:
-    print(f"Quality issues: {report.factual_grounding.issues}")
-```
-
-#### Answer Types for Template Matching
-
-```python
-from evals.answer_quality import AnswerType
-
-# Auto-inferred from question:
-AnswerType.AGGREGATION  # "total", "sum", "count" questions
-AnswerType.COMPARISON   # "compare", "higher", "lower" questions
-AnswerType.LISTING      # "list", "show all" questions
-AnswerType.EXPLANATION  # "why", "explain" questions
-AnswerType.ERROR        # Error/inability responses
-```
-
-#### Factual Grounding (Catches Hallucinations)
-
-```python
-# SQL returns: [{"hub": "JFK", "volume": 5000}]
-# Answer: "JFK has 7500 volume" ❌ Hallucinated number!
-
-from evals.answer_quality import FactualGroundingChecker
-
-checker = FactualGroundingChecker(tolerance=0.01)  # 1% tolerance
-result = checker.check(answer, sql_results)
-assert result.passed, f"Ungrounded: {result.details['ungrounded']}"
 ```
 
 ---
@@ -502,5 +441,13 @@ class TestNewFeature:
 | Layer 2 (Integration) | 60 | ~60 | ✅ Met |
 | Layer 3 (End-to-End) | 65 | ~65 | ✅ Met |
 | Advanced Patterns | 52 | - | ✅ Bonus |
-| Answer Quality | 40+ | - | ✅ Bonus |
-| **Total** | **370+** | ~280 | **✅ Exceeded** |
+| **Total** | **334** | ~280 | **✅ Exceeded** |
+
+### Experimental (Not Run by Default)
+
+The following are in `evals/experimental/` and not included in the main test suite:
+
+| File | Description |
+|------|-------------|
+| `answer_quality.py` | Deterministic answer quality checkers |
+| `test_answer_quality_live.py` | Tests for answer quality checkers |
