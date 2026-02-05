@@ -137,6 +137,35 @@ def format_infra_status(status: dict[str, bool]) -> str:
     return "\n".join(lines)
 
 
+async def update_status_panel(activity: str = None, running: str = None):
+    """Update the right-side status panel with current activity."""
+    status = cl.user_session.get("infra_status", {})
+    activity_log = cl.user_session.get("activity_log", [])
+    
+    # Add new activity if provided
+    if activity:
+        timestamp = datetime.now().strftime("%H:%M:%S")
+        activity_log.insert(0, f"{timestamp} {activity}")
+        activity_log = activity_log[:10]  # Keep last 10
+        cl.user_session.set("activity_log", activity_log)
+    
+    # Create updated task list
+    task_list = cl.TaskList()
+    task_list.name = "Status"
+    
+    # Infrastructure status
+    for key, is_up in status.items():
+        service_name = SERVICES[key]["name"]
+        task_status = cl.TaskStatus.DONE if is_up else cl.TaskStatus.FAILED
+        task_list.tasks.append(cl.Task(title=service_name, status=task_status))
+    
+    # Add running task if any
+    if running:
+        task_list.tasks.append(cl.Task(title=running, status=cl.TaskStatus.RUNNING))
+    
+    await task_list.send()
+
+
 # =============================================================================
 # Test Runners
 # =============================================================================
@@ -215,7 +244,7 @@ def parse_pytest_summary(lines: list[str]) -> dict:
 
 @cl.on_chat_start
 async def on_chat_start():
-    """Welcome message with quick action buttons."""
+    """Welcome message with quick action buttons and status panel."""
     
     # Check infrastructure
     status = await check_all_services()
@@ -223,67 +252,55 @@ async def on_chat_start():
     up_count = sum(status.values())
     total_count = len(status)
     
-    if all_up:
-        status_badge = "🟢 All Systems Operational"
-    elif up_count > 0:
-        status_badge = f"🟡 {up_count}/{total_count} Services Running"
-    else:
-        status_badge = "🔴 Infrastructure Offline"
-    
     # Store status in session
     cl.user_session.set("infra_status", status)
+    cl.user_session.set("activity_log", [])
+    
+    # Create TaskList for right-side status panel
+    task_list = cl.TaskList()
+    task_list.name = "Status"
+    
+    # Add infrastructure status tasks
+    for key, is_up in status.items():
+        service_name = SERVICES[key]["name"]
+        task_status = cl.TaskStatus.DONE if is_up else cl.TaskStatus.FAILED
+        task_list.tasks.append(cl.Task(title=service_name, status=task_status))
+    
+    await task_list.send()
+    
+    # Determine status text
+    if all_up:
+        status_text = "✓ Ready"
+        status_class = "online"
+    elif up_count > 0:
+        status_text = f"⚠ {up_count}/{total_count} up"
+        status_class = "warning"
+    else:
+        status_text = "✗ Offline"
+        status_class = "offline"
     
     actions = [
-        cl.Action(name="run_answer_quality", payload={"action": "aq"}, label="🎯 Answer Quality"),
-        cl.Action(name="run_component_evals", payload={"action": "ce"}, label="🧪 Components"),
-        cl.Action(name="run_checkers", payload={"action": "checkers"}, label="✅ Checkers"),
-        cl.Action(name="check_infra", payload={"action": "infra"}, label="🔌 Infrastructure"),
-        cl.Action(name="show_logs", payload={"action": "logs"}, label="📋 Logs"),
+        cl.Action(name="run_answer_quality", payload={"action": "aq"}, label="Answer Quality"),
+        cl.Action(name="run_component_evals", payload={"action": "ce"}, label="Components"),
+        cl.Action(name="run_checkers", payload={"action": "checkers"}, label="Checkers"),
+        cl.Action(name="check_infra", payload={"action": "infra"}, label="Infrastructure"),
+        cl.Action(name="show_logs", payload={"action": "logs"}, label="Logs"),
     ]
     
-    # Create hero image element
-    hero_path = PROJECT_ROOT / "evals" / "ui" / "public" / "hero.svg"
-    elements = []
-    if hero_path.exists():
-        elements.append(cl.Image(
-            path=str(hero_path),
-            name="ttyd_evaluator_hero",
-            display="inline",
-            size="large",
-        ))
-    
     await cl.Message(
-        content=f"""**{status_badge}**
+        content=f"""### TTYD Evaluator
 
----
+**Status:** {status_text}
 
-## 📊 Test Coverage
+| Suite | Tests |
+|-------|------:|
+| Component | 420 |
+| Checker | 63 |
+| Q&A | 228 |
+| Conversation | 12 |
+| Scope | 12 |
 
-| Category | Tests | Description |
-|----------|-------|-------------|
-| **Component** | 420 | Intent, SQL, Schema, Orchestrator |
-| **Checkers** | 63 | Factual, Entity, Structure, Tone, Jargon |
-| **Q&A** | 228 | 11 intent types, groundtruth cases |
-| **Conversation** | 12 | Multi-turn, context drift, hallucination |
-| **Scope** | 12 | TILE, DASHBOARD, ORGANIZATION boundaries |
-
----
-
-## 🚀 Quick Actions
-
-| Action | Description |
-|--------|-------------|
-| **🎯 Answer Quality** | Run 8 deterministic checkers on 228 Q&A cases |
-| **🧪 Components** | Run pytest behavioral tests (Layer 1→2→3) |
-| **✅ Checkers** | Run 63 unit tests (no LLM needed) |
-| **🔌 Infrastructure** | Check Docker services status |
-| **📋 Logs** | View Mock Foundation query execution |
-
----
-
-*Type a command or click a button to get started*
-""",
-        elements=elements,
+Select an action or type a command.""",
         actions=actions,
     ).send()
 
@@ -420,7 +437,8 @@ Showing last {len(recent_lines)} lines from `{MOCK_FOUNDATION_LOG}`
 @cl.action_callback("show_more_logs")
 async def show_more_logs_action(action: cl.Action):
     """Show more log lines."""
-    num_lines = int(action.value) if action.value.isdigit() else 100
+    lines_str = action.payload.get("lines", "100") if action.payload else "100"
+    num_lines = int(lines_str) if lines_str.isdigit() else 100
     await show_mock_foundation_logs(num_lines)
 
 
@@ -517,19 +535,20 @@ async def run_scope_eval_action(action: cl.Action):
 async def run_checkers_action(action: cl.Action):
     """Run answer quality checker tests."""
     
-    await cl.Message(content="## ✅ Answer Quality Checker Tests\n\nRunning 63 unit tests (no LLM required)...").send()
+    await update_status_panel(activity="Started checker tests", running="Checkers (63)")
+    await cl.Message(content="### Checker Tests\nRunning 63 unit tests...").send()
     
-    async with cl.Step(name="Running Checker Tests", type="run") as step:
-        step.input = "63 tests in test_checkers.py"
+    async with cl.Step(name="pytest", type="run") as step:
+        step.input = "test_checkers.py"
         
         cmd = ["uv", "run", "pytest", str(ANSWER_QUALITY_DIR / "test_checkers.py"), "-v"]
         exit_code, output = await run_command_with_streaming(cmd, step)
         
         stats = parse_pytest_summary(output)
-        step.output = f"Passed: {stats['passed']}, Failed: {stats['failed']}, Skipped: {stats['skipped']}"
+        step.output = f"✓{stats['passed']} ✗{stats['failed']} ○{stats['skipped']}"
     
-    # Display summary
     stats = parse_pytest_summary(output)
+    await update_status_panel(activity=f"Checkers: {stats['passed']}✓ {stats['failed']}✗")
     await display_pytest_summary(stats, "Checker Tests")
 
 
@@ -595,8 +614,9 @@ async def run_pytest_action(action: cl.Action):
         "checkers": [str(ANSWER_QUALITY_DIR / "test_checkers.py")],
     }
     
-    test_paths = test_map.get(action.value, [action.value])
-    test_name = action.value.replace("_", " ").title()
+    suite = action.payload.get("suite", "all") if action.payload else "all"
+    test_paths = test_map.get(suite, [suite])
+    test_name = suite.replace("_", " ").title()
     
     await cl.Message(content=f"## 🧪 Running: {test_name}\n\nExecuting pytest...").send()
     
@@ -857,51 +877,51 @@ async def on_message(message: cl.Message):
     
     # Answer quality commands
     elif any(x in content for x in ["run answer quality", "answer quality eval", "quality eval", "qa eval"]):
-        await run_answer_quality_action(cl.Action(name="run_answer_quality", value="aq"))
+        await run_answer_quality_action(cl.Action(name="run_answer_quality", payload={"action": "aq"}, label=""))
     
     elif any(x in content for x in ["run qa", "run q&a", "qa evaluation"]):
-        await run_qa_eval_action(cl.Action(name="run_qa_eval", value="qa"))
+        await run_qa_eval_action(cl.Action(name="run_qa_eval", payload={"action": "qa"}, label=""))
     
     elif any(x in content for x in ["run conversation", "conversation eval", "multi-turn"]):
-        await run_conv_eval_action(cl.Action(name="run_conv_eval", value="conv"))
+        await run_conv_eval_action(cl.Action(name="run_conv_eval", payload={"action": "conv"}, label=""))
     
     elif any(x in content for x in ["run scope", "scope eval", "boundary"]):
-        await run_scope_eval_action(cl.Action(name="run_scope_eval", value="scope"))
+        await run_scope_eval_action(cl.Action(name="run_scope_eval", payload={"action": "scope"}, label=""))
     
     elif any(x in content for x in ["run checker", "checker test", "quality checker"]):
-        await run_checkers_action(cl.Action(name="run_checkers", value="checkers"))
+        await run_checkers_action(cl.Action(name="run_checkers", payload={"action": "checkers"}, label=""))
     
     # Component eval commands
     elif any(x in content for x in ["run component", "component eval", "run pytest", "run tests"]):
-        await run_component_evals_action(cl.Action(name="run_component_evals", value="ce"))
+        await run_component_evals_action(cl.Action(name="run_component_evals", payload={"action": "ce"}, label=""))
     
     elif any(x in content for x in ["run all", "all tests", "full suite"]):
-        await run_pytest_action(cl.Action(name="run_pytest", value="all"))
+        await run_pytest_action(cl.Action(name="run_pytest", payload={"suite": "all"}, label=""))
     
     elif any(x in content for x in ["run intent", "intent classifier", "intent test"]):
-        await run_pytest_action(cl.Action(name="run_pytest", value="intent"))
+        await run_pytest_action(cl.Action(name="run_pytest", payload={"suite": "intent"}, label=""))
     
     elif any(x in content for x in ["run sql", "sql generation", "sql test"]):
-        await run_pytest_action(cl.Action(name="run_pytest", value="sql_gen"))
+        await run_pytest_action(cl.Action(name="run_pytest", payload={"suite": "sql_gen"}, label=""))
     
     elif any(x in content for x in ["run orchestrator", "orchestrator test", "e2e"]):
-        await run_pytest_action(cl.Action(name="run_pytest", value="orchestrator"))
+        await run_pytest_action(cl.Action(name="run_pytest", payload={"suite": "orchestrator"}, label=""))
     
     elif any(x in content for x in ["layer 1", "layer1", "component test"]):
-        await run_pytest_action(cl.Action(name="run_pytest", value="layer1"))
+        await run_pytest_action(cl.Action(name="run_pytest", payload={"suite": "layer1"}, label=""))
     
     elif any(x in content for x in ["layer 2", "layer2", "integration"]):
-        await run_pytest_action(cl.Action(name="run_pytest", value="layer2"))
+        await run_pytest_action(cl.Action(name="run_pytest", payload={"suite": "layer2"}, label=""))
     
     elif any(x in content for x in ["layer 3", "layer3", "end to end"]):
-        await run_pytest_action(cl.Action(name="run_pytest", value="layer3"))
+        await run_pytest_action(cl.Action(name="run_pytest", payload={"suite": "layer3"}, label=""))
     
     # Results commands
     elif any(x in content for x in ["show failure", "failed", "what failed"]):
-        await show_failures_action(cl.Action(name="show_failures", value="failures"))
+        await show_failures_action(cl.Action(name="show_failures", payload={"action": "failures"}, label=""))
     
     elif any(x in content for x in ["export", "download", "save result"]):
-        await export_results_action(cl.Action(name="export_results", value="export"))
+        await export_results_action(cl.Action(name="export_results", payload={"action": "export"}, label=""))
     
     # Help
     elif any(x in content for x in ["help", "what can you", "commands", "?"]):
@@ -947,10 +967,10 @@ async def show_help(unknown_command: Optional[str] = None):
 - "Export results" - Download results JSON
 """,
         actions=[
-            cl.Action(name="run_answer_quality", value="aq", label="🎯 Answer Quality"),
-            cl.Action(name="run_component_evals", value="ce", label="🧪 Components"),
-            cl.Action(name="run_checkers", value="checkers", label="✅ Checkers"),
-            cl.Action(name="check_infra", value="infra", label="🔌 Infrastructure"),
+            cl.Action(name="run_answer_quality", payload={"action": "aq"}, label="🎯 Answer Quality"),
+            cl.Action(name="run_component_evals", payload={"action": "ce"}, label="🧪 Components"),
+            cl.Action(name="run_checkers", payload={"action": "checkers"}, label="✅ Checkers"),
+            cl.Action(name="check_infra", payload={"action": "infra"}, label="🔌 Infrastructure"),
         ],
     ).send()
 

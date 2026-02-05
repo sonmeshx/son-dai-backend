@@ -1,0 +1,30 @@
+{
+    "status": "Ready",
+    "tasks": [
+        {
+            "title": "Mock Foundation",
+            "status": "done",
+            "forId": null
+        },
+        {
+            "title": "NATS",
+            "status": "done",
+            "forId": null
+        },
+        {
+            "title": "Trino",
+            "status": "done",
+            "forId": null
+        },
+        {
+            "title": "Qdrant",
+            "status": "done",
+            "forId": null
+        },
+        {
+            "title": "PostgreSQL",
+            "status": "done",
+            "forId": null
+        }
+    ]
+}
