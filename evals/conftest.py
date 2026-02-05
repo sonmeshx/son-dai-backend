@@ -25,10 +25,6 @@ os.environ.setdefault("MX_AUTH0_ISSUER", "https://test.auth0.com/")
 os.environ.setdefault("MX_ENV", "test")
 os.environ.setdefault("MX_RELEASE_TAG", "test")
 
-# Configure pytest-asyncio
-pytest_plugins = ('pytest_asyncio',)
-
-
 # =============================================================================
 # Datetime patching for database compatibility
 # =============================================================================
