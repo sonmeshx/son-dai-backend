@@ -8,16 +8,88 @@ the quality of generated text answers:
 2. EntityCoverageChecker - Ensures key entities are mentioned
 3. StructureChecker - Validates length, format, and sentence structure
 4. TemplateChecker - Matches answers against expected patterns
-5. NLIEntailmentChecker - Uses NLI model to verify factual support
+5. ToneChecker - Validates professional language
+6. JargonChecker - Detects SQL/technical jargon
+7. CompletenessChecker - Checks all question parts addressed
+8. HallucinationChecker - Detects unsupported claims
+9. NLIEntailmentChecker - Uses NLI model to verify factual support
 
 These checkers are more reliable than LLM-as-Judge approaches because
 they use deterministic rules or small specialized models.
+
+Configuration is loaded from checker_config.yaml for easy tuning.
 """
 
 import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 from enum import Enum
+from pathlib import Path
+
+import yaml
+
+
+# Default configuration (used if config file not found)
+DEFAULT_CONFIG = {
+    "weights": {
+        "factual": 0.30,
+        "entity": 0.15,
+        "structure": 0.15,
+        "template": 0.10,
+        "tone": 0.10,
+        "jargon": 0.10,
+        "completeness": 0.05,
+        "hallucination": 0.05,
+    },
+    "nli_bonus_weight": 0.05,
+    "checker_settings": {
+        "factual": {"tolerance": 0.01},
+        "structure": {"min_words": 5, "max_words": 300},
+    },
+}
+
+
+def load_checker_config(config_path: Optional[Path] = None) -> dict:
+    """Load checker configuration from YAML file.
+    
+    Args:
+        config_path: Path to config file. If None, uses default location.
+        
+    Returns:
+        Configuration dictionary with weights, thresholds, and settings.
+    """
+    if config_path is None:
+        config_path = Path(__file__).parent / "checker_config.yaml"
+    
+    if config_path.exists():
+        try:
+            with open(config_path) as f:
+                config = yaml.safe_load(f)
+            return config
+        except Exception as e:
+            print(f"Warning: Could not load config from {config_path}: {e}")
+            return DEFAULT_CONFIG
+    else:
+        return DEFAULT_CONFIG
+
+
+# Global config - loaded once at module import
+_CONFIG: Optional[dict] = None
+
+
+def get_config() -> dict:
+    """Get the checker configuration (loads on first access)."""
+    global _CONFIG
+    if _CONFIG is None:
+        _CONFIG = load_checker_config()
+    return _CONFIG
+
+
+def reload_config(config_path: Optional[Path] = None) -> dict:
+    """Reload configuration from file."""
+    global _CONFIG
+    _CONFIG = load_checker_config(config_path)
+    return _CONFIG
 
 
 class AnswerType(Enum):
@@ -44,11 +116,17 @@ class QualityReport:
     """Combined quality report from all checkers."""
     overall_passed: bool
     overall_score: float
+    # Core checkers
     factual_grounding: Optional[CheckResult] = None
     entity_coverage: Optional[CheckResult] = None
     structure: Optional[CheckResult] = None
     template: Optional[CheckResult] = None
     entailment: Optional[CheckResult] = None
+    # New checkers
+    tone: Optional[CheckResult] = None
+    jargon: Optional[CheckResult] = None
+    completeness: Optional[CheckResult] = None
+    hallucination: Optional[CheckResult] = None
     
     def to_dict(self) -> dict:
         """Convert to dictionary for serialization."""
@@ -61,8 +139,41 @@ class QualityReport:
                 "structure": self._check_to_dict(self.structure),
                 "template": self._check_to_dict(self.template),
                 "entailment": self._check_to_dict(self.entailment),
+                "tone": self._check_to_dict(self.tone),
+                "jargon": self._check_to_dict(self.jargon),
+                "completeness": self._check_to_dict(self.completeness),
+                "hallucination": self._check_to_dict(self.hallucination),
             }
         }
+    
+    def get_failed_checks(self) -> list[str]:
+        """Return names of all checks that failed."""
+        failed = []
+        for name, check in [
+            ("factual_grounding", self.factual_grounding),
+            ("entity_coverage", self.entity_coverage),
+            ("structure", self.structure),
+            ("template", self.template),
+            ("tone", self.tone),
+            ("jargon", self.jargon),
+            ("completeness", self.completeness),
+            ("hallucination", self.hallucination),
+            ("entailment", self.entailment),
+        ]:
+            if check and not check.passed:
+                failed.append(name)
+        return failed
+    
+    def get_summary(self) -> str:
+        """Return a human-readable summary."""
+        status = "✓ PASSED" if self.overall_passed else "✗ FAILED"
+        score = f"{self.overall_score:.1%}"
+        failed = self.get_failed_checks()
+        
+        lines = [f"{status} (score: {score})"]
+        if failed:
+            lines.append(f"  Failed checks: {', '.join(failed)}")
+        return "\n".join(lines)
     
     @staticmethod
     def _check_to_dict(check: Optional[CheckResult]) -> Optional[dict]:
@@ -562,6 +673,483 @@ class TemplateChecker:
         return AnswerType.UNKNOWN
 
 
+class ToneChecker:
+    """
+    Checks that the answer uses professional, appropriate tone.
+    
+    TTYD guidelines specify:
+    - No casual greetings ("Hey!", "Hi there!")
+    - Professional language
+    - Clear and direct communication
+    """
+    
+    # Patterns that indicate unprofessional tone
+    CASUAL_PATTERNS = [
+        r"^hey[!,\s]",
+        r"^hi there[!,\s]",
+        r"^yo[!,\s]",
+        r"^sup[!,\s]",
+        r"^what's up",
+        r"^howdy",
+        r"\blol\b",
+        r"\bomg\b",
+        r"\bbtw\b",
+        r"😀|😊|🙂|😎|👍|🎉",  # Emojis (unless requested)
+    ]
+    
+    # Patterns that indicate hedging/uncertainty (sometimes OK, but flag)
+    HEDGING_PATTERNS = [
+        r"\bi think\b",
+        r"\bprobably\b",
+        r"\bmaybe\b",
+        r"\bi guess\b",
+        r"\bi'm not sure\b",
+        r"\bperhaps\b",
+        r"\bmight be\b",
+    ]
+    
+    # Patterns for overly apologetic tone
+    APOLOGETIC_PATTERNS = [
+        r"^sorry",
+        r"^i apologize",
+        r"^unfortunately",
+        r"^i'm afraid",
+        r"^regrettably",
+    ]
+    
+    def check(self, answer: str) -> CheckResult:
+        """
+        Check tone of the answer.
+        
+        Args:
+            answer: The generated answer
+            
+        Returns:
+            CheckResult with tone analysis
+        """
+        issues = []
+        scores = []
+        answer_lower = answer.lower()
+        
+        # Check for casual language
+        casual_found = []
+        for pattern in self.CASUAL_PATTERNS:
+            if re.search(pattern, answer_lower, re.IGNORECASE):
+                casual_found.append(pattern)
+        
+        if casual_found:
+            issues.append(f"Casual/unprofessional language detected: {len(casual_found)} patterns")
+            scores.append(0.5)
+        else:
+            scores.append(1.0)
+        
+        # Check for excessive hedging
+        hedge_count = sum(
+            1 for p in self.HEDGING_PATTERNS 
+            if re.search(p, answer_lower)
+        )
+        if hedge_count >= 3:
+            issues.append(f"Excessive hedging ({hedge_count} instances)")
+            scores.append(0.7)
+        else:
+            scores.append(1.0)
+        
+        # Check for overly apologetic start
+        for pattern in self.APOLOGETIC_PATTERNS:
+            if re.search(pattern, answer_lower):
+                # Only an issue if the answer could be more direct
+                if len(answer.split()) > 10:
+                    issues.append("Starts with apologetic language")
+                    scores.append(0.8)
+                    break
+        else:
+            scores.append(1.0)
+        
+        score = sum(scores) / len(scores) if scores else 1.0
+        
+        return CheckResult(
+            passed=len(issues) == 0,
+            score=score,
+            issues=issues,
+            details={
+                "casual_patterns_found": casual_found,
+                "hedge_count": hedge_count,
+            }
+        )
+
+
+class JargonChecker:
+    """
+    Detects SQL/technical jargon that shouldn't appear in user-facing answers.
+    
+    TTYD guidelines specify:
+    - Avoid technical jargon unless necessary
+    - Never mention SQL, tables, or columns unless relevant
+    """
+    
+    # SQL terms that shouldn't appear in user answers
+    SQL_JARGON = [
+        r"\bselect\s+\*?\s*from\b",
+        r"\bwhere\s+\w+\s*[=<>]",
+        r"\bgroup\s+by\b",
+        r"\border\s+by\b",
+        r"\bjoin\b",
+        r"\bleft\s+join\b",
+        r"\binner\s+join\b",
+        r"\bhaving\b",
+        r"\bunion\b",
+        r"\bsubquery\b",
+        r"\bcte\b",
+        r"\bwith\s+\w+\s+as\s*\(",
+    ]
+    
+    # Database terms
+    DB_JARGON = [
+        r"\btable\s+\w+",
+        r"\bcolumn\s+\w+",
+        r"\bschema\b",
+        r"\bdatabase\b",
+        r"\bquery\b",
+        r"\btrino\b",
+        r"\biceberg\b",
+        r"\bfoundation\.\w+",
+        r"_[a-z0-9]{6}\b",  # Table suffixes like _d0tnr4
+    ]
+    
+    # Technical terms that may confuse non-technical users
+    TECHNICAL_JARGON = [
+        r"\bnull\b",
+        r"\bboolean\b",
+        r"\binteger\b",
+        r"\bvarchar\b",
+        r"\btimestamp\b",
+        r"\baggregat",
+        r"\bprimary\s+key\b",
+        r"\bforeign\s+key\b",
+    ]
+    
+    def check(self, answer: str) -> CheckResult:
+        """
+        Check for technical jargon in the answer.
+        
+        Args:
+            answer: The generated answer
+            
+        Returns:
+            CheckResult with jargon analysis
+        """
+        issues = []
+        answer_lower = answer.lower()
+        
+        # Check SQL jargon
+        sql_found = []
+        for pattern in self.SQL_JARGON:
+            if re.search(pattern, answer_lower):
+                sql_found.append(pattern)
+        
+        if sql_found:
+            issues.append(f"SQL syntax in answer ({len(sql_found)} patterns)")
+        
+        # Check DB jargon
+        db_found = []
+        for pattern in self.DB_JARGON:
+            matches = re.findall(pattern, answer_lower)
+            if matches:
+                db_found.extend(matches)
+        
+        if db_found:
+            issues.append(f"Database jargon: {db_found[:3]}...")
+        
+        # Check technical jargon
+        tech_found = []
+        for pattern in self.TECHNICAL_JARGON:
+            if re.search(pattern, answer_lower):
+                tech_found.append(pattern)
+        
+        if tech_found:
+            issues.append(f"Technical terms that may confuse users: {len(tech_found)}")
+        
+        # Calculate score
+        total_jargon = len(sql_found) + len(db_found) + len(tech_found)
+        if total_jargon == 0:
+            score = 1.0
+        elif total_jargon <= 2:
+            score = 0.8
+        elif total_jargon <= 5:
+            score = 0.5
+        else:
+            score = 0.2
+        
+        return CheckResult(
+            passed=total_jargon == 0,
+            score=score,
+            issues=issues,
+            details={
+                "sql_jargon": sql_found,
+                "db_jargon": db_found[:5],  # Limit for readability
+                "technical_jargon": tech_found,
+                "total_jargon_count": total_jargon,
+            }
+        )
+
+
+class CompletenessChecker:
+    """
+    Checks if the answer addresses all parts of the question.
+    
+    Multi-part questions should have multi-part answers.
+    """
+    
+    # Indicators of multi-part questions
+    MULTI_PART_INDICATORS = [
+        r"\band\b",
+        r"\balso\b", 
+        r"\bas well as\b",
+        r"\b(?:first|second|third)ly?\b",
+        r"\d+\)",  # Numbered list
+        r"[,;]\s*(?:and\s+)?(?:what|how|why|which|where|when)",
+    ]
+    
+    # Question words that indicate distinct sub-questions
+    QUESTION_WORDS = ["what", "how", "why", "which", "where", "when", "who"]
+    
+    def check(self, question: str, answer: str) -> CheckResult:
+        """
+        Check if answer is complete relative to the question.
+        
+        Args:
+            question: The original question
+            answer: The generated answer
+            
+        Returns:
+            CheckResult with completeness analysis
+        """
+        issues = []
+        question_lower = question.lower()
+        answer_lower = answer.lower()
+        
+        # Count question parts
+        question_parts = self._extract_question_parts(question_lower)
+        num_parts = len(question_parts)
+        
+        # Estimate answer parts (by sentence count or list items)
+        answer_parts = self._count_answer_parts(answer)
+        
+        # Check if answer seems to address multiple parts
+        if num_parts > 1:
+            # Multi-part question - expect structured answer
+            if answer_parts < num_parts * 0.5:
+                issues.append(
+                    f"Question has {num_parts} parts but answer seems incomplete "
+                    f"({answer_parts} distinct points)"
+                )
+        
+        # Check for truncation indicators
+        truncation_patterns = [
+            r"\.\.\.$",
+            r"etc\.$",
+            r"and so on\.$",
+            r"and more\.$",
+        ]
+        for pattern in truncation_patterns:
+            if re.search(pattern, answer_lower):
+                issues.append("Answer appears truncated")
+                break
+        
+        # Check for explicit incompleteness
+        incomplete_phrases = [
+            r"i don't have enough",
+            r"i cannot determine",
+            r"more information needed",
+            r"data not available",
+            r"unable to find",
+        ]
+        for phrase in incomplete_phrases:
+            if re.search(phrase, answer_lower):
+                issues.append("Answer explicitly states incompleteness")
+                break
+        
+        # Calculate score
+        if not issues:
+            score = 1.0
+        elif len(issues) == 1:
+            score = 0.7
+        else:
+            score = 0.4
+        
+        return CheckResult(
+            passed=len(issues) == 0,
+            score=score,
+            issues=issues,
+            details={
+                "question_parts": question_parts,
+                "num_question_parts": num_parts,
+                "answer_parts_estimate": answer_parts,
+            }
+        )
+    
+    def _extract_question_parts(self, question: str) -> list[str]:
+        """Extract distinct parts/sub-questions from the question."""
+        parts = []
+        
+        # Split by "and" between question phrases
+        for qword in self.QUESTION_WORDS:
+            if qword in question:
+                parts.append(qword)
+        
+        # Check for numbered items
+        numbered = re.findall(r'\d+\)\s*([^,]+)', question)
+        parts.extend(numbered)
+        
+        # If no explicit parts, treat as single question
+        if not parts:
+            parts = [question]
+        
+        return parts
+    
+    def _count_answer_parts(self, answer: str) -> int:
+        """Count distinct parts in the answer."""
+        # Count by sentences
+        sentences = re.split(r'[.!?]+', answer)
+        sentences = [s.strip() for s in sentences if s.strip()]
+        
+        # Count list items
+        list_items = len(re.findall(r'(?:^|\n)\s*[-•*]\s+', answer))
+        numbered_items = len(re.findall(r'(?:^|\n)\s*\d+[.)]\s+', answer))
+        
+        # Use max of sentence count or list items
+        return max(len(sentences), list_items + numbered_items)
+
+
+class HallucinationChecker:
+    """
+    Detects potential hallucinations - claims not supported by the data.
+    
+    More robust than just checking numbers - also checks:
+    - Entities claimed but not in data
+    - Comparisons made without basis
+    - Trend claims without supporting data
+    """
+    
+    # Comparison words that require data support
+    COMPARISON_WORDS = [
+        r"\bhigher\b", r"\blower\b", r"\bmore\b", r"\bless\b",
+        r"\bincreased\b", r"\bdecreased\b", r"\bgrew\b", r"\bdeclined\b",
+        r"\bbiggest\b", r"\bsmallest\b", r"\bhighest\b", r"\blowest\b",
+        r"\bbest\b", r"\bworst\b", r"\btop\b", r"\bbottom\b",
+    ]
+    
+    # Trend claims
+    TREND_WORDS = [
+        r"\btrend\b", r"\bpattern\b", r"\bconsistently\b",
+        r"\bover time\b", r"\bhistorically\b", r"\btypically\b",
+    ]
+    
+    # Definitive claims
+    DEFINITIVE_WORDS = [
+        r"\balways\b", r"\bnever\b", r"\ball\b", r"\bnone\b",
+        r"\beveryone\b", r"\bno one\b", r"\bevery\b",
+    ]
+    
+    def check(
+        self, 
+        answer: str, 
+        sql_results: list[dict],
+        question: str = "",
+    ) -> CheckResult:
+        """
+        Check for potential hallucinations.
+        
+        Args:
+            answer: The generated answer
+            sql_results: The actual data
+            question: Original question for context
+            
+        Returns:
+            CheckResult with hallucination analysis
+        """
+        issues = []
+        answer_lower = answer.lower()
+        
+        # Check for comparison claims
+        comparisons = []
+        for pattern in self.COMPARISON_WORDS:
+            if re.search(pattern, answer_lower):
+                comparisons.append(pattern)
+        
+        # If comparisons made, verify data has multiple rows to compare
+        if comparisons and len(sql_results) < 2:
+            issues.append(
+                f"Comparison words used ({len(comparisons)}) but data has "
+                f"only {len(sql_results)} row(s)"
+            )
+        
+        # Check for trend claims
+        trends = []
+        for pattern in self.TREND_WORDS:
+            if re.search(pattern, answer_lower):
+                trends.append(pattern)
+        
+        # Trends need time-series data
+        if trends:
+            has_time_column = any(
+                any(t in col.lower() for t in ["date", "time", "year", "month", "day"])
+                for row in sql_results[:1]
+                for col in row.keys()
+            ) if sql_results else False
+            
+            if not has_time_column:
+                issues.append("Trend claims made but data doesn't appear to have time dimension")
+        
+        # Check for overly definitive claims
+        definitives = []
+        for pattern in self.DEFINITIVE_WORDS:
+            if re.search(pattern, answer_lower):
+                definitives.append(pattern)
+        
+        if definitives and len(sql_results) < 10:
+            issues.append(
+                f"Definitive claims ({definitives[:2]}) with limited data ({len(sql_results)} rows)"
+            )
+        
+        # Check for specific entities claimed but not in data
+        data_entities = set()
+        for row in sql_results:
+            for value in row.values():
+                if isinstance(value, str) and len(value) > 2:
+                    data_entities.add(value.lower())
+        
+        # Extract proper nouns from answer
+        proper_nouns = re.findall(r'\b[A-Z][A-Z]+\b', answer)  # Acronyms like JFK
+        for noun in proper_nouns:
+            if noun.lower() not in data_entities and noun not in ["I", "OK", "US", "UK"]:
+                # Could be hallucinated entity
+                if noun.lower() not in question.lower():
+                    issues.append(f"Entity '{noun}' in answer but not found in data")
+        
+        # Calculate score
+        if not issues:
+            score = 1.0
+        elif len(issues) == 1:
+            score = 0.7
+        elif len(issues) == 2:
+            score = 0.4
+        else:
+            score = 0.2
+        
+        return CheckResult(
+            passed=len(issues) == 0,
+            score=score,
+            issues=issues,
+            details={
+                "comparisons_found": comparisons,
+                "trends_found": trends,
+                "definitives_found": definitives,
+                "data_row_count": len(sql_results),
+            }
+        )
+
+
 class NLIEntailmentChecker:
     """
     Uses Natural Language Inference to verify answer is supported by data.
@@ -698,29 +1286,70 @@ class AnswerQualityChecker:
     
     This is the main entry point for answer quality evaluation.
     Use this to get a comprehensive quality report.
+    
+    Weights and settings are loaded from checker_config.yaml.
+    
+    Checkers (default weights from config):
+    - FactualGroundingChecker: Numbers match data
+    - EntityCoverageChecker: Key entities mentioned
+    - StructureChecker: Length, format, completeness
+    - TemplateChecker: Answer pattern matching
+    - ToneChecker: Professional language
+    - JargonChecker: No SQL/technical jargon
+    - CompletenessChecker: Addresses all question parts
+    - HallucinationChecker: No unsupported claims
+    - NLIEntailmentChecker: Logically supported (optional)
     """
     
     def __init__(
         self,
-        enable_nli: bool = True,
-        factual_tolerance: float = 0.01,
-        min_words: int = 5,
-        max_words: int = 300,
+        enable_nli: bool = False,
+        enable_all_checks: bool = True,
+        config: Optional[dict] = None,
+        # Legacy params (override config if provided)
+        factual_tolerance: Optional[float] = None,
+        min_words: Optional[int] = None,
+        max_words: Optional[int] = None,
     ):
         """
         Args:
-            enable_nli: Whether to run NLI entailment check
-            factual_tolerance: Tolerance for numeric comparisons
-            min_words: Minimum word count for structure check
-            max_words: Maximum word count for structure check
+            enable_nli: Whether to run NLI entailment check (requires transformers)
+            enable_all_checks: Whether to run new checkers (tone, jargon, etc.)
+            config: Configuration dict (if None, loads from checker_config.yaml)
+            factual_tolerance: Override tolerance for numeric comparisons
+            min_words: Override minimum word count for structure check
+            max_words: Override maximum word count for structure check
         """
-        self.factual_checker = FactualGroundingChecker(tolerance=factual_tolerance)
+        # Load configuration
+        self.config = config if config is not None else get_config()
+        
+        # Get settings from config (with overrides)
+        checker_settings = self.config.get("checker_settings", {})
+        factual_settings = checker_settings.get("factual", {})
+        structure_settings = checker_settings.get("structure", {})
+        
+        _factual_tolerance = factual_tolerance or factual_settings.get("tolerance", 0.01)
+        _min_words = min_words or structure_settings.get("min_words", 5)
+        _max_words = max_words or structure_settings.get("max_words", 300)
+        
+        # Core checkers (always enabled)
+        self.factual_checker = FactualGroundingChecker(tolerance=_factual_tolerance)
         self.entity_checker = EntityCoverageChecker()
         self.structure_checker = StructureChecker(
-            min_words=min_words,
-            max_words=max_words,
+            min_words=_min_words,
+            max_words=_max_words,
         )
         self.template_checker = TemplateChecker()
+        
+        # New checkers (optional but recommended)
+        self.enable_all_checks = enable_all_checks
+        if enable_all_checks:
+            self.tone_checker = ToneChecker()
+            self.jargon_checker = JargonChecker()
+            self.completeness_checker = CompletenessChecker()
+            self.hallucination_checker = HallucinationChecker()
+        
+        # NLI checker (optional, requires dependencies)
         self.nli_checker = NLIEntailmentChecker() if enable_nli else None
     
     def check(
@@ -742,7 +1371,7 @@ class AnswerQualityChecker:
         Returns:
             QualityReport with all check results
         """
-        # Run all checks
+        # Run core checks
         factual = self.factual_checker.check(answer, sql_results)
         entity = self.entity_checker.check(question, answer, sql_results)
         structure = self.structure_checker.check(answer, question)
@@ -752,37 +1381,58 @@ class AnswerQualityChecker:
             expected_type = self.template_checker.infer_expected_type(question)
         template = self.template_checker.check(answer, expected_type)
         
+        # Run new checks if enabled
+        tone = None
+        jargon = None
+        completeness = None
+        hallucination = None
+        
+        if self.enable_all_checks:
+            tone = self.tone_checker.check(answer)
+            jargon = self.jargon_checker.check(answer)
+            completeness = self.completeness_checker.check(question, answer)
+            hallucination = self.hallucination_checker.check(answer, sql_results, question)
+        
         # NLI check (optional)
         entailment = None
         if self.nli_checker and sql_results:
             data_desc = NLIEntailmentChecker.results_to_description(sql_results)
             entailment = self.nli_checker.check(answer, data_desc)
         
-        # Calculate overall score (weighted average)
-        weights = {
-            "factual": 0.3,      # Most important - correctness
-            "entity": 0.2,       # Completeness
-            "structure": 0.2,   # Readability
-            "template": 0.15,    # Format
-            "entailment": 0.15,  # Factual support
-        }
+        # Load weights from config
+        weights = self.config.get("weights", DEFAULT_CONFIG["weights"])
+        nli_bonus = self.config.get("nli_bonus_weight", 0.05)
         
+        # Calculate overall score (weighted average)
         scores = [
-            (factual.score, weights["factual"]),
-            (entity.score, weights["entity"]),
-            (structure.score, weights["structure"]),
-            (template.score, weights["template"]),
+            (factual.score, weights.get("factual", 0.30)),
+            (entity.score, weights.get("entity", 0.15)),
+            (structure.score, weights.get("structure", 0.15)),
+            (template.score, weights.get("template", 0.10)),
         ]
+        
+        if self.enable_all_checks:
+            scores.extend([
+                (tone.score, weights.get("tone", 0.10)),
+                (jargon.score, weights.get("jargon", 0.10)),
+                (completeness.score, weights.get("completeness", 0.05)),
+                (hallucination.score, weights.get("hallucination", 0.05)),
+            ])
+        
         if entailment:
-            scores.append((entailment.score, weights["entailment"]))
+            scores.append((entailment.score, nli_bonus))
         
         total_weight = sum(w for _, w in scores)
         overall_score = sum(s * w for s, w in scores) / total_weight
         
-        # Determine overall pass/fail
-        # Fail if any critical check fails
-        critical_passed = factual.passed and structure.passed
-        overall_passed = critical_passed and overall_score >= 0.6
+        # All checks run to completion - overall_passed based on all checks passing
+        all_checks = [factual, entity, structure, template]
+        if self.enable_all_checks:
+            all_checks.extend([tone, jargon, completeness, hallucination])
+        if entailment:
+            all_checks.append(entailment)
+        
+        overall_passed = all(check.passed for check in all_checks if check is not None)
         
         return QualityReport(
             overall_passed=overall_passed,
@@ -792,6 +1442,11 @@ class AnswerQualityChecker:
             structure=structure,
             template=template,
             entailment=entailment,
+            # New checks stored in details
+            tone=tone,
+            jargon=jargon,
+            completeness=completeness,
+            hallucination=hallucination,
         )
 
 

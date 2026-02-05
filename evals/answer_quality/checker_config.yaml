@@ -1,0 +1,52 @@
+# Answer Quality Checker Configuration
+# 
+# This file configures the weights for answer quality evaluation.
+# Weights should sum to 1.0 for proper normalization.
+# All checks run to completion - no early failures.
+
+# Checker weights (must sum to 1.0)
+weights:
+  # Core checks - most important for correctness
+  factual: 0.30           # Numbers match data
+  entity: 0.15            # Key entities mentioned
+  structure: 0.15         # Format, length, readability
+  
+  # Format checks
+  template: 0.10          # Answer pattern matching
+  
+  # Style checks
+  tone: 0.10              # Professional language
+  jargon: 0.10            # No SQL/technical jargon
+  
+  # Completeness checks
+  completeness: 0.05      # Addresses all question parts
+  hallucination: 0.05     # No unsupported claims
+
+# NLI entailment bonus weight (added on top of other weights if enabled)
+nli_bonus_weight: 0.05
+
+# Performance thresholds (in milliseconds) - for benchmarking only
+performance:
+  individual_max_ms: 10
+  combined_max_ms: 50
+
+# Checker-specific settings
+checker_settings:
+  factual:
+    tolerance: 0.01       # 1% tolerance for numeric comparisons
+  
+  structure:
+    min_words: 5
+    max_words: 300
+    echo_threshold: 0.8   # Max allowed question echo ratio
+  
+  tone:
+    allow_emojis: false
+    max_hedging: 3        # Max hedging phrases before flagging
+  
+  jargon:
+    allow_technical_terms: false
+    
+  hallucination:
+    min_rows_for_comparison: 2
+    min_rows_for_definitive: 10

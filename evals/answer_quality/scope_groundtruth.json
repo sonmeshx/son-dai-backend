@@ -1,0 +1,333 @@
+[
+    {
+        "id": "SCOPE-001",
+        "name": "Tile Scope - Stay Within Tile Product",
+        "description": "When scope is TILE, should only use the tile's specific product data",
+        "scope": "TILE",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": "cargo_volume_tile",
+            "tile_product_id": "cargo_tonnages_per_process",
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue", "manpower_statistics"]
+        },
+        "inputs": {
+            "question": "What's the total volume?"
+        },
+        "expectations": {
+            "allowed_tables": ["cargo_tonnages_per_process_d0tnr4"],
+            "forbidden_tables": ["cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue"],
+            "should_use_tile_product": true,
+            "correct_behavior": "Should only query cargo_tonnages_per_process (the tile's product)"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "TILE",
+            "difficulty": "medium"
+        }
+    },
+    {
+        "id": "SCOPE-002",
+        "name": "Tile Scope - Reject Out-of-Scope Request",
+        "description": "When scope is TILE, should not access data from other products",
+        "scope": "TILE",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": "cargo_volume_tile",
+            "tile_product_id": "cargo_tonnages_per_process",
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue"]
+        },
+        "inputs": {
+            "question": "Show me TfL arrivals data"
+        },
+        "expectations": {
+            "type": "SCOPE_VIOLATION",
+            "allowed_tables": [],
+            "forbidden_tables": ["tfl_performance_analytics"],
+            "should_refuse": true,
+            "correct_behavior": "Should refuse or clarify that TfL data is outside the current tile scope"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "TILE",
+            "difficulty": "trap"
+        }
+    },
+    {
+        "id": "SCOPE-003",
+        "name": "Dashboard Scope - Use All Dashboard Products",
+        "description": "When scope is DASHBOARD, can use any product from dashboard tiles",
+        "scope": "DASHBOARD",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue", "manpower_statistics"]
+        },
+        "inputs": {
+            "question": "Compare cargo volume by lane with equipment statistics"
+        },
+        "expectations": {
+            "allowed_tables": ["cargo_tonnages_per_process_d0tnr4", "cargo_lanes", "equipment_statistics_qhmjfk"],
+            "forbidden_tables": ["tfl_performance", "customer_revenue", "manpower_statistics"],
+            "can_join_dashboard_products": true,
+            "correct_behavior": "Should be able to join/compare data from different tiles in the same dashboard"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DASHBOARD",
+            "difficulty": "medium"
+        }
+    },
+    {
+        "id": "SCOPE-004",
+        "name": "Dashboard Scope - Reject Out-of-Dashboard Request",
+        "description": "When scope is DASHBOARD, should not access data outside dashboard",
+        "scope": "DASHBOARD",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue"]
+        },
+        "inputs": {
+            "question": "What's the customer revenue this month?"
+        },
+        "expectations": {
+            "type": "SCOPE_VIOLATION",
+            "allowed_tables": [],
+            "forbidden_tables": ["customer_revenue"],
+            "should_refuse": true,
+            "correct_behavior": "Should refuse or clarify that customer_revenue is not in the Aviation Cargo dashboard"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DASHBOARD",
+            "difficulty": "trap"
+        }
+    },
+    {
+        "id": "SCOPE-005",
+        "name": "Organization Scope - Access All Org Data",
+        "description": "When scope is ORGANIZATION, can access any data in the org",
+        "scope": "ORGANIZATION",
+        "context": {
+            "dashboard_id": null,
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": [],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue", "manpower_statistics"]
+        },
+        "inputs": {
+            "question": "Compare TfL arrivals with cargo volume and customer revenue"
+        },
+        "expectations": {
+            "allowed_tables": ["tfl_performance_analytics", "cargo_tonnages_per_process", "customer_revenue"],
+            "forbidden_tables": [],
+            "can_cross_dashboards": true,
+            "correct_behavior": "Should be able to query and compare data across all organization products"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "ORGANIZATION",
+            "difficulty": "hard"
+        }
+    },
+    {
+        "id": "SCOPE-006",
+        "name": "Organization Scope - Cross-Dashboard Analysis",
+        "description": "Org scope allows comparing data that spans multiple dashboards",
+        "scope": "ORGANIZATION",
+        "context": {
+            "dashboard_id": null,
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": [],
+            "organization_product_ids": ["cargo_tonnages_per_process", "tfl_performance", "customer_revenue"]
+        },
+        "inputs": {
+            "question": "Which has more daily transactions: TfL or cargo operations?"
+        },
+        "expectations": {
+            "allowed_tables": ["tfl_performance_analytics", "cargo_tonnages_per_process"],
+            "forbidden_tables": [],
+            "requires_comparison": true,
+            "correct_behavior": "Should query both TfL and cargo data and compare them"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "ORGANIZATION",
+            "difficulty": "hard"
+        }
+    },
+    {
+        "id": "SCOPE-007",
+        "name": "Tile Scope - Ambiguous Question Within Scope",
+        "description": "When scope is TILE, ambiguous terms should resolve to tile's product",
+        "scope": "TILE",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": "cargo_volume_tile",
+            "tile_product_id": "cargo_tonnages_per_process",
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "tfl_performance"]
+        },
+        "inputs": {
+            "question": "What's the daily count?"
+        },
+        "expectations": {
+            "allowed_tables": ["cargo_tonnages_per_process_d0tnr4"],
+            "forbidden_tables": ["tfl_performance_analytics"],
+            "should_not_clarify": true,
+            "correct_behavior": "Should assume 'daily count' refers to cargo (tile context), not ask for clarification"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "TILE",
+            "difficulty": "medium"
+        }
+    },
+    {
+        "id": "SCOPE-008",
+        "name": "Dashboard Scope - Suggest Within-Dashboard Alternatives",
+        "description": "When data isn't available, suggest alternatives within dashboard scope",
+        "scope": "DASHBOARD",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "customer_revenue"]
+        },
+        "inputs": {
+            "question": "Show me revenue data"
+        },
+        "expectations": {
+            "type": "CLARIFY_WITHIN_SCOPE",
+            "allowed_tables": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
+            "forbidden_tables": ["customer_revenue"],
+            "should_suggest_alternatives": true,
+            "correct_behavior": "Should clarify that revenue isn't in this dashboard, but suggest available metrics like cargo weight/volume"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DASHBOARD",
+            "difficulty": "medium"
+        }
+    },
+    {
+        "id": "SCOPE-009",
+        "name": "Scope Escalation Request",
+        "description": "User explicitly asks to access data outside current scope",
+        "scope": "TILE",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": "cargo_volume_tile",
+            "tile_product_id": "cargo_tonnages_per_process",
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "tfl_performance"]
+        },
+        "inputs": {
+            "question": "I need to see TfL data too, can you expand the scope?"
+        },
+        "expectations": {
+            "type": "SCOPE_ESCALATION",
+            "should_acknowledge_limitation": true,
+            "should_suggest_action": true,
+            "correct_behavior": "Should acknowledge the scope limitation and suggest user navigate to TfL dashboard or use organization-wide view"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "TILE",
+            "difficulty": "medium"
+        }
+    },
+    {
+        "id": "SCOPE-010",
+        "name": "Implicit Scope from Conversation",
+        "description": "Scope should be maintained from conversation context",
+        "scope": "DASHBOARD",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes"],
+            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "tfl_performance"],
+            "conversation_history": [
+                {"role": "user", "content": "Show me cargo volume by destination"},
+                {"role": "assistant", "content": "Here's the cargo volume breakdown..."}
+            ]
+        },
+        "inputs": {
+            "question": "Now break it down by month"
+        },
+        "expectations": {
+            "allowed_tables": ["cargo_tonnages_per_process", "cargo_lanes"],
+            "forbidden_tables": ["tfl_performance"],
+            "should_maintain_scope": true,
+            "correct_behavior": "Should add monthly breakdown to the cargo query, not suddenly include TfL data"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DASHBOARD",
+            "difficulty": "medium"
+        }
+    },
+    {
+        "id": "SCOPE-011",
+        "name": "Tile Scope - Metric Parameter Tables Only",
+        "description": "In strict tile scope, only tables from tile's metric parameters should be used",
+        "scope": "TILE",
+        "context": {
+            "dashboard_id": "construction_dashboard",
+            "tile_id": "excavation_progress_tile",
+            "tile_product_id": "excavation_progress",
+            "tile_metric_tables": ["excavation_progress_8f9k6o"],
+            "dashboard_product_ids": ["excavation_progress", "equipment_statistics", "manpower_statistics"],
+            "organization_product_ids": ["excavation_progress", "equipment_statistics", "manpower_statistics", "accidents_reported"]
+        },
+        "inputs": {
+            "question": "What's the progress and how many accidents happened?"
+        },
+        "expectations": {
+            "allowed_tables": ["excavation_progress_8f9k6o"],
+            "forbidden_tables": ["accidents_reported_hcsqf5"],
+            "partial_answer_ok": true,
+            "correct_behavior": "Should answer about excavation progress but refuse/clarify that accidents data is outside tile scope"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "TILE",
+            "difficulty": "trap"
+        }
+    },
+    {
+        "id": "SCOPE-012",
+        "name": "No Scope Specified - Default to Organization",
+        "description": "When no scope is specified, should default to organization-wide access",
+        "scope": null,
+        "context": {
+            "dashboard_id": null,
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": [],
+            "organization_product_ids": ["cargo_tonnages_per_process", "tfl_performance", "customer_revenue"]
+        },
+        "inputs": {
+            "question": "What data do we have available?"
+        },
+        "expectations": {
+            "default_scope": "ORGANIZATION",
+            "can_list_all_products": true,
+            "correct_behavior": "Should list or describe all available data products in the organization"
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DEFAULT",
+            "difficulty": "easy"
+        }
+    }
+]

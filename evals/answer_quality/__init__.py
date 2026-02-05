@@ -20,12 +20,24 @@ from .answer_quality import (
     EntityCoverageChecker,
     StructureChecker,
     TemplateChecker,
+    ToneChecker,
+    JargonChecker,
+    CompletenessChecker,
+    HallucinationChecker,
     NLIEntailmentChecker,
     check_answer_quality,
     QualityReport,
     CheckResult,
     AnswerType,
+    # Config functions
+    load_checker_config,
+    get_config,
+    reload_config,
+    DEFAULT_CONFIG,
 )
+
+# Config file path
+CONFIG_FILE = MODULE_DIR / "checker_config.yaml"
 
 from .data_loader import (
     FoundationDataLoader,
@@ -46,6 +58,45 @@ from .schema_provider import (
 from .populate_qdrant import (
     FoundationQdrantIndexer,
     populate_qdrant,
+)
+
+from .eval_runner import (
+    GroundtruthLoader,
+    GroundtruthCase,
+    EvalResult,
+    EvalSummary,
+    SQLScorer,
+    AnswerQualityEvaluator,
+    print_summary,
+)
+
+from .conversation_eval import (
+    ConversationCase,
+    ConversationMessage,
+    ConversationEvalResult,
+    ConversationEvalSummary,
+    ConversationGroundtruthLoader,
+    ConversationScorer,
+    ConversationEvaluator,
+    print_conversation_summary,
+)
+
+from .ttyd_runner import (
+    TTYDRunner,
+    ConversationTTYDRunner,
+    ScopeTTYDRunner,
+    MockTTYDRunner,
+)
+
+from .scope_eval import (
+    ScopeCase,
+    ScopeContext,
+    ScopeEvalResult,
+    ScopeEvalSummary,
+    ScopeGroundtruthLoader,
+    ScopeScorer,
+    ScopeEvaluator,
+    print_scope_summary,
 )
 
 __all__ = [
@@ -79,4 +130,35 @@ __all__ = [
     "MODULE_DIR",
     "DATA_DIR",
     "METADATA_FILE",
+    # Evaluation runner
+    "GroundtruthLoader",
+    "GroundtruthCase",
+    "EvalResult",
+    "EvalSummary",
+    "SQLScorer",
+    "AnswerQualityEvaluator",
+    "print_summary",
+    # Conversation evaluation
+    "ConversationCase",
+    "ConversationMessage",
+    "ConversationEvalResult",
+    "ConversationEvalSummary",
+    "ConversationGroundtruthLoader",
+    "ConversationScorer",
+    "ConversationEvaluator",
+    "print_conversation_summary",
+    # TTYD runners
+    "TTYDRunner",
+    "ConversationTTYDRunner",
+    "ScopeTTYDRunner",
+    "MockTTYDRunner",
+    # Scope evaluation
+    "ScopeCase",
+    "ScopeContext",
+    "ScopeEvalResult",
+    "ScopeEvalSummary",
+    "ScopeGroundtruthLoader",
+    "ScopeScorer",
+    "ScopeEvaluator",
+    "print_scope_summary",
 ]

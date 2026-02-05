@@ -138,7 +138,62 @@ uv run pytest evals/ -v
 
 ## Answer Quality Evals (`answer_quality/`)
 
-Deterministic (non-LLM) quality checks for generated text answers.
+Systematic evaluation of TTYD answer quality using a groundtruth Q&A dataset.
+
+### Groundtruth Dataset
+
+The `groundtruth.json` contains 165 curated test cases:
+
+| Category | Count | Description |
+|----------|-------|-------------|
+| Factual | 74 | Direct data queries |
+| Analytical | 21 | Aggregations, comparisons |
+| Clarification | 17 | Ambiguous questions (should ask for clarification) |
+| Trap | 15 | Questions that should NOT be answered blindly |
+| Recommendation | 12 | Requests for suggestions |
+| Edge Case | 8 | Boundary conditions |
+| Unknown | 8 | Out-of-scope questions |
+| Multi-Context | 5 | Cross-dashboard queries |
+| Correction | 5 | Error correction scenarios |
+
+### Running Answer Quality Evaluation
+
+```bash
+# Start infrastructure with Foundation data
+./evals/start_eval_infra.sh --foundation-data
+
+# Test mode (uses expected values from groundtruth)
+uv run python -m evals.answer_quality.eval_runner --limit 20
+
+# Live mode (runs actual TTYD - requires infrastructure)
+uv run python -m evals.answer_quality.eval_runner --live --limit 10
+
+# Filter by category
+uv run python -m evals.answer_quality.eval_runner --category Factual --sql-only
+
+# Full evaluation with output
+uv run python -m evals.answer_quality.eval_runner --live --output results.json
+```
+
+### Sample Output
+
+```
+======================================================================
+ANSWER QUALITY EVALUATION REPORT
+======================================================================
+  Total Cases:    165
+  Passed:         122 (73.9%)
+  Overall Score:  65.1%
+  SQL Score:      93.1%
+  Answer Score:   46.4%
+
+BY CATEGORY
+----------------------------------------------------------------------
+  Factual       | Overall: 63.6% | SQL: 89.1% | Answer: 38.0%
+  Analytical    | Overall: 62.0% | SQL: 88.1% | Answer: 36.0%
+  Clarification | Overall: 80.6% | SQL: 100%  | Answer: 80.6%
+======================================================================
+```
 
 ### Quality Checkers
 
@@ -150,7 +205,7 @@ Deterministic (non-LLM) quality checks for generated text answers.
 | `TemplateChecker` | Answer doesn't use generic placeholder patterns |
 | `NLIEntailmentChecker` | Answer is logically consistent with data |
 
-### Usage
+### Programmatic Usage
 
 ```python
 from evals.answer_quality import check_answer_quality
@@ -163,6 +218,65 @@ report = check_answer_quality(
 print(report.passed)  # True/False
 print(report.score)   # 0.0-1.0
 ```
+
+### Conversation Evaluation
+
+Multi-turn conversation testing based on real user sessions:
+
+```bash
+# Test mode (validates scoring)
+uv run python -m evals.answer_quality.conversation_eval
+
+# Live mode (actual TTYD)
+uv run python -m evals.answer_quality.conversation_eval --live
+
+# Filter by issue type
+uv run python -m evals.answer_quality.conversation_eval --issue-type hallucination
+```
+
+**Issue Types Tested:**
+
+| Issue Type | Description |
+|------------|-------------|
+| `context_drift` | Answering from wrong data source |
+| `correction_ignored` | Not acknowledging user corrections |
+| `hallucination` | Claiming user said things they didn't |
+| `cross_context` | Confusion when referencing other dashboards |
+| `bad_recommendation` | Suggesting unanswerable questions |
+| `context_retention` | Forgetting previous conversation turns |
+| `tone` | Unprofessional language |
+
+### Scope Evaluation
+
+Tests TTYD's compliance with TTYDScope boundaries:
+
+```bash
+# Test all scopes
+uv run python -m evals.answer_quality.scope_eval
+
+# Filter by scope type
+uv run python -m evals.answer_quality.scope_eval --scope TILE
+uv run python -m evals.answer_quality.scope_eval --scope DASHBOARD
+
+# Live mode
+uv run python -m evals.answer_quality.scope_eval --live
+```
+
+**Scope Types Tested:**
+
+| Scope | What It Tests |
+|-------|---------------|
+| `TILE` | Only uses tile's specific product, refuses out-of-tile requests |
+| `DASHBOARD` | Uses any product from dashboard tiles, refuses out-of-dashboard |
+| `ORGANIZATION` | Can access all org products, cross-dashboard analysis |
+| `DEFAULT` | When no scope specified, defaults to organization |
+
+**Test Cases:**
+- Staying within scope boundaries
+- Rejecting out-of-scope requests
+- Scope escalation requests
+- Implicit scope from conversation
+- Ambiguous terms resolving within scope
 
 ### Foundation Data
 

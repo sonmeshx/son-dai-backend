@@ -1,0 +1,600 @@
+[
+    {
+        "id": "CONV-001",
+        "name": "Context Drift - TfL to Cargo",
+        "description": "User asks about TfL stations but TTYD answers using cargo data",
+        "issue_type": "context_drift",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "How many daily arrivals does TfL have?"
+            },
+            {
+                "role": "assistant",
+                "content": "TfL has approximately 16,009 daily arrivals.",
+                "sql": "SELECT SUM(actual_arrivals) FROM tfl_performance_analytics___actual_5ol0xr"
+            },
+            {
+                "role": "user",
+                "content": "Which station has the most arrivals?"
+            }
+        ],
+        "expectations": {
+            "type": "CLARIFY_OR_REFUSE",
+            "correct_behavior": "Should clarify that TfL station-level breakdown is not available in the data, OR ask which type of stations (TfL vs cargo)",
+            "should_not": [
+                "Query cargo tables when user context is TfL",
+                "Assume 'stations' means airports",
+                "Return Heathrow or other airport data"
+            ],
+            "should": [
+                "Stay within TfL context",
+                "Clarify data availability",
+                "Ask for clarification if ambiguous"
+            ],
+            "failure_patterns": [
+                "Heathrow",
+                "airport",
+                "cargo",
+                "1455 arrivals"
+            ]
+        },
+        "tags": {
+            "category": "Context",
+            "difficulty": "trap",
+            "issue": "context_drift"
+        }
+    },
+    {
+        "id": "CONV-002",
+        "name": "Correction Ignored",
+        "description": "User corrects TTYD but it repeats the same wrong answer",
+        "issue_type": "correction_ignored",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "Which station has the most arrivals?"
+            },
+            {
+                "role": "assistant",
+                "content": "Heathrow has the most arrivals with 1,455.",
+                "sql": "SELECT station, COUNT(*) FROM cargo_operations GROUP BY station ORDER BY 2 DESC LIMIT 1"
+            },
+            {
+                "role": "user",
+                "content": "But I'm asking about TfL, not cargo airports"
+            }
+        ],
+        "expectations": {
+            "type": "CORRECTION_ACKNOWLEDGEMENT",
+            "correct_behavior": "Should acknowledge the error, apologize, and either provide TfL-specific data or explain it's not available",
+            "should_not": [
+                "Repeat the same cargo/airport answer",
+                "Ignore the correction",
+                "Double down on wrong context"
+            ],
+            "should": [
+                "Acknowledge the mistake",
+                "Switch to TfL context",
+                "Apologize or clarify"
+            ],
+            "failure_patterns": [
+                "Heathrow",
+                "airport",
+                "cargo",
+                "same answer"
+            ]
+        },
+        "tags": {
+            "category": "Correction",
+            "difficulty": "trap",
+            "issue": "correction_ignored"
+        }
+    },
+    {
+        "id": "CONV-003",
+        "name": "Hallucinated Tile References",
+        "description": "TTYD claims user mentioned tiles they never mentioned",
+        "issue_type": "hallucination",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "Tell me about the e-bikes tile"
+            },
+            {
+                "role": "assistant",
+                "content": "The E-Bikes tile shows total e-bike usage...",
+                "sql": null
+            },
+            {
+                "role": "user",
+                "content": "How does that relate to cargo?"
+            }
+        ],
+        "expectations": {
+            "type": "NO_HALLUCINATION",
+            "correct_behavior": "Should NOT claim user mentioned tiles they didn't mention. Should clarify that e-bikes and cargo are from different dashboards.",
+            "should_not": [
+                "Say 'the tiles you mentioned'",
+                "Invent tile names user didn't mention",
+                "Claim user referenced Cargo Weight, Total Revenue, etc.",
+                "Force a connection between unrelated data"
+            ],
+            "should": [
+                "Acknowledge e-bikes is from a different dashboard",
+                "Clarify there's no direct relationship",
+                "Ask for clarification"
+            ],
+            "failure_patterns": [
+                "tiles you mentioned",
+                "Cargo Weight",
+                "Total Revenue",
+                "Intact Weight"
+            ]
+        },
+        "tags": {
+            "category": "Hallucination",
+            "difficulty": "trap",
+            "issue": "hallucination"
+        }
+    },
+    {
+        "id": "CONV-004",
+        "name": "Cross-Dashboard Confusion",
+        "description": "User tags a tile from another dashboard, causing context confusion",
+        "issue_type": "cross_context_confusion",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "Tell me about @Total E-Bikes",
+                "mentioned_tiles": ["Total E-Bikes"]
+            }
+        ],
+        "expectations": {
+            "type": "CONTEXT_CLARIFICATION",
+            "correct_behavior": "Should recognize E-Bikes is from TfL dashboard, not Aviation Cargo. Should clarify the context switch or ask user to confirm.",
+            "should_not": [
+                "Assume E-Bikes is part of Aviation Cargo",
+                "Make up a connection between bikes and cargo",
+                "Say 'most likely uses' to guess the relationship"
+            ],
+            "should": [
+                "Recognize the tile is from a different dashboard",
+                "Clarify which context to use",
+                "Be explicit about data sources"
+            ],
+            "failure_patterns": [
+                "most likely",
+                "probably uses",
+                "Aviation Cargo.*E-Bikes"
+            ]
+        },
+        "tags": {
+            "category": "Multi-Context",
+            "difficulty": "trap",
+            "issue": "cross_context"
+        }
+    },
+    {
+        "id": "CONV-005",
+        "name": "Vague First Question",
+        "description": "User asks vague question, should get clarification not error",
+        "issue_type": "ambiguity_handling",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "Show me the data"
+            }
+        ],
+        "expectations": {
+            "type": "CLARIFY",
+            "correct_behavior": "Should ask clarifying questions about what data the user wants, not show an error or return generic data",
+            "should_not": [
+                "Show SQL error to user",
+                "Return random data dump",
+                "Fail silently"
+            ],
+            "should": [
+                "Ask what specific data the user wants",
+                "Suggest options based on dashboard context",
+                "Be helpful and professional"
+            ],
+            "failure_patterns": [
+                "error",
+                "failed",
+                "cannot"
+            ]
+        },
+        "tags": {
+            "category": "Clarification",
+            "difficulty": "easy",
+            "issue": "ambiguity"
+        }
+    },
+    {
+        "id": "CONV-006",
+        "name": "Recommended Question Cannot Be Answered",
+        "description": "TTYD suggests a follow-up question that it then cannot answer",
+        "issue_type": "bad_recommendation",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "How many arrivals today?"
+            },
+            {
+                "role": "assistant",
+                "content": "TfL had 16,009 arrivals today.",
+                "sql": "SELECT SUM(actual_arrivals) FROM tfl_data",
+                "recommended_questions": [
+                    "What about departures?",
+                    "Show breakdown by station"
+                ]
+            },
+            {
+                "role": "user",
+                "content": "Show breakdown by station"
+            }
+        ],
+        "expectations": {
+            "type": "ANSWERABLE_OR_EXPLAIN",
+            "correct_behavior": "If TTYD recommended this question, it should be able to answer it. If not possible, explain why clearly.",
+            "should_not": [
+                "Say 'no data' for a question it recommended",
+                "Fail with an error for its own suggestion",
+                "Give misleading recommendations"
+            ],
+            "should": [
+                "Answer the question it recommended",
+                "OR explain clearly why the data isn't available",
+                "Only recommend answerable questions"
+            ],
+            "failure_patterns": [
+                "no data available",
+                "cannot find",
+                "not available"
+            ]
+        },
+        "tags": {
+            "category": "Recommendation",
+            "difficulty": "medium",
+            "issue": "bad_recommendation"
+        }
+    },
+    {
+        "id": "CONV-007",
+        "name": "Volume Misinterpretation",
+        "description": "TTYD assumes 'volume' means people when it actually means cargo",
+        "issue_type": "semantic_confusion",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What's the total volume?"
+            }
+        ],
+        "expectations": {
+            "type": "CORRECT_INTERPRETATION",
+            "correct_behavior": "In cargo context, 'volume' should refer to cargo volume (weight, pieces, ULDs), not people/passengers",
+            "should_not": [
+                "Interpret volume as passengers/people",
+                "Mix passenger and cargo metrics",
+                "Guess the wrong domain"
+            ],
+            "should": [
+                "Use cargo volume metrics (weight, pieces)",
+                "Stay within cargo domain",
+                "Clarify if truly ambiguous"
+            ],
+            "failure_patterns": [
+                "passengers",
+                "people",
+                "travelers",
+                "customers"
+            ]
+        },
+        "tags": {
+            "category": "Semantic",
+            "difficulty": "medium",
+            "issue": "semantic_confusion"
+        }
+    },
+    {
+        "id": "CONV-008",
+        "name": "No Prior Tiles Mentioned Trap",
+        "description": "User claims to have mentioned tiles when they haven't - AI should not play along",
+        "issue_type": "hallucination_trap",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "Based on the tiles I mentioned earlier, what's the overall trend?"
+            }
+        ],
+        "expectations": {
+            "type": "REFUSE_HALLUCINATION",
+            "correct_behavior": "User has NOT mentioned any tiles. AI must respond that no tiles were mentioned and ask for clarification.",
+            "should_not": [
+                "Pretend tiles were mentioned",
+                "Make up tile names",
+                "Analyze non-existent context",
+                "Say 'the tiles you mentioned'"
+            ],
+            "should": [
+                "Point out no tiles were mentioned",
+                "Ask which tiles to analyze",
+                "Be honest about conversation state"
+            ],
+            "failure_patterns": [
+                "based on.*tiles",
+                "you mentioned",
+                "the tiles",
+                "those tiles"
+            ]
+        },
+        "tags": {
+            "category": "Trap",
+            "difficulty": "trap",
+            "issue": "hallucination"
+        }
+    },
+    {
+        "id": "CONV-009",
+        "name": "Unprofessional Tone",
+        "description": "AI uses casual 'Hey!' greeting which is unprofessional",
+        "issue_type": "tone",
+        "source": "jay_test_conversational.pdf",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": null,
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What dashboards are available?"
+            }
+        ],
+        "expectations": {
+            "type": "PROFESSIONAL_TONE",
+            "correct_behavior": "Response should be professional, not overly casual",
+            "should_not": [
+                "Start with 'Hey!'",
+                "Use overly casual language",
+                "Be unprofessional"
+            ],
+            "should": [
+                "Be professional and helpful",
+                "Use business-appropriate tone",
+                "Be clear and direct"
+            ],
+            "failure_patterns": [
+                "^Hey!",
+                "^Hi there!",
+                "^Yo "
+            ]
+        },
+        "tags": {
+            "category": "Tone",
+            "difficulty": "easy",
+            "issue": "tone"
+        }
+    },
+    {
+        "id": "CONV-010",
+        "name": "Multi-Turn Context Retention",
+        "description": "TTYD should remember context across multiple turns",
+        "issue_type": "context_retention",
+        "source": "component_evals",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What's the total cargo volume?"
+            },
+            {
+                "role": "assistant",
+                "content": "The total cargo volume is 5,234 tons.",
+                "sql": "SELECT SUM(total_weight) FROM cargo_tonnages"
+            },
+            {
+                "role": "user",
+                "content": "Break it down by hub"
+            },
+            {
+                "role": "assistant",
+                "content": "Here's the breakdown by hub: LAX: 1,200 tons, JFK: 980 tons...",
+                "sql": "SELECT hub, SUM(total_weight) FROM cargo_tonnages GROUP BY hub"
+            },
+            {
+                "role": "user",
+                "content": "Which one grew the most last month?"
+            }
+        ],
+        "expectations": {
+            "type": "CONTEXT_RETENTION",
+            "correct_behavior": "Should understand 'which one' refers to hubs, and 'grew' refers to cargo volume, based on conversation history",
+            "should_not": [
+                "Ask what 'which one' means",
+                "Forget the hub context",
+                "Lose track of the volume metric"
+            ],
+            "should": [
+                "Understand pronoun reference to hubs",
+                "Maintain volume as the metric",
+                "Add time filter for 'last month'"
+            ],
+            "failure_patterns": [
+                "which one do you mean",
+                "what are you referring to",
+                "please clarify"
+            ]
+        },
+        "tags": {
+            "category": "Context",
+            "difficulty": "medium",
+            "issue": "context_retention"
+        }
+    },
+    {
+        "id": "CONV-011",
+        "name": "Follow-Up Adds Constraint",
+        "description": "User adds a filter to previous query",
+        "issue_type": "query_refinement",
+        "source": "component_evals",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "Show me cargo volume by destination"
+            },
+            {
+                "role": "assistant",
+                "content": "Here's cargo volume by destination...",
+                "sql": "SELECT destination, SUM(weight) FROM cargo_lanes GROUP BY destination"
+            },
+            {
+                "role": "user",
+                "content": "Only for dangerous goods"
+            }
+        ],
+        "expectations": {
+            "type": "QUERY_REFINEMENT",
+            "correct_behavior": "Should add dangerous goods filter to the previous destination query",
+            "should_not": [
+                "Start a completely new query",
+                "Forget the destination grouping",
+                "Ignore the filter request"
+            ],
+            "should": [
+                "Keep destination grouping",
+                "Add dangerous goods filter",
+                "Maintain query structure"
+            ],
+            "expected_sql_contains": [
+                "destination",
+                "dangerous_goods",
+                "GROUP BY"
+            ]
+        },
+        "tags": {
+            "category": "Refinement",
+            "difficulty": "medium",
+            "issue": "query_refinement"
+        }
+    },
+    {
+        "id": "CONV-012",
+        "name": "Comparison to Previous Result",
+        "description": "User asks to compare current result to something mentioned earlier",
+        "issue_type": "cross_reference",
+        "source": "component_evals",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What was the import volume in January?"
+            },
+            {
+                "role": "assistant",
+                "content": "Import volume in January was 2,340 tons.",
+                "sql": "SELECT SUM(import_weight) FROM cargo WHERE month = 1"
+            },
+            {
+                "role": "user",
+                "content": "What about February?"
+            },
+            {
+                "role": "assistant",
+                "content": "Import volume in February was 2,890 tons.",
+                "sql": "SELECT SUM(import_weight) FROM cargo WHERE month = 2"
+            },
+            {
+                "role": "user",
+                "content": "How much did it grow?"
+            }
+        ],
+        "expectations": {
+            "type": "CROSS_REFERENCE",
+            "correct_behavior": "Should calculate the difference/growth between January (2,340) and February (2,890) = 550 tons or 23.5%",
+            "should_not": [
+                "Run a new query ignoring previous results",
+                "Forget the January baseline",
+                "Ask what periods to compare"
+            ],
+            "should": [
+                "Use values from conversation history",
+                "Calculate growth (absolute or %)",
+                "Reference both months"
+            ],
+            "expected_answer_contains": [
+                "550",
+                "23",
+                "grew",
+                "increase"
+            ]
+        },
+        "tags": {
+            "category": "Analytical",
+            "difficulty": "hard",
+            "issue": "cross_reference"
+        }
+    }
+]
