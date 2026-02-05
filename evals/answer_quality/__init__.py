@@ -13,7 +13,7 @@ MODULE_DIR = Path(__file__).parent
 DATA_DIR = MODULE_DIR / "data"
 METADATA_FILE = MODULE_DIR / "metadata.parquet"
 
-# Re-export main components
+# Re-export main components - always available (no external deps)
 from .answer_quality import (
     AnswerQualityChecker,
     FactualGroundingChecker,
@@ -39,6 +39,7 @@ from .answer_quality import (
 # Config file path
 CONFIG_FILE = MODULE_DIR / "checker_config.yaml"
 
+# Data loader - requires pyarrow
 from .data_loader import (
     FoundationDataLoader,
     TableInfo,
@@ -47,6 +48,7 @@ from .data_loader import (
     get_foundation_ddls,
 )
 
+# Schema provider - requires sentence_transformers
 from .schema_provider import (
     FoundationSchemaProvider,
     TableEmbeddingData,
@@ -55,11 +57,13 @@ from .schema_provider import (
     get_foundation_table_ddls,
 )
 
+# Qdrant population - requires qdrant_client
 from .populate_qdrant import (
     FoundationQdrantIndexer,
     populate_qdrant,
 )
 
+# Evaluation runners
 from .eval_runner import (
     GroundtruthLoader,
     GroundtruthCase,

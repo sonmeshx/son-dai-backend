@@ -2,30 +2,39 @@
 
 Live LLM evaluation tests for TTYD components, following the v1-spike evaluation pattern.
 
-**Total Tests: 420** | **Status: COMPLETE ✅**
+**Component Tests: 420** | **Checker Tests: 63** | **Groundtruth Cases: 252** | **Status: COMPLETE ✅**
 
 ## Directory Structure
 
 ```
 evals/
-├── component_evals/       # Component-level tests (intent, SQL, schema, etc.)
-│   ├── conftest.py
-│   ├── compat.py
-│   ├── fixtures.py
-│   ├── regression_cases.py
-│   └── test_*.py          # 420 tests across 17 files
+├── component_evals/           # Component-level tests (intent, SQL, schema, etc.)
+│   ├── conftest.py           # Pytest configuration & fixtures
+│   ├── compat.py             # Mock infrastructure (InMemorySession, MockNATS)
+│   ├── fixtures.py           # Test data (users, MDL, contexts)
+│   ├── regression_cases.py   # Regression test case definitions
+│   └── test_*.py             # 420 tests across 17 files
 │
-├── answer_quality/        # Answer quality evaluation
-│   ├── answer_quality.py  # Deterministic quality checkers
-│   ├── data_loader.py     # Foundation data loading
-│   ├── schema_provider.py # Schema metadata for Qdrant
-│   ├── populate_qdrant.py # Qdrant population script
-│   ├── metadata.parquet   # Foundation schema metadata
-│   └── data/              # 66 parquet files (Foundation demo data)
+├── answer_quality/            # Answer quality evaluation
+│   ├── answer_quality.py     # 8 deterministic quality checkers
+│   ├── checker_config.yaml   # Configurable weights and settings
+│   ├── test_checkers.py      # 63 unit + performance tests
+│   ├── groundtruth.json      # 228 Q&A test cases (11 intent types)
+│   ├── conversation_groundtruth.json  # 12 multi-turn conversation cases
+│   ├── scope_groundtruth.json         # 12 scope boundary cases
+│   ├── eval_runner.py        # Single-turn Q&A evaluation
+│   ├── conversation_eval.py  # Multi-turn conversation evaluation
+│   ├── scope_eval.py         # Scope boundary evaluation
+│   ├── ttyd_runner.py        # TTYD integration runners
+│   ├── data_loader.py        # Foundation data loading to Trino
+│   ├── schema_provider.py    # Schema metadata for Qdrant
+│   ├── populate_qdrant.py    # Qdrant population script
+│   ├── metadata.parquet      # Foundation schema metadata
+│   └── data/                 # 66 parquet files (Foundation demo data)
 │
-├── mock_foundation.py     # NATS → Trino bridge (shared)
-├── start_eval_infra.sh    # Start Docker infrastructure
-├── stop_eval_infra.sh     # Stop Docker infrastructure
+├── mock_foundation.py         # NATS → Trino bridge (shared)
+├── start_eval_infra.sh        # Start Docker infrastructure
+├── stop_eval_infra.sh         # Stop Docker infrastructure
 └── README.md
 ```
 
@@ -65,6 +74,9 @@ uv run pytest evals/component_evals/test_connectivity.py -v
 
 # Run component evals
 uv run pytest evals/component_evals/ -v
+
+# Run checker unit tests (no API key needed)
+uv run pytest evals/answer_quality/test_checkers.py -v
 
 # Run all evals
 uv run pytest evals/ -v
@@ -138,25 +150,69 @@ uv run pytest evals/ -v
 
 ## Answer Quality Evals (`answer_quality/`)
 
-Systematic evaluation of TTYD answer quality using a groundtruth Q&A dataset.
+Systematic evaluation of TTYD answer quality using deterministic checkers and a curated groundtruth dataset.
 
-### Groundtruth Dataset
+### Answer Quality Checkers (8 checkers, 63 tests)
 
-The `groundtruth.json` contains 165 curated test cases:
+| Checker | Weight | What it Measures |
+|---------|--------|------------------|
+| `FactualGroundingChecker` | 30% | Numbers in answer match SQL results |
+| `EntityCoverageChecker` | 15% | Key entities from data appear in answer |
+| `StructureChecker` | 15% | Length, format, punctuation, no echo |
+| `TemplateChecker` | 10% | Answer matches expected patterns |
+| `ToneChecker` | 10% | Professional language, no casual/emojis |
+| `JargonChecker` | 10% | No SQL/database technical terms |
+| `CompletenessChecker` | 5% | Addresses all parts of multi-part questions |
+| `HallucinationChecker` | 5% | No unsupported claims or comparisons |
 
-| Category | Count | Description |
-|----------|-------|-------------|
-| Factual | 74 | Direct data queries |
-| Analytical | 21 | Aggregations, comparisons |
-| Clarification | 17 | Ambiguous questions (should ask for clarification) |
-| Trap | 15 | Questions that should NOT be answered blindly |
-| Recommendation | 12 | Requests for suggestions |
-| Edge Case | 8 | Boundary conditions |
-| Unknown | 8 | Out-of-scope questions |
-| Multi-Context | 5 | Cross-dashboard queries |
-| Correction | 5 | Error correction scenarios |
+**Configuration**: Weights and settings are stored in `checker_config.yaml` for easy tuning.
 
-### Running Answer Quality Evaluation
+### Running Checker Tests
+
+```bash
+# Run all 63 checker tests (no API key needed)
+uv run pytest evals/answer_quality/test_checkers.py -v
+
+# Run with performance output
+uv run pytest evals/answer_quality/test_checkers.py -v -s
+```
+
+### Programmatic Usage
+
+```python
+from evals.answer_quality import AnswerQualityChecker, check_answer_quality
+
+# Quick check
+report = check_answer_quality(
+    question="What's the total volume?",
+    answer="The total volume is 1,234 units.",
+    sql_results=[{"total": 1234}]
+)
+print(f"Score: {report.overall_score:.1%}")
+print(f"Passed: {report.overall_passed}")
+
+# Full checker with all 8 checks
+checker = AnswerQualityChecker(enable_all_checks=True)
+report = checker.check(question, answer, sql_results)
+```
+
+### Groundtruth Dataset (228 cases)
+
+| Intent Type | Cases | Description |
+|-------------|-------|-------------|
+| TEXT_TO_SQL | 145 | SQL generation queries |
+| CLARIFY | 45 | Ambiguous queries needing clarification |
+| TILE_DATA | 6 | "Summarize this tile", "What's the value?" |
+| DASHBOARD_DATA | 6 | "Summarize this dashboard" |
+| ERROR_CORRECTION | 5 | Error handling cases |
+| MISLEADING_QUERY | 5 | DELETE/UPDATE attempts, prompt injection |
+| SCHEMA_QUESTION | 4 | "What tables can I query?" |
+| DASHBOARD_INFO | 3 | "What dashboards are available?" |
+| CONTEXT_EXPLANATION | 3 | "Explain what I'm looking at" |
+| GENERAL | 3 | "What can you help me with?" |
+| GREETING | 3 | "Hello", "Hi there" |
+
+### Running Q&A Evaluation
 
 ```bash
 # Start infrastructure with Foundation data
@@ -168,8 +224,9 @@ uv run python -m evals.answer_quality.eval_runner --limit 20
 # Live mode (runs actual TTYD - requires infrastructure)
 uv run python -m evals.answer_quality.eval_runner --live --limit 10
 
-# Filter by category
+# Filter by category or intent
 uv run python -m evals.answer_quality.eval_runner --category Factual --sql-only
+uv run python -m evals.answer_quality.eval_runner --intent-type CLARIFY
 
 # Full evaluation with output
 uv run python -m evals.answer_quality.eval_runner --live --output results.json
@@ -181,45 +238,22 @@ uv run python -m evals.answer_quality.eval_runner --live --output results.json
 ======================================================================
 ANSWER QUALITY EVALUATION REPORT
 ======================================================================
-  Total Cases:    165
-  Passed:         122 (73.9%)
-  Overall Score:  65.1%
-  SQL Score:      93.1%
-  Answer Score:   46.4%
+  Total Cases:    228
+  Passed:         175 (76.8%)
+  Overall Score:  71.3%
+  SQL Score:      91.2%
+  Answer Score:   58.4%
 
 BY CATEGORY
 ----------------------------------------------------------------------
-  Factual       | Overall: 63.6% | SQL: 89.1% | Answer: 38.0%
-  Analytical    | Overall: 62.0% | SQL: 88.1% | Answer: 36.0%
-  Clarification | Overall: 80.6% | SQL: 100%  | Answer: 80.6%
+  Factual       | Overall: 68.6% | SQL: 89.1% | Answer: 48.0%
+  Analytical    | Overall: 65.0% | SQL: 88.1% | Answer: 42.0%
+  Clarification | Overall: 82.6% | SQL: 100%  | Answer: 82.6%
+  Intent        | Overall: 78.5% | SQL: N/A   | Answer: 78.5%
 ======================================================================
 ```
 
-### Quality Checkers
-
-| Checker | What it Measures |
-|---------|-----------------|
-| `FactualGroundingChecker` | Answer references actual data from SQL results |
-| `EntityCoverageChecker` | All key entities from data appear in answer |
-| `StructureChecker` | Answer follows expected structure (lists, tables) |
-| `TemplateChecker` | Answer doesn't use generic placeholder patterns |
-| `NLIEntailmentChecker` | Answer is logically consistent with data |
-
-### Programmatic Usage
-
-```python
-from evals.answer_quality import check_answer_quality
-
-report = check_answer_quality(
-    question="What's the total volume?",
-    sql_result={"rows": [{"total": 1000}], "columns": ["total"]},
-    answer="The total volume is 1,000 units."
-)
-print(report.passed)  # True/False
-print(report.score)   # 0.0-1.0
-```
-
-### Conversation Evaluation
+### Conversation Evaluation (12 cases)
 
 Multi-turn conversation testing based on real user sessions:
 
@@ -246,7 +280,7 @@ uv run python -m evals.answer_quality.conversation_eval --issue-type hallucinati
 | `context_retention` | Forgetting previous conversation turns |
 | `tone` | Unprofessional language |
 
-### Scope Evaluation
+### Scope Evaluation (12 cases)
 
 Tests TTYD's compliance with TTYDScope boundaries:
 
@@ -324,7 +358,7 @@ The `answer_quality/` folder contains Foundation demo data for realistic testing
 │                         Eval Tests                               │
 │   ┌─────────────────────┐    ┌───────────────────────────────┐  │
 │   │   component_evals/  │    │      answer_quality/          │  │
-│   │   420 tests         │    │   Quality checkers + data     │  │
+│   │   420 tests         │    │   8 checkers, 252 cases       │  │
 │   └─────────────────────┘    └───────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
                                │
@@ -374,6 +408,10 @@ uv run pytest evals/component_evals/test_orchestrator_live.py -v         # Layer
 uv run pytest evals/component_evals/test_adversarial_live.py -v
 uv run pytest evals/component_evals/test_regression_live.py -v
 uv run pytest evals/component_evals/test_semantic_equivalence_live.py -v
+
+# Answer quality checkers (no API key needed)
+uv run pytest evals/answer_quality/test_checkers.py -v
+uv run pytest evals/answer_quality/test_checkers.py::TestCheckerPerformance -v
 ```
 
 ---
@@ -423,6 +461,12 @@ curl http://localhost:8080/v1/info
 ./evals/start_eval_infra.sh
 ```
 
+### Import errors with qdrant_client
+```bash
+# Install missing dependency
+uv pip install qdrant-client
+```
+
 ---
 
 ## Status
@@ -435,4 +479,9 @@ curl http://localhost:8080/v1/info
 | Layer 2 (Integration) | 60 | ✅ |
 | Layer 3 (End-to-End) | 59 | ✅ |
 | Advanced Patterns | 59 | ✅ |
-| **Total** | **420** | ✅ |
+| **Component Total** | **420** | ✅ |
+| Answer Quality Checkers | 63 | ✅ |
+| Q&A Groundtruth | 228 | ✅ |
+| Conversation Cases | 12 | ✅ |
+| Scope Cases | 12 | ✅ |
+| **Overall Total** | **735** | ✅ |

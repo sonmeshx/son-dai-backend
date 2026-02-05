@@ -2,6 +2,19 @@
 
 This document tracks what parts of the TTYD architecture are tested and what gaps remain.
 
+## Test Summary
+
+| Category | Tests/Cases | Status |
+|----------|-------------|--------|
+| Component Evals | 420 tests | ✅ Complete |
+| Answer Quality Checker Tests | 63 tests | ✅ Complete |
+| Q&A Groundtruth Cases | 228 cases | ✅ Complete |
+| Conversation Cases | 12 cases | ✅ Complete |
+| Scope Cases | 12 cases | ✅ Complete |
+| **Total** | **735** | ✅ |
+
+---
+
 ## Component Evals (Behavioral Tests)
 
 | Service | Test File | Status | Notes |
@@ -31,6 +44,8 @@ This document tracks what parts of the TTYD architecture are tested and what gap
 ---
 
 ## Answer Quality Evals
+
+### Evaluation Types
 
 | Evaluation Type | File | Cases | Status |
 |-----------------|------|-------|--------|
@@ -68,9 +83,10 @@ This document tracks what parts of the TTYD architecture are tested and what gap
 | HallucinationChecker | 5 tests | ✅ Tested | No unsupported claims |
 | AnswerQualityChecker | 3 tests | ✅ Tested | Combined checker |
 | Edge Cases | 4 tests | ✅ Tested | Error handling |
+| Config Tests | 6 tests | ✅ Tested | YAML config loading |
 | Performance | 10 tests | ✅ Tested | Timing benchmarks |
 
-**Total: 63 tests in `test_checkers.py`** (47 unit + 6 config + 10 performance)
+**Total: 63 tests in `test_checkers.py`**
 
 ### Configuration
 
@@ -88,7 +104,17 @@ weights:
   completeness: 0.05 # Addresses all question parts
   hallucination: 0.05 # No unsupported claims
 
-# All checks run to completion - no early failures
+# NLI bonus (optional, requires transformers)
+nli_bonus_weight: 0.05
+
+# Checker-specific settings
+checker_settings:
+  factual:
+    tolerance: 0.01  # 1% tolerance for numeric comparisons
+  structure:
+    min_words: 5
+    max_words: 300
+    echo_threshold: 0.8
 ```
 
 ### Performance Results (100 iterations)
@@ -177,7 +203,8 @@ All checkers are sub-millisecond, suitable for real-time evaluation.
 | Database Layer | 0 | 2 | 0% |
 | Routes | 0 | 2 | 0% |
 | Utility Services | 1 | 5 | 20% |
-| Answer Quality Checkers | 9 | 9 | 100% |
+| Answer Quality Checkers | 8 | 8 | 100% |
+| Intent Coverage (Groundtruth) | 11 | 11 | 100% |
 
 ### Overall Architecture Coverage
 
@@ -190,7 +217,7 @@ All checkers are sub-millisecond, suitable for real-time evaluation.
 │       │                                                         │
 │       ▼                                                         │
 │  ┌─────────────────┐                                           │
-│  │ Intent          │ ✅ 74 tests                               │
+│  │ Intent          │ ✅ 74 tests + 11 intent types in GT       │
 │  │ Classification  │                                           │
 │  └────────┬────────┘                                           │
 │           │                                                     │
@@ -204,31 +231,33 @@ All checkers are sub-millisecond, suitable for real-time evaluation.
 │      ▼                         ▼                      ▼        │
 │  ┌──────────┐          ┌──────────────┐       ┌──────────────┐ │
 │  │ SQL      │ ✅       │ Tile/        │ ⚠️   │ RAG          │ │
-│  │ Capability│ Tested   │ Dashboard    │       │ Capability   │ │
-│  └────┬─────┘          │ Capability   │       └──────┬───────┘ │
-│       │                └──────┬───────┘              │         │
-│       ▼                       │ Not fully           ❌ Not     │
-│  ┌──────────┐                │ tested              tested     │
-│  │ Schema   │ ✅ 20 tests                                     │
-│  │ Retrieval│                                                  │
-│  └────┬─────┘                                                  │
-│       │                                                         │
-│       ▼                                                         │
-│  ┌──────────┐                                                  │
-│  │ SQL Gen  │ ✅ 45 tests                                      │
-│  └────┬─────┘                                                  │
-│       │                                                         │
-│       ▼                                                         │
-│  ┌──────────┐                                                  │
-│  │ SQL      │ ✅ 17 tests                                      │
-│  │ Validation│                                                  │
-│  └────┬─────┘                                                  │
-│       │                                                         │
-│       ▼                                                         │
-│  ┌──────────────┐                                              │
-│  │ Answer       │ ✅ 17 tests                                  │
-│  │ Generator    │                                              │
-│  └──────────────┘                                              │
+│  │ Capability│ Tested   │ Dashboard    │ GT   │ Capability   │ │
+│  └────┬─────┘          │ Capability   │ only │ (GT only)    │ │
+│       │                └──────┬───────┘      └──────┬───────┘  │
+│       ▼                       │                     │          │
+│  ┌──────────┐                │                     │          │
+│  │ Schema   │ ✅ 20 tests   │                     │          │
+│  │ Retrieval│               │                     │          │
+│  └────┬─────┘               │                     │          │
+│       │                     │                     │          │
+│       ▼                     │                     │          │
+│  ┌──────────┐               │                     │          │
+│  │ SQL Gen  │ ✅ 45 tests  │                     │          │
+│  └────┬─────┘               │                     │          │
+│       │                     │                     │          │
+│       ▼                     │                     │          │
+│  ┌──────────┐               │                     │          │
+│  │ SQL      │ ✅ 17 tests  │                     │          │
+│  │ Validation│              │                     │          │
+│  └────┬─────┘               │                     │          │
+│       │                     │                     │          │
+│       ▼                     ▼                     ▼          │
+│  ┌──────────────────────────────────────────────────────────┐ │
+│  │ Answer Quality Checkers                                   │ │
+│  │ ✅ 8 checkers, 63 tests, sub-ms performance              │ │
+│  │ FactualGrounding | Entity | Structure | Template          │ │
+│  │ Tone | Jargon | Completeness | Hallucination             │ │
+│  └──────────────────────────────────────────────────────────┘ │
 │                                                                 │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -236,7 +265,8 @@ All checkers are sub-millisecond, suitable for real-time evaluation.
 ### Priority Recommendations
 
 1. **High Priority** (blocking quality iteration):
-   - ✅ ~~Add unit tests for answer quality checkers~~ (47 tests added)
+   - ✅ ~~Add unit tests for answer quality checkers~~ (63 tests added)
+   - ✅ ~~Add groundtruth for all intent types~~ (11 types covered)
    - Test TileDataCapability and DashboardDataCapability
    - Test RAGCapability
    - Test SQLPostProcessor
@@ -260,13 +290,15 @@ All checkers are sub-millisecond, suitable for real-time evaluation.
 ### What IS Tested (Comprehensive)
 
 1. **Core Pipeline Services**: All 8 services have behavioral tests (239+ tests)
-2. **Answer Quality Checkers**: All 9 checkers have unit tests (47 tests)
-3. **Evaluation Framework**: 3 evaluation types (Q&A, Conversation, Scope) with 219 cases
-4. **Regression Tests**: SQL, Context, and Intent regression cases
+2. **Answer Quality Checkers**: All 8 checkers have unit tests (63 tests)
+3. **All Intent Types**: 11 intent types covered in groundtruth (228 cases)
+4. **Conversation Flow**: 12 multi-turn conversation cases
+5. **Scope Boundaries**: 12 scope boundary cases
+6. **Regression Tests**: SQL, Context, and Intent regression cases
 
 ### What is NOT Tested
 
-1. **Capabilities**: TileData, DashboardData, RAG, Simple capabilities
+1. **Capabilities**: TileData, DashboardData, RAG, Simple capabilities (only in groundtruth)
 2. **TTYDScope**: Currently only a relevance hint, NOT a security boundary
 3. **Infrastructure**: Routes, Database repository, Admin endpoints
 4. **Utilities**: SQLPostProcessor, AuditLogger, VectorIndexer, MDLGenerator
@@ -278,3 +310,35 @@ All checkers are sub-millisecond, suitable for real-time evaluation.
 - A user with DASHBOARD scope could potentially see data from other dashboards
 
 This should be addressed if scope needs to be a security boundary.
+
+---
+
+## Files Reference
+
+### Component Evals (`evals/component_evals/`)
+
+| File | Purpose |
+|------|---------|
+| `conftest.py` | Pytest configuration, fixtures, datetime patching |
+| `compat.py` | Mock infrastructure (InMemorySession, MockNATS, MockQdrant) |
+| `fixtures.py` | Test data (users, MDL, contexts, schema) |
+| `regression_cases.py` | Regression test case definitions |
+| `test_*.py` | 17 test files, 420 total tests |
+
+### Answer Quality (`evals/answer_quality/`)
+
+| File | Purpose |
+|------|---------|
+| `answer_quality.py` | 8 deterministic quality checkers |
+| `checker_config.yaml` | Configurable weights and settings |
+| `test_checkers.py` | 63 unit + performance tests |
+| `groundtruth.json` | 228 Q&A test cases |
+| `conversation_groundtruth.json` | 12 multi-turn cases |
+| `scope_groundtruth.json` | 12 scope boundary cases |
+| `eval_runner.py` | Single-turn Q&A evaluation |
+| `conversation_eval.py` | Multi-turn conversation evaluation |
+| `scope_eval.py` | Scope boundary evaluation |
+| `ttyd_runner.py` | TTYD integration runners |
+| `data_loader.py` | Foundation data loading to Trino |
+| `schema_provider.py` | Schema metadata for Qdrant |
+| `populate_qdrant.py` | Qdrant population script |
