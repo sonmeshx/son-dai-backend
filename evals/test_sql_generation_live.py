@@ -664,8 +664,8 @@ class TestSQLStructuralAssertions:
     
     @pytest.mark.asyncio
     async def test_having_with_group_filter(self, sql_generator, schema_context):
-        """Filtered aggregations should use HAVING."""
-        reasoning = "Generate SQL with HAVING for aggregate filter"
+        """Filtered aggregations should use HAVING, CTE, or subquery."""
+        reasoning = "Generate SQL with aggregate filter"
         sql, _ = await sql_generator.generate_sql(
             question="Show me hubs with more than 1000 total volume",
             ddls=schema_context["ddls"],
@@ -673,8 +673,18 @@ class TestSQLStructuralAssertions:
             metadata=schema_context["metadata"],
             reasoning_plan=reasoning,
         )
-        # Should have HAVING or WHERE with subquery
-        assert "HAVING" in sql.upper() or ("WHERE" in sql.upper() and "SELECT" in sql.upper().split("WHERE")[1])
+        sql_upper = sql.upper()
+        # LLM may use any of these valid patterns for filtered aggregations:
+        # 1. HAVING clause
+        # 2. CTE (WITH ... AS) with WHERE on outer query
+        # 3. Subquery with WHERE
+        has_having = "HAVING" in sql_upper
+        has_cte_with_filter = "WITH" in sql_upper and "WHERE" in sql_upper
+        has_subquery_filter = "WHERE" in sql_upper and sql_upper.count("SELECT") > 1
+        
+        assert has_having or has_cte_with_filter or has_subquery_filter, (
+            f"Expected HAVING, CTE+WHERE, or subquery pattern. Got:\n{sql}"
+        )
     
     @pytest.mark.asyncio
     async def test_date_functions_for_time_queries(self, sql_generator, schema_context):
