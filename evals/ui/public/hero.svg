@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <defs>
+    <!-- Primary gradient - blue to purple -->
+    <linearGradient id="primaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#3b82f6"/>
+      <stop offset="50%" style="stop-color:#6366f1"/>
+      <stop offset="100%" style="stop-color:#8b5cf6"/>
+    </linearGradient>
+    
+    <!-- Background gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#0f172a"/>
+      <stop offset="100%" style="stop-color:#1e293b"/>
+    </linearGradient>
+    
+    <!-- Glow effect -->
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    
+    <!-- Stronger glow for accent elements -->
+    <filter id="strongGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    
+    <!-- Grid pattern -->
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+    </pattern>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="400" height="200" fill="url(#bgGrad)"/>
+  
+  <!-- Grid overlay -->
+  <rect width="400" height="200" fill="url(#grid)" opacity="0.3"/>
+  
+  <!-- Decorative hexagon pattern (background) -->
+  <g opacity="0.1">
+    <polygon points="50,30 80,15 110,30 110,60 80,75 50,60" fill="none" stroke="#3b82f6" stroke-width="1"/>
+    <polygon points="290,130 320,115 350,130 350,160 320,175 290,160" fill="none" stroke="#8b5cf6" stroke-width="1"/>
+    <polygon points="20,120 50,105 80,120 80,150 50,165 20,150" fill="none" stroke="#6366f1" stroke-width="1"/>
+    <polygon points="320,40 350,25 380,40 380,70 350,85 320,70" fill="none" stroke="#3b82f6" stroke-width="1"/>
+  </g>
+  
+  <!-- Central logo area -->
+  <g transform="translate(200, 100)">
+    <!-- Outer glow ring -->
+    <circle cx="0" cy="0" r="50" fill="none" stroke="url(#primaryGrad)" stroke-width="1" opacity="0.3" filter="url(#strongGlow)"/>
+    
+    <!-- Main hexagon -->
+    <polygon 
+      points="0,-40 35,-20 35,20 0,40 -35,20 -35,-20" 
+      fill="none" 
+      stroke="url(#primaryGrad)" 
+      stroke-width="2.5"
+      filter="url(#glow)"/>
+    
+    <!-- Inner hexagon -->
+    <polygon 
+      points="0,-25 22,-12.5 22,12.5 0,25 -22,12.5 -22,-12.5" 
+      fill="none" 
+      stroke="url(#primaryGrad)" 
+      stroke-width="1.5"
+      opacity="0.5"/>
+    
+    <!-- Check mark - the evaluation symbol -->
+    <path 
+      d="M-12,2 L-3,11 L15,-9" 
+      fill="none" 
+      stroke="#10b981" 
+      stroke-width="4" 
+      stroke-linecap="round" 
+      stroke-linejoin="round"
+      filter="url(#strongGlow)"/>
+    
+    <!-- Data points on hexagon vertices -->
+    <circle cx="0" cy="-40" r="4" fill="#3b82f6" filter="url(#glow)"/>
+    <circle cx="35" cy="-20" r="4" fill="#4f46e5" filter="url(#glow)"/>
+    <circle cx="35" cy="20" r="4" fill="#6366f1" filter="url(#glow)"/>
+    <circle cx="0" cy="40" r="4" fill="#7c3aed" filter="url(#glow)"/>
+    <circle cx="-35" cy="20" r="4" fill="#8b5cf6" filter="url(#glow)"/>
+    <circle cx="-35" cy="-20" r="4" fill="#a855f7" filter="url(#glow)"/>
+    
+    <!-- Connecting lines (data flow) -->
+    <line x1="0" y1="-40" x2="35" y2="-20" stroke="#3b82f6" stroke-width="1" opacity="0.3"/>
+    <line x1="35" y1="-20" x2="35" y2="20" stroke="#4f46e5" stroke-width="1" opacity="0.3"/>
+    <line x1="35" y1="20" x2="0" y2="40" stroke="#6366f1" stroke-width="1" opacity="0.3"/>
+    <line x1="0" y1="40" x2="-35" y2="20" stroke="#7c3aed" stroke-width="1" opacity="0.3"/>
+    <line x1="-35" y1="20" x2="-35" y2="-20" stroke="#8b5cf6" stroke-width="1" opacity="0.3"/>
+    <line x1="-35" y1="-20" x2="0" y2="-40" stroke="#a855f7" stroke-width="1" opacity="0.3"/>
+  </g>
+  
+  <!-- Title: TTYD -->
+  <text x="200" y="170" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="28" font-weight="700" fill="#f8fafc">
+    <tspan fill="url(#primaryGrad)">TTYD</tspan>
+    <tspan fill="#64748b" font-weight="400"> Evaluator</tspan>
+  </text>
+  
+  <!-- Subtitle -->
+  <text x="200" y="188" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#64748b">
+    Systematic Evaluation Framework for Talk to Your Data
+  </text>
+  
+  <!-- Version badge -->
+  <rect x="315" y="8" width="78" height="20" rx="10" fill="#1e293b" stroke="#3b82f6" stroke-width="1"/>
+  <text x="354" y="22" text-anchor="middle" font-family="Inter, monospace" font-size="10" fill="#3b82f6">
+    v1.0.0
+  </text>
+  
+  <!-- Decorative data flow lines -->
+  <path d="M 10,100 Q 50,80 90,100" fill="none" stroke="#3b82f6" stroke-width="1" opacity="0.2"/>
+  <path d="M 310,100 Q 350,120 390,100" fill="none" stroke="#8b5cf6" stroke-width="1" opacity="0.2"/>
+</svg>

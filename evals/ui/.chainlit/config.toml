@@ -1,0 +1,41 @@
+[project]
+enable_telemetry = false
+
+[UI]
+# App name and branding
+name = "TTYD Evaluator"
+
+# Theme settings - dashboards.ai style (dark, professional)
+default_expand_messages = true
+default_collapse_content = false
+
+# Hide Chainlit badge
+hide_cot = false
+
+[UI.theme]
+# Dark theme with dashboards.ai colors
+default = "dark"
+layout = "wide"
+
+[UI.theme.light]
+background = "#fafafa"
+paper = "#ffffff"
+
+[UI.theme.light.primary]
+main = "#3b82f6"
+dark = "#2563eb"
+light = "#60a5fa"
+
+[UI.theme.dark]
+# Main background - deep slate
+background = "#0f172a"
+# Card/paper background - slightly lighter
+paper = "#1e293b"
+
+[UI.theme.dark.primary]
+main = "#3b82f6"
+dark = "#2563eb"
+light = "#60a5fa"
+
+[meta]
+generated_by = "TTYD Evaluation Framework"
