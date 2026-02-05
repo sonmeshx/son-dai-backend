@@ -1,17 +1,17 @@
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import Generic, List, Optional, TypeVar
 
 from pydantic import Field, field_serializer
 from sqlmodel import SQLModel
 
-from src.utils.utils import serialize_datetime
+from src.utils.utils import serialize_datetime, utc_now
 
 T = TypeVar("T")
 
 
 def get_current_datetime() -> datetime:
     """Get current datetime for default values (UTC timezone-naive for DB compatibility)"""
-    return datetime.now(UTC).replace(tzinfo=None)
+    return utc_now()
 
 
 class TimestampMixin:

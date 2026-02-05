@@ -1,12 +1,13 @@
 import logging
 import secrets
-from datetime import datetime, timedelta, UTC
+from datetime import timedelta
 from typing import Dict, List, Optional
 
 from sqlalchemy import select, update, and_, or_
 from sqlalchemy.orm import selectinload
 
 from ..db.database import DbSessionDep
+from ..utils.utils import utc_now
 from ..models.sql_dashboard_shares import (
     DashboardShare,
     DashboardShareCreate,
@@ -50,7 +51,7 @@ class UserPreferencesService:
         if existing:
             # Update existing preference
             existing.is_pinned = True
-            existing.pinned_at = datetime.now(UTC).replace(tzinfo=None)
+            existing.pinned_at = utc_now()
             session.add(existing)
         else:
             # Create new preference
@@ -58,7 +59,7 @@ class UserPreferencesService:
                 user_id=user_id,
                 dashboard_id=dashboard_id,
                 is_pinned=True,
-                pinned_at=datetime.now(UTC).replace(tzinfo=None),
+                pinned_at=utc_now(),
             )
             session.add(existing)
 
@@ -292,7 +293,7 @@ class UserPreferencesService:
         )
 
         if expires_in_days:
-            share.expires_at = datetime.now(UTC) + timedelta(days=expires_in_days)
+            share.expires_at = utc_now() + timedelta(days=expires_in_days)
 
         session.add(share)
         await session.commit()
@@ -331,7 +332,7 @@ class UserPreferencesService:
         share = result.scalar_one_or_none()
 
         # Check if expired
-        if share and share.expires_at and share.expires_at < datetime.now(UTC):
+        if share and share.expires_at and share.expires_at < utc_now():
             share.is_active = False
             session.add(share)
             await session.commit()
@@ -358,7 +359,7 @@ class UserPreferencesService:
             return None
 
         # Check if expired
-        if share.expires_at and share.expires_at < datetime.now(UTC):
+        if share.expires_at and share.expires_at < utc_now():
             share.is_active = False
             session.add(share)
             await session.commit()

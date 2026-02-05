@@ -1,4 +1,13 @@
-from datetime import datetime
+from datetime import datetime, UTC
+
+
+def utc_now() -> datetime:
+    """Return current UTC datetime (timezone-naive for database compatibility).
+
+    Uses datetime.now(UTC) to avoid deprecated utcnow(), then strips timezone
+    for compatibility with TIMESTAMP WITHOUT TIME ZONE columns.
+    """
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def serialize_datetime(value) -> str:
