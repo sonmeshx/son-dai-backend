@@ -7,12 +7,17 @@ This simulates the Foundation service by:
 3. Publishing results back via NATS
 
 Usage:
+    # Basic test schema (cargo_flights, hubs)
     python -m evals.mock_foundation
+    
+    # Full Foundation demo data (55+ tables)
+    python -m evals.mock_foundation --foundation-data
 
 Requires:
     - NATS running on localhost:4222
     - Trino running on localhost:8080
 """
+import argparse
 import asyncio
 import json
 import logging
@@ -213,8 +218,8 @@ class MockFoundationService:
         logger.info("Mock Foundation service stopped")
 
 
-async def setup_trino_schema(service: MockFoundationService):
-    """Set up test schema in Trino memory catalog."""
+async def setup_trino_test_schema(service: MockFoundationService):
+    """Set up minimal test schema in Trino memory catalog."""
     logger.info("Setting up test schema in Trino...")
     
     try:
@@ -268,7 +273,48 @@ async def setup_trino_schema(service: MockFoundationService):
         logger.warning(f"Could not create test schema (may already exist): {e}")
 
 
-async def main():
+async def setup_trino_foundation_data(service: MockFoundationService):
+    """
+    Load Foundation demo data into Trino memory catalog.
+    
+    This loads parquet files from evals/answer-quality/data/ into Trino,
+    creating 55+ tables with real cargo/aviation data for answer quality evaluation.
+    """
+    logger.info("Loading Foundation demo data into Trino...")
+    
+    try:
+        # Import data loader
+        from evals.answer_quality import FoundationDataLoader
+        
+        conn = service.get_trino_connection()
+        cursor = conn.cursor()
+        
+        # Load data using the FoundationDataLoader
+        loader = FoundationDataLoader()
+        created_tables = loader.setup_trino_sync(cursor)
+        
+        logger.info(f"Foundation data loaded: {len(created_tables)} tables created")
+        
+        # List some tables
+        cursor.execute("SHOW TABLES FROM memory.default")
+        tables = cursor.fetchall()
+        logger.info(f"Total tables in Trino: {len(tables)}")
+        if len(tables) <= 10:
+            logger.info(f"Tables: {[t[0] for t in tables]}")
+        else:
+            logger.info(f"Sample tables: {[t[0] for t in tables[:10]]}...")
+        
+    except ImportError as e:
+        logger.error(f"Could not import data loader: {e}")
+        logger.info("Falling back to test schema...")
+        await setup_trino_test_schema(service)
+    except Exception as e:
+        logger.error(f"Error loading Foundation data: {e}", exc_info=True)
+        logger.info("Falling back to test schema...")
+        await setup_trino_test_schema(service)
+
+
+async def main(use_foundation_data: bool = False):
     """Main entry point."""
     # Configuration from environment
     nats_url = os.getenv("NATS_URL", "nats://localhost:4222")
@@ -290,12 +336,31 @@ async def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, signal_handler)
     
-    # Set up test schema
-    await setup_trino_schema(service)
+    # Set up schema based on mode
+    if use_foundation_data:
+        await setup_trino_foundation_data(service)
+    else:
+        await setup_trino_test_schema(service)
     
     # Run the service
     await service.run()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(
+        description="Mock Foundation Service for TTYD Evaluations"
+    )
+    parser.add_argument(
+        "--foundation-data",
+        action="store_true",
+        help="Load full Foundation demo data (55+ tables) instead of test schema"
+    )
+    parser.add_argument(
+        "--test-schema",
+        action="store_true",
+        help="Use minimal test schema (cargo_flights, hubs) - this is the default"
+    )
+    args = parser.parse_args()
+    
+    use_foundation = args.foundation_data and not args.test_schema
+    asyncio.run(main(use_foundation_data=use_foundation))

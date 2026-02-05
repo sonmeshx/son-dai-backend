@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from evals.regression_cases import (
+from evals.component_evals.regression_cases import (
     SQL_GENERATION_REGRESSIONS,
     CONTEXT_REGRESSIONS,
     SCHEMA_REGRESSIONS,
@@ -169,7 +169,7 @@ class TestSchemaRegressions:
     ):
         """Test schema retrieval regression case."""
         from src.ttyd.context.models import TTYDContext, TTYDScope
-        from evals.fixtures import get_test_user
+        from evals.component_evals.fixtures import get_test_user
         
         test_user = get_test_user()
         context = TTYDContext(

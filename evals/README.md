@@ -4,20 +4,30 @@ Live LLM evaluation tests for TTYD components, following the v1-spike evaluation
 
 **Total Tests: 420** | **Status: COMPLETE ✅**
 
-## Overview
+## Directory Structure
 
-This evaluation framework provides **behavioral testing** with pytest assertions (not just LLM-as-judge scoring). It tests all TTYD components comprehensively across 3 layers plus advanced testing patterns:
-
-| Category | Tests | Description |
-|----------|-------|-------------|
-| Layer 1 (Component) | 242 | Intent, Schema, SQL, Capabilities, Services |
-| Layer 2 (Integration) | 60 | Flows, Context, Conversation |
-| Layer 3 (End-to-End) | 59 | Orchestrator, Context-Aware |
-| Connectivity | 4 | API health checks |
-| Adversarial | 23 | Security, Edge Cases, Robustness |
-| Regression | 18 | Known Production Issues |
-| Semantic Equivalence | 6 | Phrasing Equivalence |
-| Stability | 17 | Intent & SQL generation consistency |
+```
+evals/
+├── component_evals/       # Component-level tests (intent, SQL, schema, etc.)
+│   ├── conftest.py
+│   ├── compat.py
+│   ├── fixtures.py
+│   ├── regression_cases.py
+│   └── test_*.py          # 420 tests across 17 files
+│
+├── answer_quality/        # Answer quality evaluation
+│   ├── answer_quality.py  # Deterministic quality checkers
+│   ├── data_loader.py     # Foundation data loading
+│   ├── schema_provider.py # Schema metadata for Qdrant
+│   ├── populate_qdrant.py # Qdrant population script
+│   ├── metadata.parquet   # Foundation schema metadata
+│   └── data/              # 66 parquet files (Foundation demo data)
+│
+├── mock_foundation.py     # NATS → Trino bridge (shared)
+├── start_eval_infra.sh    # Start Docker infrastructure
+├── stop_eval_infra.sh     # Stop Docker infrastructure
+└── README.md
+```
 
 ## Quick Start
 
@@ -38,87 +48,54 @@ uv sync
 ### Step 2: Start Infrastructure
 
 ```bash
-# Terminal 1: Start Docker services (PostgreSQL, NATS, Trino, Qdrant)
+# Basic test schema (cargo_flights, hubs)
 ./evals/start_eval_infra.sh
+
+# OR: Full Foundation demo data (55+ tables)
+./evals/start_eval_infra.sh --foundation-data
 ```
 
-### Step 3: Start Mock Foundation
+### Step 3: Run Evals
 
 ```bash
-# Terminal 2: Start NATS → Trino bridge
-uv run python -m evals.mock_foundation
-```
-
-### Step 4: Run Evals
-
-```bash
-# Terminal 3: Run tests
-export MX_OPENAI_API_KEY='your-key'  # Required for all LLM tests
-
-# Optional: For execution validation tests (TestExecutionValidation only)
-export DATABASE_URL='postgresql+asyncpg://dai_user:dai_password@localhost:5432/dashboards'
-export NATS_URL='nats://localhost:4222'
-export MX_LOCAL_TRINO_ENABLED=true
-export MX_LOCAL_TRINO_HOST=localhost
-export MX_LOCAL_TRINO_PORT=8080
+export MX_OPENAI_API_KEY='your-key'
 
 # Check connectivity first
-uv run pytest evals/test_connectivity.py -v
+uv run pytest evals/component_evals/test_connectivity.py -v
+
+# Run component evals
+uv run pytest evals/component_evals/ -v
 
 # Run all evals
 uv run pytest evals/ -v
 ```
 
 **Note on NATS usage:**
-- Most tests use **MockNATSService** (no infrastructure needed) - they mock SQL execution validation
+- Most tests use **MockNATSService** (no infrastructure needed)
 - Only **TestExecutionValidation** tests (4 tests in `test_sql_validation_live.py`) use real NATS
-- MockNATSService returns success immediately, avoiding event loop/database issues in tests
 
-### Step 5: Stop Infrastructure
+### Step 4: Stop Infrastructure
 
 ```bash
 ./evals/stop_eval_infra.sh
 ```
 
-### SQL Validation (All 3 Levels)
-
-| Level | Method | What it Validates |
-|-------|--------|-------------------|
-| 1 | sqlglot | SQL syntax (Trino dialect) |
-| 2 | Local Trino | Tables, columns, schema exist |
-| 3 | Mock Foundation → NATS → Trino | Actual query execution |
-
-### API Key Options
-
-```bash
-# Direct OpenAI
-export MX_OPENAI_API_KEY="sk-..."
-
-# Azure OpenAI
-export MX_AZURE_OPENAI_ENDPOINT="https://your-endpoint.openai.azure.com"
-export MX_AZURE_OPENAI_API_VERSION="your-api-version"
-export MX_AZURE_OPENAI_DEPLOYMENT_NAME="your-deployment-name"
-export MX_AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME="your-embedding-deployment-name"
-export MX_OPENAI_API_KEY="your-azure-key"
-```
-
-### Run Specific Tests
-
-```bash
-# Run by layer
-uv run pytest evals/test_intent_classifier_live.py -v    # Layer 1
-uv run pytest evals/test_integration_live.py -v          # Layer 2
-uv run pytest evals/test_orchestrator_live.py -v         # Layer 3
-
-# Run advanced patterns
-uv run pytest evals/test_adversarial_live.py -v
-uv run pytest evals/test_regression_live.py -v
-uv run pytest evals/test_semantic_equivalence_live.py -v
-```
-
 ---
 
-## Test Files
+## Component Evals (`component_evals/`)
+
+### Test Categories
+
+| Category | Tests | Description |
+|----------|-------|-------------|
+| Layer 1 (Component) | 242 | Intent, Schema, SQL, Capabilities, Services |
+| Layer 2 (Integration) | 60 | Flows, Context, Conversation |
+| Layer 3 (End-to-End) | 59 | Orchestrator, Context-Aware |
+| Connectivity | 4 | API health checks |
+| Adversarial | 23 | Security, Edge Cases, Robustness |
+| Regression | 18 | Known Production Issues |
+| Semantic Equivalence | 6 | Phrasing Equivalence |
+| Stability | 17 | Intent & SQL generation consistency |
 
 ### Layer 1: Component Tests (242 tests)
 
@@ -157,14 +134,59 @@ uv run pytest evals/test_semantic_equivalence_live.py -v
 | `test_regression_live.py` | 7 | Known production issues |
 | `test_semantic_equivalence_live.py` | 6 | Phrasing → SQL equivalence |
 
+---
+
+## Answer Quality Evals (`answer_quality/`)
+
+Deterministic (non-LLM) quality checks for generated text answers.
+
+### Quality Checkers
+
+| Checker | What it Measures |
+|---------|-----------------|
+| `FactualGroundingChecker` | Answer references actual data from SQL results |
+| `EntityCoverageChecker` | All key entities from data appear in answer |
+| `StructureChecker` | Answer follows expected structure (lists, tables) |
+| `TemplateChecker` | Answer doesn't use generic placeholder patterns |
+| `NLIEntailmentChecker` | Answer is logically consistent with data |
+
+### Usage
+
+```python
+from evals.answer_quality import check_answer_quality
+
+report = check_answer_quality(
+    question="What's the total volume?",
+    sql_result={"rows": [{"total": 1000}], "columns": ["total"]},
+    answer="The total volume is 1,000 units."
+)
+print(report.passed)  # True/False
+print(report.score)   # 0.0-1.0
+```
+
+### Foundation Data
+
+The `answer_quality/` folder contains Foundation demo data for realistic testing:
+
+- **66 parquet files** - Aviation, cargo, logistics data
+- **metadata.parquet** - Schema descriptions, profiling info
+- **55+ tables** - Ready to load into Trino
+
+---
+
+## SQL Validation (All 3 Levels)
+
+| Level | Method | What it Validates |
+|-------|--------|-------------------|
+| 1 | sqlglot | SQL syntax (Trino dialect) |
+| 2 | Local Trino | Tables, columns, schema exist |
+| 3 | Mock Foundation → NATS → Trino | Actual query execution |
 
 ---
 
 ## Infrastructure
 
 ### Docker Services
-
-The full eval infrastructure runs via Docker Compose:
 
 | Service | Port | Purpose |
 |---------|------|---------|
@@ -177,18 +199,22 @@ The full eval infrastructure runs via Docker Compose:
 
 | Script | Purpose |
 |--------|---------|
-| `start_eval_infra.sh` | Start all Docker services |
+| `start_eval_infra.sh` | Start all Docker services + Mock Foundation |
 | `stop_eval_infra.sh` | Stop all Docker services |
-| `mock_foundation.py` | NATS → Trino bridge (runs separately) |
+| `mock_foundation.py` | NATS → Trino query executor |
 
 ### Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                         Eval Tests                               │
+│   ┌─────────────────────┐    ┌───────────────────────────────┐  │
+│   │   component_evals/  │    │      answer_quality/          │  │
+│   │   420 tests         │    │   Quality checkers + data     │  │
+│   └─────────────────────┘    └───────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
-                                │
-                                ▼
+                               │
+                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                    SQL Validator (3 Levels)                      │
 ├─────────────────────────────────────────────────────────────────┤
@@ -196,104 +222,44 @@ The full eval infrastructure runs via Docker Compose:
 │ Level 2: LocalTrino     → Schema validation (Trino Docker)       │
 │ Level 3: Mock Foundation → Execution (NATS→Trino→Results)        │
 └─────────────────────────────────────────────────────────────────┘
-                                │
-         ┌──────────────────────┼──────────────────────┐
-         ▼                      ▼                      ▼
-    ┌─────────┐           ┌─────────┐           ┌─────────────┐
-    │  NATS   │ ───────── │ Mock    │ ───────── │   Trino     │
-    │ :4222   │  requests │Foundation│  queries  │   :8080     │
-    └─────────┘           └─────────┘           └─────────────┘
-                                │
-                                ▼
-                         ┌─────────────┐
-                         │ PostgreSQL  │ (task status)
-                         │   :5432     │
-                         └─────────────┘
+                               │
+        ┌──────────────────────┼──────────────────────┐
+        ▼                      ▼                      ▼
+   ┌─────────┐           ┌─────────┐           ┌─────────────┐
+   │  NATS   │ ───────── │ Mock    │ ───────── │   Trino     │
+   │ :4222   │  requests │Foundation│  queries  │   :8080     │
+   └─────────┘           └─────────┘           └─────────────┘
+                               │
+                               ▼
+                        ┌─────────────┐
+                        │ PostgreSQL  │ (task status)
+                        │   :5432     │
+                        └─────────────┘
 ```
 
-### Mock Foundation (`mock_foundation.py`)
+### Test Infrastructure Files
 
-The Mock Foundation bridges NATS and Trino:
-
-1. Listens to `foundation.events.data_product.query.*` on NATS
-2. Executes SQL against Trino
-3. Publishes results back via NATS
-4. Creates test tables (`cargo_flights`, `hubs`) in Trino's memory catalog
-
-### Files
-
-| File | Purpose |
-|------|---------|
-| `conftest.py` | Pytest configuration and fixtures |
-| `compat.py` | Mock infrastructure (InMemorySession, MockNATS, etc.) |
-| `fixtures.py` | Test data (users, MDL, contexts) |
-| `regression_cases.py` | Regression test case definitions |
-| `mock_foundation.py` | NATS → Trino query executor |
-| `start_eval_infra.sh` | Start Docker infrastructure |
-| `stop_eval_infra.sh` | Stop Docker infrastructure |
-
-### Test Infrastructure (`compat.py`)
-
-- **`InMemorySession`** - Mock database session for MDL/threads
-- **`MockQdrantClient`** - Mock Qdrant with configurable points
-- **`TestableTTYDOrchestrator`** - Wrapper with real OpenAI + real NATS + mock Qdrant
-
-**Note:** Tests use real `NATSService` for SQL execution validation. Infrastructure must be running.
-
-### Test Fixtures (`fixtures.py`)
-
-- `get_test_user()` - AuthenticatedUser
-- `get_test_organization()` - Organization name
-- `get_sample_mdl()` - MDL with tables
-- `get_tile_context()` - Tile context
-- `get_dashboard_context()` - Dashboard context
-- `get_conversation_history()` - Conversation turns
-- `get_mock_table_points()` - Qdrant points
+| File | Location | Purpose |
+|------|----------|---------|
+| `conftest.py` | `component_evals/` | Pytest configuration and fixtures |
+| `compat.py` | `component_evals/` | Mock infrastructure (InMemorySession, MockNATS) |
+| `fixtures.py` | `component_evals/` | Test data (users, MDL, contexts) |
+| `regression_cases.py` | `component_evals/` | Regression test case definitions |
 
 ---
 
-## Advanced Testing Patterns
+## Run Specific Tests
 
-### Adversarial Tests (`test_adversarial_live.py`)
+```bash
+# By layer
+uv run pytest evals/component_evals/test_intent_classifier_live.py -v    # Layer 1
+uv run pytest evals/component_evals/test_integration_live.py -v          # Layer 2
+uv run pytest evals/component_evals/test_orchestrator_live.py -v         # Layer 3
 
-Tests for security and edge cases:
-
-| Class | Tests | What it Tests |
-|-------|-------|---------------|
-| `TestSQLInjection` | 5 | SQL injection resistance |
-| `TestAmbiguousQueries` | 4 | Vague/ambiguous input handling |
-| `TestImpossibleQueries` | 4 | Non-existent data requests |
-| `TestMalformedInputs` | 6 | Empty, unicode, emoji, long inputs |
-| `TestContextConfusion` | 2 | Misleading context |
-| `TestRobustness` | 2 | Rapid queries, timeouts |
-
-### Regression Tests (`test_regression_live.py`)
-
-Tests for known production issues:
-
-```python
-# Add new regression cases in regression_cases.py:
-RegressionCase(
-    id="REG-SQL-XXX",
-    description="Brief description",
-    question="The user's question",
-    failure_description="What went wrong",
-    expected_patterns=[r"pattern.*to.*match"],
-    forbidden_patterns=[r"pattern.*to.*avoid"],
-    severity="high",  # critical, high, medium, low
-)
-```
-
-### Semantic Equivalence Tests (`test_semantic_equivalence_live.py`)
-
-Tests that different phrasings produce equivalent SQL:
-
-```python
-# Different phrasings should produce similar structure:
-"What's the total volume per hub?"
-"Show me volume by hub"
-"Hub-wise volume totals"
-→ All should have GROUP BY and SUM
+# Advanced patterns
+uv run pytest evals/component_evals/test_adversarial_live.py -v
+uv run pytest evals/component_evals/test_regression_live.py -v
+uv run pytest evals/component_evals/test_semantic_equivalence_live.py -v
 ```
 
 ---
@@ -320,116 +286,28 @@ Tests that different phrasings produce equivalent SQL:
 
 ---
 
-## Pass Rate Targets
-
-| Pass Rate | Status |
-|-----------|--------|
-| > 95% | Excellent |
-| 85-95% | Good |
-| 70-85% | Needs attention |
-| < 70% | Critical issues |
-
----
-
-## Common Failure Patterns
-
-1. **Intent misclassification** - LLM classifies differently than expected
-   - May indicate prompt tuning needed
-   - Check if test expectations are too strict
-
-2. **Schema retrieval misses** - Vector search doesn't find relevant tables
-   - Check Qdrant collection setup
-   - Verify embeddings quality
-
-3. **SQL generation errors** - Syntax or logic errors
-   - Check prompts and model
-   - Review validation logs
-
-4. **Azure authentication (401)** - Tests skip with auth error
-   - Verify all Azure env vars are set
-   - Check API key validity
-
-5. **PostgreSQL connection error** - Task registry unavailable
-   - Run `./evals/start_eval_infra.sh`
-   - Check port 5432 isn't already in use
-
-6. **NATS connection error** - Message broker unavailable
-   - Run `./evals/start_eval_infra.sh`
-   - Start Mock Foundation: `uv run python -m evals.mock_foundation`
-
----
-
-## Troubleshooting Infrastructure
+## Troubleshooting
 
 ### Port 5432 already in use
 ```bash
-# Check what's using it
 docker ps | grep postgres
-
-# Stop conflicting container
 docker stop <container_name>
-
-# Restart infrastructure
 ./evals/start_eval_infra.sh
 ```
 
 ### Mock Foundation not receiving queries
 ```bash
-# Check NATS is running
 curl http://localhost:8222/healthz
-
-# Check Mock Foundation logs
-uv run python -m evals.mock_foundation
-# Look for "Subscribed to foundation.events.data_product.query.>"
+tail -f /tmp/mock_foundation.log
 ```
 
 ### Trino tables not found
 ```bash
-# Verify Trino is running
 curl http://localhost:8080/v1/info
-
-# Check tables exist (Mock Foundation creates them on startup)
-# Restart Mock Foundation to recreate tables
+# Restart infrastructure to recreate tables
+./evals/stop_eval_infra.sh
+./evals/start_eval_infra.sh
 ```
-
-### Tests hanging on task polling
-- Ensure Mock Foundation is running
-- Check DATABASE_URL is set correctly
-- Verify PostgreSQL is accessible on port 5432
-
----
-
-## Adding New Tests
-
-1. Add tests to the appropriate file
-2. Use existing fixtures (`intent_classifier`, `sql_generator`, etc.)
-3. Follow naming: `test_<scenario>_<expected_outcome>`
-4. For regression tests, add cases to `regression_cases.py`
-
-### Example Test
-
-```python
-class TestNewFeature:
-    """Tests for new feature."""
-    
-    @pytest.mark.asyncio
-    async def test_scenario(self, fixture_name):
-        """Description of what this test validates."""
-        result = await fixture_name.method(param="value")
-        assert result.field == expected_value
-```
-
----
-
-## Comparison with Unit Tests
-
-| Aspect | Unit Tests (`test/`) | Eval Tests (`evals/`) |
-|--------|----------------------|----------------------|
-| API Calls | Mocked | Real |
-| Speed | Fast (~ms) | Slow (~1-5s) |
-| Cost | Free | ~$0.01-0.05/test |
-| Purpose | Logic correctness | LLM behavior quality |
-| CI/CD | Run always | Run on demand |
 
 ---
 
@@ -444,12 +322,3 @@ class TestNewFeature:
 | Layer 3 (End-to-End) | 59 | ✅ |
 | Advanced Patterns | 59 | ✅ |
 | **Total** | **420** | ✅ |
-
-### Experimental (Not Run by Default)
-
-The following are in `evals/experimental/` and not included in the main test suite:
-
-| File | Description |
-|------|-------------|
-| `answer_quality.py` | Deterministic answer quality checkers |
-| `test_answer_quality_live.py` | Tests for answer quality checkers |

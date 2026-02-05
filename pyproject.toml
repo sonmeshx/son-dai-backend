@@ -48,6 +48,7 @@ dependencies = [
     "pyasn1>=0.6.2",  # CVE-2026-23490 fix
     "apscheduler>=3.10.0",
     "pynacl>=1.6.2",  # CVE-2025-69277 fix
+    "pyarrow>=14.0.0",  # Parquet support for answer quality evals
 ]
 
 [dependency-groups]
@@ -75,7 +76,7 @@ extend-ignore = ["E203", "W503"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-norecursedirs = ["evals/experimental", "experimental"]
+norecursedirs = ["evals/answer_quality"]
 filterwarnings = [
     "ignore:Field name \"schema\" in \"ProductMetadata\" shadows an attribute in parent \"BaseModel\":UserWarning",
     "ignore:Using extra keyword arguments on `Field` is deprecated.*:DeprecationWarning",

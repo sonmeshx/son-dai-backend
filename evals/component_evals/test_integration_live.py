@@ -70,7 +70,7 @@ class TestSQLGenerationFlow:
         # In that case, subsequent steps will still work using table names
         if len(schema_context["ddls"]) == 0:
             # Use fallback DDLs from fixtures for testing
-            from evals.fixtures import get_schema_context
+            from evals.component_evals.fixtures import get_schema_context
             fallback = get_schema_context()
             schema_context["ddls"] = fallback["ddls"]
             schema_context["relationships"] = fallback["relationships"]

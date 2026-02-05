@@ -75,7 +75,7 @@ def api_key():
 @pytest_asyncio.fixture
 async def testable_orchestrator():
     """Create a TestableTTYDOrchestrator for testing with MockNATSService."""
-    from evals.compat import TestableTTYDOrchestrator
+    from evals.component_evals.compat import TestableTTYDOrchestrator
     orchestrator = TestableTTYDOrchestrator(use_real_openai=True, use_real_nats=False)
     yield orchestrator
     await orchestrator.close()
@@ -90,7 +90,7 @@ async def testable_orchestrator_real_nats():
     - PostgreSQL running (DATABASE_URL env var)
     - Mock Foundation running
     """
-    from evals.compat import TestableTTYDOrchestrator
+    from evals.component_evals.compat import TestableTTYDOrchestrator
     orchestrator = TestableTTYDOrchestrator(use_real_openai=True, use_real_nats=True)
     yield orchestrator
     await orchestrator.close()
@@ -135,49 +135,49 @@ async def openai_client(testable_orchestrator):
 @pytest.fixture
 def test_user():
     """Test user fixture."""
-    from evals.fixtures import get_test_user
+    from evals.component_evals.fixtures import get_test_user
     return get_test_user()
 
 
 @pytest.fixture
 def test_organization():
     """Test organization fixture."""
-    from evals.fixtures import get_test_organization
+    from evals.component_evals.fixtures import get_test_organization
     return get_test_organization()
 
 
 @pytest.fixture
 def sample_mdl():
     """Sample MDL fixture."""
-    from evals.fixtures import get_sample_mdl
+    from evals.component_evals.fixtures import get_sample_mdl
     return get_sample_mdl()
 
 
 @pytest.fixture
 def tile_context():
     """Tile context fixture."""
-    from evals.fixtures import get_tile_context
+    from evals.component_evals.fixtures import get_tile_context
     return get_tile_context()
 
 
 @pytest.fixture
 def dashboard_context():
     """Dashboard context fixture."""
-    from evals.fixtures import get_dashboard_context
+    from evals.component_evals.fixtures import get_dashboard_context
     return get_dashboard_context()
 
 
 @pytest.fixture
 def conversation_history():
     """Conversation history fixture."""
-    from evals.fixtures import get_conversation_history
+    from evals.component_evals.fixtures import get_conversation_history
     return get_conversation_history()
 
 
 @pytest.fixture
 def schema_context():
     """Schema context fixture (what SchemaRetriever returns)."""
-    from evals.fixtures import get_schema_context
+    from evals.component_evals.fixtures import get_schema_context
     return get_schema_context()
 
 
@@ -188,7 +188,7 @@ async def setup_mdl_and_qdrant(testable_orchestrator, sample_mdl, test_organizat
     This fixture manually sets up mock data in the InMemorySession and MockQdrantClient.
     It does NOT call ensure_mdl_indexed because that would try to connect to a real DB.
     """
-    from evals.fixtures import get_mock_table_points, get_mock_column_points
+    from evals.component_evals.fixtures import get_mock_table_points, get_mock_column_points
     
     # Set up MDL in mock storage (InMemorySession)
     testable_orchestrator.setup_mdl(test_organization, sample_mdl)
@@ -338,7 +338,7 @@ def intent_type():
 @pytest.fixture
 def ttyd_repository():
     """Create TTYDRepository with mock session."""
-    from evals.compat import InMemorySession
+    from evals.component_evals.compat import InMemorySession
     from src.ttyd.database.repository import TTYDRepository
     
     session = InMemorySession()
