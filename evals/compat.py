@@ -543,7 +543,7 @@ class TestableTTYDOrchestrator:
     
     async def close(self):
         """Cleanup resources."""
-        # Close OpenAI client if needed
+        # Close OpenAI client
         if hasattr(self.openai, 'close'):
             await self.openai.close()
         
@@ -554,6 +554,15 @@ class TestableTTYDOrchestrator:
                 logger.info("Closed real NATS connection")
             except Exception as e:
                 logger.warning(f"Error closing NATS client: {e}")
+        
+        # Dispose the global async engine to close all connections
+        # This prevents "coroutine 'Connection._cancel' was never awaited" warnings
+        try:
+            from src.db.database import async_engine
+            await async_engine.dispose()
+            logger.debug("Disposed async database engine")
+        except Exception as e:
+            logger.debug(f"Could not dispose async engine: {e}")
     
     def setup_mdl(self, organization: str, mdl: MDL):
         """Set up MDL in mock storage."""
