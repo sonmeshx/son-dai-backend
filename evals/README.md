@@ -433,29 +433,17 @@ class TestNewFeature:
 
 ---
 
-## Documentation
-
-| File | Description |
-|------|-------------|
-| `README.md` | This file - main documentation |
-| `SETUP.md` | Detailed setup instructions |
-| `ENV_SETUP.md` | Environment variable reference |
-| `SQL_TESTING_APPROACH.md` | SQL validation methodology |
-| `docs/TTYD_EVALUATION_FRAMEWORK_DESIGN.md` | Original design document |
-
----
-
 ## Status
 
 **Framework: COMPLETE ✅**
 
-| Category | Tests | Target | Status |
-|----------|-------|--------|--------|
-| Layer 1 (Component) | 157 | ~155 | ✅ Met |
-| Layer 2 (Integration) | 60 | ~60 | ✅ Met |
-| Layer 3 (End-to-End) | 65 | ~65 | ✅ Met |
-| Advanced Patterns | 52 | - | ✅ Bonus |
-| **Total** | **334** | ~280 | **✅ Exceeded** |
+| Category | Tests | Status |
+|----------|-------|--------|
+| Layer 1 (Component) | 242 | ✅ |
+| Layer 2 (Integration) | 60 | ✅ |
+| Layer 3 (End-to-End) | 59 | ✅ |
+| Advanced Patterns | 59 | ✅ |
+| **Total** | **420** | ✅ |
 
 ### Experimental (Not Run by Default)
 
