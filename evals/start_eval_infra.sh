@@ -57,20 +57,64 @@ else
     echo "✗ Qdrant not ready"
 fi
 
+# =============================================================================
+# Database Setup
+# =============================================================================
+echo ""
+echo "Setting up database schema and test data..."
+
+# Set environment variables for database setup
+export MX_POSTGRES_HOST='localhost'
+export MX_POSTGRES_PORT='5432'
+export MX_POSTGRES_USER='dai_user'
+export MX_POSTGRES_PASSWORD='dai_password'
+export MX_POSTGRES_DATABASE='dashboards'
+export MX_AUTH0_DOMAIN='test.auth0.com'
+export MX_AUTH0_CLIENT_ID='test-client-id'
+export MX_AUTH0_AUDIENCE='test-audience'
+export MX_AUTH0_ISSUER='https://test.auth0.com/'
+export MX_ENV='test'
+export MX_RELEASE_TAG='test'
+
+cd "$PROJECT_ROOT"
+
+# Create database tables
+echo "Creating database tables..."
+uv run python -c "
+from sqlmodel import SQLModel
+from src.db.database import engine
+from src.models import *
+SQLModel.metadata.create_all(engine)
+print('✓ Database tables created')
+" 2>/dev/null || echo "✗ Failed to create tables (may already exist)"
+
+# Create test user
+echo "Creating test user..."
+docker exec dai-postgres psql -U dai_user -d dashboards -c "
+INSERT INTO \"user\" (id, created_at, updated_at, username, email, name, theme, language, timezone)
+VALUES (1, NOW(), NOW(), 'testuser', 'test@example.com', 'Test User', 'light', 'en', 'UTC')
+ON CONFLICT (id) DO NOTHING;
+" 2>/dev/null && echo "✓ Test user created" || echo "✗ Failed to create test user"
+
 echo ""
 echo "=== Infrastructure Ready ==="
 echo ""
-echo "To start Mock Foundation (in a separate terminal):"
-echo "  cd $PROJECT_ROOT"
-echo "  uv run python -m evals.mock_foundation"
+echo "Next steps:"
 echo ""
-echo "To run evals:"
-echo "  export DATABASE_URL='postgresql+asyncpg://dai_user:dai_password@localhost:5432/dashboards'"
-echo "  export MX_LOCAL_TRINO_ENABLED=true"
-echo "  export MX_LOCAL_TRINO_HOST=localhost"
-echo "  export MX_LOCAL_TRINO_PORT=8080"
-echo "  export MX_OPENAI_API_KEY='your-key'"
-echo "  uv run pytest evals/ -v"
+echo "1. Start Mock Foundation (in a separate terminal):"
+echo "   cd $PROJECT_ROOT"
+echo "   uv run python -m evals.mock_foundation"
+echo ""
+echo "2. Run execution validation tests:"
+echo "   export DATABASE_URL='postgresql://dai_user:dai_password@localhost:5432/dashboards'"
+echo "   export ASYNC_DATABASE_URL='postgresql+asyncpg://dai_user:dai_password@localhost:5432/dashboards'"
+echo "   export NATS_URL='nats://localhost:4222'"
+echo "   export MX_OPENAI_API_KEY='sk-test'"
+echo "   uv run pytest evals/test_sql_validation_live.py::TestExecutionValidation -v"
+echo ""
+echo "3. Run all evals (requires real OpenAI key):"
+echo "   export MX_OPENAI_API_KEY='your-real-key'"
+echo "   uv run pytest evals/ -v"
 echo ""
 echo "To stop infrastructure:"
-echo "  cd $PROJECT_ROOT/development && docker-compose down"
+echo "   $SCRIPT_DIR/stop_eval_infra.sh"
