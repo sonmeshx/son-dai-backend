@@ -8,6 +8,16 @@ Live LLM evaluation tests for TTYD components, following the v1-spike evaluation
 
 ```
 evals/
+├── ui/                        # Chainlit conversational UI
+│   ├── app.py                # Main Chainlit application
+│   ├── chainlit.md           # Welcome page content
+│   ├── .chainlit/config.toml # Theme & UI configuration
+│   └── public/               # Static assets
+│       ├── hero.svg          # Hero image with branding
+│       ├── logo.svg          # Logo for header
+│       ├── favicon.svg       # Browser tab icon
+│       └── styles.css        # Custom dashboards.ai theme
+│
 ├── component_evals/           # Component-level tests (intent, SQL, schema, etc.)
 │   ├── conftest.py           # Pytest configuration & fixtures
 │   ├── compat.py             # Mock infrastructure (InMemorySession, MockNATS)
@@ -91,6 +101,66 @@ uv run pytest evals/ -v
 ```bash
 ./evals/stop_eval_infra.sh
 ```
+
+---
+
+## Conversational UI (`ui/`)
+
+A Chainlit-based conversational interface for running and debugging evaluations.
+Features a dashboards.ai-inspired dark theme with custom branding.
+
+### Running the UI
+
+```bash
+# Option 1: Run from ui/ directory (recommended - uses custom theme/config)
+cd evals/ui && chainlit run app.py --port 8000
+
+# Option 2: Run from project root
+cd dai-backend && uv run chainlit run evals/ui/app.py --port 8000
+```
+
+### Features
+
+| Feature | Description |
+|---------|-------------|
+| **Run Evals** | Run answer quality or component evals via chat or buttons |
+| **Live Streaming** | See test output in real-time as tests execute |
+| **Infrastructure Status** | Check if Docker services are running |
+| **Start/Stop Infra** | Launch or stop Docker services from the UI |
+| **Mock Foundation Logs** | View query execution logs for debugging |
+| **Results Export** | Download evaluation results as JSON |
+
+### Sample Conversation
+
+```
+You: Run answer quality evals
+Bot: 🎯 Starting Answer Quality Evaluation...
+     [Progress bar showing 180/228 cases]
+     
+     Results Summary:
+     | Metric | Value |
+     | Pass Rate | 76.8% |
+     | Overall Score | 71.3% |
+     
+     [Show Failures] [Export Results]
+
+You: Show mock foundation logs
+Bot: 📋 Mock Foundation Logs (last 50 lines)
+     ```
+     2024-02-05 22:30:15 INFO Received query...
+     2024-02-05 22:30:16 INFO Executed: 1 row
+     ```
+     [Refresh] [Clear Logs]
+```
+
+### Natural Language Commands
+
+- "Run answer quality evals" / "Run Q&A evaluation"
+- "Run component evals" / "Run all tests"
+- "Run intent classifier tests" / "Run SQL generation"
+- "Check infrastructure" / "Start infrastructure"
+- "Show mock foundation logs"
+- "Show failures" / "Export results"
 
 ---
 
