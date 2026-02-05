@@ -43,7 +43,8 @@ class InMemorySession:
     async def execute(self, stmt):
         """Mock execute - returns results from in-memory storage based on query type."""
         session = self
-        stmt_str = str(stmt) if stmt else ""
+        # Use 'is not None' to avoid SQLAlchemy's __bool__ error on clause objects
+        stmt_str = str(stmt) if stmt is not None else ""
         
         # Track what was queried for smarter responses
         self._last_query_context = stmt_str
@@ -53,6 +54,9 @@ class InMemorySession:
                 self._value = value
             
             def scalar_one_or_none(self):
+                # If value is a list, return the first item (for single-item queries)
+                if isinstance(self._value, list):
+                    return self._value[0] if self._value else None
                 return self._value
             
             def scalars(self):
@@ -66,38 +70,58 @@ class InMemorySession:
                     def __iter__(self):
                         return iter(self._items)
                 
-                if self._value is not None:
+                # If value is already a list, use it directly (not wrapped)
+                if isinstance(self._value, list):
+                    return ScalarList(self._value)
+                elif self._value is not None:
                     return ScalarList([self._value])
                 return ScalarList([])
             
             def all(self):
-                if self._value is not None:
+                # If value is already a list, return it directly
+                if isinstance(self._value, list):
+                    return self._value
+                elif self._value is not None:
                     return [self._value]
                 return []
         
-        # Try to match query to stored data
-        if "MDLStorage" in stmt_str or "mdl_storage" in stmt_str.lower():
+        # Try to match query to stored data (check table names in SQL string)
+        stmt_lower = stmt_str.lower()
+        
+        if "mdl_storage" in stmt_lower:
             # Return MDL storage if available
             for org, mdl_store in session.mdl_storage.items():
                 if org in stmt_str or len(session.mdl_storage) == 1:
                     return MockScalar(mdl_store)
             return MockScalar(None)
         
-        elif "TTYDConversationThread" in stmt_str or "thread" in stmt_str.lower():
+        elif "ttyd_conversation_threads" in stmt_lower:
             # Return thread if available
-            # Check for user_id filter for get_user_threads
-            if "user_id" in stmt_str.lower():
+            import re
+            
+            # Check for WHERE user_id filter (get_user_threads query)
+            # Must check for WHERE clause to avoid matching the SELECT column list
+            if re.search(r'where\s+.*user_id\s*=', stmt_lower):
                 # Return all threads (mock doesn't filter, tests handle it)
                 return MockScalar(list(session.threads.values()))
+            
+            # Check for WHERE id = (single thread lookup)
+            id_match = re.search(r'where\s+.*\.id\s*=\s*:id_\d+', stmt_lower)
+            if id_match and len(session.threads) == 1:
+                # If only one thread exists and we're looking up by id, return it
+                return MockScalar(list(session.threads.values())[0])
+            
+            # Try to find thread by id if numeric id is in string
             for thread_id, thread in session.threads.items():
-                if str(thread_id) in stmt_str:
+                if f".id = {thread_id}" in stmt_str:
                     return MockScalar(thread)
-            # Return first thread if any
+            
+            # Return first thread if any (for single-thread test scenarios)
             if session.threads:
                 return MockScalar(list(session.threads.values())[0])
             return MockScalar(None)
         
-        elif "TTYDConversationMessage" in stmt_str or "message" in stmt_str.lower():
+        elif "ttyd_conversation_messages" in stmt_lower:
             # Return messages - filter by thread_id if present in query
             messages = list(session.messages.values())
             # Try to extract thread_id from query for filtering
@@ -108,7 +132,7 @@ class InMemorySession:
                 messages = [m for m in messages if int(m.thread_id) == filter_thread_id]
             return MockScalar(messages)
         
-        elif "TTYDAuditLog" in stmt_str or "audit" in stmt_str.lower():
+        elif "ttyd_audit_logs" in stmt_lower:
             # Return audit logs
             if session.audit_logs:
                 return MockScalar(list(session.audit_logs.values())[0])
@@ -368,14 +392,26 @@ class MockQdrantClient:
         if not filter_obj or not hasattr(filter_obj, 'must'):
             return True
         
-        # Simple filter matching - check organization field
+        # Check each filter condition
         for condition in filter_obj.must:
             if hasattr(condition, 'key') and hasattr(condition, 'match'):
                 field_name = condition.key
-                match_value = condition.match.value if hasattr(condition.match, 'value') else None
+                match_obj = condition.match
                 
-                if field_name in point.payload:
-                    if point.payload[field_name] != match_value:
+                # Skip if field not in payload
+                if field_name not in point.payload:
+                    return False
+                
+                payload_value = point.payload[field_name]
+                
+                # Handle MatchValue (exact match)
+                if hasattr(match_obj, 'value') and match_obj.value is not None:
+                    if payload_value != match_obj.value:
+                        return False
+                
+                # Handle MatchAny (match any value in list)
+                elif hasattr(match_obj, 'any') and match_obj.any is not None:
+                    if payload_value not in match_obj.any:
                         return False
         
         return True

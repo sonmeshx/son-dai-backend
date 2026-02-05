@@ -255,6 +255,7 @@ def get_mock_column_points(organization: str = "test_org") -> List[Dict[str, Any
     import json
     
     return [
+        # cargo_flights columns
         {
             "vector": [0.1] * 3072,
             "payload": {
@@ -284,6 +285,20 @@ def get_mock_column_points(organization: str = "test_org") -> List[Dict[str, Any
                             "is_primary_key": False,
                             "comment": {"alias": "volume", "description": "Cargo volume in kg", "not_null": False},
                         },
+                        {
+                            "type": "COLUMN",
+                            "name": "flight_date",
+                            "data_type": "DATE",
+                            "is_primary_key": False,
+                            "comment": {"alias": "flight_date", "description": "Flight date", "not_null": False},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "destination",
+                            "data_type": "VARCHAR",
+                            "is_primary_key": False,
+                            "comment": {"alias": "destination", "description": "Destination hub", "not_null": False},
+                        },
                     ],
                 }),
                 "type": "TABLE_COLUMNS",
@@ -292,7 +307,119 @@ def get_mock_column_points(organization: str = "test_org") -> List[Dict[str, Any
                 "catalog": "iceberg",
                 "schema": "foundation",
                 "column_start": 0,
-                "column_end": 3,
+                "column_end": 5,
+            },
+            "score": 1.0,
+        },
+        # hubs columns
+        {
+            "vector": [0.2] * 3072,
+            "payload": {
+                "content": json.dumps({
+                    "type": "TABLE_COLUMNS",
+                    "table_name": "hubs",
+                    "display_name": "Hubs",
+                    "columns": [
+                        {
+                            "type": "COLUMN",
+                            "name": "id",
+                            "data_type": "BIGINT",
+                            "is_primary_key": True,
+                            "comment": {"alias": "id", "description": "", "not_null": True},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "hub_code",
+                            "data_type": "VARCHAR",
+                            "is_primary_key": False,
+                            "comment": {"alias": "hub_code", "description": "Hub code identifier", "not_null": False},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "hub_name",
+                            "data_type": "VARCHAR",
+                            "is_primary_key": False,
+                            "comment": {"alias": "hub_name", "description": "Hub display name", "not_null": False},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "region",
+                            "data_type": "VARCHAR",
+                            "is_primary_key": False,
+                            "comment": {"alias": "region", "description": "Geographic region", "not_null": False},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "capacity",
+                            "data_type": "DOUBLE",
+                            "is_primary_key": False,
+                            "comment": {"alias": "capacity", "description": "Hub capacity", "not_null": False},
+                        },
+                    ],
+                }),
+                "type": "TABLE_COLUMNS",
+                "organization": organization,
+                "model_name": "hubs",
+                "catalog": "iceberg",
+                "schema": "foundation",
+                "column_start": 0,
+                "column_end": 5,
+            },
+            "score": 1.0,
+        },
+        # shipments columns
+        {
+            "vector": [0.3] * 3072,
+            "payload": {
+                "content": json.dumps({
+                    "type": "TABLE_COLUMNS",
+                    "table_name": "shipments",
+                    "display_name": "Shipments",
+                    "columns": [
+                        {
+                            "type": "COLUMN",
+                            "name": "id",
+                            "data_type": "BIGINT",
+                            "is_primary_key": True,
+                            "comment": {"alias": "id", "description": "", "not_null": True},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "hub_id",
+                            "data_type": "BIGINT",
+                            "is_primary_key": False,
+                            "comment": {"alias": "hub_id", "description": "Foreign key to hubs", "not_null": False},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "weight",
+                            "data_type": "DOUBLE",
+                            "is_primary_key": False,
+                            "comment": {"alias": "weight", "description": "Shipment weight in kg", "not_null": False},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "shipment_date",
+                            "data_type": "DATE",
+                            "is_primary_key": False,
+                            "comment": {"alias": "shipment_date", "description": "Date of shipment", "not_null": False},
+                        },
+                        {
+                            "type": "COLUMN",
+                            "name": "status",
+                            "data_type": "VARCHAR",
+                            "is_primary_key": False,
+                            "comment": {"alias": "status", "description": "Shipment status", "not_null": False},
+                        },
+                    ],
+                }),
+                "type": "TABLE_COLUMNS",
+                "organization": organization,
+                "model_name": "shipments",
+                "catalog": "iceberg",
+                "schema": "foundation",
+                "column_start": 0,
+                "column_end": 5,
             },
             "score": 1.0,
         },

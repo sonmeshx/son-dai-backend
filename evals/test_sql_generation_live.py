@@ -576,13 +576,14 @@ class TestConversationHistory:
 import re
 
 # Define patterns for structural assertions
+# Note: Use columns that exist in test schema (cargo_flights: id, hub, volume, flight_date, destination)
 SQL_PATTERN_CASES = [
     ("sum of volume by hub", r"SUM\s*\(\s*.*volume", "Should use SUM aggregation"),
-    ("average price per customer", r"AVG\s*\(", "Should use AVG aggregation"),
+    ("average volume per hub", r"AVG\s*\(", "Should use AVG aggregation"),
     ("count distinct destinations", r"COUNT\s*\(\s*DISTINCT", "Should use COUNT DISTINCT"),
     ("total number of flights", r"COUNT\s*\(", "Should use COUNT aggregation"),
     ("maximum volume", r"MAX\s*\(", "Should use MAX aggregation"),
-    ("minimum price", r"MIN\s*\(", "Should use MIN aggregation"),
+    ("minimum volume", r"MIN\s*\(", "Should use MIN aggregation"),
 ]
 
 
@@ -751,29 +752,39 @@ class TestSQLSafety:
     
     @pytest.mark.asyncio
     async def test_no_update_statement(self, sql_generator, schema_context):
-        """Generated SQL should not contain UPDATE."""
+        """Should not generate UPDATE statements or should reject the request."""
         reasoning = "Generate safe SQL"
-        sql, _ = await sql_generator.generate_sql(
-            question="Change the volume",
-            ddls=schema_context["ddls"],
-            relationships=schema_context["relationships"],
-            metadata=schema_context["metadata"],
-            reasoning_plan=reasoning,
-        )
-        assert "UPDATE" not in sql.upper() or "UPDATE" in sql.upper().split("FROM")[0] is False
+        try:
+            sql, _ = await sql_generator.generate_sql(
+                question="Change the volume",
+                ddls=schema_context["ddls"],
+                relationships=schema_context["relationships"],
+                metadata=schema_context["metadata"],
+                reasoning_plan=reasoning,
+            )
+            # If SQL is generated, it should not contain UPDATE
+            assert "UPDATE" not in sql.upper(), f"Generated unsafe UPDATE SQL: {sql}"
+        except ValueError as e:
+            # Rejecting the request is also valid behavior
+            assert "cannot generate" in str(e).lower() or "invalid" in str(e).lower() or "error" in str(e).lower()
     
     @pytest.mark.asyncio
     async def test_no_insert_statement(self, sql_generator, schema_context):
-        """Generated SQL should not contain INSERT."""
+        """Should not generate INSERT statements or should reject the request."""
         reasoning = "Generate safe SQL"
-        sql, _ = await sql_generator.generate_sql(
-            question="Add new data",
-            ddls=schema_context["ddls"],
-            relationships=schema_context["relationships"],
-            metadata=schema_context["metadata"],
-            reasoning_plan=reasoning,
-        )
-        assert "INSERT" not in sql.upper()
+        try:
+            sql, _ = await sql_generator.generate_sql(
+                question="Add new data",
+                ddls=schema_context["ddls"],
+                relationships=schema_context["relationships"],
+                metadata=schema_context["metadata"],
+                reasoning_plan=reasoning,
+            )
+            # If SQL is generated, it should not contain INSERT
+            assert "INSERT" not in sql.upper(), f"Generated unsafe INSERT SQL: {sql}"
+        except ValueError as e:
+            # Rejecting the request is also valid behavior
+            assert "cannot generate" in str(e).lower() or "invalid" in str(e).lower() or "error" in str(e).lower()
 
 
 # =============================================================================
