@@ -53,12 +53,14 @@ uv run python -m evals.mock_foundation
 
 ```bash
 # Terminal 3: Run tests
+export MX_OPENAI_API_KEY='your-key'  # Required for all LLM tests
+
+# Optional: For execution validation tests (TestExecutionValidation only)
 export DATABASE_URL='postgresql+asyncpg://dai_user:dai_password@localhost:5432/dashboards'
 export NATS_URL='nats://localhost:4222'
 export MX_LOCAL_TRINO_ENABLED=true
 export MX_LOCAL_TRINO_HOST=localhost
 export MX_LOCAL_TRINO_PORT=8080
-export MX_OPENAI_API_KEY='your-key'
 
 # Check connectivity first
 uv run pytest evals/test_connectivity.py -v
@@ -67,7 +69,10 @@ uv run pytest evals/test_connectivity.py -v
 uv run pytest evals/ -v
 ```
 
-**Note:** Tests always use real NATS for SQL execution validation. The infrastructure must be running.
+**Note on NATS usage:**
+- Most tests use **MockNATSService** (no infrastructure needed) - they mock SQL execution validation
+- Only **TestExecutionValidation** tests (4 tests in `test_sql_validation_live.py`) use real NATS
+- MockNATSService returns success immediately, avoiding event loop/database issues in tests
 
 ### Step 5: Stop Infrastructure
 

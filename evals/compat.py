@@ -401,23 +401,31 @@ class MockQdrantClient:
 # =============================================================================
 
 class TestableTTYDOrchestrator:
-    """Wrapper around TTYDOrchestrator with real NATS and mock dependencies."""
+    """Wrapper around TTYDOrchestrator with mock dependencies.
     
-    def __init__(self, use_real_openai: bool = True):
-        """Initialize testable orchestrator with real NATS.
+    By default uses MockNATSService for isolated testing.
+    Set use_real_nats=True for execution validation tests that need real NATS infrastructure.
+    """
+    
+    def __init__(self, use_real_openai: bool = True, use_real_nats: bool = False):
+        """Initialize testable orchestrator.
         
         Args:
             use_real_openai: If True, use real OpenAI client. If False, would need mock (not implemented).
-        
-        Note: Always uses real NATSService. Requires NATS infrastructure to be running.
+            use_real_nats: If True, use real NATSService (requires NATS infrastructure).
+                          If False (default), use MockNATSService for isolated testing.
         """
         self.session = InMemorySession()
         self.qdrant = MockQdrantClient()
         self._nats_client = None  # For cleanup
         self._db_session = None  # For cleanup
+        self._use_real_nats = use_real_nats
         
-        # Always use real NATS service
-        self.nats = self._create_real_nats_service()
+        # Use real or mock NATS based on parameter
+        if use_real_nats:
+            self.nats = self._create_real_nats_service()
+        else:
+            self.nats = MockNATSService()
         
         if use_real_openai:
             api_key = os.getenv("OPENAI_API_KEY") or os.getenv("MX_OPENAI_API_KEY")
@@ -444,6 +452,30 @@ class TestableTTYDOrchestrator:
             qdrant_client=self.qdrant,
             openai_client=self.openai,
         )
+        
+        # When using MockNATSService, patch sql_validator to skip DB polling
+        if not use_real_nats:
+            self._patch_sql_validator_for_mock()
+    
+    def _patch_sql_validator_for_mock(self):
+        """Patch sql_validator to skip database polling when using MockNATSService.
+        
+        MockNATSService returns a completed task immediately, so we don't need
+        to poll the database. This avoids event loop issues in tests.
+        """
+        from src.models.sql_task_registry import TaskStatus
+        
+        class SimpleTaskResult:
+            def __init__(self, status, error_message=None):
+                self.status = status
+                self.error_message = error_message
+        
+        async def mock_wait_for_task_completion(user, task_id, timeout=30):
+            """Mock that returns success immediately - MockNATSService already completed."""
+            return SimpleTaskResult(status=TaskStatus.COMPLETED, error_message=None)
+        
+        # Patch the method on the sql_validator instance
+        self.orchestrator.sql_validator._wait_for_task_completion = mock_wait_for_task_completion
     
     def _create_real_nats_service(self):
         """Create a real NATSService for execution validation."""

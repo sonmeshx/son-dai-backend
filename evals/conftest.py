@@ -78,9 +78,24 @@ def api_key():
 
 @pytest_asyncio.fixture
 async def testable_orchestrator():
-    """Create a TestableTTYDOrchestrator for testing."""
+    """Create a TestableTTYDOrchestrator for testing with MockNATSService."""
     from evals.compat import TestableTTYDOrchestrator
-    orchestrator = TestableTTYDOrchestrator(use_real_openai=True)
+    orchestrator = TestableTTYDOrchestrator(use_real_openai=True, use_real_nats=False)
+    yield orchestrator
+    await orchestrator.close()
+
+
+@pytest_asyncio.fixture
+async def testable_orchestrator_real_nats():
+    """Create a TestableTTYDOrchestrator with real NATS for execution validation tests.
+    
+    This fixture requires:
+    - NATS server running (NATS_URL env var)
+    - PostgreSQL running (DATABASE_URL env var)
+    - Mock Foundation running
+    """
+    from evals.compat import TestableTTYDOrchestrator
+    orchestrator = TestableTTYDOrchestrator(use_real_openai=True, use_real_nats=True)
     yield orchestrator
     await orchestrator.close()
 
@@ -105,8 +120,14 @@ async def sql_generator(testable_orchestrator):
 
 @pytest_asyncio.fixture
 async def sql_validator(testable_orchestrator):
-    """Get SQL validator from orchestrator."""
+    """Get SQL validator from orchestrator (uses MockNATSService)."""
     return testable_orchestrator.orchestrator.sql_validator
+
+
+@pytest_asyncio.fixture
+async def sql_validator_real_nats(testable_orchestrator_real_nats):
+    """Get SQL validator with real NATS for execution validation tests."""
+    return testable_orchestrator_real_nats.orchestrator.sql_validator
 
 
 @pytest_asyncio.fixture

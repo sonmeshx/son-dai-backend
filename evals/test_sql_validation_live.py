@@ -182,15 +182,17 @@ class TestExecutionValidation:
     - Trino with memory catalog
     
     See evals/README.md for setup instructions.
+    
+    These tests use sql_validator_real_nats which uses real NATSService.
     """
     
     @pytest.mark.asyncio
-    async def test_execution_succeeds(self, sql_validator, test_user):
+    async def test_execution_succeeds(self, sql_validator_real_nats, test_user):
         """Valid SQL should pass execution validation."""
         # This SQL should execute successfully against Mock Foundation's Trino tables
         valid_sql = "SELECT hub, volume FROM memory.default.cargo_flights LIMIT 10"
         
-        is_valid, error, task_id = await sql_validator.validate_sql(test_user, valid_sql)
+        is_valid, error, task_id = await sql_validator_real_nats.validate_sql(test_user, valid_sql)
         
         # Should pass execution OR timeout/error if infrastructure not running
         if error:
@@ -210,12 +212,12 @@ class TestExecutionValidation:
         assert is_valid, f"Validation failed: {error}"
     
     @pytest.mark.asyncio
-    async def test_execution_failure_returns_error(self, sql_validator, test_user):
+    async def test_execution_failure_returns_error(self, sql_validator_real_nats, test_user):
         """SQL that fails execution should return error."""
         # This table doesn't exist - should fail execution
         invalid_sql = "SELECT * FROM memory.default.nonexistent_table_xyz"
         
-        is_valid, error, task_id = await sql_validator.validate_sql(test_user, invalid_sql)
+        is_valid, error, task_id = await sql_validator_real_nats.validate_sql(test_user, invalid_sql)
         
         # If infrastructure is running, this should fail
         # If not running, we get timeout/connection error
@@ -226,12 +228,12 @@ class TestExecutionValidation:
         assert isinstance(is_valid, bool)
     
     @pytest.mark.asyncio
-    async def test_timeout_handling(self, sql_validator, test_user):
+    async def test_timeout_handling(self, sql_validator_real_nats, test_user):
         """Long-running queries should timeout appropriately."""
         # Simple query that should complete quickly
         simple_sql = "SELECT * FROM memory.default.cargo_flights LIMIT 1"
         
-        is_valid, error, task_id = await sql_validator.validate_sql(test_user, simple_sql)
+        is_valid, error, task_id = await sql_validator_real_nats.validate_sql(test_user, simple_sql)
         
         # Should either complete or timeout - both are valid outcomes
         assert isinstance(is_valid, bool)
@@ -240,11 +242,11 @@ class TestExecutionValidation:
             pass
     
     @pytest.mark.asyncio
-    async def test_task_id_returned_on_success(self, sql_validator, test_user):
+    async def test_task_id_returned_on_success(self, sql_validator_real_nats, test_user):
         """Successful validation should return task_id for reuse."""
         valid_sql = "SELECT hub FROM memory.default.cargo_flights LIMIT 1"
         
-        is_valid, error, task_id = await sql_validator.validate_sql(test_user, valid_sql)
+        is_valid, error, task_id = await sql_validator_real_nats.validate_sql(test_user, valid_sql)
         
         if error and ("timeout" in error.lower() or "connection" in error.lower()):
             pytest.skip("Infrastructure not running")
