@@ -1,18 +1,11 @@
 """Database models for TTYD"""
-from datetime import datetime, UTC
+from datetime import datetime
 from enum import Enum
 from typing import Optional
 from sqlmodel import SQLModel, Field, JSON, Column
 from sqlalchemy import Text
 
-
-def utc_now() -> datetime:
-    """Return current UTC datetime (timezone-naive for database compatibility).
-
-    Uses datetime.now(UTC) to avoid deprecated utcnow(), then strips timezone
-    for compatibility with TIMESTAMP WITHOUT TIME ZONE columns.
-    """
-    return datetime.now(UTC).replace(tzinfo=None)
+from ...utils.utils import utc_now
 
 
 class FeedbackRating(str, Enum):

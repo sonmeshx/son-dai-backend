@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any, Optional, Union
 
 from sqlalchemy import select
@@ -15,6 +15,7 @@ from ..models.sql_task_registry import (
     TaskStatus,
 )
 from ..models.sql_users import AuthenticatedUser
+from ..utils.utils import utc_now
 from .service_cache import CacheService
 
 logger = logging.getLogger(__name__)
@@ -32,8 +33,8 @@ class TasksService:
     ) -> TaskResponse:
         """Create a new task registry entry"""
         try:
-            # Set expiration time (1 hour from now) - using naive datetime to match DB
-            expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+            # Set expiration time (1 hour from now)
+            expires_at = utc_now() + timedelta(hours=1)
 
             # Create task registry entry
             task_data = TaskRegistryCreate(
@@ -127,7 +128,7 @@ class TasksService:
 
             # Update task status to completed
             update_data = TaskRegistryUpdate(
-                status=TaskStatus.COMPLETED, completed_at=datetime.now(timezone.utc)
+                status=TaskStatus.COMPLETED, completed_at=utc_now()
             )
 
             for field, value in update_data.model_dump(exclude_unset=True).items():
@@ -249,7 +250,7 @@ class TasksService:
             update_data = TaskRegistryUpdate(status=status, error_message=error_message)
 
             if status == TaskStatus.COMPLETED:
-                update_data.completed_at = datetime.now(timezone.utc)
+                update_data.completed_at = utc_now()
 
             for field, value in update_data.model_dump(exclude_unset=True).items():
                 setattr(task, field, value)
