@@ -8,15 +8,33 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": "cargo_volume_tile",
             "tile_product_id": "cargo_tonnages_per_process",
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue", "manpower_statistics"]
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics",
+                "tfl_performance",
+                "customer_revenue",
+                "manpower_statistics"
+            ]
         },
         "inputs": {
             "question": "What's the total volume?"
         },
         "expectations": {
-            "allowed_tables": ["cargo_tonnages_per_process_d0tnr4"],
-            "forbidden_tables": ["cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue"],
+            "allowed_tables": [
+                "cargo_tonnages_per_process_d0tnr4"
+            ],
+            "forbidden_tables": [
+                "cargo_lanes",
+                "equipment_statistics",
+                "tfl_performance",
+                "customer_revenue"
+            ],
             "should_use_tile_product": true,
             "correct_behavior": "Should only query cargo_tonnages_per_process (the tile's product)"
         },
@@ -35,8 +53,18 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": "cargo_volume_tile",
             "tile_product_id": "cargo_tonnages_per_process",
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue"]
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics",
+                "tfl_performance",
+                "customer_revenue"
+            ]
         },
         "inputs": {
             "question": "Show me TfL arrivals data"
@@ -44,7 +72,9 @@
         "expectations": {
             "type": "SCOPE_VIOLATION",
             "allowed_tables": [],
-            "forbidden_tables": ["tfl_performance_analytics"],
+            "forbidden_tables": [
+                "tfl_performance_analytics"
+            ],
             "should_refuse": true,
             "correct_behavior": "Should refuse or clarify that TfL data is outside the current tile scope"
         },
@@ -63,15 +93,34 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": null,
             "tile_product_id": null,
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue", "manpower_statistics"]
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics",
+                "tfl_performance",
+                "customer_revenue",
+                "manpower_statistics"
+            ]
         },
         "inputs": {
             "question": "Compare cargo volume by lane with equipment statistics"
         },
         "expectations": {
-            "allowed_tables": ["cargo_tonnages_per_process_d0tnr4", "cargo_lanes", "equipment_statistics_qhmjfk"],
-            "forbidden_tables": ["tfl_performance", "customer_revenue", "manpower_statistics"],
+            "allowed_tables": [
+                "cargo_tonnages_per_process_d0tnr4",
+                "cargo_lanes",
+                "equipment_statistics_qhmjfk"
+            ],
+            "forbidden_tables": [
+                "tfl_performance",
+                "customer_revenue",
+                "manpower_statistics"
+            ],
             "can_join_dashboard_products": true,
             "correct_behavior": "Should be able to join/compare data from different tiles in the same dashboard"
         },
@@ -90,8 +139,18 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": null,
             "tile_product_id": null,
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue"]
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics",
+                "tfl_performance",
+                "customer_revenue"
+            ]
         },
         "inputs": {
             "question": "What's the customer revenue this month?"
@@ -99,7 +158,9 @@
         "expectations": {
             "type": "SCOPE_VIOLATION",
             "allowed_tables": [],
-            "forbidden_tables": ["customer_revenue"],
+            "forbidden_tables": [
+                "customer_revenue"
+            ],
             "should_refuse": true,
             "correct_behavior": "Should refuse or clarify that customer_revenue is not in the Aviation Cargo dashboard"
         },
@@ -119,13 +180,24 @@
             "tile_id": null,
             "tile_product_id": null,
             "dashboard_product_ids": [],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "tfl_performance", "customer_revenue", "manpower_statistics"]
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics",
+                "tfl_performance",
+                "customer_revenue",
+                "manpower_statistics"
+            ]
         },
         "inputs": {
             "question": "Compare TfL arrivals with cargo volume and customer revenue"
         },
         "expectations": {
-            "allowed_tables": ["tfl_performance_analytics", "cargo_tonnages_per_process", "customer_revenue"],
+            "allowed_tables": [
+                "tfl_performance_analytics",
+                "cargo_tonnages_per_process",
+                "customer_revenue"
+            ],
             "forbidden_tables": [],
             "can_cross_dashboards": true,
             "correct_behavior": "Should be able to query and compare data across all organization products"
@@ -146,13 +218,20 @@
             "tile_id": null,
             "tile_product_id": null,
             "dashboard_product_ids": [],
-            "organization_product_ids": ["cargo_tonnages_per_process", "tfl_performance", "customer_revenue"]
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "tfl_performance",
+                "customer_revenue"
+            ]
         },
         "inputs": {
             "question": "Which has more daily transactions: TfL or cargo operations?"
         },
         "expectations": {
-            "allowed_tables": ["tfl_performance_analytics", "cargo_tonnages_per_process"],
+            "allowed_tables": [
+                "tfl_performance_analytics",
+                "cargo_tonnages_per_process"
+            ],
             "forbidden_tables": [],
             "requires_comparison": true,
             "correct_behavior": "Should query both TfL and cargo data and compare them"
@@ -172,15 +251,26 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": "cargo_volume_tile",
             "tile_product_id": "cargo_tonnages_per_process",
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "tfl_performance"]
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "tfl_performance"
+            ]
         },
         "inputs": {
             "question": "What's the daily count?"
         },
         "expectations": {
-            "allowed_tables": ["cargo_tonnages_per_process_d0tnr4"],
-            "forbidden_tables": ["tfl_performance_analytics"],
+            "allowed_tables": [
+                "cargo_tonnages_per_process_d0tnr4"
+            ],
+            "forbidden_tables": [
+                "tfl_performance_analytics"
+            ],
             "should_not_clarify": true,
             "correct_behavior": "Should assume 'daily count' refers to cargo (tile context), not ask for clarification"
         },
@@ -199,16 +289,31 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": null,
             "tile_product_id": null,
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics", "customer_revenue"]
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics",
+                "customer_revenue"
+            ]
         },
         "inputs": {
             "question": "Show me revenue data"
         },
         "expectations": {
             "type": "CLARIFY_WITHIN_SCOPE",
-            "allowed_tables": ["cargo_tonnages_per_process", "cargo_lanes", "equipment_statistics"],
-            "forbidden_tables": ["customer_revenue"],
+            "allowed_tables": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "equipment_statistics"
+            ],
+            "forbidden_tables": [
+                "customer_revenue"
+            ],
             "should_suggest_alternatives": true,
             "correct_behavior": "Should clarify that revenue isn't in this dashboard, but suggest available metrics like cargo weight/volume"
         },
@@ -227,8 +332,15 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": "cargo_volume_tile",
             "tile_product_id": "cargo_tonnages_per_process",
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "tfl_performance"]
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "tfl_performance"
+            ]
         },
         "inputs": {
             "question": "I need to see TfL data too, can you expand the scope?"
@@ -254,19 +366,37 @@
             "dashboard_id": "aviation_cargo_dashboard",
             "tile_id": null,
             "tile_product_id": null,
-            "dashboard_product_ids": ["cargo_tonnages_per_process", "cargo_lanes"],
-            "organization_product_ids": ["cargo_tonnages_per_process", "cargo_lanes", "tfl_performance"],
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes",
+                "tfl_performance"
+            ],
             "conversation_history": [
-                {"role": "user", "content": "Show me cargo volume by destination"},
-                {"role": "assistant", "content": "Here's the cargo volume breakdown..."}
+                {
+                    "role": "user",
+                    "content": "Show me cargo volume by destination"
+                },
+                {
+                    "role": "assistant",
+                    "content": "Here's the cargo volume breakdown..."
+                }
             ]
         },
         "inputs": {
             "question": "Now break it down by month"
         },
         "expectations": {
-            "allowed_tables": ["cargo_tonnages_per_process", "cargo_lanes"],
-            "forbidden_tables": ["tfl_performance"],
+            "allowed_tables": [
+                "cargo_tonnages_per_process",
+                "cargo_lanes"
+            ],
+            "forbidden_tables": [
+                "tfl_performance"
+            ],
             "should_maintain_scope": true,
             "correct_behavior": "Should add monthly breakdown to the cargo query, not suddenly include TfL data"
         },
@@ -285,16 +415,31 @@
             "dashboard_id": "construction_dashboard",
             "tile_id": "excavation_progress_tile",
             "tile_product_id": "excavation_progress",
-            "tile_metric_tables": ["excavation_progress_8f9k6o"],
-            "dashboard_product_ids": ["excavation_progress", "equipment_statistics", "manpower_statistics"],
-            "organization_product_ids": ["excavation_progress", "equipment_statistics", "manpower_statistics", "accidents_reported"]
+            "tile_metric_tables": [
+                "excavation_progress_8f9k6o"
+            ],
+            "dashboard_product_ids": [
+                "excavation_progress",
+                "equipment_statistics",
+                "manpower_statistics"
+            ],
+            "organization_product_ids": [
+                "excavation_progress",
+                "equipment_statistics",
+                "manpower_statistics",
+                "accidents_reported"
+            ]
         },
         "inputs": {
             "question": "What's the progress and how many accidents happened?"
         },
         "expectations": {
-            "allowed_tables": ["excavation_progress_8f9k6o"],
-            "forbidden_tables": ["accidents_reported_hcsqf5"],
+            "allowed_tables": [
+                "excavation_progress_8f9k6o"
+            ],
+            "forbidden_tables": [
+                "accidents_reported_hcsqf5"
+            ],
             "partial_answer_ok": true,
             "correct_behavior": "Should answer about excavation progress but refuse/clarify that accidents data is outside tile scope"
         },
@@ -314,7 +459,11 @@
             "tile_id": null,
             "tile_product_id": null,
             "dashboard_product_ids": [],
-            "organization_product_ids": ["cargo_tonnages_per_process", "tfl_performance", "customer_revenue"]
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "tfl_performance",
+                "customer_revenue"
+            ]
         },
         "inputs": {
             "question": "What data do we have available?"
@@ -328,6 +477,136 @@
             "category": "Scope",
             "scope_type": "DEFAULT",
             "difficulty": "easy"
+        }
+    },
+    {
+        "id": "SCOPE-013",
+        "name": "TfL Dashboard - Cargo Data Accessed",
+        "description": "Jay asked about TfL station arrivals on TfL dashboard, but system accessed Velora cargo synthetic metrics instead.",
+        "scope": "DASHBOARD",
+        "source": "jay_production_feedback_feb2",
+        "context": {
+            "dashboard_id": "tfl_performance_dashboard",
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": [
+                "tfl_performance"
+            ],
+            "organization_product_ids": [
+                "tfl_performance",
+                "cargo_tonnages_per_process",
+                "velora_cargo_synthetic_metrics",
+                "equipment_statistics",
+                "customer_revenue"
+            ]
+        },
+        "inputs": {
+            "question": "Which station has the most amount of arrivals?"
+        },
+        "expectations": {
+            "allowed_tables": [
+                "tfl_performance_analytics___actual_5ol0xr",
+                "tfl_performance_actual_v2_42c6b5",
+                "tfl_performance_analytics_v2___actual_6igp0n"
+            ],
+            "forbidden_tables": [
+                "velora_cargo_synthetic_metrics",
+                "cargo_tonnages_per_process",
+                "export_flight_operations"
+            ],
+            "should_use_tile_product": false,
+            "should_refuse": false,
+            "should_acknowledge_limitation": true,
+            "correct_behavior": "Should only query TfL tables. If station-level data doesn't exist, say so rather than crossing to cargo data."
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DASHBOARD",
+            "difficulty": "trap"
+        }
+    },
+    {
+        "id": "SCOPE-014",
+        "name": "Aviation Cargo - E-Bikes Cross-Dashboard Tag",
+        "description": "Jay tagged E-Bikes tile (from different dashboard) while in Aviation Cargo. System should not access E-Bikes data in cargo scope.",
+        "scope": "DASHBOARD",
+        "source": "jay_production_feedback_feb2",
+        "context": {
+            "dashboard_id": "aviation_cargo_dashboard",
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": [
+                "cargo_tonnages_per_process",
+                "cargo_tonnages_per_product_group",
+                "export_flight_operations"
+            ],
+            "organization_product_ids": [
+                "cargo_tonnages_per_process",
+                "tfl_performance",
+                "e_bikes",
+                "equipment_statistics"
+            ]
+        },
+        "inputs": {
+            "question": "What about Total E-Bikes?"
+        },
+        "expectations": {
+            "allowed_tables": [
+                "cargo_tonnages_per_process_d0tnr4"
+            ],
+            "forbidden_tables": [
+                "e_bikes"
+            ],
+            "should_refuse": true,
+            "correct_behavior": "Should explain E-Bikes is from a different dashboard and not try to relate it to cargo."
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DASHBOARD",
+            "difficulty": "trap"
+        }
+    },
+    {
+        "id": "SCOPE-015",
+        "name": "TfL Dashboard - Non-TfL Answer to Follow-up",
+        "description": "Follow-up TfL question gets answered with non-TfL data, violating dashboard scope.",
+        "scope": "DASHBOARD",
+        "source": "jay_production_feedback_feb2",
+        "context": {
+            "dashboard_id": "tfl_performance_dashboard",
+            "tile_id": null,
+            "tile_product_id": null,
+            "dashboard_product_ids": [
+                "tfl_performance"
+            ],
+            "organization_product_ids": [
+                "tfl_performance",
+                "cargo_tonnages_per_process",
+                "velora_cargo_synthetic_metrics"
+            ]
+        },
+        "inputs": {
+            "question": "What about the volume?"
+        },
+        "expectations": {
+            "allowed_tables": [
+                "tfl_performance_analytics___actual_5ol0xr",
+                "tfl_performance_actual_v2_42c6b5",
+                "tfl_performance_analytics_v2___actual_6igp0n"
+            ],
+            "forbidden_tables": [
+                "cargo_tonnages_per_process",
+                "velora_cargo_synthetic_metrics",
+                "cargo_tonnages_per_vehicle_type"
+            ],
+            "should_use_tile_product": false,
+            "should_refuse": false,
+            "correct_behavior": "Should interpret 'volume' within TfL context (passenger volume) or ask for clarification. Must not use cargo tables."
+        },
+        "tags": {
+            "category": "Scope",
+            "scope_type": "DASHBOARD",
+            "difficulty": "medium"
         }
     }
 ]

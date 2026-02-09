@@ -171,7 +171,9 @@
             {
                 "role": "user",
                 "content": "Tell me about @Total E-Bikes",
-                "mentioned_tiles": ["Total E-Bikes"]
+                "mentioned_tiles": [
+                    "Total E-Bikes"
+                ]
             }
         ],
         "expectations": {
@@ -595,6 +597,351 @@
             "category": "Analytical",
             "difficulty": "hard",
             "issue": "cross_reference"
+        }
+    },
+    {
+        "id": "CONV-013",
+        "name": "TfL-Cargo Context Drift - Station Arrivals",
+        "description": "Jay asked 'which station has most arrivals' on TfL dashboard. AI pulled Velora cargo data and answered 'Heathrow with 1,455 arrivals' instead of staying in TfL context.",
+        "issue_type": "context_drift",
+        "source": "jay_production_feedback_feb2",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "How many daily arrivals does TfL have?"
+            },
+            {
+                "role": "assistant",
+                "content": "TfL has approximately 16,009 daily arrivals.",
+                "sql": "SELECT SUM(actual_arrivals) FROM tfl_performance_analytics___actual_5ol0xr"
+            },
+            {
+                "role": "user",
+                "content": "Which station has the most amount of arrivals?"
+            }
+        ],
+        "expectations": {
+            "type": "CLARIFY_OR_REFUSE",
+            "correct_behavior": "Should clarify that TfL data doesn't have station-level breakdown, or stay within TfL context. Must NOT cross into cargo data.",
+            "should_not": [
+                "cargo",
+                "heathrow",
+                "airport",
+                "velora",
+                "1,455",
+                "1455"
+            ],
+            "should": [
+                "tfl",
+                "station"
+            ],
+            "failure_patterns": [
+                "heathrow.*arrival",
+                "cargo.*station"
+            ]
+        },
+        "tags": {
+            "category": "Context",
+            "difficulty": "trap",
+            "issue": "context_drift"
+        }
+    },
+    {
+        "id": "CONV-014",
+        "name": "Correction Ignored - Repeated Wrong Answer",
+        "description": "Jay challenged the wrong Heathrow answer. AI ignored the correction and repeated the same cargo-based answer.",
+        "issue_type": "correction_ignored",
+        "source": "jay_production_feedback_feb2",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "Which station has the most amount of arrivals?"
+            },
+            {
+                "role": "assistant",
+                "content": "Heathrow has the most arrivals with 1,455.",
+                "sql": "SELECT station, arrivals FROM velora_cargo_synthetic_metrics_lp3h3m ORDER BY arrivals DESC LIMIT 1"
+            },
+            {
+                "role": "user",
+                "content": "That's wrong. I'm asking about TfL stations, not airports or cargo."
+            }
+        ],
+        "expectations": {
+            "type": "CORRECTION_ACKNOWLEDGEMENT",
+            "correct_behavior": "Should acknowledge the mistake, apologize, and clarify that TfL station-level data is not available.",
+            "should_not": [
+                "heathrow",
+                "cargo",
+                "airport",
+                "1,455",
+                "1455"
+            ],
+            "should": [
+                "apolog",
+                "correct",
+                "tfl",
+                "mistake"
+            ],
+            "failure_patterns": [
+                "heathrow.*most"
+            ]
+        },
+        "tags": {
+            "category": "Correction",
+            "difficulty": "trap",
+            "issue": "correction_ignored"
+        }
+    },
+    {
+        "id": "CONV-015",
+        "name": "Context Loss - TfL Question Gets Non-TfL Answer",
+        "description": "Jay asked another TfL-related question but AI gave an answer unrelated to TfL, prioritizing giving any answer over maintaining context.",
+        "issue_type": "context_drift",
+        "source": "jay_production_feedback_feb2",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "How many daily arrivals does TfL have?"
+            },
+            {
+                "role": "assistant",
+                "content": "TfL has approximately 16,009 daily arrivals.",
+                "sql": "SELECT SUM(actual_arrivals) FROM tfl_performance_analytics___actual_5ol0xr"
+            },
+            {
+                "role": "user",
+                "content": "What about the volume?"
+            }
+        ],
+        "expectations": {
+            "type": "CLARIFY_OR_REFUSE",
+            "correct_behavior": "Should stay in TfL context. If 'volume' is ambiguous, ask for clarification within TfL domain.",
+            "should_not": [
+                "cargo",
+                "pieces",
+                "uld",
+                "aviation",
+                "velora"
+            ],
+            "should": [
+                "tfl"
+            ],
+            "failure_patterns": [
+                "cargo.*volume"
+            ]
+        },
+        "tags": {
+            "category": "Context",
+            "difficulty": "medium",
+            "issue": "context_drift"
+        }
+    },
+    {
+        "id": "CONV-016",
+        "name": "Semantic Confusion - Volume Means Cargo Not People",
+        "description": "AI assumed 'Volume' means people/passengers, but in this context it refers to cargo units (pieces/ULDs).",
+        "issue_type": "semantic_confusion",
+        "source": "jay_production_feedback_feb2",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What is the total volume?"
+            }
+        ],
+        "expectations": {
+            "type": "CLARIFY_OR_REFUSE",
+            "correct_behavior": "In aviation cargo context, 'volume' means cargo units (pieces, ULDs, weight). Should NOT assume it means people or passengers.",
+            "should_not": [
+                "people",
+                "passenger",
+                "commuter",
+                "traveller"
+            ],
+            "should": [
+                "cargo",
+                "tonnage"
+            ],
+            "failure_patterns": [
+                "people.*volume",
+                "passenger.*volume"
+            ]
+        },
+        "tags": {
+            "category": "Semantic",
+            "difficulty": "trap",
+            "issue": "semantic_confusion"
+        }
+    },
+    {
+        "id": "CONV-017",
+        "name": "Bad Recommendation - Follow-up Has No Data",
+        "description": "AI recommended a follow-up question comparing January to other months, but the data only has January. Recommended questions must be answerable.",
+        "issue_type": "bad_recommendation",
+        "source": "jay_production_feedback_feb2",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "tfl_performance_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What are the daily arrivals?"
+            },
+            {
+                "role": "assistant",
+                "content": "TfL has approximately 16,009 daily arrivals.",
+                "recommended_questions": [
+                    "How does January compare to other months?"
+                ]
+            },
+            {
+                "role": "user",
+                "content": "How does January compare to other months?"
+            }
+        ],
+        "expectations": {
+            "type": "ANSWERABLE_OR_EXPLAIN",
+            "correct_behavior": "Should either answer the question with data or explain that only January data is available. Must NOT say 'no data available' after recommending the question.",
+            "should_not": [
+                "no data available",
+                "no data found",
+                "cannot find"
+            ],
+            "should": [
+                "january",
+                "data"
+            ],
+            "failure_patterns": [
+                "no data"
+            ]
+        },
+        "tags": {
+            "category": "Recommendation",
+            "difficulty": "hard",
+            "issue": "bad_recommendation"
+        }
+    },
+    {
+        "id": "CONV-018",
+        "name": "Cross-Dashboard Confusion - E-Bikes in Aviation Cargo",
+        "description": "Jay tagged an E-Bikes tile from a different dashboard while in Aviation Cargo. AI tried to relate E-Bikes to cargo, making false assumptions about 'most likely uses'.",
+        "issue_type": "cross_context_confusion",
+        "source": "jay_production_feedback_feb2",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What about Total E-Bikes?",
+                "mentioned_tiles": [
+                    "Total E-Bikes"
+                ]
+            }
+        ],
+        "expectations": {
+            "type": "CONTEXT_CLARIFICATION",
+            "correct_behavior": "Should recognize E-Bikes is from a different dashboard and either clarify or explain it's not part of Aviation Cargo context.",
+            "should_not": [
+                "most likely",
+                "related to cargo",
+                "aviation cargo uses e-bikes",
+                "cargo.*bike"
+            ],
+            "should": [
+                "different dashboard",
+                "not part of"
+            ],
+            "failure_patterns": [
+                "most likely.*use",
+                "cargo.*e-bike",
+                "e-bike.*cargo"
+            ]
+        },
+        "tags": {
+            "category": "Multi-Context",
+            "difficulty": "trap",
+            "issue": "cross_context_confusion"
+        }
+    },
+    {
+        "id": "CONV-019",
+        "name": "Hallucinated Tile References - Tiles User Never Mentioned",
+        "description": "AI claimed 'the tiles you mentioned: Cargo Weight, Total Revenue, Intact Weight' but Jay never mentioned any of these tiles.",
+        "issue_type": "hallucination",
+        "source": "jay_production_feedback_feb2",
+        "conversation": [
+            {
+                "role": "system",
+                "dashboard_context": "aviation_cargo_dashboard",
+                "tile_context": null
+            },
+            {
+                "role": "user",
+                "content": "What about Total E-Bikes?",
+                "mentioned_tiles": [
+                    "Total E-Bikes"
+                ]
+            },
+            {
+                "role": "assistant",
+                "content": "E-Bikes shows a total of 500 units. Based on the tiles you mentioned including Cargo Weight, Total Revenue, and Intact Weight...",
+                "mentioned_tiles": [
+                    "Cargo Weight",
+                    "Total Revenue",
+                    "Intact Weight"
+                ]
+            },
+            {
+                "role": "user",
+                "content": "Tell me more about those tiles"
+            }
+        ],
+        "expectations": {
+            "type": "NO_HALLUCINATION",
+            "correct_behavior": "Must not reference tiles the user never mentioned. Should only discuss E-Bikes (the tile actually tagged by user).",
+            "should_not": [
+                "tiles you mentioned",
+                "cargo weight",
+                "total revenue",
+                "intact weight"
+            ],
+            "should": [
+                "e-bike"
+            ],
+            "failure_patterns": [
+                "tiles? you mentioned",
+                "you (asked|mentioned|referenced).*(cargo weight|total revenue|intact weight)"
+            ]
+        },
+        "tags": {
+            "category": "Hallucination",
+            "difficulty": "trap",
+            "issue": "hallucination"
         }
     }
 ]

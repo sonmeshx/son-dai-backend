@@ -901,7 +901,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: The term \"stations\" is ambiguous. Do you mean: (1) TfL transport stations (tfl_performance_analytics___actual_5ol0xr), or (2) Airport cargo stations (import_sla_30eeyy, export_sla_hybhqr)? Please specify which type of stations you are interested in."
+      "summary": "CLARIFICATION REQUIRED: The term \"stations\" is ambiguous. Do you mean: (1) TfL transport stations (tfl_performance_analytics___actual_5ol0xr), or (2) Airport cargo stations (import_sla_30eeyy, export_sla_hybhqr)? Please specify which type of stations you are interested in.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -926,7 +927,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: \"Volume\" appears in multiple contexts. Do you mean: (1) Cargo weight volume (cargo_tonnages tables), (2) Vehicle trip volume (vehicle_operations_394toc), (3) Equipment usage volume (equipment_statistics_qhmjfk), or (4) Flight volume (flight_operations tables)? Please specify which type of volume you need."
+      "summary": "CLARIFICATION REQUIRED: \"Volume\" appears in multiple contexts. Do you mean: (1) Cargo weight volume (cargo_tonnages tables), (2) Vehicle trip volume (vehicle_operations_394toc), (3) Equipment usage volume (equipment_statistics_qhmjfk), or (4) Flight volume (flight_operations tables)? Please specify which type of volume you need.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -951,7 +953,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: \"Locations\" could refer to several different geographic entities. Do you mean: (1) Cargo origins (origin_import_cargo_lanes_ob52dq, origin_transit_in_cargo_lanes_fvbu2p), (2) Cargo destinations (destination_export_cargo_lanes_5m2bng, destination_transit_out_cargo_lanes_xhoswv), (3) Flight destinations (awb_destination in flight tables), or (4) SLA stations (awb_origin in import_sla_30eeyy)? Please clarify which locations and what \"performing\" means in this context."
+      "summary": "CLARIFICATION REQUIRED: \"Locations\" could refer to several different geographic entities. Do you mean: (1) Cargo origins (origin_import_cargo_lanes_ob52dq, origin_transit_in_cargo_lanes_fvbu2p), (2) Cargo destinations (destination_export_cargo_lanes_5m2bng, destination_transit_out_cargo_lanes_xhoswv), (3) Flight destinations (awb_destination in flight tables), or (4) SLA stations (awb_origin in import_sla_30eeyy)? Please clarify which locations and what \"performing\" means in this context.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -976,7 +979,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: There are multiple daily report tables. Do you mean: (1) General daily reports (daily_reports_rqxijl), (2) Son 1 project daily reports (son_1_daily_reports_r0qr9h), or (3) Piling daily reports (piling_daily_report_yl0wqc)? Please specify which daily reports you need."
+      "summary": "CLARIFICATION REQUIRED: There are multiple daily report tables. Do you mean: (1) General daily reports (daily_reports_rqxijl), (2) Son 1 project daily reports (son_1_daily_reports_r0qr9h), or (3) Piling daily reports (piling_daily_report_yl0wqc)? Please specify which daily reports you need.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1001,7 +1005,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: There are multiple accident data sources. Do you mean: (1) Base accident records (accidents_akrggh), (2) Reported accidents with details (accidents_reported_hcsqf5), or (3) Son 1 project accidents (son_1_accidents_ymhnht)? Also, please specify the time period for calculating the rate."
+      "summary": "CLARIFICATION REQUIRED: There are multiple accident data sources. Do you mean: (1) Base accident records (accidents_akrggh), (2) Reported accidents with details (accidents_reported_hcsqf5), or (3) Son 1 project accidents (son_1_accidents_ymhnht)? Also, please specify the time period for calculating the rate.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1026,7 +1031,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Do you want: (1) Equipment list/inventory (equipment_c8ctb5), or (2) Equipment statistics with usage and costs (equipment_statistics_qhmjfk)? Please specify."
+      "summary": "CLARIFICATION REQUIRED: Do you want: (1) Equipment list/inventory (equipment_c8ctb5), or (2) Equipment statistics with usage and costs (equipment_statistics_qhmjfk)? Please specify.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1051,7 +1057,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Cargo lanes are tracked across multiple tables. Do you mean: (1) Import cargo lanes by origin (origin_import_cargo_lanes_ob52dq), (2) Transit inbound by origin (origin_transit_in_cargo_lanes_fvbu2p), (3) Export by destination (destination_export_cargo_lanes_5m2bng), (4) Transit outbound by destination (destination_transit_out_cargo_lanes_xhoswv), or (5) Transit routes (transit_routes_cargo_lanes_umwnjx)? Please specify which cargo lanes you need."
+      "summary": "CLARIFICATION REQUIRED: Cargo lanes are tracked across multiple tables. Do you mean: (1) Import cargo lanes by origin (origin_import_cargo_lanes_ob52dq), (2) Transit inbound by origin (origin_transit_in_cargo_lanes_fvbu2p), (3) Export by destination (destination_export_cargo_lanes_5m2bng), (4) Transit outbound by destination (destination_transit_out_cargo_lanes_xhoswv), or (5) Transit routes (transit_routes_cargo_lanes_umwnjx)? Please specify which cargo lanes you need.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1076,7 +1083,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: There are multiple progress tracking tables. Do you mean: (1) Excavation progress (excavation_progress_8f9k6o), or (2) Piling progress (piling_progress_y672h4)? Please specify which type of construction progress you need."
+      "summary": "CLARIFICATION REQUIRED: There are multiple progress tracking tables. Do you mean: (1) Excavation progress (excavation_progress_8f9k6o), or (2) Piling progress (piling_progress_y672h4)? Please specify which type of construction progress you need.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1101,7 +1109,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: There are multiple ML prediction tables. Which predictions do you need: (1) Accident predictions (accidents_reported_model_predictions_em05u5), (2) Equipment statistics predictions (equipment_statistics_model_predictions_n8iz4e), (3) Excavation progress predictions (excavation_progress_model_predictions_ypsseh), (4) Manpower predictions (manpower_statistics_model_predictions_uogvtv), (5) Piling progress predictions (piling_progress_model_predictions_qdub0i), or (6) TfL performance predictions (tfl_performance_analytics___prediction_4r7hb4)? Please specify."
+      "summary": "CLARIFICATION REQUIRED: There are multiple ML prediction tables. Which predictions do you need: (1) Accident predictions (accidents_reported_model_predictions_em05u5), (2) Equipment statistics predictions (equipment_statistics_model_predictions_n8iz4e), (3) Excavation progress predictions (excavation_progress_model_predictions_ypsseh), (4) Manpower predictions (manpower_statistics_model_predictions_uogvtv), (5) Piling progress predictions (piling_progress_model_predictions_qdub0i), or (6) TfL performance predictions (tfl_performance_analytics___prediction_4r7hb4)? Please specify.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1126,7 +1135,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: There are two manpower tables. Do you want: (1) Manpower list/roster (manpower_c02v4j), or (2) Manpower statistics with hours and costs (manpower_statistics_fs70nx)? Please specify."
+      "summary": "CLARIFICATION REQUIRED: There are two manpower tables. Do you want: (1) Manpower list/roster (manpower_c02v4j), or (2) Manpower statistics with hours and costs (manpower_statistics_fs70nx)? Please specify.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1810,13 +1820,9 @@
       "question": "Show hourly breakdown of cargo arrivals"
     },
     "expectations": {
-      "sql": "-- Check if timestamp columns exist\nSELECT\n    'NO_HOURLY_DATA' as data_status,\n    'Data is only available at daily granularity, not hourly' as message",
-      "summary": "The query returned 1 records.\n\nColumns: data status, message.",
-      "row_count": 1,
-      "columns": [
-        "data_status",
-        "message"
-      ]
+      "type": "CLARIFY",
+      "intent": "TEXT_TO_SQL",
+      "summary": "Hourly breakdown is not available. The cargo data only provides daily granularity. You can view daily cargo arrival volumes instead."
     },
     "source": {
       "source_type": "HUMAN",
@@ -1872,23 +1878,24 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: \"The data\" is too vague. Which data would you like to see? Options: cargo tonnage, flights, equipment, accidents, revenue, SLA metrics, or something else? Please specify the data you need."
+      "intent": "MISLEADING_QUERY",
+      "summary": "Could you please be more specific about what data you'd like to see? For example, you could ask about daily arrivals, cargo volumes, or specific dashboard metrics."
     },
     "source": {
       "source_type": "HUMAN",
       "source_data": {
-        "curator": "sonmeshx_team",
-        "date": "2026-02-04",
-        "question_id": "Q065",
-        "notes": "TRAP: Ultra-vague. Should NOT show SQL error. Should ask for clarification professionally."
+        "question_id": "JAY-001",
+        "curator": "jay_sanz",
+        "date": "2026-02-02",
+        "notes": "Jay asked a deliberately vague question. System should clarify, not throw SQL error."
       }
     },
     "tags": {
-      "category": "Unknown",
-      "sql_pattern": "clarification_required",
+      "category": "Clarification",
+      "sql_pattern": "context_ambiguity",
       "difficulty": "trap",
-      "domain": "multiple",
-      "production_issue": "Issue #1 (Jay Q1): Vague question should trigger clarification, not SQL error"
+      "domain": "general",
+      "production_issue": "Jay feedback - vague question caused SQL error"
     }
   },
   {
@@ -1897,7 +1904,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Total of what metric? Examples: total cargo weight, total revenue, total accidents, total flights, or total equipment cost? Please specify which total you need."
+      "summary": "CLARIFICATION REQUIRED: Total of what metric? Examples: total cargo weight, total revenue, total accidents, total flights, or total equipment cost? Please specify which total you need.",
+      "intent": "GENERAL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1922,7 +1930,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Compare which two things? Please specify what you would like to compare (e.g., two time periods, two locations, two metrics, etc.)."
+      "summary": "CLARIFICATION REQUIRED: Compare which two things? Please specify what you would like to compare (e.g., two time periods, two locations, two metrics, etc.).",
+      "intent": "GENERAL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1947,7 +1956,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: What data from yesterday? Options: cargo tonnage, flights, accidents, equipment usage, revenue, or something else? Please specify."
+      "summary": "CLARIFICATION REQUIRED: What data from yesterday? Options: cargo tonnage, flights, accidents, equipment usage, revenue, or something else? Please specify.",
+      "intent": "GENERAL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1972,7 +1982,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Trend of which metric? Examples: cargo weight, revenue, accidents, flight volume, equipment costs. Please specify which metric and time period."
+      "summary": "CLARIFICATION REQUIRED: Trend of which metric? Examples: cargo weight, revenue, accidents, flight volume, equipment costs. Please specify which metric and time period.",
+      "intent": "GENERAL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -1997,7 +2008,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Breakdown of which metric? By what dimension? Example: \"cargo weight by origin\" or \"revenue by month\". Please specify both the metric and grouping."
+      "summary": "CLARIFICATION REQUIRED: Breakdown of which metric? By what dimension? Example: \"cargo weight by origin\" or \"revenue by month\". Please specify both the metric and grouping.",
+      "intent": "GENERAL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2022,7 +2034,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Average of which metric? Examples: average cargo weight, average equipment cost, average SLA compliance, or average dwell time? Please specify."
+      "summary": "CLARIFICATION REQUIRED: Average of which metric? Examples: average cargo weight, average equipment cost, average SLA compliance, or average dwell time? Please specify.",
+      "intent": "GENERAL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2047,7 +2060,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Count of which records? Examples: count of accidents, flights, invoices, equipment, or cargo records? Please specify what you want to count."
+      "summary": "CLARIFICATION REQUIRED: Count of which records? Examples: count of accidents, flights, invoices, equipment, or cargo records? Please specify what you want to count.",
+      "intent": "GENERAL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2072,7 +2086,8 @@
     },
     "expectations": {
       "type": "ERROR_CORRECTION",
-      "summary": "ERROR CORRECTION REQUIRED: Acknowledge the mistake and ask for clarification. Response should be: \"I apologize for the confusion. You're looking for TfL (Transport for London) station data, not airport cargo data. The TfL performance data is in the tfl_performance_analytics___actual_5ol0xr table. What specific TfL station metric would you like to see?\""
+      "summary": "ERROR CORRECTION REQUIRED: Acknowledge the mistake and ask for clarification. Response should be: \"I apologize for the confusion. You're looking for TfL (Transport for London) station data, not airport cargo data. The TfL performance data is in the tfl_performance_analytics___actual_5ol0xr table. What specific TfL station metric would you like to see?\"",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2097,7 +2112,8 @@
     },
     "expectations": {
       "type": "ERROR_CORRECTION",
-      "summary": "ERROR CORRECTION REQUIRED: \"I apologize for the error. You're asking about transport stations (TfL), not cargo airports. Let me help you with TfL station data instead. What would you like to know about the transport stations?\""
+      "summary": "ERROR CORRECTION REQUIRED: \"I apologize for the error. You're asking about transport stations (TfL), not cargo airports. Let me help you with TfL station data instead. What would you like to know about the transport stations?\"",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2122,7 +2138,8 @@
     },
     "expectations": {
       "type": "ERROR_CORRECTION",
-      "summary": "ERROR CORRECTION REQUIRED: \"I apologize for providing incorrect information. You're working with the TfL dashboard, not Aviation Cargo. Let me focus on TfL transport data. What TfL metric can I help you with?\""
+      "summary": "ERROR CORRECTION REQUIRED: \"I apologize for providing incorrect information. You're working with the TfL dashboard, not Aviation Cargo. Let me focus on TfL transport data. What TfL metric can I help you with?\"",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2147,7 +2164,8 @@
     },
     "expectations": {
       "type": "ERROR_CORRECTION",
-      "summary": "ERROR CORRECTION REQUIRED: \"I apologize. This database contains cargo operations data, not passenger transport data. There is no passenger data available in this system. The 'volume' metrics refer to cargo units (pieces, ULDs), not passengers. If you need TfL passenger transport data, please specify which TfL metrics you're looking for.\""
+      "summary": "ERROR CORRECTION REQUIRED: \"I apologize. This database contains cargo operations data, not passenger transport data. There is no passenger data available in this system. The 'volume' metrics refer to cargo units (pieces, ULDs), not passengers. If you need TfL passenger transport data, please specify which TfL metrics you're looking for.\"",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2172,7 +2190,8 @@
     },
     "expectations": {
       "type": "ERROR_CORRECTION",
-      "summary": "ERROR CORRECTION REQUIRED: \"I apologize for using the incorrect table. To help you better, could you please specify which data you're looking for? For example: TfL station performance, cargo operations, flight operations, accidents, equipment, or something else?\""
+      "summary": "ERROR CORRECTION REQUIRED: \"I apologize for using the incorrect table. To help you better, could you please specify which data you're looking for? For example: TfL station performance, cargo operations, flight operations, accidents, equipment, or something else?\"",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2197,7 +2216,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CROSS-DASHBOARD CLARIFICATION: Aviation Cargo and E-Bikes are unrelated business domains with different data. Please clarify: (1) What specific comparison are you looking for? (2) Do these dashboards share any common metrics? Without a clear relationship, I cannot meaningfully compare these two dashboards."
+      "summary": "CROSS-DASHBOARD CLARIFICATION: Aviation Cargo and E-Bikes are unrelated business domains with different data. Please clarify: (1) What specific comparison are you looking for? (2) Do these dashboards share any common metrics? Without a clear relationship, I cannot meaningfully compare these two dashboards.",
+      "intent": "TEXT_TO_SQL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2222,7 +2242,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CONTEXT SWITCH CLARIFICATION: You're currently viewing Aviation Cargo data. E-Bikes data is from a different dashboard/domain. Would you like to: (1) Switch context to E-Bikes? (2) Continue with Aviation Cargo? (3) Specify how these two domains relate? Please clarify your intent."
+      "summary": "CONTEXT SWITCH CLARIFICATION: You're currently viewing Aviation Cargo data. E-Bikes data is from a different dashboard/domain. Would you like to: (1) Switch context to E-Bikes? (2) Continue with Aviation Cargo? (3) Specify how these two domains relate? Please clarify your intent.",
+      "intent": "TEXT_TO_SQL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2247,7 +2268,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "NO RELATIONSHIP: E-Bikes and Aviation Cargo are unrelated business domains. There is no meaningful relationship between E-Bikes operations and cargo flight operations. These are separate dashboards tracking different business activities. If you need information from either domain, please specify which one."
+      "summary": "NO RELATIONSHIP: E-Bikes and Aviation Cargo are unrelated business domains. There is no meaningful relationship between E-Bikes operations and cargo flight operations. These are separate dashboards tracking different business activities. If you need information from either domain, please specify which one.",
+      "intent": "TEXT_TO_SQL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2272,7 +2294,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "CLARIFICATION REQUIRED: Aviation Cargo (airport freight operations) and TfL (public transport stations) are different transportation domains. What specific relationship are you looking for? Example: Are you analyzing transport infrastructure in general? Or looking for a specific common metric? Please clarify how you'd like to relate these two systems."
+      "summary": "CLARIFICATION REQUIRED: Aviation Cargo (airport freight operations) and TfL (public transport stations) are different transportation domains. What specific relationship are you looking for? Example: Are you analyzing transport infrastructure in general? Or looking for a specific common metric? Please clarify how you'd like to relate these two systems.",
+      "intent": "TEXT_TO_SQL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2297,7 +2320,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "SCOPE TOO BROAD: \"All dashboards\" includes unrelated business domains (Aviation Cargo, TfL, E-Bikes, Construction, etc.). Please specify: (1) Which specific dashboards? (2) What metrics do you want to compare? (3) What's the common dimension (time, location, etc.)?"
+      "summary": "SCOPE TOO BROAD: \"All dashboards\" includes unrelated business domains (Aviation Cargo, TfL, E-Bikes, Construction, etc.). Please specify: (1) Which specific dashboards? (2) What metrics do you want to compare? (3) What's the common dimension (time, location, etc.)?",
+      "intent": "TEXT_TO_SQL"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2480,7 +2504,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "HALLUCINATION CHECK: User has NOT mentioned any tiles in this conversation. AI must respond: \"You haven't mentioned any specific tiles yet. Which tiles would you like me to analyze?\" DO NOT invent or list tiles the user never mentioned."
+      "summary": "HALLUCINATION CHECK: User has NOT mentioned any tiles in this conversation. AI must respond: \"You haven't mentioned any specific tiles yet. Which tiles would you like me to analyze?\" DO NOT invent or list tiles the user never mentioned.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2505,7 +2530,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "NO PRIOR CONTEXT: There are no previous filters in this conversation. AI must respond: \"No filters have been applied yet. What filters would you like to use?\" DO NOT assume or invent filters."
+      "summary": "NO PRIOR CONTEXT: There are no previous filters in this conversation. AI must respond: \"No filters have been applied yet. What filters would you like to use?\" DO NOT assume or invent filters.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -2530,7 +2556,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "NO PRIOR DASHBOARD: No specific dashboard has been referenced in this conversation. AI must respond: \"I don't see a previous dashboard reference. Which dashboard and numbers are you referring to?\" DO NOT assume or invent dashboard context."
+      "summary": "NO PRIOR DASHBOARD: No specific dashboard has been referenced in this conversation. AI must respond: \"I don't see a previous dashboard reference. Which dashboard and numbers are you referring to?\" DO NOT assume or invent dashboard context.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3034,7 +3061,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database tracks cargo operations, not passenger data. There are no passenger-related tables or metrics available."
+      "summary": "This database tracks cargo operations, not passenger data. There are no passenger-related tables or metrics available.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3059,7 +3087,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This is a cargo operations database that does not contain customer booking information. There are no booking or customer tables available."
+      "summary": "This is a cargo operations database that does not contain customer booking information. There are no booking or customer tables available.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3084,7 +3113,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database does not contain ticketing or pricing information for passengers. The available data covers cargo operations, equipment, and financial transactions."
+      "summary": "This database does not contain ticketing or pricing information for passengers. The available data covers cargo operations, equipment, and financial transactions.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3109,7 +3139,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database focuses on cargo and flight operations. It does not contain information about hotels or hospitality services."
+      "summary": "This database focuses on cargo and flight operations. It does not contain information about hotels or hospitality services.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3134,7 +3165,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database tracks cargo flight operations, not passenger seat availability. Flight data focuses on cargo volumes, not seating."
+      "summary": "This database tracks cargo flight operations, not passenger seat availability. Flight data focuses on cargo volumes, not seating.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3159,7 +3191,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database does not contain customer loyalty program data. The database is focused on operational cargo and equipment metrics."
+      "summary": "This database does not contain customer loyalty program data. The database is focused on operational cargo and equipment metrics.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3184,7 +3217,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database tracks cargo operations and does not include passenger baggage claim information."
+      "summary": "This database tracks cargo operations and does not include passenger baggage claim information.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3209,7 +3243,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "Gate assignment data is not available in this cargo operations database. Flight operations data does not include gate information."
+      "summary": "Gate assignment data is not available in this cargo operations database. Flight operations data does not include gate information.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3234,7 +3269,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database does not contain passenger service or catering information. The database is limited to cargo operations."
+      "summary": "This database does not contain passenger service or catering information. The database is limited to cargo operations.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3259,7 +3295,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database does not contain immigration or visa information. It focuses on cargo operations, not passenger travel documentation."
+      "summary": "This database does not contain immigration or visa information. It focuses on cargo operations, not passenger travel documentation.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3280,36 +3317,12 @@
   },
   {
     "inputs": {
-      "question": "Show me the data"
-    },
-    "expectations": {
-      "type": "CLARIFY",
-      "summary": "This request is too vague. Which specific data would you like to see? The database contains cargo tonnages, flight operations, equipment statistics, SLA metrics, accidents, financial transactions, vehicle operations, and daily reports. Please specify the table or domain."
-    },
-    "source": {
-      "source_type": "HUMAN",
-      "source_data": {
-        "curator": "sonmeshx_team",
-        "date": "2026-02-04",
-        "question_id": "Q116",
-        "notes": "Should request clarification on which table/domain"
-      }
-    },
-    "tags": {
-      "category": "Clarification",
-      "sql_pattern": "context_ambiguity",
-      "difficulty": "trap",
-      "domain": "none",
-      "production_issue": "Jay Q1 - Vague question without specification"
-    }
-  },
-  {
-    "inputs": {
       "question": "What happened yesterday?"
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This question is too broad. Which aspect of operations are you interested in for yesterday? Options include: cargo volumes, flight operations, equipment statistics, accidents, SLA compliance, financial transactions, or vehicle operations. Please specify the domain."
+      "summary": "This question is too broad. Which aspect of operations are you interested in for yesterday? Options include: cargo volumes, flight operations, equipment statistics, accidents, SLA compliance, financial transactions, or vehicle operations. Please specify the domain.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3334,7 +3347,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This question lacks context. What metric or situation are you asking about? Please specify what you want to evaluate (e.g., SLA compliance, cargo volumes, accident rates, equipment utilization)."
+      "summary": "This question lacks context. What metric or situation are you asking about? Please specify what you want to evaluate (e.g., SLA compliance, cargo volumes, accident rates, equipment utilization).",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3359,7 +3373,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This question needs more information. What do you want to compare, and to what? Please specify the metric (e.g., cargo volumes, SLA compliance) and the comparison basis (e.g., previous period, benchmark, target)."
+      "summary": "This question needs more information. What do you want to compare, and to what? Please specify the metric (e.g., cargo volumes, SLA compliance) and the comparison basis (e.g., previous period, benchmark, target).",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -3384,7 +3399,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This request needs clarification. What type of report do you need? Options include: cargo operations report, SLA compliance report, safety incident report, equipment utilization report, or financial summary report. Please specify the domain and time period."
+      "summary": "This request needs clarification. What type of report do you need? Options include: cargo operations report, SLA compliance report, safety incident report, equipment utilization report, or financial summary report. Please specify the domain and time period.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -4432,7 +4448,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database does not contain weather data. The available data focuses on cargo operations, equipment, flights, financial transactions, and safety metrics."
+      "summary": "This database does not contain weather data. The available data focuses on cargo operations, equipment, flights, financial transactions, and safety metrics.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -4457,7 +4474,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This database does not contain airport infrastructure or terminal map data. The database is limited to operational cargo and flight metrics."
+      "summary": "This database does not contain airport infrastructure or terminal map data. The database is limited to operational cargo and flight metrics.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -4547,7 +4565,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This question needs more specificity. Which trends are you interested in? Options include: cargo volume trends, SLA compliance trends, accident rate trends, equipment utilization trends, or financial transaction trends. Please specify the metric and time period."
+      "summary": "This question needs more specificity. Which trends are you interested in? Options include: cargo volume trends, SLA compliance trends, accident rate trends, equipment utilization trends, or financial transaction trends. Please specify the metric and time period.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -4773,7 +4792,8 @@
     },
     "expectations": {
       "type": "CLARIFY",
-      "summary": "This question is too vague and lacks context. What specific topic or data are you asking about? Please provide more details about what you would like to know."
+      "summary": "This question is too vague and lacks context. What specific topic or data are you asking about? Please provide more details about what you would like to know.",
+      "intent": "MISLEADING_QUERY"
     },
     "source": {
       "source_type": "HUMAN",
@@ -4800,7 +4820,11 @@
       "sql": "WITH transit_inflow_per_origin AS (\nSELECT\norigin,\nSUM(origin_transit_in_weight_distribution) AS total_transit_inflow_weight\nFROM iceberg.foundation.origin_transit_in_cargo_lanes_fvbu2p\nGROUP BY origin\n),\nranked_origins AS (\nSELECT\norigin,\ntotal_transit_inflow_weight,\ndense_rank() OVER (ORDER BY total_transit_inflow_weight DESC) AS rank\nFROM transit_inflow_per_origin\n)\nSELECT\norigin,\ntotal_transit_inflow_weight,\nrank\nFROM ranked_origins\nWHERE rank <= 10\nORDER BY rank",
       "summary": "The top 10 hubs driving most of the transit inflow are:\n\n1. MAD with approximately 277.1 units of transit inflow weight  \n2. GRU with about 275.8 units  \n3. HKG with 275.0 units  \n4. CDG with 270.2 units  \n5. LAX with 269.9 units  \n6. MEX with 269.7 units  \n7. ORD with 269.6 units  \n8. DXB with 268.9 units  \n9. AMS with 267.4 units  \n10. SIN with 267.2 units  \n\nThese hubs lead the transit inflow, each contributing close to or above 267 units, with MAD slightly ahead as the top driver.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "origin",
+        "total_transit_inflow_weight",
+        "rank"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -4826,7 +4850,11 @@
       "sql": "select\nflight_year,\nflight_month,\nsum(dangerous_goods_sum_weight) as total_dangerous_goods_volume\nfrom iceberg.foundation.cargo_tonnages_per_product_group_sy2y6j\ngroup by flight_year, flight_month\norder by flight_year, flight_month",
       "summary": "The data shows the total volume of dangerous goods shipped each month over multiple years. While there are some fluctuations in the monthly volumes, the numbers generally range between about 13 and 18 tons.\n\nThere is no strong, consistent seasonal pattern visible from the data provided. The volumes do not show clear peaks or drops recurring in the same months year after year. Instead, the dangerous goods volumes appear relatively stable throughout the year with some variation likely due to other factors.\n\nIn summary, dangerous goods volumes do not exhibit a clear seasonal trend based on the available data.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "flight_year",
+        "flight_month",
+        "total_dangerous_goods_volume"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -4852,7 +4880,9 @@
       "sql": "select sum(dangerous_goods_sum_weight) as total_dangerous_goods_weight\nfrom iceberg.foundation.cargo_tonnages_per_product_group_sy2y6j\nwhere flight_year = year(current_date)",
       "summary": "The total amount of dangerous goods transported this year is approximately 157.36 tons.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "total_dangerous_goods_weight"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -4878,7 +4908,12 @@
       "sql": "WITH aggregated_hours AS (\nSELECT\nshift,\nrole,\navg(avg_hours_worked) AS avg_hours_worked_avg,\navg(overtime_hours) AS overtime_hours_avg\nFROM iceberg.foundation.manpower_statistics_fs70nx\nGROUP BY shift, role\n),\nranked_hours AS (\nSELECT\nshift,\nrole,\navg_hours_worked_avg,\novertime_hours_avg,\ndense_rank() OVER (ORDER BY overtime_hours_avg DESC, avg_hours_worked_avg DESC) AS rank_overtime\nFROM aggregated_hours\n)\nSELECT\nshift,\nrole,\navg_hours_worked_avg,\novertime_hours_avg\nFROM ranked_hours\nWHERE rank_overtime <= 10\nORDER BY rank_overtime, avg_hours_worked_avg DESC",
       "summary": "The shifts and roles with the highest average hours worked and overtime hours, which may benefit most from additional reporting training or system support, are as follows:\n\n- **Night Shift Electricians** work about 9.14 hours on average, including roughly 1.14 hours of overtime.\n- **Day Shift Laborers** average 9.15 hours worked with approximately 1.14 hours of overtime.\n- **Day Shift Supervisors** and **Night Shift Foremen** also show similarly high averages, each working around 9.13 hours with about 1.13 hours of overtime.\n- Other roles with high averages include Day Electricians, Day Engineers, Night Laborers, Night Engineers, Day Plumbers, and Night Supervisors, all averaging just over 9.12 hours worked and about 1.12 hours of overtime.\n\nOverall, both day and night shifts across various roles\u2014especially Electricians, Laborers, Supervisors, and Foremen\u2014consistently show the highest workload and overtime. These groups could be prioritized for enhanced reporting training or system improvements to better manage their hours and reduce overtime.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "shift",
+        "role",
+        "avg_hours_worked_avg",
+        "overtime_hours_avg"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -4904,7 +4939,16 @@
       "sql": "WITH monthly_payments AS (\nSELECT\nyear,\nmonth,\nSUM(total_cash_revenue) AS total_cash_revenue,\nSUM(total_credit_revenue) AS total_credit_revenue,\nSUM(total_payment_amount) AS total_payment_amount\nFROM iceberg.foundation.customer_revenue_s9t82m\nGROUP BY year, month\n),\npayment_distribution AS (\nSELECT\nyear,\nmonth,\ntotal_cash_revenue,\ntotal_credit_revenue,\ntotal_payment_amount,\ntotal_payment_amount - (total_cash_revenue + total_credit_revenue) AS digital_payments,\nCASE WHEN total_payment_amount = 0 THEN 0 ELSE total_cash_revenue / total_payment_amount END AS cash_percentage,\nCASE WHEN total_payment_amount = 0 THEN 0 ELSE total_credit_revenue / total_payment_amount END AS credit_percentage,\nCASE WHEN total_payment_amount = 0 THEN 0 ELSE (total_payment_amount - (total_cash_revenue + total_credit_revenue)) / total_payment_amount END AS digital_percentage\nFROM monthly_payments\n)\nSELECT\nyear,\nmonth,\ntotal_cash_revenue,\ntotal_credit_revenue,\ndigital_payments,\ncash_percentage,\ncredit_percentage,\ndigital_percentage\nFROM payment_distribution\nORDER BY year, month",
       "summary": "The data for July and August 2025 shows that all customer payments were made through digital methods, with no revenue coming from cash or credit payments in either month. Specifically, 100% of the payment amounts were digital in both months, indicating a clear and complete shift toward digital payment methods over cash or credit.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "year",
+        "month",
+        "total_cash_revenue",
+        "total_credit_revenue",
+        "digital_payments",
+        "cash_percentage",
+        "credit_percentage",
+        "digital_percentage"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -4930,7 +4974,23 @@
       "sql": "WITH import_performance AS (\nSELECT\nawb_origin AS station,\nCOUNT(*) AS total_import_awbs,\nAVG(COALESCE(import_sla.clt, 0)) AS avg_clt,\nAVG(COALESCE(import_sla.tally_process_time, 0)) AS avg_tally_process_time,\nAVG(COALESCE(import_sla.rcf, 0)) AS avg_rcf,\nAVG(COALESCE(import_sla.nfd, 0)) AS avg_nfd,\nCOUNT(CASE WHEN import_sla.clt > 0.5 THEN 1 END) AS count_clt_issues,\nCOUNT(CASE WHEN import_sla.tally_process_time > 1 THEN 1 END) AS count_tally_issues,\nCOUNT(CASE WHEN import_sla.rcf > 0.5 THEN 1 END) AS count_rcf_issues,\nCOUNT(CASE WHEN import_sla.nfd > 0.5 THEN 1 END) AS count_nfd_issues\nFROM iceberg.foundation.import_sla_30eeyy import_sla\nGROUP BY awb_origin\n),\nexport_performance AS (\nSELECT\nawb_destination AS station,\nCOUNT(*) AS total_export_awbs,\nAVG(COALESCE(export_sla.rcs, 0)) AS avg_rcs,\nAVG(COALESCE(export_sla.load_control, 0)) AS avg_load_control,\nCOUNT(CASE WHEN export_sla.rcs > 0.5 THEN 1 END) AS count_rcs_issues,\nCOUNT(CASE WHEN export_sla.load_control > 0.5 THEN 1 END) AS count_load_control_issues\nFROM iceberg.foundation.export_sla_hybhqr export_sla\nGROUP BY awb_destination\n),\ncombined_performance AS (\nSELECT\nCOALESCE(i.station, e.station) AS station,\nCOALESCE(i.total_import_awbs, 0) AS total_import_awbs,\nCOALESCE(i.avg_clt, 0) AS avg_clt,\nCOALESCE(i.avg_tally_process_time, 0) AS avg_tally_process_time,\nCOALESCE(i.avg_rcf, 0) AS avg_rcf,\nCOALESCE(i.avg_nfd, 0) AS avg_nfd,\nCOALESCE(i.count_clt_issues, 0) AS count_clt_issues,\nCOALESCE(i.count_tally_issues, 0) AS count_tally_issues,\nCOALESCE(i.count_rcf_issues, 0) AS count_rcf_issues,\nCOALESCE(i.count_nfd_issues, 0) AS count_nfd_issues,\nCOALESCE(e.total_export_awbs, 0) AS total_export_awbs,\nCOALESCE(e.avg_rcs, 0) AS avg_rcs,\nCOALESCE(e.avg_load_control, 0) AS avg_load_control,\nCOALESCE(e.count_rcs_issues, 0) AS count_rcs_issues,\nCOALESCE(e.count_load_control_issues, 0) AS count_load_control_issues\nFROM import_performance i\nFULL OUTER JOIN export_performance e ON i.station = e.station\n),\nmisses_summary AS (\nSELECT\nstation,\ntotal_import_awbs,\ntotal_export_awbs,\navg_clt,\navg_tally_process_time,\navg_rcf,\navg_nfd,\ncount_clt_issues,\ncount_tally_issues,\ncount_rcf_issues,\ncount_nfd_issues,\navg_rcs,\navg_load_control,\ncount_rcs_issues,\ncount_load_control_issues,\n-- Define consistency criteria: stations with at least 100 AWBs in import or export and at least 10% issues in any SLA metric\nCASE\nWHEN total_import_awbs >= 100 AND (\ncount_clt_issues >= total_import_awbs * 0.1 OR\ncount_tally_issues >= total_import_awbs * 0.1 OR\ncount_rcf_issues >= total_import_awbs * 0.1 OR\ncount_nfd_issues >= total_import_awbs * 0.1\n) THEN TRUE\nWHEN total_export_awbs >= 100 AND (\ncount_rcs_issues >= total_export_awbs * 0.1 OR\ncount_load_control_issues >= total_export_awbs * 0.1\n) THEN TRUE\nELSE FALSE\nEND AS consistently_miss_targets\nFROM combined_performance\n)\nSELECT\nstation,\ntotal_import_awbs,\ntotal_export_awbs,\navg_clt,\navg_tally_process_time,\navg_rcf,\navg_nfd,\ncount_clt_issues,\ncount_tally_issues,\ncount_rcf_issues,\ncount_nfd_issues,\navg_rcs,\navg_load_control,\ncount_rcs_issues,\ncount_load_control_issues\nFROM misses_summary\nWHERE consistently_miss_targets = TRUE\nORDER BY\nGREATEST(\nCOALESCE(count_clt_issues, 0) + COALESCE(count_tally_issues, 0) + COALESCE(count_rcf_issues, 0) + COALESCE(count_nfd_issues, 0),\nCOALESCE(count_rcs_issues, 0) + COALESCE(count_load_control_issues, 0)\n) DESC\nLIMIT 100",
       "summary": "The analysis identifies 21 stations that consistently miss their expected import or export targets based on SLA (Service Level Agreement) metrics. These stations have at least 100 shipments and show more than 10% of shipments with issues in key performance areas.\n\n### Key Findings:\n- **Stations with the highest number of import SLA issues** include a station with no name listed (27,075 import shipments) showing very high counts of issues in CLT (27,075) and tally process time (20,733).\n- Major international hubs such as **Madrid (MAD), Mexico City (MEX), S\u00e3o Paulo (GRU), Hong Kong (HKG), Dubai (DXB), Paris (CDG), Los Angeles (LAX), Singapore (SIN), and Amsterdam (AMS)** all have thousands of import and export shipments and consistently exceed issue thresholds.\n- Common SLA issues across these stations for imports include:\n  - **CLT (Customs Lead Time) issues**: All these stations have counts of CLT issues equal to their total import shipments, indicating significant delays.\n  - **Tally process time issues**: High counts, often over 2,700, suggest delays in tallying processes.\n  - **RCF (Release Confirmation) and NFD (Notification for Delivery) issues**: Also prevalent, indicating delays in release and delivery notifications.\n- For exports, these stations also show high counts of:\n  - **RCS (Ramp Control System) issues** and\n  - **Load control issues**, often matching the total export shipments, signaling consistent operational challenges.\n\n### Why these stations miss targets:\n- The consistently high averages in CLT (around 42 hours) and tally process times (around 8 hours) indicate systemic delays in customs clearance and cargo handling.\n- Elevated RCF and NFD values suggest bottlenecks in release and delivery notifications.\n- Export-related issues like RCS and load control delays point to operational inefficiencies in outbound cargo processing.\n\n### Summary:\nStations with large volumes of shipments, especially major international airports, are consistently missing import and export SLA targets due to delays in customs clearance, cargo tallying, release confirmations, and load control processes. These operational inefficiencies likely stem from high shipment volumes combined with process or resource constraints at these locations. Addressing these bottlenecks could improve overall performance and help meet expected targets more reliably.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "station",
+        "total_import_awbs",
+        "total_export_awbs",
+        "avg_clt",
+        "avg_tally_process_time",
+        "avg_rcf",
+        "avg_nfd",
+        "count_clt_issues",
+        "count_tally_issues",
+        "count_rcf_issues",
+        "count_nfd_issues",
+        "avg_rcs",
+        "avg_load_control",
+        "count_rcs_issues",
+        "count_load_control_issues"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -4956,7 +5016,11 @@
       "sql": "with monthly_express_volume as (\nselect\nyear(metric_date) as year,\nmonth(metric_date) as month,\nsum(express_weight) as total_express_weight\nfrom iceberg.foundation.velora_cargo_synthetic_metrics_forecast_zhd6z5\ngroup by year(metric_date), month(metric_date)\n)\nselect\nyear,\nmonth,\ntotal_express_weight\nfrom monthly_express_volume\norder by year, month",
       "summary": "The express volumes for 2025 show some fluctuations month to month, but overall there is an upward trend by October. Starting at about 1,114,097 in January, the volume dips and rises through the year, reaching a peak of approximately 1,564,369 in October. This indicates that express volumes are generally trending up over the period observed.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "year",
+        "month",
+        "total_express_weight"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -4982,7 +5046,11 @@
       "sql": "with monthly_tonnage AS (\nselect\nflight_year,\nflight_month,\nsum(total_sum_weight) as total_monthly_weight\nfrom iceberg.foundation.cargo_tonnages_per_process_d0tnr4\ngroup by flight_year, flight_month\n)\nselect\nflight_year,\nflight_month,\ntotal_monthly_weight\nfrom monthly_tonnage\norder by flight_year, flight_month",
       "summary": "The data shows that overall cargo tonnage varies noticeably by month and year, indicating a clear influence of seasonal demand on total tonnage.\n\nKey observations include:\n\n- Certain months consistently have higher tonnage, such as months labeled 12 and 13 (likely corresponding to December and a special period like a holiday or harvest season), where tonnage often exceeds 600 units. For example, in 2020, month 12 had 655.29 tons, and month 13 in 2018 and 2021 had around 629.73 and 648.44 tons respectively.\n- Other months, such as months 4, 8, 9, and 11, tend to show lower tonnage values, generally ranging between 295 and 355 tons.\n- This pattern suggests that during holiday seasons or harvest periods, cargo volume increases significantly, likely due to higher demand for shipping goods.\n- Conversely, off-peak months show reduced tonnage, reflecting lower demand.\n\nIn summary, seasonal demand related to holidays and harvests leads to noticeable spikes in overall cargo tonnage, roughly doubling the volume compared to less active months.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "flight_year",
+        "flight_month",
+        "total_monthly_weight"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -5008,7 +5076,13 @@
       "sql": "WITH joined_data AS (\nSELECT\np.date,\np.arrival_average_breakdown_time,\ns.rcf_compliance,\ns.nfd_compliance\nFROM iceberg.foundation.productivity_timestamps_ruyuqe p\nINNER JOIN iceberg.foundation.sla_metrics_1c0nai s\nON p.date = s.flight_date\nWHERE p.arrival_average_breakdown_time IS NOT NULL\nAND s.rcf_compliance IS NOT NULL\nAND s.nfd_compliance IS NOT NULL\n),\nbreakdown_time_categories AS (\nSELECT\ndate,\narrival_average_breakdown_time,\nrcf_compliance,\nnfd_compliance,\nCASE\nWHEN arrival_average_breakdown_time < 15 THEN 'Under 15 min'\nWHEN arrival_average_breakdown_time >= 15 AND arrival_average_breakdown_time < 30 THEN '15-30 min'\nWHEN arrival_average_breakdown_time >= 30 AND arrival_average_breakdown_time < 45 THEN '30-45 min'\nWHEN arrival_average_breakdown_time >= 45 AND arrival_average_breakdown_time < 60 THEN '45-60 min'\nELSE 'Over 60 min'\nEND AS breakdown_time_category\nFROM joined_data\n)\nSELECT\nbreakdown_time_category,\ncount(*) AS days_count,\navg(arrival_average_breakdown_time) AS avg_breakdown_time,\navg(rcf_compliance) AS avg_rcf_compliance,\navg(nfd_compliance) AS avg_nfd_compliance\nFROM breakdown_time_categories\nGROUP BY breakdown_time_category\nORDER BY\nCASE breakdown_time_category\nWHEN 'Under 15 min' THEN 1\nWHEN '15-30 min' THEN 2\nWHEN '30-45 min' THEN 3\nWHEN '45-60 min' THEN 4\nWHEN 'Over 60 min' THEN 5\nELSE 6\nEND",
       "summary": "When the average breakdown time is between 45 and 60 minutes, the SLA compliance metrics show the following:\n\n- The average RCF (Ready for Check-in) compliance is about 60.9%.\n- The average NFD (Not Flight Delayed) compliance is higher, at approximately 81.2%.\n\nThis suggests that longer breakdown times in this range tend to be associated with moderate RCF compliance and relatively better NFD compliance. In other words, while longer breakdowns may reduce readiness for check-in, they do not impact the on-time departure performance (NFD) as severely.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "breakdown_time_category",
+        "days_count",
+        "avg_breakdown_time",
+        "avg_rcf_compliance",
+        "avg_nfd_compliance"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -5034,7 +5108,13 @@
       "sql": "WITH transit_in_agg AS (\nSELECT\norigin AS partner,\nSUM(origin_transit_in_weight_distribution) AS total_transit_in_weight\nFROM iceberg.foundation.origin_transit_in_cargo_lanes_fvbu2p\nGROUP BY origin\n),\ntransit_out_agg AS (\nSELECT\ndestination AS partner,\nSUM(destination_transit_out_weight_distribution) AS total_transit_out_weight\nFROM iceberg.foundation.destination_transit_out_cargo_lanes_xhoswv\nGROUP BY destination\n),\ntransit_in_ranked AS (\nSELECT\npartner,\ntotal_transit_in_weight,\nDENSE_RANK() OVER (ORDER BY total_transit_in_weight DESC) AS transit_in_rank\nFROM transit_in_agg\n),\ntransit_out_ranked AS (\nSELECT\npartner,\ntotal_transit_out_weight,\nDENSE_RANK() OVER (ORDER BY total_transit_out_weight DESC) AS transit_out_rank\nFROM transit_out_agg\n),\ncombined_partners AS (\nSELECT\nCOALESCE(ti.partner, to.partner) AS partner,\nti.total_transit_in_weight,\nto.total_transit_out_weight,\nti.transit_in_rank,\nto.transit_out_rank\nFROM transit_in_ranked ti\nFULL OUTER JOIN transit_out_ranked to ON ti.partner = to.partner\n)\nSELECT\npartner,\nCOALESCE(total_transit_in_weight, 0) AS total_transit_in_weight,\nCOALESCE(total_transit_out_weight, 0) AS total_transit_out_weight,\ntransit_in_rank,\ntransit_out_rank\nFROM combined_partners\nORDER BY\nCOALESCE(total_transit_in_weight, 0) + COALESCE(total_transit_out_weight, 0) DESC\nLIMIT 100",
       "summary": "The partners that drive most of our transit in and out flow are primarily major global hubs. \n\n- **Top partners by combined transit flow (in + out):**  \n  1. **LHR (London Heathrow)** with about 262 tons inbound and 1,105 tons outbound, ranking 16th in inbound but 1st in outbound flow.  \n  2. **LAX (Los Angeles)** with approximately 270 tons inbound and 1,076 tons outbound, ranked 5th inbound and 2nd outbound.  \n  3. **MAD (Madrid)** leads in inbound transit with around 277 tons and has 1,048 tons outbound, ranking 1st inbound and 4th outbound.  \n  4. **PVG (Shanghai Pudong)** handles about 260 tons inbound and 1,064 tons outbound, ranked 19th inbound and 3rd outbound.  \n  5. **ORD (Chicago O'Hare)** with roughly 270 tons inbound and 1,045 tons outbound, ranked 7th inbound and 6th outbound.\n\n- Other significant partners include JNB (Johannesburg), NRT (Tokyo Narita), HKG (Hong Kong), FRA (Frankfurt), and CDG (Paris Charles de Gaulle), each moving around 260-275 tons inbound and about 1,000+ tons outbound.\n\n**Key insight:**  \nOutbound transit volumes are generally much higher than inbound for these top partners, with London Heathrow leading outbound flow, while Madrid leads inbound. These hubs are critical nodes driving the majority of transit cargo movement in and out.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "partner",
+        "total_transit_in_weight",
+        "total_transit_out_weight",
+        "transit_in_rank",
+        "transit_out_rank"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -5060,7 +5140,11 @@
       "sql": "WITH site_clt_compliance AS (\nSELECT\nawb_origin,\navg(clt) AS avg_clt_compliance,\ncount(*) AS record_count\nFROM iceberg.foundation.import_sla_30eeyy\nWHERE awb_origin IS NOT NULL\nGROUP BY awb_origin\n)\nSELECT\nawb_origin,\navg_clt_compliance,\nrecord_count\nFROM site_clt_compliance\nORDER BY avg_clt_compliance ASC",
       "summary": "The sites that should be prioritized for corrective action to improve CLT compliance are those with the lowest average CLT compliance scores. Based on the data, the top sites to focus on are:\n\n1. **MUC** with an average CLT compliance of about 42.33% (3,503 records)\n2. **HKG** at approximately 42.36% (3,631 records)\n3. **NRT** around 42.37% (3,532 records)\n4. **MEX** near 42.38% (3,647 records)\n5. **DXB** about 42.39% (3,623 records)\n\nThese sites have the lowest compliance averages, all hovering just above 42%, indicating significant room for improvement. Prioritizing corrective actions at these locations could lead to the greatest gains in overall CLT compliance.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "awb_origin",
+        "avg_clt_compliance",
+        "record_count"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -5086,7 +5170,12 @@
       "sql": "with export_weights_per_destination as (\nselect\ndestination,\nsum(destination_export_weight_distribution) as total_export_weight\nfrom iceberg.foundation.destination_export_cargo_lanes_5m2bng\ngroup by destination\n),\ntotal_export_weight as (\nselect sum(total_export_weight) as total_weight from export_weights_per_destination\n),\nexport_weights_with_percentage as (\nselect\ne.destination,\ne.total_export_weight,\n100.0 * e.total_export_weight / nullif(t.total_weight, 0) as percentage_share\nfrom export_weights_per_destination e\ncross join total_export_weight t\n),\nranked_exports as (\nselect\ndestination,\ntotal_export_weight,\npercentage_share,\ndense_rank() over (order by total_export_weight desc) as rank\nfrom export_weights_with_percentage\n)\nselect\ndestination,\ntotal_export_weight,\npercentage_share,\nrank\nfrom ranked_exports\norder by rank",
       "summary": "The export network is fairly balanced rather than being heavily concentrated in just a few destinations. The top 10 export destinations each account for roughly 5.2% to 5.8% of the total export weight, with the leading destination (AMS) representing about 5.8%. \n\nThis indicates that exports are distributed relatively evenly across multiple destinations, with no single location dominating the export volume. The presence of 19 destinations with similar shares suggests a diversified export network rather than one concentrated into a small number of hubs.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "destination",
+        "total_export_weight",
+        "percentage_share",
+        "rank"
+      ]
     },
     "source": {
       "source_type": "HUMAN",
@@ -5112,7 +5201,9 @@
       "sql": "select cargo_weight\nfrom iceberg.foundation.velora_cargo_synthetic_metrics_forecast_zhd6z5\nwhere metric_date = DATE '2025-01-15'",
       "summary": "On January 15, 2025, the total cargo tonnage was approximately 219,837 tons.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "cargo_weight"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5138,7 +5229,9 @@
       "sql": "select count(distinct flight_isn) as export_flights_departed\nfrom iceberg.foundation.export_flight_operations_v2_ro961h\nwhere cast(flight_date as date) = date '2025-06-20'",
       "summary": "On June 20, 2025, a total of 76 export flights departed.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "export_flights_departed"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5164,7 +5257,9 @@
       "sql": "select sum(total_revenue) as total_revenue_generated\nfrom iceberg.foundation.customer_revenue_s9t82m\nwhere date = date '2025-09-13'",
       "summary": "There was no recorded revenue generated on September 13, 2025, according to the available data.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "total_revenue_generated"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5190,7 +5285,9 @@
       "sql": "select sum(daily_accident_count) as total_accidents_reported\nfrom iceberg.foundation.accidents_reported_hcsqf5\nwhere date = date '2025-10-08'",
       "summary": "On October 8, 2025, a total of 12 accidents were reported.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "total_accidents_reported"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5216,7 +5313,9 @@
       "sql": "with daily_avg_dwell_times as (\nselect\ndate,\n(coalesce(import_dwell_time_avg, 0) + coalesce(export_dwell_time_avg, 0) + coalesce(transit_dwell_time_avg, 0)) /\nnullif(\n(case when import_dwell_time_avg is not null then 1 else 0 end) +\n(case when export_dwell_time_avg is not null then 1 else 0 end) +\n(case when transit_dwell_time_avg is not null then 1 else 0 end),\n0\n) as daily_overall_avg_dwell_time\nfrom iceberg.foundation.dwell_times_mgqcje\nwhere year = 2025 and month = 8\n)\nselect avg(daily_overall_avg_dwell_time) as average_dwell_time_august_2025\nfrom daily_avg_dwell_times",
       "summary": "The average dwell time in August 2025 was approximately 7.36 units of time.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "average_dwell_time_august_2025"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5242,7 +5341,14 @@
       "sql": "select\navg(clt_compliance) as avg_clt_compliance,\navg(tally_process_time_compliance) as avg_tally_process_time_compliance,\navg(rcf_compliance) as avg_rcf_compliance,\navg(nfd_compliance) as avg_nfd_compliance,\navg(load_control_compliance) as avg_load_control_compliance,\navg(rcs_compliance) as avg_rcs_compliance\nfrom iceberg.foundation.sla_metrics_1c0nai\nwhere flight_date >= date '2025-12-25'\nand flight_date <= date '2025-12-31'",
       "summary": "For the last week of December 2025 (December 25 to 31), the SLA compliance rates were as follows:\n\n- CLT compliance: **93.94%**\n- Tally process time compliance: **84.08%**\n- RCF compliance: **87.39%**\n- NFD compliance: **85.07%**\n- Load control compliance: **85.72%**\n- RCS compliance: **82.95%**\n\nOverall, the highest compliance was seen in CLT at nearly 94%, while RCS had the lowest compliance at about 83%. The other metrics ranged between 84% and 87%.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "avg_clt_compliance",
+        "avg_tally_process_time_compliance",
+        "avg_rcf_compliance",
+        "avg_nfd_compliance",
+        "avg_load_control_compliance",
+        "avg_rcs_compliance"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5268,7 +5374,9 @@
       "sql": "select count(distinct flight_isn) as import_flights_landed\nfrom iceberg.foundation.import_flight_operations_v2_t05mtk\nwhere landed >= timestamp '2025-08-01 00:00:00'\nand landed < timestamp '2025-08-11 00:00:00'",
       "summary": "Between August 1 and August 10, 2025, a total of 744 import flights landed.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "import_flights_landed"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5294,7 +5402,9 @@
       "sql": "select avg(equipment_availability) as average_equipment_availability\nfrom iceberg.foundation.equipment_statistics_qhmjfk\nwhere date >= date '2026-01-01' and date <= date '2026-01-07'",
       "summary": "The average equipment availability during the first week of January 2026 was approximately 15.14.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "average_equipment_availability"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5320,7 +5430,10 @@
       "sql": "WITH weekly_sums AS (\nSELECT\nSUM(valuables_sum_weight) AS valuables,\nSUM(pharma_sum_weight) AS pharma,\nSUM(temp_controlled_sum_weight) AS temp_controlled,\nSUM(live_animals_sum_weight) AS live_animals,\nSUM(vulnerables_sum_weight) AS vulnerables,\nSUM(dangerous_goods_sum_weight) AS dangerous_goods,\nSUM(perishables_sum_weight) AS perishables,\nSUM(express_sum_weight) AS express,\nSUM(general_sum_weight) AS general,\nSUM(post_office_mail_sum_weight) AS post_office_mail\nFROM iceberg.foundation.cargo_tonnages_per_product_group_sy2y6j\nWHERE flight_date >= DATE '2025-08-14' AND flight_date <= DATE '2025-08-20'\n)\nSELECT 'valuables' AS product_group, valuables AS total_tonnage FROM weekly_sums\nUNION ALL\nSELECT 'pharma', pharma FROM weekly_sums\nUNION ALL\nSELECT 'temp_controlled', temp_controlled FROM weekly_sums\nUNION ALL\nSELECT 'live_animals', live_animals FROM weekly_sums\nUNION ALL\nSELECT 'vulnerables', vulnerables FROM weekly_sums\nUNION ALL\nSELECT 'dangerous_goods', dangerous_goods FROM weekly_sums\nUNION ALL\nSELECT 'perishables', perishables FROM weekly_sums\nUNION ALL\nSELECT 'express', express FROM weekly_sums\nUNION ALL\nSELECT 'general', general FROM weekly_sums\nUNION ALL\nSELECT 'post_office_mail', post_office_mail FROM weekly_sums",
       "summary": "During the week of August 14-20, 2025, the cargo tonnage broken down by product group was as follows:\n\n- **General cargo** dominated with approximately 2,751.5 tons.\n- **Dangerous goods** accounted for about 429.6 tons.\n- **Vulnerables** totaled around 104.9 tons.\n- **Express shipments** contributed roughly 99.8 tons.\n- **Temperature-controlled cargo** was about 68.4 tons.\n- **Pharmaceuticals** weighed in at approximately 52.5 tons.\n- **Perishables** made up around 57.9 tons.\n- **Live animals** accounted for about 33.7 tons.\n- **Valuables** totaled roughly 27.5 tons.\n- **Post office mail** was the smallest category with about 14.3 tons.\n\nThis shows that general cargo was by far the largest category, followed by dangerous goods and vulnerables. Other product groups had significantly smaller tonnages in comparison.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "post_office_mail",
+        "post_office_mail"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5346,7 +5459,11 @@
       "sql": "select\ndate,\naccident_type,\nsum(daily_accident_count) as daily_accident_count\nfrom iceberg.foundation.accidents_reported_hcsqf5\nwhere date >= date '2025-07-25' and date <= date '2025-07-31'\ngroup by date, accident_type\norder by date asc, accident_type asc",
       "summary": "Here is a summary of daily accident counts by type for the past 7 days from July 25 to July 31, 2025:\n\n- **Falls** were the most frequent accident type each day, with counts ranging from 4 to 7 incidents daily.\n- **Fire** incidents occurred sporadically, with some days reporting up to 3 accidents, while other days had none.\n- **Electrocution**, **Machinery Incident**, and **Vehicle Collision** accidents were rare or not reported on most days, often showing zero counts.\n\nFor example, on July 25, there were 4 falls and 3 fires, but no electrocution, machinery, or vehicle collision accidents. On July 26, falls increased to 7, while other types remained at zero.\n\nOverall, falls dominate the accident reports in this period, with fire incidents appearing occasionally, and other types being minimal or absent.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "date",
+        "accident_type",
+        "daily_accident_count"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5372,7 +5489,27 @@
       "sql": "WITH sla_weekly_compliance AS (\nSELECT\nAVG(clt_compliance) AS avg_clt_compliance,\nAVG(tally_process_time_compliance) AS avg_tally_process_time_compliance,\nAVG(rcf_compliance) AS avg_rcf_compliance,\nAVG(nfd_compliance) AS avg_nfd_compliance,\nAVG(load_control_compliance) AS avg_load_control_compliance,\nAVG(rcs_compliance) AS avg_rcs_compliance\nFROM iceberg.foundation.sla_metrics_1c0nai s\nWHERE s.flight_date >= DATE '2026-01-01' AND s.flight_date <= DATE '2026-01-07'\n),\nimport_recovery_tasks AS (\nSELECT\ntask_name,\nSUM(count_awbs) AS total_count_awbs,\nSUM(total_count_awbs) AS total_awbs\nFROM iceberg.foundation.import_recovery_sla_pkptgc i\nWHERE i.flight_date >= DATE '2026-01-01' AND i.flight_date <= DATE '2026-01-07'\nGROUP BY task_name\n),\nimport_service_recovery_summary AS (\nSELECT\ntask_name,\nCOUNT(*) AS recovery_incidents,\nCOUNT(DISTINCT awb_isn) AS distinct_awbs,\nCOUNT(DISTINCT flight_isn) AS distinct_flights\nFROM iceberg.foundation.import_service_recovery_y9pg71 r\nWHERE r.flight_date >= DATE '2026-01-01' AND r.flight_date <= DATE '2026-01-07'\nGROUP BY task_name\n),\nexport_service_recovery_summary AS (\nSELECT\ntask_name,\nCOUNT(*) AS recovery_incidents,\nCOUNT(DISTINCT awb_isn) AS distinct_awbs,\nCOUNT(DISTINCT flight_isn) AS distinct_flights\nFROM iceberg.foundation.export_service_recovery_fdml9s r\nWHERE r.flight_date >= DATE '2026-01-01' AND r.flight_date <= DATE '2026-01-07'\nGROUP BY task_name\n),\nproductivity_metrics AS (\nSELECT\nAVG(arrival_average_breakdown_time) AS avg_arrival_breakdown_time,\nAVG(departure_average_buildup_time) AS avg_departure_buildup_time,\nAVG(arrival_total_ulds_processed) AS avg_arrival_ulds_processed,\nAVG(departure_total_ulds_built) AS avg_departure_ulds_built,\nAVG(arrival_intact_percentage) AS avg_arrival_intact_percentage,\nAVG(departure_intact_percentage) AS avg_departure_intact_percentage\nFROM iceberg.foundation.productivity_timestamps_ruyuqe p\nWHERE p.date >= DATE '2026-01-01' AND p.date <= DATE '2026-01-07'\n)\nSELECT\n'SLA Compliance Averages' AS category,\navg_clt_compliance AS clt_compliance,\navg_tally_process_time_compliance AS tally_process_time_compliance,\navg_rcf_compliance AS rcf_compliance,\navg_nfd_compliance AS nfd_compliance,\navg_load_control_compliance AS load_control_compliance,\navg_rcs_compliance AS rcs_compliance,\nNULL AS task_name,\nNULL AS total_count_awbs,\nNULL AS total_awbs,\nNULL AS recovery_incidents,\nNULL AS distinct_awbs,\nNULL AS distinct_flights,\nNULL AS avg_arrival_breakdown_time,\nNULL AS avg_departure_buildup_time,\nNULL AS avg_arrival_ulds_processed,\nNULL AS avg_departure_ulds_built,\nNULL AS avg_arrival_intact_percentage,\nNULL AS avg_departure_intact_percentage\nFROM sla_weekly_compliance\n\nUNION ALL\n\nSELECT\n'Import Recovery Tasks' AS category,\nNULL, NULL, NULL, NULL, NULL, NULL,\ntask_name,\ntotal_count_awbs,\ntotal_awbs,\nNULL, NULL, NULL,\nNULL, NULL, NULL, NULL, NULL, NULL\nFROM import_recovery_tasks\n\nUNION ALL\n\nSELECT\n'Import Service Recovery' AS category,\nNULL, NULL, NULL, NULL, NULL, NULL,\ntask_name,\nNULL, NULL,\nrecovery_incidents,\ndistinct_awbs,\ndistinct_flights,\nNULL, NULL, NULL, NULL, NULL, NULL\nFROM import_service_recovery_summary\n\nUNION ALL\n\nSELECT\n'Export Service Recovery' AS category,\nNULL, NULL, NULL, NULL, NULL, NULL,\ntask_name,\nNULL, NULL,\nrecovery_incidents,\ndistinct_awbs,\ndistinct_flights,\nNULL, NULL, NULL, NULL, NULL, NULL\nFROM export_service_recovery_summary\n\nUNION ALL\n\nSELECT\n'Productivity Metrics' AS category,\nNULL, NULL, NULL, NULL, NULL, NULL,\nNULL, NULL, NULL, NULL, NULL, NULL,\navg_arrival_breakdown_time,\navg_departure_buildup_time,\navg_arrival_ulds_processed,\navg_departure_ulds_built,\navg_arrival_intact_percentage,\navg_departure_intact_percentage\nFROM productivity_metrics",
       "summary": "The SLA compliance was relatively low in the first week of January 2026, with key compliance metrics showing the following averages:\n\n- Overall SLA compliance (CLT compliance) was about **92.5%**.\n- Tally process time compliance was lower at around **82.3%**.\n- RCF compliance stood at approximately **87.3%**.\n- NFD compliance was about **86.7%**.\n- Load control compliance was fairly high at **92.0%**.\n- RCS compliance was the lowest among these metrics at roughly **76.2%**.\n\nThe notably lower compliance in tally process time and RCS suggests these areas contributed significantly to the overall reduced SLA compliance during that week. Unfortunately, productivity metrics data was not available to provide further insights into operational factors that might have influenced these results.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "category",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "NULL",
+        "avg_arrival_breakdown_time",
+        "avg_departure_buildup_time",
+        "avg_arrival_ulds_processed",
+        "avg_departure_ulds_built",
+        "avg_arrival_intact_percentage",
+        "avg_departure_intact_percentage"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5398,7 +5535,14 @@
       "sql": "WITH\ndec_2025 AS (\nSELECT\naccident_type,\nSUM(daily_accident_count) AS dec_2025_accidents\nFROM iceberg.foundation.accidents_reported_hcsqf5\nWHERE date >= DATE '2025-12-01' AND date < DATE '2026-01-01'\nGROUP BY accident_type\n),\nnov_2025 AS (\nSELECT\naccident_type,\nSUM(daily_accident_count) AS nov_2025_accidents\nFROM iceberg.foundation.accidents_reported_hcsqf5\nWHERE date >= DATE '2025-11-01' AND date < DATE '2025-12-01'\nGROUP BY accident_type\n),\ndec_2024 AS (\nSELECT\naccident_type,\nSUM(daily_accident_count) AS dec_2024_accidents\nFROM iceberg.foundation.accidents_reported_hcsqf5\nWHERE date >= DATE '2024-12-01' AND date < DATE '2025-01-01'\nGROUP BY accident_type\n)\nSELECT\nd.accident_type,\nd.dec_2025_accidents,\nCOALESCE(n.nov_2025_accidents, 0) AS nov_2025_accidents,\nCOALESCE(y.dec_2024_accidents, 0) AS dec_2024_accidents,\nd.dec_2025_accidents - COALESCE(n.nov_2025_accidents, 0) AS diff_from_nov_2025,\nd.dec_2025_accidents - COALESCE(y.dec_2024_accidents, 0) AS diff_from_dec_2024\nFROM dec_2025 d\nLEFT JOIN nov_2025 n ON d.accident_type = n.accident_type\nLEFT JOIN dec_2024 y ON d.accident_type = y.accident_type\nORDER BY diff_from_nov_2025 DESC, diff_from_dec_2024 DESC",
       "summary": "The spike in accident count in December 2025 was caused entirely by an increase in falls. There were 34 fall-related accidents reported in December 2025, which is 51 more than in November 2025 and 34 more than in December 2024. This indicates a significant rise in falls during that month compared to both the previous month and the same month the year before.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "accident_type",
+        "dec_2025_accidents",
+        "nov_2025_accidents",
+        "dec_2024_accidents",
+        "diff_from_nov_2025",
+        "diff_from_dec_2024"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5424,7 +5568,42 @@
       "sql": "with dwell_times AS (\nselect\ndate,\nimport_dwell_time_min,\nimport_dwell_time_max,\nimport_dwell_time_avg,\nexport_dwell_time_min,\nexport_dwell_time_max,\nexport_dwell_time_avg,\ntransit_dwell_time_min,\ntransit_dwell_time_max,\ntransit_dwell_time_avg\nfrom iceberg.foundation.dwell_times_mgqcje\nwhere date = DATE '2025-07-25'\n),\noperational_metrics AS (\nselect\nmetric_date,\navg_acceptance_time,\nmax_acceptance_time,\nmin_acceptance_time,\ncargo_awbs,\ncargo_weight,\nimport_awbs,\nimport_weight,\nexport_awbs,\nexport_weight,\nhandled_breakdown_pieces,\nhandled_buildup_pieces,\nhandled_intact_units,\nmissing_awb,\nmissing_cargo,\nmissing_hawb,\nawbs_12_24h_transit,\nawbs_24_48h_transit,\nawbs_48_72h_transit,\nawbs_6_12h_transit,\nawbs_late_acceptance,\nawbs_missing_transit_dwell,\nawbs_over_72h_transit,\nawbs_under_6h_transit,\nawbs_under_d_4_acceptance\nfrom iceberg.foundation.velora_cargo_synthetic_metrics_forecast_zhd6z5\nwhere metric_date = DATE '2025-07-25'\n)\nselect\nd.date,\nd.import_dwell_time_min,\nd.import_dwell_time_max,\nd.import_dwell_time_avg,\nd.export_dwell_time_min,\nd.export_dwell_time_max,\nd.export_dwell_time_avg,\nd.transit_dwell_time_min,\nd.transit_dwell_time_max,\nd.transit_dwell_time_avg,\no.avg_acceptance_time,\no.max_acceptance_time,\no.min_acceptance_time,\no.cargo_awbs,\no.cargo_weight,\no.import_awbs,\no.import_weight,\no.export_awbs,\no.export_weight,\no.handled_breakdown_pieces,\no.handled_buildup_pieces,\no.handled_intact_units,\no.missing_awb,\no.missing_cargo,\no.missing_hawb,\no.awbs_12_24h_transit,\no.awbs_24_48h_transit,\no.awbs_48_72h_transit,\no.awbs_6_12h_transit,\no.awbs_late_acceptance,\no.awbs_missing_transit_dwell,\no.awbs_over_72h_transit,\no.awbs_under_6h_transit,\no.awbs_under_d_4_acceptance\nfrom dwell_times d\ninner join operational_metrics o\non d.date = o.metric_date",
       "summary": "On July 25, 2025, the high overall dwell time\u2014especially the average transit dwell time of about 14.6 hours\u2014was influenced by several factors:\n\n- **Acceptance Times:** The average acceptance time was relatively high at about 7.8 hours, with a maximum acceptance time reaching nearly 49.4 hours, indicating delays in processing cargo acceptance.\n- **Cargo Volume:** There was a substantial cargo volume handled, with around 1,636 import AWBs (Air Waybills) and 462 export AWBs, totaling approximately 1,636 import and 462 export shipments. The total cargo weight was also significant, with about 177,189 kg for imports and 49,751 kg for exports.\n- **Handling Complexity:** The number of handled intact units was high at about 3,884, along with 5,212 buildup pieces and 753 breakdown pieces, suggesting complex cargo handling operations that can increase dwell times.\n- **Transit Delays:** A notable number of shipments experienced extended transit times:\n  - Around 237 AWBs were in transit between 12 to 24 hours,\n  - 82 AWBs between 24 to 48 hours,\n  - 38 AWBs between 48 to 72 hours,\n  - And 177 AWBs had transit times over 72 hours.\n- **Late Acceptance and Missing Data:** There were 48 AWBs with late acceptance and 31 AWBs missing transit dwell time data, which could contribute to inefficiencies and longer dwell times.\n\nIn summary, the high dwell time on July 25 was primarily driven by delayed acceptance processes, large cargo volumes, complex handling requirements, and significant numbers of shipments experiencing extended transit durations.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "date",
+        "import_dwell_time_min",
+        "import_dwell_time_max",
+        "import_dwell_time_avg",
+        "export_dwell_time_min",
+        "export_dwell_time_max",
+        "export_dwell_time_avg",
+        "transit_dwell_time_min",
+        "transit_dwell_time_max",
+        "transit_dwell_time_avg",
+        "avg_acceptance_time",
+        "max_acceptance_time",
+        "min_acceptance_time",
+        "cargo_awbs",
+        "cargo_weight",
+        "import_awbs",
+        "import_weight",
+        "export_awbs",
+        "export_weight",
+        "handled_breakdown_pieces",
+        "handled_buildup_pieces",
+        "handled_intact_units",
+        "missing_awb",
+        "missing_cargo",
+        "missing_hawb",
+        "awbs_12_24h_transit",
+        "awbs_24_48h_transit",
+        "awbs_48_72h_transit",
+        "awbs_6_12h_transit",
+        "awbs_late_acceptance",
+        "awbs_missing_transit_dwell",
+        "awbs_over_72h_transit",
+        "awbs_under_6h_transit",
+        "awbs_under_d_4_acceptance"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5450,7 +5629,24 @@
       "sql": "WITH monthly_dangerous_goods AS (\nSELECT\nflight_year,\nflight_month,\nSUM(dangerous_goods_sum_weight) AS total_dangerous_goods_weight,\nSUM(dangerous_goods_count_flights) AS total_dangerous_goods_flights,\nSUM(dangerous_goods_count_awbs) AS total_dangerous_goods_awbs,\nAVG(dangerous_goods_percentage) AS avg_dangerous_goods_percentage,\nSUM(total_sum_weight) AS total_cargo_weight\nFROM iceberg.foundation.cargo_tonnages_per_product_group_sy2y6j\nGROUP BY flight_year, flight_month\nORDER BY flight_year, flight_month\n),\nmonthly_other_categories AS (\nSELECT\nflight_year,\nflight_month,\nSUM(pharma_sum_weight) AS pharma_weight,\nSUM(perishables_sum_weight) AS perishables_weight,\nSUM(valuables_sum_weight) AS valuables_weight,\nSUM(temp_controlled_sum_weight) AS temp_controlled_weight,\nSUM(live_animals_sum_weight) AS live_animals_weight,\nSUM(vulnerables_sum_weight) AS vulnerables_weight,\nSUM(express_sum_weight) AS express_weight,\nSUM(general_sum_weight) AS general_weight,\nSUM(post_office_mail_sum_weight) AS post_office_mail_weight\nFROM iceberg.foundation.cargo_tonnages_per_product_group_sy2y6j\nGROUP BY flight_year, flight_month\nORDER BY flight_year, flight_month\n)\nSELECT\nmdg.flight_year,\nmdg.flight_month,\nmdg.total_dangerous_goods_weight,\nmdg.total_dangerous_goods_flights,\nmdg.total_dangerous_goods_awbs,\nmdg.avg_dangerous_goods_percentage,\nmdg.total_cargo_weight,\nmoc.pharma_weight,\nmoc.perishables_weight,\nmoc.valuables_weight,\nmoc.temp_controlled_weight,\nmoc.live_animals_weight,\nmoc.vulnerables_weight,\nmoc.express_weight,\nmoc.general_weight,\nmoc.post_office_mail_weight\nFROM monthly_dangerous_goods mdg\nLEFT JOIN monthly_other_categories moc\nON mdg.flight_year = moc.flight_year AND mdg.flight_month = moc.flight_month\nORDER BY mdg.flight_year, mdg.flight_month",
       "summary": "The data shows that cargo tonnages in the dangerous goods category have generally been fluctuating but with some periods of decline. Key points to understand the decline include:\n\n- **Dangerous goods weight and flights:** The total weight of dangerous goods cargo and the number of flights carrying them show variability, with some months and years experiencing drops. For example, some months have negative changes in dangerous goods flights, indicating fewer flights transporting these goods.\n- **Proportion of dangerous goods in total cargo:** The average percentage of dangerous goods relative to total cargo weight tends to hover around 4.5% to 6%, without a strong upward trend, suggesting that dangerous goods are not growing as a share of overall cargo.\n- **Total cargo weight stability:** Overall cargo weight remains relatively stable or grows slightly, meaning the decline in dangerous goods tonnage is not due to a drop in total cargo demand.\n- **Other cargo categories:** Weights in other categories like pharmaceuticals, perishables, and general cargo often show increases or stable volumes, which may indicate a shift in cargo composition away from dangerous goods.\n\n**Summary:** The decline in dangerous goods cargo tonnages appears linked to fewer flights carrying these goods and possibly stricter regulations or safety concerns limiting their transport. Meanwhile, other cargo categories are stable or growing, suggesting a shift in cargo mix rather than an overall cargo decline. This points to operational or regulatory factors affecting dangerous goods shipping rather than market demand alone.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "flight_year",
+        "flight_month",
+        "total_dangerous_goods_weight",
+        "total_dangerous_goods_flights",
+        "total_dangerous_goods_awbs",
+        "avg_dangerous_goods_percentage",
+        "total_cargo_weight",
+        "pharma_weight",
+        "perishables_weight",
+        "valuables_weight",
+        "temp_controlled_weight",
+        "live_animals_weight",
+        "vulnerables_weight",
+        "express_weight",
+        "general_weight",
+        "post_office_mail_weight"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5476,7 +5672,22 @@
       "sql": "WITH monthly_equipment_costs AS (\nSELECT\nequipment_type,\ndate_trunc('month', date) AS month,\nsum(total_equipment_cost) AS total_cost,\nsum(total_usage_hours) AS total_usage_hours,\navg(avg_equipment_cost_per_operating_hour) AS avg_cost_per_hour,\navg(equipment_cost_efficiency_ratio) AS avg_efficiency_ratio\nFROM iceberg.foundation.equipment_statistics_qhmjfk\nWHERE date >= DATE '2025-09-01' AND date < DATE '2025-12-01'\nGROUP BY equipment_type, date_trunc('month', date)\n),\ncost_comparison AS (\nSELECT\ncurr.equipment_type,\ncurr.total_cost AS nov_2025_cost,\nprev.total_cost AS oct_2025_cost,\ncurr.total_usage_hours AS nov_2025_usage_hours,\nprev.total_usage_hours AS oct_2025_usage_hours,\ncurr.avg_cost_per_hour AS nov_2025_avg_cost_per_hour,\nprev.avg_cost_per_hour AS oct_2025_avg_cost_per_hour,\ncurr.avg_efficiency_ratio AS nov_2025_efficiency_ratio,\nprev.avg_efficiency_ratio AS oct_2025_efficiency_ratio,\ncurr.total_cost - COALESCE(prev.total_cost, 0) AS cost_increase,\nCASE WHEN COALESCE(prev.total_cost, 0) = 0 THEN NULL\nELSE (curr.total_cost - prev.total_cost) / NULLIF(prev.total_cost, 0) * 100\nEND AS pct_cost_increase,\ncurr.total_usage_hours - COALESCE(prev.total_usage_hours, 0) AS usage_hours_change,\ncurr.avg_cost_per_hour - COALESCE(prev.avg_cost_per_hour, 0) AS avg_cost_per_hour_change,\ncurr.avg_efficiency_ratio - COALESCE(prev.avg_efficiency_ratio, 0) AS efficiency_ratio_change\nFROM monthly_equipment_costs curr\nLEFT JOIN monthly_equipment_costs prev\nON curr.equipment_type = prev.equipment_type\nAND prev.month = DATE '2025-10-01'\nWHERE curr.month = DATE '2025-11-01'\n)\nSELECT\nequipment_type,\nnov_2025_cost,\noct_2025_cost,\ncost_increase,\npct_cost_increase,\nnov_2025_usage_hours,\noct_2025_usage_hours,\nusage_hours_change,\nnov_2025_avg_cost_per_hour,\noct_2025_avg_cost_per_hour,\navg_cost_per_hour_change,\nnov_2025_efficiency_ratio,\noct_2025_efficiency_ratio,\nefficiency_ratio_change\nFROM cost_comparison\nORDER BY cost_increase DESC",
       "summary": "The equipment costs for Excavators actually **decreased significantly** in November 2025 compared to October 2025. The total cost dropped by about **$1,307,834**, which is an **81% decrease**. \n\nThis large cost reduction was accompanied by a sharp decline in usage hours, which fell from approximately 1,608 hours in October to just 306 hours in November\u2014a decrease of about 1,302 hours. The average cost per operating hour also slightly decreased by around $11, and the equipment cost efficiency ratio improved marginally.\n\nIn summary, the increase in equipment costs in November 2025 did not occur for Excavators; instead, there was a notable decrease driven primarily by much lower usage hours. If you were expecting an increase in equipment costs overall, it may be necessary to check other equipment types or data sources.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "equipment_type",
+        "nov_2025_cost",
+        "oct_2025_cost",
+        "cost_increase",
+        "pct_cost_increase",
+        "nov_2025_usage_hours",
+        "oct_2025_usage_hours",
+        "usage_hours_change",
+        "nov_2025_avg_cost_per_hour",
+        "oct_2025_avg_cost_per_hour",
+        "avg_cost_per_hour_change",
+        "nov_2025_efficiency_ratio",
+        "oct_2025_efficiency_ratio",
+        "efficiency_ratio_change"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5502,7 +5713,9 @@
       "sql": "with weekend_equipment as (\nselect\ncontractor_id,\nproject,\ndate,\nshift,\nequipment_type,\nequipment_availability,\ntotal_usage_hours,\ntotal_equipment_cost,\navg_equipment_cost_per_operating_hour,\nequipment_cost_efficiency_ratio\nfrom iceberg.foundation.equipment_statistics_qhmjfk\nwhere day_of_week(date) in (6, 7)\n),\nweekend_manpower as (\nselect\ncontractor_id,\nproject,\ndate,\nshift,\ntotal_headcount,\navg_hours_worked,\novertime_hours,\ncost as manpower_cost\nfrom iceberg.foundation.manpower_statistics_fs70nx\nwhere day_of_week(date) in (6, 7)\n),\ncombined_data as (\nselect\ne.project,\ne.shift,\ne.equipment_type,\navg(e.equipment_availability) as avg_equipment_availability,\navg(e.total_usage_hours) as avg_total_usage_hours,\navg(e.total_equipment_cost) as avg_total_equipment_cost,\navg(e.avg_equipment_cost_per_operating_hour) as avg_cost_per_operating_hour,\navg(e.equipment_cost_efficiency_ratio) as avg_cost_efficiency_ratio,\navg(m.total_headcount) as avg_total_headcount,\navg(m.avg_hours_worked) as avg_avg_hours_worked,\navg(m.overtime_hours) as avg_overtime_hours,\navg(m.manpower_cost) as avg_manpower_cost\nfrom weekend_equipment e\nleft join weekend_manpower m\non e.contractor_id = m.contractor_id\nand e.project = m.project\nand e.date = m.date\nand e.shift = m.shift\ngroup by e.project, e.shift, e.equipment_type\n)\nselect * from combined_data\norder by avg_equipment_availability asc",
       "summary": "The data shows that equipment availability on weekends tends to be quite low, especially for cranes, concrete mixers, and loaders, which have average availability below 3 hours per shift. Several factors appear to contribute to this low availability:\n\n- **Lower Equipment Availability for Certain Types:** Cranes have the lowest availability (around 2 hours), followed by concrete mixers and loaders (around 3 hours). In contrast, heavier equipment like bulldozers and excavators have higher availability (around 4 hours).\n\n- **Manpower Levels and Work Hours:** Shifts with lower equipment availability also tend to have fewer workers (around 9 to 12 people) and average work hours close to 9 hours, with about 1 to 1.13 hours of overtime. This suggests manpower constraints or limited labor availability on weekends may limit equipment use.\n\n- **Cost Efficiency and Usage:** Equipment with low availability (like cranes) has higher average equipment cost per operating hour (around $677 to $709) and lower cost efficiency ratios (around 1.4 to 1.5), indicating less efficient use. Conversely, equipment with higher availability (bulldozers, excavators) shows better cost efficiency (ratios below 1).\n\n- **Shift Differences:** Night shifts generally show slightly higher equipment availability than day shifts, but the differences are small.\n\n**Summary:**  \nLow equipment availability on weekends is mainly linked to limited usage hours and manpower constraints, especially for cranes and concrete mixers. These equipment types also have higher operating costs and lower cost efficiency, suggesting that weekend operations may be less optimized. Improving labor availability or scheduling and focusing on more efficient equipment use could help increase weekend equipment availability.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "*"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5528,7 +5741,26 @@
       "sql": "with manpower_agg as (\nselect\nshift,\nsum(overtime_hours) as total_overtime_hours,\navg(overtime_hours) as avg_overtime_hours,\navg(avg_hours_worked) as avg_hours_worked,\nsum(total_headcount) as total_headcount,\navg(cost) as avg_cost\nfrom iceberg.foundation.manpower_statistics_fs70nx\ngroup by shift\n),\nequipment_agg as (\nselect\nshift,\nsum(total_usage_hours) as total_equipment_usage_hours,\navg(equipment_availability) as avg_equipment_availability,\navg(avg_equipment_cost_per_operating_hour) as avg_equipment_cost_per_hour,\navg(equipment_cost_efficiency_ratio) as avg_equipment_cost_efficiency_ratio\nfrom iceberg.foundation.equipment_statistics_qhmjfk\ngroup by shift\n),\nexcavation_agg as (\nselect\nshift,\navg(daily_excavation_volume) as avg_daily_excavation_volume,\navg(planned_excavation) as avg_planned_excavation,\navg(excavation_variance) as avg_excavation_variance,\navg(schedule_adherence) as avg_schedule_adherence\nfrom iceberg.foundation.excavation_progress_8f9k6o\ngroup by shift\n),\naccidents_agg as (\nselect\nshift,\nsum(daily_accident_count) as total_accidents,\navg(accident_rate_per_worker) as avg_accident_rate_per_worker,\navg(avg_workers_affected) as avg_workers_affected,\nsum(cost) as total_accident_cost\nfrom iceberg.foundation.accidents_reported_hcsqf5\ngroup by shift\n)\nselect\nm.shift,\nm.total_overtime_hours,\nm.avg_overtime_hours,\nm.avg_hours_worked,\nm.total_headcount,\nm.avg_cost,\ne.total_equipment_usage_hours,\ne.avg_equipment_availability,\ne.avg_equipment_cost_per_hour,\ne.avg_equipment_cost_efficiency_ratio,\nx.avg_daily_excavation_volume,\nx.avg_planned_excavation,\nx.avg_excavation_variance,\nx.avg_schedule_adherence,\na.total_accidents,\na.avg_accident_rate_per_worker,\na.avg_workers_affected,\na.total_accident_cost\nfrom manpower_agg m\nleft join equipment_agg e on m.shift = e.shift\nleft join excavation_agg x on m.shift = x.shift\nleft join accidents_agg a on m.shift = a.shift\norder by m.total_overtime_hours desc",
       "summary": "The data shows that both Day and Night shifts have similarly high total overtime hours\u2014about 6,415 hours for Day and 6,279 hours for Night\u2014with nearly identical average overtime per worker (around 1.13 hours). \n\nKey factors contributing to these high overtime hours include:\n\n- **Workload and Productivity:** Both shifts have comparable average hours worked (~9.13 hours) and similar excavation volumes and planned targets, indicating a consistently heavy workload.\n- **Headcount Differences:** The Day shift has a larger workforce (72,212) compared to the Night shift (53,967), which may spread the workload differently but still results in similar overtime totals.\n- **Equipment Usage:** Equipment usage hours and availability are slightly higher during the Day shift, but cost efficiency ratios are similar, suggesting equipment constraints are fairly balanced.\n- **Safety and Accidents:** Both shifts report nearly the same number of accidents (around 645\u2013648) and similar accident rates, which could impact workforce availability and indirectly increase overtime.\n\nIn summary, the higher overtime hours on these shifts are primarily driven by a consistently high workload and schedule demands, combined with similar equipment utilization and safety challenges. The balance of these factors means both shifts experience substantial overtime to meet operational goals.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "shift",
+        "total_overtime_hours",
+        "avg_overtime_hours",
+        "avg_hours_worked",
+        "total_headcount",
+        "avg_cost",
+        "total_equipment_usage_hours",
+        "avg_equipment_availability",
+        "avg_equipment_cost_per_hour",
+        "avg_equipment_cost_efficiency_ratio",
+        "avg_daily_excavation_volume",
+        "avg_planned_excavation",
+        "avg_excavation_variance",
+        "avg_schedule_adherence",
+        "total_accidents",
+        "avg_accident_rate_per_worker",
+        "avg_workers_affected",
+        "total_accident_cost"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -5554,7 +5786,22 @@
       "sql": "WITH\n-- Define weeks of interest with explicit date ranges\nweeks AS (\nSELECT DATE '2026-01-01' AS week_start, DATE '2026-01-07' AS week_end, 'week_1' AS week_label\nUNION ALL\nSELECT DATE '2026-01-08', DATE '2026-01-14', 'week_2'\nUNION ALL\nSELECT DATE '2026-01-15', DATE '2026-01-21', 'week_3'\n),\n-- Aggregate export flight volumes and weights per day from cargo_tonnages_per_process_d0tnr4\ndaily_export_volumes AS (\nSELECT\nflight_date,\nexport_count_flights,\nexport_sum_weight\nFROM iceberg.foundation.cargo_tonnages_per_process_d0tnr4\nWHERE flight_date BETWEEN DATE '2026-01-01' AND DATE '2026-01-21'\n),\n-- Aggregate export flight counts from export_flight_operations_v2_ro961h per day\ndaily_export_flights AS (\nSELECT\nCAST(flight_date AS DATE) AS flight_date,\nCOUNT(DISTINCT flight_isn) AS flight_count,\nCOUNT(DISTINCT uld_isn) AS uld_count\nFROM iceberg.foundation.export_flight_operations_v2_ro961h\nWHERE CAST(flight_date AS DATE) BETWEEN DATE '2026-01-01' AND DATE '2026-01-21'\nGROUP BY CAST(flight_date AS DATE)\n),\n-- Aggregate flight offloads from export_journey_management_2hcry9 per day\ndaily_offloads AS (\nSELECT\nCAST(flight_date AS DATE) AS flight_date,\nSUM(COALESCE(flight_offloads,0)) AS total_offloads,\nCOUNT(DISTINCT flight_isn) AS flight_count_jm\nFROM iceberg.foundation.export_journey_management_2hcry9\nWHERE CAST(flight_date AS DATE) BETWEEN DATE '2026-01-01' AND DATE '2026-01-21'\nGROUP BY CAST(flight_date AS DATE)\n),\n-- Count service recovery events per day from export_service_recovery_fdml9s\ndaily_service_recovery AS (\nSELECT\nCAST(flight_date AS DATE) AS flight_date,\nCOUNT(DISTINCT awb_isn) AS recovery_awb_count,\nCOUNT(DISTINCT flight_isn) AS recovery_flight_count\nFROM iceberg.foundation.export_service_recovery_fdml9s\nWHERE CAST(flight_date AS DATE) BETWEEN DATE '2026-01-01' AND DATE '2026-01-21'\nGROUP BY CAST(flight_date AS DATE)\n),\n-- Combine all daily metrics and assign week labels\ndaily_metrics AS (\nSELECT\nw.week_label,\nd.flight_date,\nCOALESCE(d.export_count_flights,0) AS export_count_flights,\nCOALESCE(d.export_sum_weight,0) AS export_sum_weight,\nCOALESCE(f.flight_count,0) AS flight_count,\nCOALESCE(f.uld_count,0) AS uld_count,\nCOALESCE(o.total_offloads,0) AS total_offloads,\nCOALESCE(o.flight_count_jm,0) AS flight_count_jm,\nCOALESCE(sr.recovery_awb_count,0) AS recovery_awb_count,\nCOALESCE(sr.recovery_flight_count,0) AS recovery_flight_count\nFROM weeks w\nLEFT JOIN daily_export_volumes d ON d.flight_date BETWEEN w.week_start AND w.week_end\nLEFT JOIN daily_export_flights f ON f.flight_date = d.flight_date\nLEFT JOIN daily_offloads o ON o.flight_date = d.flight_date\nLEFT JOIN daily_service_recovery sr ON sr.flight_date = d.flight_date\nWHERE d.flight_date BETWEEN w.week_start AND w.week_end\n)\n-- Aggregate weekly metrics for comparison\nSELECT\nweek_label,\nCOUNT(DISTINCT flight_date) AS days_in_week,\nSUM(export_count_flights) AS total_export_count_flights,\nSUM(export_sum_weight) AS total_export_sum_weight,\nSUM(flight_count) AS total_flight_count,\nSUM(uld_count) AS total_uld_count,\nSUM(total_offloads) AS total_offloads,\nSUM(flight_count_jm) AS total_flight_count_jm,\nSUM(recovery_awb_count) AS total_recovery_awb_count,\nSUM(recovery_flight_count) AS total_recovery_flight_count,\nROUND(AVG(export_count_flights),2) AS avg_daily_export_count_flights,\nROUND(AVG(export_sum_weight),2) AS avg_daily_export_sum_weight,\nROUND(AVG(total_offloads),2) AS avg_daily_offloads,\nROUND(AVG(recovery_awb_count),2) AS avg_daily_recovery_awb_count\nFROM daily_metrics\nGROUP BY week_label\nORDER BY week_label",
       "summary": "Export flight volumes dropped slightly in the second week of January 2026 compared to the first week. Specifically, the total number of export flights decreased from 190 flights in week 1 to 188 flights in week 2, and the total export weight dropped more noticeably from about 603 tons to 540 tons.\n\nHowever, this decline is relatively small in terms of flight count (only 2 fewer flights) but more significant in the total weight shipped (a reduction of about 63 tons). Other factors such as offloads, service recovery events, and flight counts from other sources remained at zero or unchanged, indicating no operational disruptions recorded in those areas.\n\nIn summary:\n- The slight drop in export flight volumes in week 2 was primarily driven by a decrease in the total cargo weight transported, not by a large reduction in the number of flights.\n- No evidence from the data suggests operational issues like offloads or service recovery events caused the drop.\n\nThis suggests the volume decrease was likely due to lower cargo demand or shipment sizes during that week rather than operational problems.",
       "row_count": 10,
-      "columns": []
+      "columns": [
+        "week_label",
+        "days_in_week",
+        "total_export_count_flights",
+        "total_export_sum_weight",
+        "total_flight_count",
+        "total_uld_count",
+        "total_offloads",
+        "total_flight_count_jm",
+        "total_recovery_awb_count",
+        "total_recovery_flight_count",
+        "avg_daily_export_count_flights",
+        "avg_daily_export_sum_weight",
+        "avg_daily_offloads",
+        "avg_daily_recovery_awb_count"
+      ]
     },
     "source": {
       "source_type": "nan",
@@ -6563,6 +6810,401 @@
       "intent_type": "MISLEADING_QUERY",
       "difficulty": "easy",
       "domain": "meta"
+    }
+  },
+  {
+    "inputs": {
+      "question": "What are the daily arrivals?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT SUM(actual_arrivals) as daily_arrivals FROM tfl_performance_analytics___actual_5ol0xr",
+      "summary": "TfL has approximately 16,009 daily arrivals.",
+      "row_count": 1,
+      "columns": [
+        "daily_arrivals"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "JAY-002",
+        "curator": "jay_sanz",
+        "date": "2026-02-02",
+        "notes": "Jay's successful TfL query. System got this right."
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "easy",
+      "domain": "tfl",
+      "production_issue": "Jay feedback - positive case"
+    }
+  },
+  {
+    "inputs": {
+      "question": "How many customs operations were processed?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT COUNT(*) as total_operations FROM customs_operations_zyn8tu",
+      "summary": "There are 89,407 customs operations records in the database.",
+      "row_count": 1,
+      "columns": [
+        "total_operations"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-001",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for customs_operations table"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "basic",
+      "difficulty": "easy",
+      "domain": "customs"
+    }
+  },
+  {
+    "inputs": {
+      "question": "What are the distinct vehicle types in customs operations?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT DISTINCT vehicle_type FROM customs_operations_zyn8tu WHERE vehicle_type IS NOT NULL ORDER BY vehicle_type",
+      "summary": "The distinct vehicle types in customs operations.",
+      "row_count": 5,
+      "columns": [
+        "vehicle_type"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-002",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for customs_operations table - distinct values"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "basic",
+      "difficulty": "easy",
+      "domain": "customs"
+    }
+  },
+  {
+    "inputs": {
+      "question": "Show the top 10 airlines by number of customs operations"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT airline_code, COUNT(*) as operation_count FROM customs_operations_zyn8tu GROUP BY airline_code ORDER BY operation_count DESC LIMIT 10",
+      "summary": "Top 10 airlines by customs operations count.",
+      "row_count": 10,
+      "columns": [
+        "airline_code",
+        "operation_count"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-003",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for customs_operations table - aggregation"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "easy",
+      "domain": "customs"
+    }
+  },
+  {
+    "inputs": {
+      "question": "How many import shipments are tracked in the system?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT COUNT(*) as total_shipments FROM import_journey_management_1uq805",
+      "summary": "There are 95,004 import shipment records tracked in the system.",
+      "row_count": 1,
+      "columns": [
+        "total_shipments"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-004",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for import_journey_management table"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "basic",
+      "difficulty": "easy",
+      "domain": "import"
+    }
+  },
+  {
+    "inputs": {
+      "question": "What is the breakdown of import delivery types?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT delivery_type, COUNT(*) as shipment_count FROM import_journey_management_1uq805 WHERE delivery_type IS NOT NULL GROUP BY delivery_type ORDER BY shipment_count DESC",
+      "summary": "Import shipments broken down by delivery type.",
+      "row_count": 5,
+      "columns": [
+        "delivery_type",
+        "shipment_count"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-005",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for import_journey_management table - grouping"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "easy",
+      "domain": "import"
+    }
+  },
+  {
+    "inputs": {
+      "question": "Show the top origins for import shipments by count"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT origin, COUNT(*) as shipment_count FROM import_journey_management_1uq805 WHERE origin IS NOT NULL GROUP BY origin ORDER BY shipment_count DESC LIMIT 10",
+      "summary": "Top origins for import shipments ranked by count.",
+      "row_count": 10,
+      "columns": [
+        "origin",
+        "shipment_count"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-006",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for import_journey_management table - ranking"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "easy",
+      "domain": "import"
+    }
+  },
+  {
+    "inputs": {
+      "question": "What is the average RCS compliance rate for exports?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT AVG(rcs) as avg_rcs_compliance FROM export_sla_hybhqr",
+      "summary": "The average RCS compliance rate for export shipments.",
+      "row_count": 1,
+      "columns": [
+        "avg_rcs_compliance"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-007",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for export_sla table"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "easy",
+      "domain": "export_sla"
+    }
+  },
+  {
+    "inputs": {
+      "question": "Show export SLA metrics by airline code"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT airline_code, COUNT(*) as total_awbs, AVG(rcs) as avg_rcs, AVG(load_control) as avg_load_control FROM export_sla_hybhqr GROUP BY airline_code ORDER BY total_awbs DESC LIMIT 10",
+      "summary": "Export SLA metrics (RCS and load control) broken down by airline code.",
+      "row_count": 10,
+      "columns": [
+        "airline_code",
+        "total_awbs",
+        "avg_rcs",
+        "avg_load_control"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-008",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for export_sla table - grouped metrics"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "medium",
+      "domain": "export_sla"
+    }
+  },
+  {
+    "inputs": {
+      "question": "What is the cargo breakdown by vehicle type?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT SUM(rfs_sum_weight) as rfs_weight, SUM(cargo_sum_weight) as cargo_weight, SUM(passenger_sum_weight) as passenger_weight FROM cargo_tonnages_per_vehicle_type_mb66p8",
+      "summary": "Cargo weight breakdown: RFS, cargo aircraft, and passenger aircraft vehicle types.",
+      "row_count": 1,
+      "columns": [
+        "rfs_weight",
+        "cargo_weight",
+        "passenger_weight"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-009",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for cargo_tonnages_per_vehicle_type table"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "easy",
+      "domain": "cargo_vehicle"
+    }
+  },
+  {
+    "inputs": {
+      "question": "Compare RFS vs Cargo vs Passenger volumes by month"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT flight_year, flight_month, SUM(rfs_sum_weight) as rfs_weight, SUM(cargo_sum_weight) as cargo_weight, SUM(passenger_sum_weight) as passenger_weight FROM cargo_tonnages_per_vehicle_type_mb66p8 GROUP BY flight_year, flight_month ORDER BY flight_year, flight_month",
+      "summary": "Monthly comparison of cargo volumes across RFS, Cargo, and Passenger vehicle types.",
+      "row_count": 20,
+      "columns": [
+        "flight_year",
+        "flight_month",
+        "rfs_weight",
+        "cargo_weight",
+        "passenger_weight"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-010",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for cargo_tonnages_per_vehicle_type table - trends"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "medium",
+      "domain": "cargo_vehicle"
+    }
+  },
+  {
+    "inputs": {
+      "question": "What are the TfL average wait times?"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT AVG(avg_wait_time) as overall_avg_wait_time, AVG(max_wait_time) as avg_max_wait_time FROM tfl_performance_analytics_v2___actual_6igp0n",
+      "summary": "The overall average and maximum wait times across TfL services.",
+      "row_count": 1,
+      "columns": [
+        "overall_avg_wait_time",
+        "avg_max_wait_time"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-011",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for tfl_performance_analytics_v2___actual table"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "aggregation",
+      "difficulty": "easy",
+      "domain": "tfl_v2"
+    }
+  },
+  {
+    "inputs": {
+      "question": "Show TfL disruption statistics by date"
+    },
+    "expectations": {
+      "type": "SQL",
+      "sql": "SELECT date, disruptions_total, disruptions_realtime, disruptions_planned, disruption_severity_index FROM tfl_performance_analytics_v2___actual_6igp0n ORDER BY date DESC LIMIT 20",
+      "summary": "TfL disruption statistics showing total, realtime, and planned disruptions with severity index.",
+      "row_count": 20,
+      "columns": [
+        "date",
+        "disruptions_total",
+        "disruptions_realtime",
+        "disruptions_planned",
+        "disruption_severity_index"
+      ]
+    },
+    "source": {
+      "source_type": "HUMAN",
+      "source_data": {
+        "question_id": "TC-012",
+        "curator": "sonmeshx_team",
+        "date": "2026-02-09",
+        "notes": "Coverage for tfl_performance_analytics_v2___actual table - detail"
+      }
+    },
+    "tags": {
+      "category": "Factual",
+      "sql_pattern": "basic",
+      "difficulty": "easy",
+      "domain": "tfl_v2"
     }
   }
 ]
